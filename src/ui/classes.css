@@ -1,0 +1,270 @@
+.classes {
+  min-height: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / clamp(230px, 22vw, 300px) minmax(0, 1fr) clamp(270px, 24vw, 330px);
+  gap: 18px clamp(16px, 2vw, 32px);
+  padding: 0 var(--edge) var(--edge);
+}
+.classbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.classtabs {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(14px, 2vw, 30px);
+}
+.classtabs button {
+  font-style: italic;
+  font-weight: 700;
+  font-stretch: 76%;
+  font-size: clamp(20px, 3.2vh, 28px);
+  color: #c3cfd7;
+  white-space: nowrap;
+  transition: font-stretch 0.25s var(--ease);
+}
+.classtabs button:hover {
+  color: var(--chalk);
+}
+.classtabs button[aria-checked='true'] {
+  color: var(--chalk);
+  font-stretch: 118%;
+  font-weight: 800;
+}
+.rename {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: clamp(270px, 24vw, 330px);
+}
+.classes .ic {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.classes small {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #b5c3cd;
+}
+.slots,
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.slot,
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  background: rgb(29 44 57 / 0.75);
+}
+.slot {
+  justify-content: space-between;
+  flex: 1 0 auto;
+  max-height: 84px;
+}
+.slot > span:first-child,
+.option > span {
+  flex: 1;
+  min-width: 0;
+}
+.slot .art {
+  display: flex;
+  gap: 8px;
+}
+.gunpic {
+  display: block;
+  width: 112px;
+  height: auto;
+  object-fit: contain;
+}
+.slot:hover,
+.option:hover:not(:disabled) {
+  background: #2a3d4d;
+}
+.slot[aria-pressed='true'],
+.option[aria-checked='true'],
+.partbar button[aria-pressed='true'] {
+  background: var(--chalk);
+  color: var(--tarmac);
+}
+:is(.slot[aria-pressed='true'], .option[aria-checked='true'], .partbar button[aria-pressed='true']) small {
+  color: #4a5b69;
+}
+.option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.list {
+  display: grid;
+  gap: 6px;
+}
+.choices h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #b5c3cd;
+  margin-top: 8px;
+}
+.swatch {
+  width: 34px;
+  height: 34px;
+}
+.option small span {
+  display: block;
+}
+.up {
+  color: #8fe3b4;
+}
+.down {
+  color: #ff9aa9;
+}
+.option[aria-checked='true'] .up {
+  color: #0b6b3c;
+}
+.option[aria-checked='true'] .down {
+  color: #a8163a;
+}
+.bench {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+.bench h1 {
+  text-align: center;
+}
+.under {
+  display: grid;
+  gap: 14px;
+}
+.values {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 28px;
+  padding: 14px 18px;
+  background: rgb(20 32 43 / 0.82);
+}
+.bars {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 14px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bars i {
+  position: relative;
+  height: 7px;
+  background: #33475a;
+}
+.bars i::before,
+.bars i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--o));
+  background: var(--chalk);
+}
+.bars i::after {
+  transform: scaleX(var(--v));
+}
+.bars .up::before {
+  background: #3fd08a;
+}
+.bars .down::before {
+  background: var(--alarm);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 8px 24px;
+  align-content: center;
+}
+.numbers b {
+  font-weight: 700;
+}
+.partbar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.partbar button {
+  padding: 8px 10px;
+  background: rgb(20 32 43 / 0.82);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 12px;
+  font-size: 15px;
+}
+.facts b {
+  text-align: right;
+}
+.home .kit-now {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 10px 14px;
+  background: rgb(20 32 43 / 0.72);
+  font-weight: 700;
+}
+.kit-now:hover {
+  background: rgb(20 32 43 / 0.9);
+}
+.kit-now small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #d3dce2;
+}
+.classlist {
+  display: grid;
+  gap: 6px;
+}
+.classlist button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.classlist .gunpic {
+  margin-left: auto;
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .classes {
+    grid-template: none / minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .classbar {
+    overflow-x: auto;
+  }
+  .bench {
+    gap: 180px;
+  }
+  .slot {
+    max-height: none;
+  }
+  .values {
+    grid-template-columns: 1fr;
+  }
+  .partbar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
