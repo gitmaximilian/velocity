@@ -1,162 +1,216 @@
-import type { MapId, WeaponAttachments, WeaponId } from './EventBus';
+import { WEAPON_ORDER, defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
+import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
+import { clamp } from './Rng';
+import type { MapId, ModeId, WeaponAttachments, WeaponId } from './types';
 
-export interface UserSettings {
+export type Quality = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
+export type ColorMode = 'default' | 'deuter' | 'protan' | 'tritan';
+
+export interface Settings {
+  lang: 'auto' | 'de' | 'en';
   playerName: string;
+  /** Centimetres are derived from this: 1.0 turns 0.126° per count. */
   sensitivity: number;
   adsSensitivity: number;
+  scopeSensitivity: number;
+  padSensitivity: number;
+  aimAssist: boolean;
+  invertY: boolean;
   fov: number;
-  adsZoomEnabled: boolean;
-  volume: number;
+  speedFov: boolean;
+  adsZoom: boolean;
+  adsToggle: boolean;
+  sprintToggle: boolean;
   autoTacSprint: boolean;
   cameraTilt: number;
-  tutorialCompleted?: boolean;
+  shake: number;
+  hitStop: boolean;
+  killcam: boolean;
+  reducedMotion: boolean;
+  volMaster: number;
+  volSfx: number;
+  volMusic: number;
+  volUi: number;
+  volAmbience: number;
+  mono: boolean;
+  subtitles: boolean;
+  quality: Quality;
+  dynamicRes: boolean;
+  showFps: boolean;
+  colorMode: ColorMode;
+  highContrast: boolean;
+  hudScale: number;
+  crosshair: 'dynamic' | 'static' | 'dot';
+  bindings: Bindings;
+  tutorialDone: boolean;
 }
 
-export type WeaponLoadouts = Record<WeaponId, WeaponAttachments>;
-
-export interface MapRecord {
-  mpBestKills: number;
-  zombiesBestRound: number;
-  parcoursBestSec: number | null;
+export interface MapTimes {
+  parcours: number | null;
+  /** Compact path of the best run: x, y, z per 0.1 s. */
+  ghost?: number[];
+  round: number;
+  kills: number;
+}
+export interface MatchSummary {
+  d: number;
+  map: MapId;
+  mode: ModeId;
+  kills: number;
+  deaths: number;
+  acc: number;
+  top: number;
+  won: boolean;
+}
+export interface Goal {
+  id: string;
+  n: number;
+  need: number;
+  done: boolean;
+}
+export interface Progress {
+  xp: number;
+  mastery: Partial<Record<WeaponId, number>>;
+  camo: Partial<Record<WeaponId, number>>;
+  day: number;
+  week: number;
+  daily: Goal[];
+  weekly: Goal[];
+  totals: { kills: number; deaths: number; heads: number; shots: number; hits: number; wins: number; matches: number; seconds: number; bestStreak: number; topSpeed: number };
+  history: MatchSummary[];
+  maps: Partial<Record<MapId, MapTimes>>;
+  dailyRun: { day: number; time: number | null };
+}
+export interface Loadout {
+  primary: WeaponId;
+  secondary: WeaponId;
+  book: Record<WeaponId, WeaponAttachments>;
 }
 
-export type PersonalRecords = Record<MapId, MapRecord>;
+const KEYS = { settings: 'velocity.settings.v3', loadout: 'velocity.loadout.v2', progress: 'velocity.progress.v1', maps: 'velocity.maps.v1' };
 
-const SETTINGS_KEY = 'mv_alpine_settings_v2';
-const LOADOUTS_KEY = 'mv_alpine_loadouts_v1';
-const RECORDS_KEY = 'mv_alpine_records_v1';
-
-export const DEFAULT_SETTINGS: UserSettings = {
-  playerName: 'ALPINE-01',
-  sensitivity: 1.0,
-  adsSensitivity: 0.72,
-  fov: 100,
-  adsZoomEnabled: false,
-  volume: 0.65,
-  autoTacSprint: true,
-  cameraTilt: 1.0,
-  tutorialCompleted: false,
+export const DEFAULT_SETTINGS: Settings = {
+  lang: 'auto', playerName: '', sensitivity: 1, adsSensitivity: 0.75, scopeSensitivity: 0.45, padSensitivity: 1, aimAssist: true, invertY: false,
+  fov: 100, speedFov: true, adsZoom: true, adsToggle: false, sprintToggle: false, autoTacSprint: true, cameraTilt: 1, shake: 1, hitStop: true, killcam: true, reducedMotion: false,
+  volMaster: 0.7, volSfx: 1, volMusic: 0.55, volUi: 0.8, volAmbience: 0.7, mono: false, subtitles: false,
+  quality: 'auto', dynamicRes: true, showFps: false, colorMode: 'default', highContrast: false, hudScale: 1, crosshair: 'dynamic',
+  bindings: DEFAULT_BINDINGS, tutorialDone: false,
 };
 
-export const DEFAULT_LOADOUTS: WeaponLoadouts = {
-  m4a1: {
-    optic: 'reflex',
-    muzzle: 'compensator',
-    barrel: 'standard',
-    underbarrel: 'tac_laser',
-    magazine: 'fast_mag',
-  },
-  mp5: {
-    optic: 'reflex',
-    muzzle: 'suppressor',
-    barrel: 'cqb',
-    underbarrel: 'merc_grip',
-    magazine: 'ext_mag',
-  },
-  ak105: {
-    optic: 'holo',
-    muzzle: 'compensator',
-    barrel: 'standard',
-    underbarrel: 'commando_grip',
-    magazine: 'high_velocity',
-  },
-  m870: {
-    optic: 'iron',
-    muzzle: 'brake',
-    barrel: 'cqb',
-    underbarrel: 'merc_grip',
-    magazine: 'fast_mag',
-  },
-  mk14: {
-    optic: 'acog',
-    muzzle: 'suppressor',
-    barrel: 'heavy',
-    underbarrel: 'commando_grip',
-    magazine: 'high_velocity',
-  },
-  ax50: {
-    optic: 'sniper_scope',
-    muzzle: 'none',
-    barrel: 'cqb',
-    underbarrel: 'tac_laser',
-    magazine: 'fast_mag',
-  },
+const OLD_WEAPON: Record<string, WeaponId> = { m4a1: 'kestrel', mp5: 'wasp', ak105: 'hammer', m870: 'breaker', mk14: 'pike', ax50: 'condor' };
+const OLD_PART: Record<string, string> = {
+  acog: 'mid', sniper_scope: 'scope', cqb: 'short', tac_laser: 'laser', commando_grip: 'angled', merc_grip: 'vertical', fast_mag: 'fast', ext_mag: 'extended', high_velocity: 'velocity',
 };
+const OLD_MAP: Record<string, MapId> = { shoot_house: 'yard', highrise: 'skydeck', cargo_docks: 'pier', gemeindebau: 'gemeindebau' };
 
-const DEFAULT_RECORDS: PersonalRecords = {
-  shoot_house: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
-  highrise: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
-  cargo_docks: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
-  gemeindebau: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
-  academy: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
-};
-
-export class Storage {
-  static loadSettings(): UserSettings {
-    try {
-      const raw = localStorage.getItem(SETTINGS_KEY);
-      if (!raw) return { ...DEFAULT_SETTINGS };
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-    } catch {
-      return { ...DEFAULT_SETTINGS };
-    }
-  }
-
-  static saveSettings(settings: UserSettings): void {
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-
-  static loadLoadouts(): WeaponLoadouts {
-    try {
-      const raw = localStorage.getItem(LOADOUTS_KEY);
-      if (!raw) return structuredClone(DEFAULT_LOADOUTS);
-      const parsed = JSON.parse(raw) as Partial<WeaponLoadouts>;
-      const merged = structuredClone(DEFAULT_LOADOUTS);
-      (Object.keys(merged) as WeaponId[]).forEach((id) => {
-        if (parsed[id]) {
-          merged[id] = { ...merged[id], ...parsed[id] };
-        }
-      });
-      return merged;
-    } catch {
-      return structuredClone(DEFAULT_LOADOUTS);
-    }
-  }
-
-  static saveLoadouts(loadouts: WeaponLoadouts): void {
-    try {
-      localStorage.setItem(LOADOUTS_KEY, JSON.stringify(loadouts));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-
-  static loadRecords(): PersonalRecords {
-    try {
-      const raw = localStorage.getItem(RECORDS_KEY);
-      if (!raw) return structuredClone(DEFAULT_RECORDS);
-      const parsed = JSON.parse(raw) as Partial<PersonalRecords>;
-      const merged = structuredClone(DEFAULT_RECORDS);
-      (Object.keys(merged) as MapId[]).forEach((id) => {
-        if (parsed[id]) {
-          merged[id] = { ...merged[id], ...parsed[id] };
-        }
-      });
-      return merged;
-    } catch {
-      return structuredClone(DEFAULT_RECORDS);
-    }
-  }
-
-  static saveRecords(records: PersonalRecords): void {
-    try {
-      localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
-    } catch {
-      // Ignore storage quota errors
-    }
+function read<T>(key: string): Partial<T> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    return v && typeof v === 'object' ? (v as Partial<T>) : null;
+  } catch {
+    return null;
   }
 }
+function write(key: string, v: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    // Private windows and full disks: the game works without saved data
+  }
+}
+
+/** Letters, digits and a few signs. Names travel to other players, so nothing else gets through. */
+export function cleanName(raw: unknown, fallback = 'Gast'): string {
+  const s = String(raw ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  return s || fallback;
+}
+
+export function sanitizeAttachments(id: WeaponId, raw: unknown): WeaponAttachments {
+  const out = defaultAttachments(id) as unknown as Record<string, string>;
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  for (const slot of SLOTS) {
+    const v = OLD_PART[String(src[slot])] ?? String(src[slot]);
+    if (v in ATTACHMENTS[slot]) out[slot] = v;
+  }
+  return out as unknown as WeaponAttachments;
+}
+
+const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
+  sensitivity: [0.05, 6], adsSensitivity: [0.1, 2], scopeSensitivity: [0.1, 2], padSensitivity: [0.2, 3], fov: [70, 120], cameraTilt: [0, 1.5], shake: [0, 1],
+  volMaster: [0, 1], volSfx: [0, 1], volMusic: [0, 1], volUi: [0, 1], volAmbience: [0, 1], hudScale: [0.7, 1.5],
+};
+
+export function loadSettings(): Settings {
+  const s: Settings = structuredClone(DEFAULT_SETTINGS);
+  const saved = read<Settings>(KEYS.settings);
+  if (saved) {
+    for (const k of Object.keys(s) as (keyof Settings)[]) {
+      const v = saved[k];
+      if (k !== 'bindings' && typeof v === typeof s[k]) (s as unknown as Record<string, unknown>)[k] = v;
+    }
+    for (const a of Object.keys(s.bindings) as Action[]) {
+      const b = saved.bindings?.[a];
+      if (Array.isArray(b) && b.every((c) => typeof c === 'string')) s.bindings[a] = b.slice(0, 4);
+    }
+  } else {
+    const old = read<{ playerName: string; sensitivity: number; adsSensitivity: number; fov: number; volume: number; tutorialCompleted: boolean }>('mv_alpine_settings_v2');
+    if (old) {
+      s.playerName = old.playerName === 'ALPINE-01' ? '' : (old.playerName ?? '');
+      s.sensitivity = old.sensitivity ?? 1;
+      s.adsSensitivity = old.adsSensitivity ?? s.adsSensitivity;
+      s.fov = old.fov ?? s.fov;
+      s.volMaster = old.volume ?? s.volMaster;
+      s.tutorialDone = !!old.tutorialCompleted;
+    } else if (typeof matchMedia !== 'undefined') s.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+  for (const [k, [a, b]] of Object.entries(RANGES)) {
+    const rec = s as unknown as Record<string, number>;
+    rec[k] = Number.isFinite(rec[k]) ? clamp(rec[k], a, b) : (DEFAULT_SETTINGS as unknown as Record<string, number>)[k];
+  }
+  s.playerName = cleanName(s.playerName, `Gast ${100 + Math.floor(Math.random() * 900)}`);
+  return s;
+}
+export const saveSettings = (s: Settings): void => write(KEYS.settings, s);
+
+export function loadLoadout(): Loadout {
+  const saved = read<Loadout>(KEYS.loadout);
+  const old = saved ? null : read<Record<string, unknown>>('mv_alpine_loadouts_v1');
+  const book = {} as Loadout['book'];
+  for (const id of WEAPON_ORDER) {
+    const legacy = old ? Object.entries(OLD_WEAPON).find(([, n]) => n === id)?.[0] : undefined;
+    book[id] = sanitizeAttachments(id, saved?.book?.[id] ?? (legacy ? old![legacy] : null));
+  }
+  const ok = (id: unknown, slot: string): id is WeaponId => typeof id === 'string' && id in WEAPON_DEFS && WEAPON_DEFS[id as WeaponId].slot === slot;
+  return {
+    primary: ok(saved?.primary, 'primary') ? saved!.primary! : 'kestrel',
+    secondary: ok(saved?.secondary, 'secondary') ? saved!.secondary! : 'finch',
+    book,
+  };
+}
+export const saveLoadout = (l: Loadout): void => write(KEYS.loadout, l);
+
+export function emptyProgress(): Progress {
+  return {
+    xp: 0, mastery: {}, camo: {}, day: 0, week: 0, daily: [], weekly: [],
+    totals: { kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, wins: 0, matches: 0, seconds: 0, bestStreak: 0, topSpeed: 0 },
+    history: [], maps: {}, dailyRun: { day: 0, time: null },
+  };
+}
+export function loadProgress(): Progress {
+  const p = { ...emptyProgress(), ...read<Progress>(KEYS.progress) };
+  p.totals = { ...emptyProgress().totals, ...p.totals };
+  const old = read<Record<string, { mpBestKills: number; zombiesBestRound: number }>>('mv_alpine_records_v1');
+  if (old) {
+    for (const [k, v] of Object.entries(old)) {
+      const id = OLD_MAP[k];
+      // Old course times used a random order and cannot be compared
+      if (id && v && !p.maps[id]) p.maps[id] = { parcours: null, round: v.zombiesBestRound ?? 0, kills: v.mpBestKills ?? 0 };
+    }
+  }
+  return p;
+}
+export const saveProgress = (p: Progress): void => write(KEYS.progress, p);
+export const loadCustomMaps = (): Record<string, unknown> => read<Record<string, unknown>>(KEYS.maps) ?? {};
+export const saveCustomMaps = (m: Record<string, unknown>): void => write(KEYS.maps, m);

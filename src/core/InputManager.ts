@@ -1,211 +1,357 @@
-export class InputManager {
-  private keys = new Set<string>();
-  private justPressed = new Set<string>();
-  private mouseButtons = new Set<number>();
-  private mouseJustPressed = new Set<number>();
+export type Action =
+  | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'slide' | 'dive' | 'evade' | 'sprint'
+  | 'fire' | 'ads' | 'reload' | 'swap' | 'slot1' | 'slot2' | 'use' | 'grenade' | 'ping'
+  | 'chat1' | 'chat2' | 'chat3' | 'chat4' | 'scores' | 'pause' | 'loadout' | 'skip' | 'inspect';
 
-  private mouseDX = 0;
-  private mouseDY = 0;
-  private wheelDelta = 0;
+export type Bindings = Record<Action, string[]>;
 
-  private jumpBufferTimer = 0;
-  private lastShiftDownTime = 0;
-  public doubleTapShiftFlag = false;
+/** Codes: KeyboardEvent.code, `Mouse0..4`, `WheelUp/WheelDown`, `Pad0..16`. */
+export const DEFAULT_BINDINGS: Bindings = {
+  forward: ['KeyW', 'ArrowUp'],
+  back: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
+  jump: ['Space', 'Pad0'],
+  slide: ['KeyC', 'ControlLeft', 'Pad1'],
+  dive: ['KeyV', 'AltLeft', 'Pad13'],
+  evade: ['KeyE', 'Pad4'],
+  sprint: ['ShiftLeft', 'Pad10'],
+  fire: ['Mouse0', 'Pad7'],
+  ads: ['Mouse2', 'Pad6'],
+  reload: ['KeyR', 'Pad2'],
+  swap: ['KeyQ', 'WheelUp', 'WheelDown', 'Pad3'],
+  slot1: ['Digit1'],
+  slot2: ['Digit2'],
+  use: ['KeyF', 'Pad2'],
+  grenade: ['KeyG', 'Pad5'],
+  ping: ['KeyX', 'Mouse1', 'Pad12'],
+  chat1: ['F1'],
+  chat2: ['F2'],
+  chat3: ['F3'],
+  chat4: ['F4'],
+  scores: ['Tab', 'Pad8'],
+  pause: ['KeyP', 'Pad9'],
+  loadout: ['KeyB', 'Pad14'],
+  skip: ['KeyN', 'Pad15'],
+  inspect: ['KeyI'],
+};
 
-  public pointerLocked = false;
-  private canvas: HTMLCanvasElement;
-  private onPauseToggle: () => void;
-  private onQuickLoadoutToggle: () => void;
-  private onPointerLockChangeCb?: (locked: boolean) => void;
+/** What the movement code needs. Tests, the net code and the tutorial can feed it without a browser. */
+export interface MoveInput {
+  moveX: number;
+  moveY: number;
+  isDown(a: Action): boolean;
+  /** True exactly once per press for the fixed-step consumer. */
+  stepPressed(a: Action): boolean;
+  hasBufferedJump(): boolean;
+  consumeBufferedJump(): void;
+}
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    onPauseToggle: () => void,
-    onQuickLoadoutToggle: () => void,
-    onPointerLockChange?: (locked: boolean) => void
-  ) {
-    this.canvas = canvas;
-    this.onPauseToggle = onPauseToggle;
-    this.onQuickLoadoutToggle = onQuickLoadoutToggle;
-    this.onPointerLockChangeCb = onPointerLockChange;
+const JUMP_BUFFER = 0.12;
 
-    window.addEventListener('keydown', this.handleKeyDown);
-    window.addEventListener('keyup', this.handleKeyUp);
-    window.addEventListener('mousemove', this.handleMouseMove);
-    window.addEventListener('mousedown', this.handleMouseDown);
-    window.addEventListener('mouseup', this.handleMouseUp);
-    window.addEventListener('wheel', this.handleWheel, { passive: true });
-    window.addEventListener('contextmenu', this.handleContextMenu);
-    window.addEventListener('blur', this.handleBlur);
-    document.addEventListener('pointerlockchange', this.handlePointerLockChange);
+/**
+ * Presses are queued separately for the 120 Hz step and for the render frame.
+ * A press survives frames without a physics step and never acts twice in a frame with several steps.
+ */
+export class PressQueue {
+  private down = new Set<Action>();
+  private queued = new Set<Action>();
+  private step = new Set<Action>();
+  private frame = new Set<Action>();
+  private jumpBuffer = 0;
+
+  press(a: Action): void {
+    if (this.down.has(a)) return;
+    this.down.add(a);
+    this.queued.add(a);
+    this.frame.add(a);
+    if (a === 'jump') this.jumpBuffer = JUMP_BUFFER;
   }
-
-  requestPointerLock(): void {
-    if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
-      try {
-        const res = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-        if (res && typeof res.catch === 'function') {
-          res.catch(() => {});
-        }
-      } catch {
-        // Browser may reject if not user-gesture initiated
-      }
-    }
+  /** For inputs without a held state, such as the wheel. */
+  tap(a: Action): void {
+    this.queued.add(a);
+    this.frame.add(a);
   }
-
-  exitPointerLock(): void {
-    if (document.pointerLockElement && document.exitPointerLock) {
-      try {
-        document.exitPointerLock();
-      } catch {
-        // Ignore
-      }
-    }
+  release(a: Action): void {
+    this.down.delete(a);
   }
-
-  isDown(code: string): boolean {
-    return this.keys.has(code);
+  releaseAll(): void {
+    this.down.clear();
+    this.queued.clear();
+    this.step.clear();
+    this.frame.clear();
+    this.jumpBuffer = 0;
   }
-
-  wasPressed(code: string): boolean {
-    return this.justPressed.has(code);
+  isDown(a: Action): boolean {
+    return this.down.has(a);
   }
-
-  isMouseDown(button: number): boolean {
-    return this.mouseButtons.has(button);
+  beginStep(dt: number): void {
+    const t = this.step;
+    this.step = this.queued;
+    this.queued = t;
+    this.queued.clear();
+    if (!this.step.has('jump')) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
   }
-
-  wasMousePressed(button: number): boolean {
-    return this.mouseJustPressed.has(button);
+  stepPressed(a: Action): boolean {
+    return this.step.has(a);
   }
-
-  consumeMouseDelta(): { dx: number; dy: number } {
-    const dx = this.mouseDX;
-    const dy = this.mouseDY;
-    this.mouseDX = 0;
-    this.mouseDY = 0;
-    return { dx, dy };
+  framePressed(a: Action): boolean {
+    return this.frame.has(a);
   }
-
-  consumeWheel(): number {
-    const w = this.wheelDelta;
-    this.wheelDelta = 0;
-    return w;
-  }
-
-  hasBufferedJump(): boolean {
-    return this.jumpBufferTimer > 0;
-  }
-
-  consumeBufferedJump(): void {
-    this.jumpBufferTimer = 0;
-  }
-
-  tickBuffer(dt: number): void {
-    if (this.jumpBufferTimer > 0) {
-      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
-    }
-  }
-
   endFrame(): void {
-    this.justPressed.clear();
-    this.mouseJustPressed.clear();
-    this.doubleTapShiftFlag = false;
+    this.frame.clear();
+  }
+  hasBufferedJump(): boolean {
+    return this.jumpBuffer > 0;
+  }
+  consumeBufferedJump(): void {
+    this.jumpBuffer = 0;
+  }
+}
+
+export class InputManager implements MoveInput {
+  public moveX = 0;
+  public moveY = 0;
+  public pointerLocked = false;
+  /** Without a mouse (touch, gamepad) the game must not pause when the pointer is not locked. */
+  public device: 'mouse' | 'pad' | 'touch' = 'mouse';
+  public active = false;
+  /** The browser refuses to lock the pointer: play with the plain mouse. */
+  public free = false;
+  public bindings: Bindings;
+  public holdToggles = { ads: false, sprint: false };
+
+  private q = new PressQueue();
+  private codeToActions = new Map<string, Action[]>();
+  private mdx = 0;
+  private mdy = 0;
+  private lookX = 0;
+  private lookY = 0;
+  private padPrev = new Set<string>();
+  private touchMove = { x: 0, y: 0 };
+  private canvas: HTMLCanvasElement;
+  private capture: ((code: string) => void) | null = null;
+
+  public onAction?: (a: Action) => void;
+  public onLockChange?: (locked: boolean) => void;
+
+  constructor(canvas: HTMLCanvasElement, bindings: Bindings) {
+    this.canvas = canvas;
+    this.bindings = bindings;
+    this.setBindings(bindings);
+    window.addEventListener('keydown', this.keyDown);
+    window.addEventListener('keyup', this.keyUp);
+    window.addEventListener('mousemove', this.mouseMove);
+    window.addEventListener('mousedown', this.mouseDown);
+    window.addEventListener('mouseup', this.mouseUp);
+    window.addEventListener('wheel', this.wheel, { passive: true });
+    window.addEventListener('contextmenu', (e) => {
+      if (this.pointerLocked || e.target === this.canvas) e.preventDefault();
+    });
+    window.addEventListener('blur', () => this.q.releaseAll());
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === this.canvas;
+      if (!this.pointerLocked) this.q.releaseAll();
+      this.onLockChange?.(this.pointerLocked);
+    });
   }
 
-  private handleKeyDown = (e: KeyboardEvent): void => {
+  setBindings(b: Bindings): void {
+    this.bindings = b;
+    this.codeToActions.clear();
+    for (const a of Object.keys(b) as Action[]) {
+      for (const code of b[a]) {
+        const list = this.codeToActions.get(code) ?? [];
+        list.push(a);
+        this.codeToActions.set(code, list);
+      }
+    }
+  }
+
+  /** Next key, button or wheel step goes to the callback instead of the game. */
+  captureNext(cb: (code: string) => void): void {
+    this.capture = cb;
+  }
+
+  /** Resolves to false when the browser refuses. */
+  async lock(): Promise<boolean> {
+    if (document.pointerLockElement === this.canvas) return true;
+    try {
+      await (this.canvas.requestPointerLock?.() as unknown as Promise<void> | undefined);
+    } catch {
+      return false;
+    }
+    // Older browsers return nothing and answer with an event
+    if (!document.pointerLockElement) await new Promise((r) => setTimeout(r, 120));
+    return document.pointerLockElement === this.canvas;
+  }
+  exitPointerLock(): void {
+    if (document.pointerLockElement) document.exitPointerLock?.();
+  }
+
+  isDown(a: Action): boolean {
+    return this.q.isDown(a);
+  }
+  stepPressed(a: Action): boolean {
+    return this.q.stepPressed(a);
+  }
+  framePressed(a: Action): boolean {
+    return this.q.framePressed(a);
+  }
+  hasBufferedJump(): boolean {
+    return this.q.hasBufferedJump();
+  }
+  consumeBufferedJump(): void {
+    this.q.consumeBufferedJump();
+  }
+  beginStep(dt: number): void {
+    this.q.beginStep(dt);
+  }
+  endFrame(): void {
+    this.q.endFrame();
+  }
+  releaseAll(): void {
+    this.q.releaseAll();
+    this.mdx = this.mdy = 0;
+  }
+
+  /** Mouse counts since the last call, plus stick/touch look in rad/s. */
+  consumeLook(): { dx: number; dy: number; rx: number; ry: number } {
+    const out = { dx: this.mdx, dy: this.mdy, rx: this.lookX, ry: this.lookY };
+    this.mdx = this.mdy = 0;
+    return out;
+  }
+
+  press(a: Action): void {
+    this.q.press(a);
+    this.onAction?.(a);
+  }
+  release(a: Action): void {
+    this.q.release(a);
+  }
+  setTouchMove(x: number, y: number): void {
+    this.touchMove.x = x;
+    this.touchMove.y = y;
+  }
+  addLook(dx: number, dy: number): void {
+    this.mdx += dx;
+    this.mdy += dy;
+  }
+
+  /** Once per frame before reading anything. */
+  poll(): void {
+    let x = (this.q.isDown('right') ? 1 : 0) - (this.q.isDown('left') ? 1 : 0);
+    let y = (this.q.isDown('forward') ? 1 : 0) - (this.q.isDown('back') ? 1 : 0);
+    this.lookX = this.lookY = 0;
+    const pad = this.readPad();
+    if (pad) {
+      const dz = (v: number) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86);
+      const ax = dz(pad.axes[0] ?? 0);
+      const ay = dz(pad.axes[1] ?? 0);
+      if (ax || ay) {
+        x = ax;
+        y = -ay;
+      }
+      const rx = dz(pad.axes[2] ?? 0);
+      const ry = dz(pad.axes[3] ?? 0);
+      this.lookX = Math.sign(rx) * Math.pow(Math.abs(rx), 1.7);
+      this.lookY = Math.sign(ry) * Math.pow(Math.abs(ry), 1.7);
+      if (ax || ay || rx || ry) this.device = 'pad';
+    }
+    if (this.touchMove.x || this.touchMove.y) {
+      x = this.touchMove.x;
+      y = this.touchMove.y;
+    }
+    this.moveX = x;
+    this.moveY = y;
+  }
+
+  private readPad(): Gamepad | null {
+    const pads = navigator.getGamepads?.() ?? [];
+    let pad: Gamepad | null = null;
+    for (const p of pads) if (p?.connected) pad = p;
+    if (!pad) return null;
+    const now = new Set<string>();
+    pad.buttons.forEach((b, i) => {
+      if (b.pressed || b.value > 0.4) now.add(`Pad${i}`);
+    });
+    for (const c of now) {
+      if (this.padPrev.has(c)) continue;
+      this.device = 'pad';
+      this.codeDown(c);
+    }
+    for (const c of this.padPrev) if (!now.has(c)) this.codeUp(c);
+    this.padPrev = now;
+    return pad;
+  }
+
+  private codeDown(code: string): boolean {
+    if (this.capture) {
+      const cb = this.capture;
+      this.capture = null;
+      cb(code);
+      return true;
+    }
+    const actions = this.codeToActions.get(code);
+    if (!actions) return false;
+    for (const a of actions) {
+      if (this.active || a === 'pause' || a === 'loadout') {
+        if ((a === 'ads' && this.holdToggles.ads) || (a === 'sprint' && this.holdToggles.sprint)) {
+          if (this.q.isDown(a)) this.q.release(a);
+          else this.q.press(a);
+        } else this.q.press(a);
+        this.onAction?.(a);
+      }
+    }
+    return true;
+  }
+  private codeUp(code: string): void {
+    for (const a of this.codeToActions.get(code) ?? []) {
+      if ((a === 'ads' && this.holdToggles.ads) || (a === 'sprint' && this.holdToggles.sprint)) continue;
+      // Another key bound to the same action may still be held; the last release wins, which players expect
+      this.q.release(a);
+    }
+  }
+
+  private keyDown = (e: KeyboardEvent): void => {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-
-    if (!this.keys.has(e.code)) {
-      this.justPressed.add(e.code);
-      if (e.code === 'Space') {
-        this.jumpBufferTimer = 0.12;
-      }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        const now = performance.now();
-        if (now - this.lastShiftDownTime < 280) {
-          this.doubleTapShiftFlag = true;
-        }
-        this.lastShiftDownTime = now;
-      }
-      if (e.code === 'KeyP') {
-        this.onPauseToggle();
-      }
-      if (e.code === 'KeyB') {
-        this.onQuickLoadoutToggle();
-      }
-    }
-    this.keys.add(e.code);
-
-    if (
-      this.pointerLocked &&
-      ['Space', 'AltLeft', 'ControlLeft', 'Tab'].includes(e.code)
-    ) {
+    if (this.capture) {
       e.preventDefault();
+      if (e.code === 'Escape') this.capture = null;
+      else this.codeDown(e.code);
+      return;
     }
-  };
-
-  private handleKeyUp = (e: KeyboardEvent): void => {
-    this.keys.delete(e.code);
-  };
-
-  private handleMouseMove = (e: MouseEvent): void => {
-    if (!this.pointerLocked) return;
-    // Clamp absurd spike frames on browser pointer-lock acquire
-    const dx = Math.max(-180, Math.min(180, e.movementX));
-    const dy = Math.max(-180, Math.min(180, e.movementY));
-    this.mouseDX += dx;
-    this.mouseDY += dy;
-  };
-
-  private handleMouseDown = (e: MouseEvent): void => {
-    if (!this.pointerLocked) return;
-    if (!this.mouseButtons.has(e.button)) {
-      this.mouseJustPressed.add(e.button);
+    if (e.repeat) {
+      if (this.active) e.preventDefault();
+      return;
     }
-    this.mouseButtons.add(e.button);
+    this.device = 'mouse';
+    this.codeDown(e.code);
+    if (this.active && this.codeToActions.has(e.code)) e.preventDefault();
   };
-
-  private handleMouseUp = (e: MouseEvent): void => {
-    this.mouseButtons.delete(e.button);
+  private keyUp = (e: KeyboardEvent): void => this.codeUp(e.code);
+  private mouseMove = (e: MouseEvent): void => {
+    if (!this.pointerLocked && !(this.free && this.active)) return;
+    this.device = 'mouse';
+    // Browsers report absurd jumps on the first event after locking
+    this.mdx += Math.max(-220, Math.min(220, e.movementX));
+    this.mdy += Math.max(-220, Math.min(220, e.movementY));
   };
-
-  private handleWheel = (e: WheelEvent): void => {
-    if (!this.pointerLocked) return;
-    this.wheelDelta += Math.sign(e.deltaY);
-  };
-
-  private handleContextMenu = (e: MouseEvent): void => {
-    if (this.pointerLocked || e.target === this.canvas) {
+  private mouseDown = (e: MouseEvent): void => {
+    if (this.capture) {
       e.preventDefault();
+      this.codeDown(`Mouse${e.button}`);
+      return;
+    }
+    if (this.pointerLocked || (this.free && this.active)) this.codeDown(`Mouse${e.button}`);
+  };
+  private mouseUp = (e: MouseEvent): void => this.codeUp(`Mouse${e.button}`);
+  private wheel = (e: WheelEvent): void => {
+    if (!this.pointerLocked && !(this.free && this.active)) return;
+    for (const a of this.codeToActions.get(e.deltaY > 0 ? 'WheelDown' : 'WheelUp') ?? []) {
+      this.q.tap(a);
+      this.onAction?.(a);
     }
   };
-
-  private handleBlur = (): void => {
-    this.keys.clear();
-    this.justPressed.clear();
-    this.mouseButtons.clear();
-    this.mouseJustPressed.clear();
-  };
-
-  private handlePointerLockChange = (): void => {
-    this.pointerLocked = document.pointerLockElement === this.canvas;
-    if (!this.pointerLocked) {
-      this.mouseButtons.clear();
-    }
-    this.onPointerLockChangeCb?.(this.pointerLocked);
-  };
-
-  dispose(): void {
-    window.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('keyup', this.handleKeyUp);
-    window.removeEventListener('mousemove', this.handleMouseMove);
-    window.removeEventListener('mousedown', this.handleMouseDown);
-    window.removeEventListener('mouseup', this.handleMouseUp);
-    window.removeEventListener('wheel', this.handleWheel);
-    window.removeEventListener('contextmenu', this.handleContextMenu);
-    window.removeEventListener('blur', this.handleBlur);
-    document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
-  }
 }

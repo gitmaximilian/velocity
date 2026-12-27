@@ -1,0 +1,542 @@
+import * as THREE from 'three';
+import { setLang, fmt, lap, t, tx } from '../i18n';
+import { getMap, PLAYABLE } from '../maps';
+import type { Session } from '../net/Session';
+import { Hud } from '../ui/Hud';
+import { readLayout } from '../ui/keys';
+import { Menu, type MenuHost, type Screen } from '../ui/Menu';
+import { Overlays } from '../ui/Overlays';
+import { Touch } from '../ui/Touch';
+import { Stage } from '../view/Stage';
+import { buildWeapon, disposeModel } from '../view/WeaponModel';
+import { InputManager } from './InputManager';
+import { Play, type PlayResult } from './Play';
+import { applyMatch, goalDef, refreshGoals, type Reward } from './Progression';
+import { damp } from './Rng';
+import { loadLoadout, loadProgress, loadSettings, saveLoadout, saveProgress, saveSettings } from './Storage';
+import type { MatchConfig } from './types';
+
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+const today = (): number => Math.floor(Date.now() / 86400000);
+
+/** Ties menu, match, network and storage together. */
+export class App implements MenuHost {
+  public settings = loadSettings();
+  public loadout = loadLoadout();
+  public progress = loadProgress();
+  public session: Session | null = null;
+  public pick: MatchConfig = { mapId: 'gemeindebau', mode: 'tdm', difficulty: 'mercenary', bots: 7, time: 'day', seed: 1 };
+  public hasCustom = false;
+  public play_: Play | null = null;
+  public readonly stage: Stage;
+  public readonly input: InputManager;
+  private hud: Hud;
+  private menu: Menu;
+  private over: Overlays;
+  private touch: Touch;
+  private code = '';
+  private last = 0;
+  private orbit = 0.7;
+  private shown = '';
+  private previewT = 0;
+  private gun: THREE.Group | null = null;
+  private gunSpin = 0;
+  private gunDrag = 0;
+  private daily: number | null = null;
+  private busy = false;
+  private editing: { frame(dt: number): void } | null = null;
+
+  constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
+    setLang(this.settings.lang);
+    refreshGoals(this.progress);
+    this.stage = new Stage(canvas);
+    this.input = new InputManager(canvas, this.settings.bindings);
+    this.hud = new Hud(ui);
+    this.touch = new Touch(ui, this.input);
+    this.menu = new Menu(ui, this);
+    this.over = new Overlays(ui);
+    this.apply();
+    void readLayout();
+
+    const wake = () => {
+      const first = !this.stage.audio.ctx;
+      this.stage.audio.unlock();
+      if (first && this.stage.audio.ctx) {
+        this.stage.sound();
+        if (!this.play_) this.stage.audio.music?.set('menu');
+      }
+    };
+    addEventListener('pointerdown', wake);
+    addEventListener('keydown', wake);
+    addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') this.input.device = 'touch';
+      this.touch.el.hidden = !(this.play_ && !this.play_.paused && this.input.device === 'touch');
+    });
+    this.input.onLockChange = (on) => {
+      if (!on && this.play_ && !this.play_.done && !this.busy && this.input.active) this.pause();
+    };
+    this.input.onAction = (a) => {
+      if (!this.play_ || this.play_.done || this.busy) return;
+      if (a === 'pause' || (a === 'loadout' && !this.play_.paused)) {
+        if (this.play_.paused) {
+          if (this.over.kind === 'pause') this.resume();
+        } else {
+          this.pause();
+          if (a === 'loadout' && this.canGear()) this.gear();
+        }
+      }
+    };
+    canvas.addEventListener('pointerdown', () => {
+      if (this.play_ && this.input.active && !this.input.pointerLocked && !this.input.free && this.input.device === 'mouse') void this.lock();
+    });
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.input.exitPointerLock();
+      this.over.toast(t('crashed'), { label: t('reload'), run: () => location.reload() }, 0);
+    });
+    addEventListener('pointermove', (e) => {
+      if (this.gun && e.buttons & 1 && (e.target as Element).closest?.('.bench, #game')) this.gunDrag += e.movementX * 0.008;
+    });
+    document.addEventListener('visibilitychange', () => this.visibility());
+    this.backgroundTimer();
+    addEventListener('pagehide', () => this.session?.leave());
+
+    this.preview(true);
+    this.menu.show(true);
+    requestAnimationFrame(this.loop);
+    void this.boot();
+  }
+  private async boot(): Promise<void> {
+    const url = new URL(location.href);
+    const room = url.searchParams.get('room');
+    if (room) {
+      url.searchParams.delete('room');
+      history.replaceState(null, '', url);
+      this.joinRoom(room);
+    }
+    const { restoreCustom } = await import('../maps/custom');
+    this.hasCustom = restoreCustom();
+    if (this.hasCustom && !this.play_) this.menu.render();
+  }
+
+  // ---- loop -------------------------------------------------------------------
+
+  private loop = (now: number): void => {
+    requestAnimationFrame(this.loop);
+    const dt = Math.min(0.25, (now - this.last) / 1000 || 0.016);
+    this.last = now;
+    this.tick(dt);
+  };
+  /** One picture. Tests call this directly to be independent of the screen's rate. */
+  tick(dt: number): void {
+    if (this.busy) {
+      this.session?.update(dt, false);
+      this.input.endFrame();
+      return;
+    }
+    this.stage.renderer.adapt(dt);
+    if (this.play_) this.play_.frame(dt);
+    else {
+      this.input.poll();
+      this.session?.update(dt, false);
+      if (this.editing) this.editing.frame(dt);
+      else this.menuView(dt);
+    }
+    this.spinGun(dt);
+    this.input.endFrame();
+  }
+  private menuView(dt: number): void {
+    if (this.previewT > 0) {
+      this.previewT -= dt;
+      if (this.previewT <= 0) this.preview(true);
+    }
+    const c = this.stage.camera;
+    const p = this.stage.def!.previewCamera;
+    if (!this.settings.reducedMotion) this.orbit += dt * 0.022;
+    c.position.set(Math.cos(this.orbit) * p.radius, p.height, Math.sin(this.orbit) * p.radius * 0.8);
+    // The list covers the left, so the map sits right of the middle
+    c.lookAt(0, p.lookY, 0);
+    c.rotateY(innerWidth > 900 && this.menu.screen === 'home' ? 0.13 : 0);
+    if (Math.abs(c.fov - 50) > 0.1) {
+      c.fov = 50;
+      c.updateProjectionMatrix();
+    }
+    this.stage.world.updateMovers(this.stage.time);
+    this.stage.cast.clear();
+    this.stage.draw(dt);
+    this.stage.audio.music?.set('menu');
+  }
+  private backgroundTimer(): void {
+    // Browsers pause pictures of hidden tabs. As host the match has to go on for the others.
+    let w: Worker | null = null;
+    let last = 0;
+    document.addEventListener('visibilitychange', () => {
+      w?.terminate();
+      w = null;
+      if (!document.hidden || !this.session) return;
+      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 40)'], { type: 'text/javascript' }));
+      w = new Worker(url);
+      URL.revokeObjectURL(url);
+      last = performance.now();
+      w.onmessage = () => {
+        const now = performance.now();
+        const dt = (now - last) / 1000;
+        last = now;
+        if (this.play_) this.play_.background(dt);
+        else this.session?.update(dt, false);
+      };
+    });
+  }
+  private visibility(): void {
+    if (document.hidden) {
+      if (!this.session) this.stage.audio.suspend(true);
+      if (this.play_ && !this.play_.done && !this.play_.paused) this.pause();
+    } else this.stage.audio.suspend(false);
+  }
+
+  // ---- settings -----------------------------------------------------------------
+
+  private apply(): void {
+    const s = this.settings;
+    this.stage.apply(s);
+    this.input.setBindings(s.bindings);
+    this.input.holdToggles.ads = s.adsToggle;
+    this.input.holdToggles.sprint = s.sprintToggle;
+    this.hud.apply(s);
+    const r = document.documentElement;
+    r.style.setProperty('--hud', String(s.hudScale));
+    const pal = this.stage.cast.palette;
+    r.style.setProperty('--ally', `#${pal.ally.toString(16).padStart(6, '0')}`);
+    r.style.setProperty('--foe', `#${pal.foe.toString(16).padStart(6, '0')}`);
+    r.classList.toggle('contrast', s.highContrast);
+    r.classList.toggle('still', s.reducedMotion);
+  }
+  changed(what: 'settings' | 'loadout' | 'pick'): void {
+    if (what === 'settings') {
+      saveSettings(this.settings);
+      this.apply();
+    } else if (what === 'loadout') {
+      saveLoadout(this.loadout);
+      saveProgress(this.progress);
+      this.session?.setGear(Play.gear(this.loadout));
+      this.play_?.gearChanged();
+      this.showGun();
+    } else {
+      this.session?.setConfig(this.pick);
+      if (this.menu.screen === 'home') this.previewT = 0.12;
+    }
+  }
+  sound(k: 'hover' | 'click' | 'back' | 'start'): void {
+    this.stage.audio.ui(k);
+  }
+  capture(cb: (code: string) => void): void {
+    this.input.captureNext(cb);
+  }
+
+  // ---- menu pictures ----------------------------------------------------------------
+
+  private preview(now: boolean): void {
+    const id = this.pick.mapId;
+    if (!now) return;
+    if (this.shown !== id) {
+      this.shown = id;
+      this.stage.load(getMap(id), this.pick.time);
+    } else if (this.stage.daytime !== this.pick.time) this.stage.setTime(this.pick.time);
+  }
+  screen(s: Screen): void {
+    if (this.menu.inGame) {
+      this.menu.inGame = false;
+      this.menu.show(false);
+      this.showGun(false);
+      this.play_!.covered = false;
+      this.pause();
+      return;
+    }
+    this.showGun(s === 'loadout');
+  }
+  private showGun(on = this.menu.screen === 'loadout' && !this.menu.el.hidden): void {
+    if (this.gun) {
+      this.stage.camera.remove(this.gun);
+      disposeModel(this.gun);
+      this.gun = null;
+    }
+    if (!on) return;
+    const id = this.menu.gun;
+    const m = buildWeapon(id, this.loadout.book[id], this.progress.camo[id] ?? 0);
+    const box = new THREE.Box3().setFromObject(m.group);
+    const c = box.getCenter(new THREE.Vector3());
+    m.group.position.sub(c);
+    const g = new THREE.Group();
+    g.add(m.group);
+    g.userData.size = box.getSize(new THREE.Vector3()).z;
+    g.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.frustumCulled = false;
+      o.castShadow = o.receiveShadow = false;
+      o.renderOrder = o.material.transparent ? 11 : 10;
+      o.onBeforeRender = (r) => r.getContext().depthRange(0, 0.06);
+      o.onAfterRender = (r) => r.getContext().depthRange(0, 1);
+    });
+    this.gun = g;
+    this.stage.camera.add(g);
+    this.spinGun(0);
+  }
+  private spinGun(dt: number): void {
+    if (!this.gun) return;
+    this.gunSpin = damp(this.gunSpin, this.gunDrag, 9, dt);
+    const c = this.stage.camera;
+    // Fill the space between the two lists, whatever the window looks like
+    const w = Math.max(0.3, (this.gun.userData.size as number) * 1.06);
+    const free = 0.5;
+    const z = w / (2 * Math.tan((c.fov * Math.PI) / 360) * c.aspect * free);
+    const drift = this.settings.reducedMotion ? 0 : Math.sin(this.stage.time * 0.5) * 0.09;
+    this.gun.position.set(-0.03 * z, 0.02 * z, -z);
+    this.gun.rotation.set(0.1, Math.PI / 2 - 0.3 + drift + this.gunSpin, 0);
+  }
+
+  // ---- matches --------------------------------------------------------------------------
+
+  play(): void {
+    this.sound('start');
+    this.daily = null;
+    if (this.session && !this.session.isHost) return;
+    if (this.session?.live) this.session.toLobby();
+    void this.start({ ...this.pick, seed: Math.floor(Math.random() * 1e9) });
+  }
+  tutorial(): void {
+    void this.start({ mapId: 'academy', mode: 'tutorial', difficulty: 'recruit', bots: 0, time: 'day', seed: 1 });
+  }
+  dailyRun(): void {
+    this.daily = today();
+    void this.start({ mapId: PLAYABLE[today() % PLAYABLE.length], mode: 'parcours', difficulty: 'mercenary', bots: 0, time: this.pick.time, seed: today() });
+  }
+
+  private async start(cfg: MatchConfig): Promise<void> {
+    if (this.busy) return;
+    const ses = this.session;
+    void this.lock();
+    await this.build(cfg);
+    this.play_!.begin();
+    if (ses?.isHost) ses.launch(this.play_!.match);
+    this.enter();
+  }
+  private async build(cfg: MatchConfig): Promise<void> {
+    this.busy = true;
+    this.input.active = false;
+    this.input.releaseAll();
+    this.over.close();
+    this.menu.show(false);
+    this.showGun(false);
+    this.play_?.dispose();
+    this.play_ = null;
+    this.over.loading(cfg.mapId);
+    await frame();
+    await frame();
+    this.stage.load(getMap(cfg.mapId), cfg.time);
+    this.shown = cfg.mapId;
+    this.play_ = new Play({
+      stage: this.stage, input: this.input, hud: this.hud, settings: this.settings, loadout: this.loadout, progress: this.progress, cfg, session: this.session, daily: this.daily,
+      onOver: (r) => this.finished(r),
+    });
+    await this.stage.warm();
+  }
+  private enter(): void {
+    this.over.loading(null);
+    this.busy = false;
+    this.last = performance.now();
+    this.resume();
+  }
+
+  private async lock(): Promise<void> {
+    if (this.input.device !== 'mouse') return;
+    if (await this.input.lock()) return;
+    // Some browsers refuse right after Escape, embedded pages always do
+    await new Promise((r) => setTimeout(r, 1400));
+    if (this.play_ && !this.play_.paused && this.input.active && !(await this.input.lock())) this.input.free = true;
+  }
+  private resume(): void {
+    const p = this.play_;
+    if (!p) return;
+    this.over.close();
+    p.paused = false;
+    this.input.releaseAll();
+    this.input.active = true;
+    this.touch.el.hidden = this.input.device !== 'touch';
+    if (!this.input.pointerLocked) void this.lock();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+  private canGear(): boolean {
+    return !!this.play_ && !['gunladder', 'zombies', 'tutorial', 'parcours'].includes(this.play_.match.cfg.mode);
+  }
+  private pause(): void {
+    const p = this.play_;
+    if (!p || p.done) return;
+    p.paused = true;
+    this.input.active = false;
+    this.input.releaseAll();
+    this.input.exitPointerLock();
+    this.touch.el.hidden = true;
+    const mode = p.match.cfg.mode;
+    this.over.pause({
+      resume: () => this.resume(),
+      settings: () => this.over.settings(this.menu.settings_(true), () => this.pause()),
+      restart: this.session ? null : mode === 'parcours' ? () => {
+        p.restartRun();
+        this.resume();
+      } : () => void this.start({ ...p.match.cfg }),
+      loadout: this.canGear() ? () => this.gear() : null,
+      quit: () => this.quit(),
+    });
+  }
+  /** Loadout on top of the running match. */
+  private gear(): void {
+    this.over.close();
+    this.menu.inGame = true;
+    this.menu.screen = 'loadout';
+    this.play_!.covered = true;
+    this.menu.show(true);
+    this.showGun(true);
+  }
+  private quit(): void {
+    if (this.session) {
+      if (this.session.isHost) this.session.toLobby();
+      else return this.leaveRoom();
+    }
+    this.toMenu(this.session ? 'room' : 'home');
+  }
+  private toMenu(s: Screen): void {
+    this.play_?.dispose();
+    this.play_ = null;
+    this.over.close();
+    this.input.active = false;
+    this.input.releaseAll();
+    this.input.exitPointerLock();
+    this.input.free = false;
+    this.touch.el.hidden = true;
+    this.shown = '';
+    this.preview(true);
+    this.menu.inGame = false;
+    this.menu.screen = s;
+    this.menu.show(true);
+  }
+
+  private finished(r: PlayResult): void {
+    const p = this.play_!;
+    const cfg = p.match.cfg;
+    this.input.active = false;
+    this.input.exitPointerLock();
+    this.touch.el.hidden = true;
+    let reward: Reward | null = null;
+    if (cfg.mode === 'tutorial') {
+      this.settings.tutorialDone = true;
+      saveSettings(this.settings);
+      this.toMenu('home');
+      this.over.toast(t('tut_done'));
+      return;
+    }
+    Play.saveRun(this.progress, r, this.daily);
+    reward = applyMatch(this.progress, r);
+    saveProgress(this.progress);
+    const ses = this.session;
+    const by = typeof r.winner === 'string' ? p.match.actors.get(r.winner)?.name : undefined;
+    const title = r.time !== null ? lap(r.time) : cfg.mode === 'zombies' ? t(r.escaped ? 'escaped' : 'over') : r.draw ? t('draw') : t(r.won ? 'win' : 'lose');
+    const [a, b] = p.match.state.teams;
+    const us = p.me.team === 1 ? 1 : 0;
+    const where = `${this.daily !== null ? t('daily_run') : tx(`m_${cfg.mode}`)}, ${tx(`map_${cfg.mapId}`)}`;
+    const extra = r.time !== null ? (r.best ? t('new_best') : `${t('best')}: ${lap(this.bestTime(cfg))}`) : cfg.mode === 'zombies' ? t('b_round', { n: r.round }) : a + b > 0 ? `${us ? b : a} : ${us ? a : b}` : by && !r.won ? `${t('leader')}: ${by}` : '';
+    const guest = !!ses && !ses.isHost;
+    const next = PLAYABLE[(PLAYABLE.indexOf(cfg.mapId as 'yard') + 1) % PLAYABLE.length];
+    this.over.result({
+      title, sub: extra ? `${where}. ${extra}` : where, ...p.table(), reward,
+      goals: reward.goals.map((g) => tx(`g_${g}`, { n: goalDef(g)?.need ?? 0 })),
+      stats: [[t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`], [t('s_streak'), fmt(r.bestStreak)], [t('s_speed'), `${fmt(r.topSpeed)} km/h`]],
+      actions: guest ? [{ label: t('room_leave'), run: () => this.leaveRoom() }] : [
+        { label: t('again'), lead: true, run: () => (ses ? this.play() : void this.start({ ...cfg, seed: this.daily ?? Math.floor(Math.random() * 1e9) })) },
+        ...(this.daily === null && cfg.mapId !== 'custom' ? [{ label: `${t('next_map')}: ${tx(`map_${next}`)}`, run: () => {
+          this.pick.mapId = next;
+          this.changed('pick');
+          this.play();
+        } }] : []),
+        { label: t(ses ? 'to_room' : 'to_menu'), run: () => this.quit() },
+      ],
+    });
+  }
+  private bestTime(cfg: MatchConfig): number {
+    return (this.daily !== null ? this.progress.dailyRun.time : this.progress.maps[cfg.mapId]?.parcours) ?? 0;
+  }
+
+  // ---- rooms ------------------------------------------------------------------------------
+
+  invite(): string {
+    return `${location.origin}${location.pathname}?room=${this.code}`;
+  }
+  createRoom(): void {
+    void this.open(null);
+  }
+  joinRoom(code: string): void {
+    void this.open(code);
+  }
+  private async open(join: string | null): Promise<void> {
+    const [{ Session }, { WebTransport, roomCode, cleanCode }] = await Promise.all([import('../net/Session'), import('../net/Transport')]);
+    this.session?.leave();
+    this.code = join ? cleanCode(join) : roomCode();
+    let id = sessionStorage.getItem('velocity.id');
+    if (!id) sessionStorage.setItem('velocity.id', (id = `p${crypto.getRandomValues(new Uint32Array(2)).join('')}`));
+    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, Play.gear(this.loadout), this.pick);
+    this.session = s;
+    this.menu.screen = 'room';
+    this.menu.render();
+    s.onRoster = () => {
+      if (!s.isHost) Object.assign(this.pick, s.cfg);
+      if (!this.play_ && !this.busy) {
+        this.preview(true);
+        if (this.menu.screen === 'room' || !s.isHost) this.menu.renderSoft();
+      }
+    };
+    s.onStart = async (sync) => {
+      this.daily = null;
+      await this.build(sync.cfg);
+      if (this.session !== s) return;
+      s.follow(this.play_!.match);
+      this.enter();
+    };
+    s.onLobby = () => this.toMenu('room');
+    s.onHost = () => this.over.toast(t('new_host', { name: this.settings.playerName }));
+    s.onRefuse = () => {
+      const lost = s.error === 'lost';
+      if (this.play_ || this.busy) this.toMenu('room');
+      this.session = null;
+      this.menu.render();
+      this.over.toast(tx(`e_${s.error}`), lost ? { label: t('rejoin'), run: () => this.joinRoom(this.code) } : undefined, lost ? 0 : 6000);
+    };
+  }
+  leaveRoom(): void {
+    this.session?.leave();
+    this.session = null;
+    if (this.play_) this.toMenu('home');
+    else this.menu.go('room');
+  }
+
+  // ---- editor ---------------------------------------------------------------------------------
+
+  editor(): void {
+    void import('../editor/Editor').then(({ Editor }) => {
+      this.menu.show(false);
+      const e = new Editor(document.getElementById('ui')!, {
+        stage: this.stage,
+        close: () => {
+          this.editing = null;
+          this.shown = '';
+          this.toMenu('home');
+        },
+        test: () => {
+          this.editing = null;
+          this.hasCustom = true;
+          Object.assign(this.pick, { mapId: 'custom', mode: 'tdm' });
+          this.play();
+        },
+      });
+      this.editing = e;
+    });
+  }
+}

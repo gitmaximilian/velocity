@@ -1,0 +1,1331 @@
+import * as THREE from 'three';
+import type { CaptionKey } from '../audio/Audio';
+import { fmt, t, tx } from '../i18n';
+import type { ZombieStationDef } from '../maps/MapTypes';
+import { createMode } from '../modes';
+import { Course, MISS_PENALTY } from '../modes/course';
+import { overclockCost, STATION_COST, USE_RANGE } from '../modes/night';
+import { Tutorial, type TutorialState } from '../modes/tutorial';
+import { MAX_PLANKS } from '../maps/World';
+import { COURSE } from '../maps/mapAcademy';
+import type { Session } from '../net/Session';
+import type { Gear } from '../net/protocol';
+import { CameraRig, vertical } from '../player/CameraRig';
+import { PlayerController } from '../player/PlayerController';
+import { Actor } from '../sim/Actor';
+import { scatter, trace } from '../sim/Combat';
+import type { SimEvent } from '../sim/events';
+import { Match } from '../sim/Match';
+import type { BoardRow, Hud, Mark, Prompt, ScoreLine } from '../ui/Hud';
+import { keyFor } from '../ui/keys';
+import type { Blip } from '../ui/Radar';
+import { Replay } from '../view/Replay';
+import type { Stage } from '../view/Stage';
+import { LADDER, PRIMARY_IDS, WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
+import type { Action, InputManager } from './InputManager';
+import type { MatchResult } from './Progression';
+import { clamp, damp, lerp, wrapAngle } from './Rng';
+import type { Loadout, MapTimes, Progress, Settings } from './Storage';
+import { TEAM_MODES, type MatchConfig, type Surface, type Vec3, type WeaponId } from './types';
+
+const STEP = 1 / 120;
+const RAD_PER_COUNT = 0.0022;
+const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+
+export interface PlayDeps {
+  stage: Stage;
+  input: InputManager;
+  hud: Hud;
+  settings: Settings;
+  loadout: Loadout;
+  progress: Progress;
+  cfg: MatchConfig;
+  session: Session | null;
+  /** Seed of the course of the day, otherwise the normal course. */
+  daily: number | null;
+  onOver: (r: PlayResult) => void;
+}
+export interface PlayResult extends MatchResult {
+  winner: string | number | null;
+  draw: boolean;
+  escaped: boolean;
+  time: number | null;
+  best: boolean;
+  ghost: number[] | null;
+}
+interface Dmg {
+  id: string;
+  p: Vec3;
+  n: number;
+  head: boolean;
+  age: number;
+}
+
+/** One running match as this player sees it. Rules live in the match, everything on screen starts here. */
+export class Play {
+  public readonly match: Match;
+  public readonly me: Actor;
+  public readonly player = new PlayerController();
+  public readonly guns = new WeaponSystem();
+  public readonly rig: CameraRig;
+  public paused = false;
+  public done = false;
+  /** The loadout screen lies on top. */
+  public covered = false;
+  public course: Course | null = null;
+  public tutorial: Tutorial | null = null;
+  private replay = new Replay();
+  private acc = 0;
+  private time = 0;
+  private spawned = false;
+  private deadT = 0;
+  private killer: { id: string; name: string; w: string } | null = null;
+  private nemesis = '';
+  private camReplay = false;
+  private watch = '';
+  private overT = -1;
+  private hold = 0;
+  private prevAds = false;
+  private stepD = 0;
+  private others = new Map<string, number>();
+  private blur = 0;
+  private hurtFx = 0;
+  private dmg: Dmg[] = [];
+  private pings: { id: string; p: Vec3; foe: boolean; t: number; name: string }[] = [];
+  private multi = 0;
+  private multiT = 0;
+  private radarT = 0;
+  private boardT = 0;
+  private groanT = 1;
+  private heat = 0;
+  private useDown = false;
+  private hud: Hud;
+  private stage: Stage;
+  private ghost: { a: Actor; path: number[] } | null = null;
+  private tut: TutorialState | null = null;
+  private stats = { slide: 0, air: 0, best: 0, weapons: {} as Partial<Record<WeaponId, number>>, heads: 0, live: 0 };
+  private v = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private f = new THREE.Vector3();
+  private lastLook = { x: 0, y: 0 };
+  private onceFrame = new Set<Action>();
+  private wasDowned = false;
+  private preShot = 0;
+  private pendingGear = false;
+
+  constructor(private d: PlayDeps) {
+    this.stage = d.stage;
+    this.hud = d.hud;
+    this.rig = new CameraRig(d.stage.camera);
+    const ses = d.session;
+    const authority = !ses || ses.isHost;
+    this.match = new Match(d.cfg, d.stage.world, createMode(d.cfg.mode), authority, (e) => {
+      ses?.event(e);
+      this.on(e);
+    });
+    const id = ses?.id ?? 'me';
+    this.me = this.match.addPlayer(id, d.settings.playerName);
+    if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name);
+    if (ses) {
+      ses.onEvent = (e) => this.on(e);
+      ses.onPlace = (p) => {
+        this.player.position.set(...p);
+        this.player.prevPosition.copy(this.player.position);
+      };
+    }
+    if (d.cfg.mode === 'parcours') this.startCourse();
+    if (d.cfg.mode === 'tutorial') {
+      this.tutorial = new Tutorial();
+      this.course = new Course(d.stage.world.def, null, null, null);
+      this.tut = { x: 0, y: 0, z: 0, stance: 'stand', turned: 0, hits: 0, reloaded: false, slot: 0, boom: null, evaded: false };
+      d.stage.props.course(this.course);
+    }
+    this.wire();
+    this.equip();
+    this.hud.reset();
+    this.hud.radar.load(d.stage.world);
+    this.hud.show(true);
+    d.stage.props.load(this.match);
+    if (this.course) d.stage.props.course(this.course);
+  }
+  /** Host and solo: puts everyone on the map. Guests wait for the first events. */
+  begin(): void {
+    this.match.begin();
+  }
+  private startCourse(): void {
+    const { cfg, daily, progress, stage } = this.d;
+    const m = progress.maps[cfg.mapId];
+    const best = daily !== null ? (progress.dailyRun.day === daily ? progress.dailyRun.time : null) : (m?.parcours ?? null);
+    const path = daily === null ? (m?.ghost ?? null) : null;
+    this.course = new Course(stage.world.def, daily, best, path);
+    this.setGhost(path);
+  }
+  private setGhost(path: number[] | null): void {
+    if (!path?.length) return;
+    const a = new Actor('ghost', 'player', t('run_ghost'));
+    a.team = 0;
+    a.alive = false;
+    this.ghost = { a, path };
+  }
+
+  static gear(l: Loadout): Gear {
+    return [l.primary, l.secondary].map((id) => ({ id, att: l.book[id] }));
+  }
+
+  // ---- setup ------------------------------------------------------------------
+
+  private wire(): void {
+    const a = this.stage.audio;
+    const p = this.player;
+    const at = (): Vec3 => [p.position.x, p.position.y, p.position.z];
+    p.onJump = () => a.move('jump');
+    p.onSlideStart = () => {
+      a.move('land', 0.4);
+      this.stage.fx.dust(...at(), 3);
+    };
+    p.onDiveStart = () => a.move('dive');
+    p.onEvade = () => {
+      a.move('evade');
+      if (this.tut) this.tut.evaded = true;
+    };
+    p.onLand = (k) => {
+      a.move('land', k);
+      this.stage.hands.onLand(k);
+      if (k > 0.5) {
+        this.rig.shake(k * 0.18);
+        this.stage.fx.dust(...at(), 4);
+      }
+    };
+    p.onFallOutOfWorld = () => this.fell();
+    const g = this.guns;
+    g.onChange = (s) => this.held(s);
+    g.onReloadStage = (s) => {
+      if (s === 'cancel') return;
+      a.reload(s);
+      if (s === 'seat') {
+        this.rig.shake(0.05);
+        if (this.tut) this.tut.reloaded = true;
+      }
+    };
+    g.onDry = () => {
+      a.dry();
+      if (g.slot.reserve <= 0) this.hud.banner(t('no_ammo'), 'bad');
+    };
+    a.onCaption = (k: CaptionKey, from) => {
+      if (!this.d.settings.subtitles) return;
+      let side = '';
+      if (from) {
+        const c = this.stage.camera.position;
+        const ang = wrapAngle(Math.atan2(-(from[0] - c.x), -(from[2] - c.z)) - this.stage.camera.rotation.y);
+        if (Math.hypot(from[0] - c.x, from[2] - c.z) > 1.5) side = ang > 0.5 && ang < 2.6 ? '‹ ' : ang < -0.5 && ang > -2.6 ? ' ›' : '';
+      }
+      const s = tx(`cap_${k}`);
+      this.hud.caption(side === '‹ ' ? side + s : s + side);
+    };
+  }
+  private equip(): void {
+    const l = this.d.loadout;
+    if (this.d.cfg.mode === 'gunladder') this.guns.equip([LADDER[Math.min(this.me.level, LADDER.length - 1)]], {});
+    else this.guns.equip([l.primary, l.secondary], l.book);
+  }
+  /** The loadout screen was used during the match. */
+  gearChanged(): void {
+    if (this.d.cfg.mode === 'gunladder' || this.d.cfg.mode === 'zombies') return;
+    if (this.match.state.phase === 'countdown' || this.course || this.me.shield > 0) this.equip();
+    else this.pendingGear = true;
+  }
+  private held(s: WeaponSlot): void {
+    this.stage.hands.equip(s, this.d.progress.camo[s.id] ?? 0);
+    this.stage.audio.swap();
+    this.sync();
+  }
+  private fell(): void {
+    if (!this.me.alive) return;
+    if (this.course) {
+      const n = this.course.rings[Math.max(0, this.course.next - 1)];
+      const s = this.stage.world.def.playerSpawns[0];
+      if (this.course.running && n) this.player.spawn(n[0], n[1] - 0.8, n[2], this.player.yaw);
+      else this.player.spawn(s.x, s.y, s.z, s.yaw);
+      return;
+    }
+    if (this.match.authority) this.match.kill(this.me, null, 'fall', false, [0, -1, 0]);
+    this.player.position.y = this.stage.world.col.killPlaneY + 1;
+    this.player.velocity.set(0, 0, 0);
+  }
+
+  // ---- frame ------------------------------------------------------------------
+
+  frame(raw: number): void {
+    const dt = Math.min(raw, 0.1);
+    const { input, settings: s, session } = this.d;
+    this.time += dt;
+    input.poll();
+    const live = this.me.alive && !this.replay.playing && !this.done;
+    if (!this.paused) this.actions();
+    if (live && !this.paused) this.look(dt);
+    else input.consumeLook();
+
+    this.useDown = !this.paused && live && input.isDown('use');
+    session?.update(dt, this.useDown);
+    const frozen = this.paused && !session;
+    if (!frozen) {
+      this.acc = Math.min(this.acc + dt * (this.overT >= 0 ? 0.35 : 1), 0.1);
+      while (this.acc >= STEP) {
+        this.acc -= STEP;
+        this.step(STEP);
+      }
+      if (live) this.shoot(dt);
+      this.sync();
+    }
+    if (this.hold > 0) this.hold -= dt;
+    const vis = frozen ? 0 : this.hold > 0 && s.hitStop && !s.reducedMotion ? dt * 0.12 : this.overT >= 0 ? dt * 0.35 : dt;
+    this.view(dt, vis);
+    this.sounds(dt);
+    this.show(dt);
+    if (this.overT >= 0) {
+      this.overT -= dt;
+      if (this.overT < 0 && !this.done) this.end();
+    }
+  }
+
+  /** Hidden tab: the match goes on for the others, without a picture. */
+  background(dt: number): void {
+    this.d.session?.update(dt, false);
+    this.acc = Math.min(this.acc + dt, 0.5);
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      this.step(STEP);
+    }
+    this.sync();
+    if (this.overT >= 0 && !this.done && (this.overT -= dt) < 0) this.end();
+  }
+
+  private actions(): void {
+    const { input, session, hud } = this.d;
+    const p = (a: Action) => input.framePressed(a);
+    if (p('ping') && this.me.alive) this.ping();
+    if (session) (['chat1', 'chat2', 'chat3', 'chat4'] as const).forEach((c, i) => p(c) && session.say(i));
+    if (p('grenade')) this.grenade();
+    if (p('inspect')) this.stage.hands.startInspect();
+    if (p('skip')) {
+      if (this.replay.playing) this.stopReplay();
+      else if (this.tutorial && !this.tutorial.finished) this.tutorial.skip();
+      else if (this.d.cfg.mode === 'parcours') this.restartRun();
+    }
+    if (!this.me.alive && !this.replay.playing && p('fire')) this.nextWatch();
+    if (p('scores')) this.boardT = 0;
+    if (!input.isDown('scores')) hud.board(null);
+  }
+  restartRun(): void {
+    if (!this.course) return;
+    this.course.restart();
+    this.stage.props.course(this.course);
+    const s = this.stage.world.def.playerSpawns[0];
+    this.player.spawn(s.x, s.y, s.z, s.yaw);
+    this.guns.refill();
+    this.setGhost(this.course.ghost);
+    this.done = false;
+    this.overT = -1;
+    this.finished = null;
+  }
+
+  private look(dt: number): void {
+    const { input, settings: s } = this.d;
+    const m = input.consumeLook();
+    const scoped = ['mid', 'scope'].includes(this.guns.stats.attachments.optic);
+    const k = lerp(1, s.adsZoom ? (scoped ? s.scopeSensitivity : s.adsSensitivity) : s.adsSensitivity, this.guns.ads);
+    const inv = s.invertY ? -1 : 1;
+    let yaw = -m.dx * RAD_PER_COUNT * s.sensitivity * k;
+    let pitch = -m.dy * RAD_PER_COUNT * s.sensitivity * k * inv;
+    if (m.rx || m.ry || (input.device !== 'mouse' && s.aimAssist)) {
+      const near = s.aimAssist ? this.assist() : null;
+      const slow = near ? 0.55 : 1;
+      yaw -= m.rx * 3.9 * s.padSensitivity * k * slow * dt;
+      pitch -= m.ry * 2.6 * s.padSensitivity * k * slow * inv * dt;
+      const busy = Math.hypot(input.moveX, input.moveY) > 0.2 || Math.abs(m.rx) + Math.abs(m.ry) > 0.05;
+      if (near && busy) {
+        yaw += clamp(near.yaw, -0.7 * dt, 0.7 * dt) * 0.6;
+        pitch += clamp(near.pitch, -0.5 * dt, 0.5 * dt) * 0.5;
+      }
+    }
+    this.lastLook = { x: yaw, y: pitch };
+    this.player.look(yaw, pitch);
+    if (this.tut) this.tut.turned += Math.abs(yaw) + Math.abs(pitch);
+  }
+  /** Angle to the closest visible opponent near the crosshair. */
+  private assist(): { yaw: number; pitch: number } | null {
+    const c = this.stage.camera.position;
+    let best = 0.075;
+    let out = null;
+    for (const a of this.match.actors.values()) {
+      if (!a.alive || !this.match.hostile(this.me, a)) continue;
+      const dx = a.x - c.x;
+      const dy = a.y + a.height * 0.68 - c.y;
+      const dz = a.z - c.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 45 || d < 0.5) continue;
+      const y = wrapAngle(Math.atan2(-dx, -dz) - this.player.yaw);
+      const p = Math.atan2(dy, d) - this.player.pitch;
+      const off = Math.hypot(y, p);
+      if (off < best + 0.3 / d && this.stage.world.col.canSee(c.x, c.y, c.z, a.x, a.y + a.height * 0.7, a.z)) {
+        best = off;
+        out = { yaw: y, pitch: p };
+      }
+    }
+    return out;
+  }
+
+  private step(dt: number): void {
+    const { input, settings: s } = this.d;
+    const m = this.match;
+    m.tick(dt);
+    if (m.authority && this.me.alive) m.use(this.me, this.useDown, dt);
+    input.beginStep(dt);
+    if (!this.me.alive || !this.spawned) return;
+    const wait = (m.state.phase === 'countdown' && m.state.countdown > 0) || this.paused || this.done;
+    const p = this.player;
+    const kicks = p.lastWallKickCount;
+    const vaults = p.lastVaultCount;
+    const vy = p.velocity.y;
+    p.stepPhysics(dt, wait ? STILL : input, this.stage.world.col, {
+      weaponSpeedMult: this.guns.stats.moveMult, isAds: this.guns.ads > 0.4, endurance: this.me.perks.has('run'), overdrive: this.me.streak >= 8, autoTacSprint: s.autoTacSprint, isDowned: this.me.downed,
+    });
+    if (p.lastWallKickCount > kicks) this.stage.audio.move('wall');
+    if (p.lastVaultCount > vaults) this.stage.audio.move('vault');
+    if (p.velocity.y - vy > 6 && p.velocity.y > 9) this.stage.audio.move('pad');
+    if (this.course) this.course.update(dt, p.position.x, p.position.y, p.position.z, (e) => this.onCourse(e));
+    if (this.me.y < this.stage.world.col.killPlaneY) this.fell();
+  }
+
+  /** Writes the player into the match, which is what rules, bots and others see. */
+  private sync(): void {
+    const a = this.me;
+    const p = this.player;
+    if (!this.guns.slots.length) return;
+    const g = this.guns;
+    if (a.alive && this.spawned) {
+      a.x = p.position.x;
+      a.y = p.position.y;
+      a.z = p.position.z;
+      a.vx = p.velocity.x;
+      a.vy = p.velocity.y;
+      a.vz = p.velocity.z;
+      a.yaw = wrapAngle(p.yaw);
+      a.pitch = p.pitch;
+      if (!a.downed) a.stance = p.stance === 'downed' ? 'stand' : p.stance;
+      a.height = p.currentHeight;
+      a.grounded = p.grounded;
+    }
+    a.ads = g.ads > 0.5;
+    a.reloading = g.reloading;
+    if (this.d.cfg.mode !== 'gunladder' || !this.match.authority) a.weapon = g.slot.id;
+    a.tier = g.slot.tier;
+    a.suppressed = g.stats.suppressed;
+    a.scoped = g.scoped && g.stats.attachments.optic === 'scope';
+    if (a.downed && !this.wasDowned) {
+      a.perks.clear();
+      a.maxHp = 100;
+    }
+    this.wasDowned = a.downed;
+  }
+
+  private shoot(dt: number): void {
+    const { input } = this.d;
+    const m = this.match;
+    const can = !this.paused && m.state.phase === 'live' && !this.me.downed && !m.over && !['tac_sprint'].includes(this.player.stance);
+    const once = this.onceFrame;
+    once.clear();
+    for (const a of ['fire', 'reload', 'swap', 'slot1', 'slot2'] as const) if (!this.paused && input.framePressed(a)) once.add(a);
+    // A shot out of a full sprint first lowers the pace, then fires
+    if (this.player.stance === 'tac_sprint' && input.isDown('fire')) this.preShot += dt;
+    else this.preShot = 0;
+    const n = Math.max(1, Math.ceil(dt / STEP));
+    for (let i = 0; i < n; i++) {
+      const shot = this.guns.update(dt / n, { isDown: (a) => !this.paused && input.isDown(a) && !(this.me.downed && a === 'ads'), framePressed: (a) => i === 0 && once.has(a) }, {
+        stance: this.player.stance, grounded: this.player.grounded, speed: Math.hypot(this.player.velocity.x, this.player.velocity.z), fastHands: this.me.perks.has('hands'),
+        rapidFire: this.me.perks.has('tempo') || (this.me.streak >= 8 && m.state.phase === 'live'), overdrive: this.me.streak >= 8,
+        infiniteReserve: !!this.course || this.d.cfg.mode === 'gunladder', canFire: can || (this.preShot > 0.07 && m.state.phase === 'live'),
+      });
+      if (shot) this.fire(shot);
+    }
+    if (this.guns.ads > 0.5 !== this.prevAds) {
+      this.prevAds = !this.prevAds;
+      this.stage.audio.aim(this.prevAds);
+    }
+    if (this.tut) this.tut.slot = this.guns.active;
+  }
+
+  private fire(s: Shot): void {
+    const { session, settings } = this.d;
+    const p = this.player;
+    const eye: Vec3 = [p.position.x, p.position.y + p.eyeHeight + p.stepSpringOffset, p.position.z];
+    const pitch = p.pitch + this.rig.pitch;
+    const yaw = p.yaw + this.rig.yaw;
+    const dir: Vec3 = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    const dirs = Array.from({ length: s.pellets }, () => scatter(dir, s.spreadRad, Math.random));
+    const big = ['shotgun', 'sniper', 'lmg'].includes(s.stats.base.weaponClass);
+    this.sync();
+    const fx = this.stage.fx;
+    const hands = this.stage.hands;
+    hands.fire(s.recoilV, s.recoilH, big);
+    this.stage.camera.updateMatrixWorld(true);
+    const mz = hands.muzzle(this.v);
+    fx.muzzle(mz, s.stats.suppressed, big);
+    this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
+    fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
+    this.stage.audio.shot(s.stats.base.weaponClass, s.stats.suppressed, s.tier, null);
+    if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null);
+    else {
+      // Show the shot at once; whether it hit is decided by the host
+      const targets = [...this.match.actors.values()].filter((a) => a.alive && this.match.hostile(this.me, a));
+      for (const d of dirs) {
+        const r = trace(this.stage.world, targets, this.me, eye, d, s.stats, s.tier, null);
+        this.trail(mz, r.end.p, r.end.n, r.end.s, s.tier);
+      }
+      session!.fire(eye, dirs, s.weaponId);
+    }
+    if (this.course) this.hitTargets(eye, dirs);
+    // Two thirds stay and have to be pulled down, one third settles by itself
+    p.look(s.recoilH * 0.62, s.recoilV * 0.62);
+    this.rig.kick(s.recoilV * 0.5, s.recoilH * 0.5);
+    this.rig.shake((big ? 0.16 : 0.035) * settings.shake);
+  }
+  private hitTargets(o: Vec3, dirs: Vec3[]): void {
+    const c = this.course!;
+    for (const d of dirs) {
+      const h = this.stage.world.col.raycast(...o, ...d, 200);
+      const i = c.shoot(o, d, h?.t ?? 200);
+      if (i === null) continue;
+      const p = c.targets[i].p;
+      this.stage.fx.shatter({ minX: p[0] - 0.4, maxX: p[0] + 0.4, minY: p[1] - 0.4, maxY: p[1] + 0.4, minZ: p[2] - 0.06, maxZ: p[2] + 0.06 }, 'panel', o);
+      this.stage.audio.ui('target');
+      this.stage.audio.hit('kill');
+      this.hud.hit('kill');
+      if (this.tut) this.tut.hits++;
+    }
+  }
+  private trail(from: THREE.Vector3, p: Vec3, n: Vec3, s: Surface | null, tier: number): void {
+    const fx = this.stage.fx;
+    if (this.v2.set(...p).distanceTo(from) > 3) fx.tracer(from, p, tier ? [0xffc21a, 0x4f9bff, 0xff5a2a, 0xf5f7f8][tier] : 0xffc98a);
+    if (s && s !== 'flesh') {
+      fx.impact(p, n, s, this.stage.camera.position);
+      this.stage.audio.impact(s, p);
+    }
+  }
+  private grenade(): void {
+    if (!this.me.mobile || this.me.grenades <= 0 || this.match.state.phase !== 'live' || this.replay.playing) return;
+    const c = this.stage.camera;
+    c.getWorldDirection(this.v);
+    const o = c.position;
+    const pv = this.player.velocity;
+    const p: Vec3 = [o.x + this.v.x * 0.4, o.y - 0.12, o.z + this.v.z * 0.4];
+    const v: Vec3 = [this.v.x * 17 + pv.x * 0.6, this.v.y * 17 + 3.4 + Math.max(0, pv.y * 0.3), this.v.z * 17 + pv.z * 0.6];
+    this.stage.hands.punch();
+    this.stage.audio.move('evade', 0.6);
+    if (this.match.authority) this.match.throwGrenade(this.me, p, v);
+    else {
+      this.d.session!.grenade(p, v);
+      this.me.grenades--;
+    }
+    if (this.tutorial) this.me.grenades = 2;
+  }
+  private ping(): void {
+    const c = this.stage.camera;
+    c.getWorldDirection(this.v);
+    const o = c.position;
+    const h = this.stage.world.col.raycast(o.x, o.y, o.z, this.v.x, this.v.y, this.v.z, 160);
+    const max = h?.t ?? 60;
+    let p: Vec3 = [o.x + this.v.x * max, o.y + this.v.y * max, o.z + this.v.z * max];
+    let foe = false;
+    for (const a of this.match.actors.values()) {
+      if (!a.alive || !this.match.hostile(this.me, a)) continue;
+      this.v2.set(a.x - o.x, a.y + 1 - o.y, a.z - o.z);
+      const d = this.v2.dot(this.v);
+      if (d > 0 && d < max && this.v2.addScaledVector(this.v, -d).length() < 0.9 + d * 0.02) {
+        p = [a.x, a.y + 1.9, a.z];
+        foe = true;
+      }
+    }
+    if (this.d.session) this.d.session.mark(p, foe);
+    else this.on({ t: 'ping', id: this.me.id, p, foe });
+  }
+
+  // ---- events -----------------------------------------------------------------
+
+  private cls(a: Actor | undefined): string {
+    return !a ? 'b' : a === this.me ? 'me' : a.team >= 0 && a.team === this.me.team ? 'a' : 'b';
+  }
+  private on(e: SimEvent): void {
+    const { hud, stage, me, match: m } = this;
+    const { fx, audio, cast } = stage;
+    const actor = 'id' in e && typeof e.id === 'string' ? m.actors.get(e.id) : undefined;
+    switch (e.t) {
+      case 'spawn': {
+        if (e.id === me.id) {
+          this.player.spawn(e.p[0], e.p[1], e.p[2], e.yaw);
+          if (this.pendingGear || !this.spawned || this.d.cfg.mode === 'zombies') this.equip();
+          else this.guns.refill();
+          this.pendingGear = false;
+          this.guns.select(0);
+          this.spawned = true;
+          this.stopReplay();
+          this.rig.reset();
+          this.killer = null;
+          this.watch = '';
+          hud.dead(null);
+        } else fx.dust(e.p[0], e.p[1] + 0.1, e.p[2], 4, 0xdfe6ea);
+        break;
+      }
+      case 'shot': {
+        if (e.id === me.id) {
+          if (m.authority) for (const x of e.ends) this.trail(stage.hands.muzzle(this.v), x.p, x.n, x.s, e.tier);
+          break;
+        }
+        const f = cast.get(e.id);
+        f?.fire();
+        const from = f && f.root.visible ? f.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o);
+        fx.muzzle(from, e.quiet, false);
+        audio.shot(WEAPON_DEFS[e.w].weaponClass, e.quiet, e.tier, [from.x, from.y, from.z]);
+        const c = stage.camera.position;
+        for (const x of e.ends) {
+          this.trail(from, x.p, x.n, x.s, e.tier);
+          // Bullets passing close by
+          this.v.set(x.p[0] - from.x, x.p[1] - from.y, x.p[2] - from.z);
+          const L = this.v.length();
+          const k = clamp(this.v2.copy(c).sub(from).dot(this.v) / (L * L || 1), 0, 1);
+          this.v2.copy(from).addScaledVector(this.v, k);
+          if (me.alive && this.cls(actor) === 'b' && k > 0.05 && k < 0.98 && this.v2.distanceTo(c) < 1.8) audio.whizz([this.v2.x, this.v2.y, this.v2.z]);
+        }
+        break;
+      }
+      case 'hurt': {
+        const z = actor?.kind === 'zombie';
+        cast.get(e.id)?.hit();
+        if (e.id === me.id) {
+          this.hurtFx = Math.min(1, this.hurtFx + e.dmg / 45);
+          audio.hurt(Math.min(1, e.dmg / 40));
+          const a = Math.atan2(-(e.from[0] - me.x), -(e.from[2] - me.z));
+          hud.hurt(a);
+          this.rig.flinch(Math.sin(a - this.player.yaw) * -0.02);
+          this.rig.shake(Math.min(0.3, e.dmg / 120));
+        } else fx.hit(e.at, actor ? (z ? 0x9fae6a : cast.color(actor, me)) : 0xffffff, e.head, !!z);
+        if (e.by === me.id && e.id !== me.id) {
+          hud.hit(e.head ? 'head' : 'body');
+          audio.hit(e.head ? 'head' : 'body');
+          const d = this.dmg.find((x) => x.id === e.id && x.age < 0.55);
+          if (d) {
+            d.n += e.dmg;
+            d.age = 0.12;
+            d.head ||= e.head;
+            d.p = e.at;
+          } else this.dmg.push({ id: e.id, p: e.at, n: e.dmg, head: e.head, age: 0 });
+        }
+        break;
+      }
+      case 'kill':
+        this.onKill(e, actor);
+        break;
+      case 'grenade':
+        if (e.by !== me.id) audio.move('evade', 0.5, e.p);
+        break;
+      case 'spit':
+        audio.zombie('spit', e.p);
+        break;
+      case 'boom': {
+        fx.boom(e.p, e.r, e.kind);
+        audio.boom(e.kind, e.p);
+        const d = stage.camera.position.distanceTo(this.v.set(...e.p));
+        this.rig.shake(clamp((e.r * 2.6 - d) / (e.r * 2.6), 0, 1) * (e.kind === 'spit' ? 0.25 : 0.85));
+        if (this.tut && e.kind === 'grenade') this.tut.boom = Math.hypot(e.p[0] - COURSE.circle.x, e.p[2]);
+        break;
+      }
+      case 'break': {
+        const kinds = new Set<string>();
+        for (const id of e.ids) {
+          const b = stage.world.breakables[id];
+          stage.map.hidePiece(id);
+          fx.shatter(b.box, b.kind, e.from);
+          if (!kinds.has(b.kind)) audio.breakSound(b.kind, [(b.box.minX + b.box.maxX) / 2, (b.box.minY + b.box.maxY) / 2, (b.box.minZ + b.box.maxZ) / 2]);
+          kinds.add(b.kind);
+        }
+        break;
+      }
+      case 'gate': {
+        const g = stage.world.gates.find((x) => x.def.id === e.id)?.def;
+        if (g) {
+          audio.gate([g.x, g.y + 1, g.z]);
+          fx.dust(g.x, g.y + 0.3, g.z, 8);
+        }
+        break;
+      }
+      case 'planks': {
+        const b = stage.world.barricades[e.id].def;
+        audio.planks([b.x, b.y + 1, b.z], !!e.by);
+        break;
+      }
+      case 'streak':
+        if (e.id === me.id) {
+          hud.banner(tx(`st_${e.kind}`), 'good');
+          audio.ui('streak');
+        }
+        break;
+      case 'power':
+        if (e.by) {
+          audio.ui('power');
+          hud.banner(tx(`pu_${e.kind}`), 'good');
+        }
+        break;
+      case 'grant':
+        if (e.id === me.id) this.onGrant(e);
+        break;
+      case 'deny':
+        if (e.id === me.id) {
+          audio.ui('deny');
+          hud.banner(tx(`deny_${e.why}`), 'bad');
+        }
+        break;
+      case 'limb': {
+        const f = cast.get(e.id);
+        f?.limb(e.part);
+        if (actor) for (let i = 0; i < 5; i++) fx.burst(this.v.set(actor.x, actor.y + (e.part === 'legs' ? 0.4 : e.part === 'arm' ? 1.2 : 1.65), actor.z), [0, 0.4, 0], 0x8f9782, i);
+        break;
+      }
+      case 'melee':
+        if (actor) audio.zombie('attack', [actor.x, actor.y + 1.3, actor.z], actor.size);
+        break;
+      case 'ping':
+        if (this.cls(actor) === 'b' && TEAM_MODES.has(this.d.cfg.mode)) break;
+        this.pings = this.pings.filter((x) => x.id !== e.id);
+        this.pings.push({ id: e.id, p: e.p, foe: e.foe, t: 6, name: actor?.name ?? '' });
+        audio.ui('chat');
+        break;
+      case 'chat':
+        if (this.d.session?.muted.has(e.id)) break;
+        hud.say(actor?.name ?? '', tx(`chat_${e.n}`));
+        audio.ui('chat');
+        break;
+      case 'banner':
+        this.banner(e);
+        break;
+      case 'end':
+        this.winner = { w: e.winner, won: e.won };
+        if (this.overT < 0) this.overT = 1.6;
+        break;
+    }
+  }
+  private winner: { w: string | number | null; won?: boolean } = { w: null };
+  private finished: { time: number; best: boolean } | null = null;
+
+  private onKill(e: Extract<SimEvent, { t: 'kill' }>, v: Actor | undefined): void {
+    const { me, hud, stage, match: m } = this;
+    if (!v) return;
+    const by = m.actors.get(e.by);
+    const z = v.kind === 'zombie';
+    stage.cast.die(e.id, e.dir, e.head);
+    const at: Vec3 = [v.x, v.y + 1, v.z];
+    if (z) stage.audio.zombie('die', at, v.size);
+    const how = e.w in WEAPON_DEFS ? WEAPON_DEFS[e.w as WeaponId].name.split(' ')[1] : tx(`weapon_${e.w}`);
+    if (!z) hud.feed(by ? { name: by.name, cls: this.cls(by) } : null, e.head ? `${how}, ${t('headshot')}` : how, { name: v.name, cls: this.cls(v) });
+    if (e.assists.includes(me.id)) hud.kill(t('assist'), '+50', []);
+    if (by === me && v !== me) {
+      hud.hit('kill');
+      stage.audio.hit('kill');
+      this.hold = 0.05;
+      this.guns.scavenge();
+      this.multi = this.multiT > 0 ? this.multi + 1 : 1;
+      this.multiT = z ? 1.4 : 4;
+      this.heat = 1;
+      const w = e.w as WeaponId;
+      if (w in WEAPON_DEFS) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;
+      if (e.head) this.stats.heads++;
+      const medals: string[] = [];
+      if (e.head) medals.push(t('headshot'));
+      if (this.player.stance === 'slide') {
+        this.stats.slide++;
+        medals.push(t('slide_kill'));
+      } else if (!this.player.grounded) {
+        this.stats.air++;
+        medals.push(t('air_kill'));
+      }
+      if (e.wall) medals.push(t('wallbang'));
+      if (Math.hypot(v.x - me.x, v.z - me.z) > 45) medals.push(t('longshot'));
+      if (v.id === this.nemesis) {
+        medals.push(t('revenge'));
+        this.nemesis = '';
+      }
+      if (!z && this.multi > 1) medals.push(this.multi === 2 ? t('double') : this.multi === 3 ? t('triple') : t('multi', { n: this.multi }));
+      this.stats.best = Math.max(this.stats.best, me.streak);
+      hud.kill(z ? t('kill') : v.name, `+${e.pts}`, medals.slice(0, 2));
+      this.dmg = this.dmg.filter((d) => d.id !== e.id);
+    }
+    if (v === me) {
+      this.deadT = 0;
+      this.killer = { id: by?.id ?? '', name: by?.name ?? '', w: how };
+      this.nemesis = by?.id ?? '';
+      this.camReplay = !!by && !z && by.kind !== 'zombie' && this.d.settings.killcam && !m.over;
+      this.watch = '';
+      stage.audio.hurt(1);
+      if (this.course) this.course.restart();
+    }
+  }
+  private onGrant(e: Extract<SimEvent, { t: 'grant' }>): void {
+    const g = this.guns;
+    const { audio } = this.stage;
+    if (e.cost > 0) audio.ui('buy');
+    if (e.what === 'weapon' && e.weapon) {
+      g.replaceActive(e.weapon, {});
+      return;
+    }
+    if (e.what === 'refill' || e.what === 'ammo') g.refill();
+    else if (e.what === 'overclock') {
+      g.overclock();
+      this.stage.hands.equip(g.slot, this.d.progress.camo[g.slot.id] ?? 0);
+    } else if (e.what === 'arsenal') {
+      const free = [...PRIMARY_IDS, 'raven' as const].filter((id) => !g.slots.some((s) => s.id === id));
+      g.replaceActive(free[Math.floor(Math.random() * free.length)], this.d.loadout.book);
+      this.hud.banner(g.stats.base.name.split(' ')[1], 'good');
+    } else if (e.what.startsWith('perk_')) {
+      this.me.perks.add(e.what.slice(5) as 'run');
+      this.hud.banner(tx(`use_${e.what}`).split(',')[0], 'good');
+    }
+    this.sync();
+  }
+  private banner(e: Extract<SimEvent, { t: 'banner' }>): void {
+    const { hud, me } = this;
+    const a = this.stage.audio;
+    if (e.to && e.to !== me.id) return;
+    const mode = this.d.cfg.mode;
+    let key: string = e.key;
+    let tone: 'good' | 'bad' | '' = '';
+    if (e.key === 'zone_taken' || e.key === 'round_won') {
+      const ours = e.team === me.team;
+      tone = ours ? 'good' : 'bad';
+      if (!ours) key = e.key === 'zone_taken' ? 'zone_lost' : 'round_lost';
+      a.ui(ours ? 'zone' : 'zoneLost');
+    } else if (e.key === 'go') {
+      if (mode === 'tutorial') return;
+      a.ui('go');
+    } else if (e.key === 'round') a.ui('round');
+    else if (e.key === 'lead' || e.key === 'promoted' || e.key === 'quest_done' || e.key === 'revived') {
+      tone = 'good';
+      a.ui('level');
+    } else if (e.key === 'lost_lead' || e.key === 'demoted' || e.key === 'downed') {
+      tone = 'bad';
+      a.ui('zoneLost');
+    } else if (e.key === 'boss') {
+      tone = 'bad';
+      a.zombie('roar', [me.x + 6, me.y + 2, me.z], 1.8);
+    } else if (e.key === 'train') {
+      const t0 = this.stage.world.movers.find((x) => x.def.deadly);
+      if (t0) a.train([t0.x, t0.y + 1, me.z]);
+      if (Math.abs(me.y - (t0?.y ?? 0)) > 3) return;
+    }
+    const name = e.key === 'mutator' ? tx(`mu_${e.name}`) : (e.name ?? '');
+    hud.banner(tx(`b_${key}`, { n: e.n ?? '', name, z: 'ABC'[e.n ?? 0] ?? '' }), tone);
+    if (e.key === 'promoted') a.ui('level');
+  }
+  private onCourse(e: Parameters<Parameters<Course['update']>[4]>[0]): void {
+    const { hud, stage } = this;
+    if (e.t === 'start') stage.audio.ui('go');
+    if (e.t === 'ring') {
+      stage.audio.ui('ring');
+      if (e.split !== null) hud.split(e.split);
+    }
+    if (e.t === 'finish') {
+      this.finished = { time: e.time, best: e.best };
+      this.winner = { w: null, won: true };
+      hud.banner(t('run_done'), 'good', e.best ? t('new_best') : undefined);
+      stage.audio.ui('win');
+      this.overT = 1.3;
+    }
+  }
+
+  // ---- picture ------------------------------------------------------------------
+
+  private nextWatch(): void {
+    const list = [...this.match.actors.values()].filter((a) => a.alive && a !== this.me && a.kind !== 'zombie' && (a.team === this.me.team || !TEAM_MODES.has(this.d.cfg.mode)));
+    if (!list.length) return;
+    const i = list.findIndex((a) => a.id === this.watch);
+    this.watch = list[(i + 1) % list.length].id;
+  }
+  private stopReplay(): void {
+    this.replay.stop();
+    this.camReplay = false;
+  }
+
+  private view(dt: number, vis: number): void {
+    const { stage, me, match: m } = this;
+    const s = this.d.settings;
+    const cam = stage.camera;
+    const calm = s.reducedMotion ? 0.25 : 1;
+    let hide: string | null = me.id;
+    let actors = m.actors;
+    let hands = false;
+    const fx = stage.renderer.fx;
+
+    if (me.alive && this.spawned) {
+      this.rig.update(dt, clamp(this.acc / STEP, 0, 1), this.player, {
+        fov: s.fov, speedFov: s.speedFov && !s.reducedMotion, ads: this.guns.ads, zoom: s.adsZoom ? this.guns.stats.zoom : 1 + (this.guns.stats.zoom - 1) * 0.35, tilt: s.cameraTilt * calm, shake: s.shake * calm,
+      });
+      hands = !me.downed;
+    } else {
+      this.deadT += dt;
+      if (this.camReplay && this.deadT > 0.75 && !this.replay.playing) {
+        this.camReplay = false;
+        if (this.replay.play(2.6)) stage.audio.ui('tick');
+      }
+      if (this.replay.playing) {
+        const old = this.replay.step(vis, m.actors);
+        const k = old.get(this.killer?.id ?? '');
+        if (k) {
+          actors = old;
+          hide = k.id;
+          cam.position.set(k.x, k.eyeY, k.z);
+          cam.rotation.set(k.pitch, k.yaw, 0);
+          this.rig.set(damp(this.rig.fov, k.ads ? vertical(62) : vertical(90), 12, dt));
+        }
+      } else this.deadCam(dt);
+      if (this.replay.playing === false && !me.alive) hide = null;
+    }
+    this.replay.record(m.clock, m.actors.values());
+
+    // Ghost of the best run
+    if (this.ghost && this.course) {
+      const g = this.ghost;
+      const i = this.course.time * 10;
+      const n = Math.floor(i);
+      const p = g.path;
+      const on = this.course.running && n * 3 + 5 < p.length;
+      g.a.alive = on;
+      if (on) {
+        const k = i - n;
+        const q = (o: number) => p[n * 3 + o] + (p[n * 3 + 3 + o] - p[n * 3 + o]) * k;
+        const vx = (p[n * 3 + 3] - p[n * 3]) * 10;
+        const vz = (p[n * 3 + 5] - p[n * 3 + 2]) * 10;
+        g.a.x = q(0);
+        g.a.y = q(1);
+        g.a.z = q(2);
+        g.a.vx = vx;
+        g.a.vz = vz;
+        if (Math.hypot(vx, vz) > 0.5) g.a.yaw = Math.atan2(-vx, -vz);
+        g.a.stance = Math.hypot(vx, vz) > 7 ? 'sprint' : 'stand';
+        g.a.grounded = Math.abs(p[n * 3 + 4] - p[n * 3 + 1]) < 0.12;
+      }
+      actors = new Map(actors);
+      if (on && Math.hypot(g.a.x - cam.position.x, g.a.z - cam.position.z) > 1.4) actors.set('ghost', g.a);
+    }
+    stage.cast.update(vis, actors, me, hide, cam);
+    stage.hands.root.visible = hands && !this.covered;
+    if (hands) {
+      const p = this.player;
+      stage.hands.update(vis, this.guns, { stance: p.stance, speed: Math.hypot(p.velocity.x, p.velocity.z), grounded: p.grounded, lookX: this.lastLook.x, lookY: this.lastLook.y, vy: p.velocity.y, calm, hidden: this.guns.scoped });
+    }
+    stage.props.update(vis, m, cam, stage.cast.palette, me.team, this.beacon(), this.course);
+
+    this.hurtFx = Math.max(0, this.hurtFx - dt * 1.7);
+    const low = me.alive ? clamp(1 - me.hp / (me.maxHp * 0.45), 0, 1) : 0;
+    fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
+    fx.grey = damp(fx.grey, !me.alive && !this.replay.playing ? 0.85 : low * 0.5, 5, dt);
+    fx.scope = hands && this.guns.scoped ? 1 : 0;
+    this.blur = damp(this.blur, s.reducedMotion || !me.alive ? 0 : clamp((this.player.currentSpeedKmh - 38) / 34, 0, 1), 5, dt);
+    fx.speed = this.blur;
+    if (m.state.mutator === 'fog' && stage.scene.fog instanceof THREE.Fog) stage.scene.fog.far = damp(stage.scene.fog.far, 34, 1.5, dt);
+    else if (stage.scene.fog instanceof THREE.Fog) stage.scene.fog.far = damp(stage.scene.fog.far, stage.map.preset.fogFar, 1.5, dt);
+    stage.draw(vis);
+  }
+  private deadCam(dt: number): void {
+    const cam = this.stage.camera;
+    const m = this.match;
+    if (!this.watch && this.deadT > (this.killer ? 3.4 : 1) && this.me.timer <= 0 && m.mode.respawn(m, this.me) === null) this.nextWatch();
+    const w = m.actors.get(this.watch);
+    if (w?.alive) {
+      const back = 3.1;
+      const d: Vec3 = [Math.sin(w.yaw), 0.16, Math.cos(w.yaw)];
+      const o: Vec3 = [w.x, w.y + 1.75, w.z];
+      const h = this.stage.world.col.raycast(...o, ...d, back + 0.2);
+      const l = Math.max(0.4, Math.min(back, (h?.t ?? 9) - 0.25));
+      this.v.set(o[0] + d[0] * l + Math.cos(w.yaw) * 0.45, o[1] + d[1] * l, o[2] + d[2] * l - Math.sin(w.yaw) * 0.45);
+      cam.position.lerp(this.v, 1 - Math.exp(-12 * dt));
+      cam.rotation.set(damp(cam.rotation.x, w.pitch - 0.08, 10, dt), cam.rotation.y + wrapAngle(w.yaw - cam.rotation.y) * (1 - Math.exp(-10 * dt)), 0);
+      this.rig.set(damp(this.rig.fov, vertical(90), 6, dt));
+      return;
+    }
+    this.watch = '';
+    // Rise out of the body and look at whoever did it
+    const k = m.actors.get(this.killer?.id ?? '');
+    this.v.set(this.me.x, this.me.y + Math.min(3.4, 1.6 + this.deadT * 1.5), this.me.z);
+    if (!this.spawned) {
+      const p = this.stage.world.def.previewCamera;
+      this.v.set(p.radius, p.height, 0);
+      cam.position.copy(this.v);
+      cam.rotation.set(-0.5, Math.PI / 2, 0);
+      return;
+    }
+    const roof = this.stage.world.col.raycast(this.me.x, this.me.y + 1, this.me.z, 0, 1, 0, 3);
+    if (roof) this.v.y = Math.min(this.v.y, this.me.y + 1 + roof.t - 0.3);
+    cam.position.lerp(this.v, 1 - Math.exp(-6 * dt));
+    if (k) {
+      const y = Math.atan2(-(k.x - cam.position.x), -(k.z - cam.position.z));
+      const x = Math.atan2(k.y + 1.2 - cam.position.y, Math.hypot(k.x - cam.position.x, k.z - cam.position.z));
+      cam.rotation.set(damp(cam.rotation.x, x, 5, dt), cam.rotation.y + wrapAngle(y - cam.rotation.y) * (1 - Math.exp(-5 * dt)), damp(cam.rotation.z, 0, 6, dt));
+    }
+  }
+  private beacon(): { p: [number, number, number]; r: number } | null {
+    const q = this.match.state.quest;
+    if (q?.at) return { p: [...q.at], r: q.key === 'fuse' ? 0.7 : 4.2 };
+    if (this.tutorial) {
+      const x = this.tutorial.beacon;
+      if (x !== null) return { p: [x, 0.02, 0], r: 1.1 };
+      if (this.tutorial.showCircle) return { p: [COURSE.circle.x, 0.02, 0], r: 3 };
+    }
+    return null;
+  }
+
+  // ---- sound ----------------------------------------------------------------------
+
+  private sounds(dt: number): void {
+    const { stage, me, match: m } = this;
+    const a = stage.audio;
+    const p = this.player;
+    const kmh = me.alive && !this.paused ? p.currentSpeedKmh : 0;
+    a.motion(kmh, me.alive && p.stance === 'slide' && p.grounded, p.surface);
+    if (me.alive && p.grounded && p.stance !== 'slide' && kmh > 5) {
+      this.stepD += (kmh / 3.6) * dt;
+      if (this.stepD > (kmh > 26 ? 2.5 : 2)) {
+        this.stepD = 0;
+        a.step(p.surface, null, kmh > 26 ? 1 : 0.65);
+      }
+    }
+    const c = stage.camera.position;
+    for (const o of m.actors.values()) {
+      if (o === me || !o.alive || !o.grounded) continue;
+      const v = Math.hypot(o.vx, o.vz);
+      if (v < 1.5) continue;
+      const d = (this.others.get(o.id) ?? 0) + v * dt;
+      if (d > 2.3) {
+        this.others.set(o.id, 0);
+        if (Math.hypot(o.x - c.x, o.z - c.z) < 26) a.step('concrete', [o.x, o.y, o.z], o.kind === 'zombie' ? o.size * 0.8 : v > 7 ? 1 : 0.6);
+      } else this.others.set(o.id, d);
+    }
+    this.groanT -= dt;
+    if (this.groanT < 0) {
+      this.groanT = 0.7 + Math.random() * 1.5;
+      const z = [...m.actors.values()].filter((o) => o.kind === 'zombie' && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 24);
+      const o = z[Math.floor(Math.random() * z.length)];
+      if (o) a.zombie(o.zombie === 'boss' ? 'roar' : 'groan', [o.x, o.y + 1.4, o.z], o.size);
+    }
+    if (me.alive && me.hp < me.maxHp * 0.35) a.heart(me.hp / me.maxHp);
+    this.heat = Math.max(0, this.heat - dt * 0.12);
+    if (me.sinceShot < 1 || me.sinceHurt < 1.5) this.heat = Math.min(1, this.heat + dt * 0.7);
+    a.music?.set(this.d.cfg.mode === 'zombies' ? 'night' : 'match');
+    a.music?.intensity(this.done ? 0 : m.state.timeLeft > 0 && m.state.timeLeft < 60 ? Math.max(0.75, this.heat) : this.heat);
+  }
+
+  // ---- display ----------------------------------------------------------------------
+
+  private show(dt: number): void {
+    const { hud, me, match: m, guns: g } = this;
+    const { settings: s, input } = this.d;
+    const st = m.state;
+    this.multiT -= dt;
+    const slot = g.slot;
+    const st2 = g.stats;
+    const crossOn = me.alive && !this.replay.playing && g.ads < 0.45 && !g.reloading;
+    const px = (deg: number) => (Math.tan((deg * Math.PI) / 180) / Math.tan((this.rig.fov * Math.PI) / 360)) * innerHeight * 0.5;
+    const move = this.player.currentSpeedKmh / 30;
+    hud.frame({
+      hp: me.alive ? me.hp : 0, maxHp: me.maxHp, grenades: me.grenades, evade: 1 - this.player.evadeCooldown / this.player.evadeMaxCooldown,
+      mag: slot.mag, cap: g.magCap(slot), reserve: this.course || this.d.cfg.mode === 'gunladder' ? Infinity : slot.reserve, gun: st2.base.name.split(' ')[1], tier: slot.tier,
+      kmh: me.alive ? this.player.currentSpeedKmh : 0, gap: s.crosshair === 'static' ? 7 : clamp(4 + px(st2.hipDeg + g.bloom) * 0.62 + move * 4 + (this.player.grounded ? 0 : 6), 5, 90), crossOn, foe: crossOn && this.aimedAt(),
+      scoped: me.alive && g.scoped, points: this.d.cfg.mode === 'zombies' ? me.points : null, fps: s.showFps ? this.stage.renderer.stats.fps : null,
+    }, this.stage.camera.rotation.y, dt);
+
+    // Countdown and death
+    const cd = st.phase === 'countdown' && this.d.cfg.mode !== 'tutorial' ? Math.ceil(st.countdown) : 0;
+    if (cd !== this.lastCd) {
+      this.lastCd = cd;
+      hud.countdown(cd > 0 && cd < 4 ? String(cd) : '');
+      if (cd > 0 && cd < 4) this.stage.audio.ui('tick');
+    }
+    const pad = input.device === 'pad';
+    if (!me.alive && this.spawned && !this.done && this.overT < 0) {
+      const w = m.actors.get(this.watch);
+      const title = w ? t('spectate', { name: w.name }) : this.killer?.name ? t('killed_by', { name: this.killer.name }) : (this.killer?.w ?? '');
+      const wait = m.authority ? me.timer : Math.max(0, 3 - this.deadT);
+      const none = m.mode.respawn(m, me) === null;
+      hud.dead({ title, line: this.replay.playing ? `${keyFor(s.bindings, 'skip', pad)} ${t('skip_cam')}` : none ? t('wait_round') : t('back_in', { n: Math.max(1, Math.ceil(wait)) }) });
+    } else if (me.downed) hud.dead({ title: t('b_downed', { name: me.name }), line: m.people().some((a) => a !== me && a.mobile) ? t('wait_help') : t('self_revive') });
+    else hud.dead(null);
+
+    this.score();
+    this.objective(pad);
+    this.markers(dt);
+    this.radarT -= dt;
+    if (this.radarT <= 0) {
+      this.radarT = 0.045;
+      this.radar();
+    }
+    if (input.isDown('scores')) {
+      this.boardT -= dt;
+      if (this.boardT <= 0) {
+        this.boardT = 0.4;
+        hud.board({ title: `${tx(`m_${this.d.cfg.mode}`)}, ${tx(`map_${this.d.cfg.mapId}`)}`, ...this.table() });
+      }
+    }
+    if (st.phase === 'live') this.stats.live += dt;
+    if (this.tutorial && this.tut) this.lesson(pad);
+  }
+  private lastCd = -1;
+
+  private aimedAt(): boolean {
+    const c = this.stage.camera;
+    c.getWorldDirection(this.v);
+    const o = c.position;
+    for (const a of this.match.actors.values()) {
+      if (!a.alive || !this.match.hostile(this.me, a)) continue;
+      this.v2.set(a.x - o.x, a.y + a.height * 0.55 - o.y, a.z - o.z);
+      const d = this.v2.dot(this.v);
+      if (d < 0 || d > 70) continue;
+      const y = Math.abs(this.v2.y - this.v.y * d);
+      const h = Math.hypot(this.v2.x - this.v.x * d, this.v2.z - this.v.z * d);
+      if (h < 0.4 && y < a.height * 0.5 && this.stage.world.col.canSee(o.x, o.y, o.z, a.x, a.y + a.height * 0.6, a.z)) return true;
+    }
+    return false;
+  }
+
+  private score(): void {
+    const { hud, me, match: m } = this;
+    const st = m.state;
+    const mode = this.d.cfg.mode;
+    const pal = this.stage.cast.palette;
+    let line: ScoreLine | null = null;
+    if (mode === 'zombies') {
+      const fx = st.effects;
+      const sub = [
+        st.waitNext && st.waitNext > 0.1 ? t('next_wave', { n: Math.ceil(st.waitNext) }) : t('left', { n: st.left ?? 0 }),
+        st.mutator && tx(`mu_${st.mutator}`), fx && fx.double > 0 && `${t('pu_double')} ${Math.ceil(fx.double)}`, fx && fx.instakill > 0 && `${t('pu_instakill')} ${Math.ceil(fx.instakill)}`,
+      ].filter(Boolean).join('   ');
+      hud.night(t('b_round', { n: st.round }), sub);
+      return;
+    }
+    if (TEAM_MODES.has(mode)) {
+      const us = me.team === 1 ? 1 : 0;
+      const [a, b] = [st.teams[us], st.teams[1 - us]];
+      line = { a, b, ka: a / st.limit, kb: b / st.limit };
+      if (mode === 'elimination') {
+        const n = [0, 0];
+        for (const x of m.actors.values()) if (x.alive && x.team >= 0 && x.team < 2) n[x.team]++;
+        line.sub = `${n[us]} : ${n[1 - us]}`;
+      }
+      if (st.zones) line.zones = st.zones.map((z, i) => {
+        const to = z.k < 0 ? 0 : 1;
+        const c = (team: number) => (team === me.team ? hex(pal.ally) : hex(pal.foe));
+        return { label: 'ABC'[i], v: Math.abs(z.k), color: c(to), fill: z.owner < 0 ? 'rgb(20 32 43/.85)' : c(z.owner) };
+      });
+    } else if (mode === 'ffa' || mode === 'duel' || mode === 'gunladder') {
+      let top = 0;
+      for (const a of m.actors.values()) if (a !== me) top = Math.max(top, a.score);
+      line = { a: me.score, b: top, ka: me.score / st.limit, kb: top / st.limit };
+    }
+    hud.scoreLine(line, st);
+  }
+
+  private objective(pad: boolean): void {
+    const { hud, me, match: m } = this;
+    const s = this.d.settings;
+    const st = m.state;
+    const c = this.course;
+    if (this.d.cfg.mode === 'parcours' && c) {
+      hud.runInfo(c.time, c.running || c.done
+        ? `${t('run_rings')} ${c.next}/${c.rings.length}   ${t('run_targets')} ${c.targets.length - c.left}/${c.targets.length}`
+        : t('run_start'));
+      hud.objective(c.running ? `${keyFor(s.bindings, 'skip', pad)} ${t('restart_run')}` : t('run_penalty', { n: MISS_PENALTY }), 0);
+      return;
+    }
+    const q = st.quest;
+    hud.objective(q && q.key !== 'done' ? tx(`q_${q.key}`, { n: q.step + 1 }) : null, q?.k ?? 0);
+
+    let p: Prompt | null = null;
+    if (this.d.cfg.mode === 'zombies' && me.mobile && !this.replay.playing) {
+      const w = this.stage.world;
+      const near = (x: { x: number; y: number; z: number }, r: number) => Math.hypot(me.x - x.x, me.z - x.z) < r && Math.abs(me.y - x.y) < 2;
+      const held = m.useHeld.get(me.id) ?? (this.useDown ? 0.1 : 0);
+      const down = m.people().find((o) => o !== me && o.downed && near(o, 2.2));
+      const board = w.barricades.find((b) => b.planks < MAX_PLANKS && near(b.def, b.def.w / 2 + 1.2));
+      const gate = w.gates.find((g) => !g.open && near(g.def, Math.max(g.def.w, g.def.d) / 2 + 1.6));
+      const sta = w.def.zombieStations.find((x) => near(x, USE_RANGE));
+      const key = keyFor(s.bindings, 'use', pad);
+      const cost = (n: number) => ({ cost: n, poor: me.points < n });
+      if (down) p = { key, label: t('use_revive', { name: down.name }), hold: true, k: clamp(held / 2.4, 0, 1) };
+      else if (q?.key === 'fuse' && q.at && near({ x: q.at[0], y: q.at[1], z: q.at[2] }, 2.4)) p = { key, label: t('use_fuse'), hold: true, k: q.k };
+      else if (board) p = { key, label: t('use_repair'), hold: true, k: clamp(held / 0.55, 0, 1) };
+      else if (gate) p = { key, label: t('use_gate'), k: 0, ...cost(gate.def.cost) };
+      else if (sta) p = { key, label: tx(`use_${sta.kind}`), k: 0, ...cost(this.price(sta)) };
+    }
+    if (!p && me.alive && !this.guns.reloading && this.guns.slot.mag <= this.guns.magCap(this.guns.slot) * 0.2 && this.guns.slot.reserve > 0 && this.match.state.phase === 'live') p = { key: keyFor(s.bindings, 'reload', pad), label: t('reload_hint'), k: 0 };
+    hud.prompt(p);
+  }
+  private price(s: ZombieStationDef): number {
+    return s.kind === 'overclock' ? overclockCost(this.guns.slot.tier) : STATION_COST[s.kind];
+  }
+  private lesson(pad: boolean): void {
+    const T = this.tutorial!;
+    const s = this.tut!;
+    const p = this.player;
+    s.x = p.position.x;
+    s.y = p.position.y;
+    s.z = p.position.z;
+    s.stance = p.stance;
+    if (T.update(s)) {
+      this.stage.audio.ui(T.finished ? 'win' : 'ring');
+      if (T.finished) {
+        this.winner = { w: null, won: true };
+        this.overT = 2.4;
+      }
+    }
+    this.hud.tip({ text: tx(T.tip), keys: T.keys.map((k) => keyFor(this.d.settings.bindings, k, pad)) });
+    if (!T.finished) this.hud.objective(`${keyFor(this.d.settings.bindings, 'skip', pad)} ${t('tut_skip')}`, 0);
+  }
+
+  private project(x: number, y: number, z: number, edge: boolean): { x: number; y: number; on: boolean } | null {
+    const c = this.stage.camera;
+    this.v.set(x, y, z).applyMatrix4(c.matrixWorldInverse);
+    const behind = this.v.z > -0.1;
+    this.v.applyMatrix4(c.projectionMatrix);
+    let nx = this.v.x;
+    let ny = this.v.y;
+    const on = !behind && Math.abs(nx) < 1 && Math.abs(ny) < 1;
+    if (!on) {
+      if (!edge) return null;
+      if (behind) {
+        nx = -nx;
+        ny = -Math.abs(ny) - 0.3;
+      }
+      const k = Math.max(Math.abs(nx) / 0.92, Math.abs(ny) / 0.82, 1e-3);
+      nx /= k;
+      ny /= k;
+    }
+    return { x: (nx * 0.5 + 0.5) * innerWidth, y: (-ny * 0.5 + 0.5) * innerHeight, on };
+  }
+  private markers(dt: number): void {
+    const out: Mark[] = [];
+    const { me, match: m } = this;
+    const cam = this.stage.camera.position;
+    const pal = this.stage.cast.palette;
+    if (!this.replay.playing && !this.done) {
+      const team = TEAM_MODES.has(this.d.cfg.mode) || this.d.cfg.mode === 'zombies';
+      for (const a of m.actors.values()) {
+        if (a === me || !a.alive || a.kind === 'zombie') continue;
+        const mate = team && a.team === me.team;
+        if (!mate) continue;
+        const p = this.project(a.x, a.y + a.height + 0.45, a.z, a.downed);
+        if (!p) continue;
+        const d = Math.hypot(a.x - cam.x, a.z - cam.z);
+        out.push({ id: `a${a.id}`, cls: a.downed ? 'down' : 'mate', text: d < 26 || a.downed ? a.name : '', x: p.x, y: p.y, alpha: Math.hypot(p.x - innerWidth / 2, p.y - innerHeight / 2) < 90 && !a.downed ? 0.35 : 1 });
+      }
+      m.world.def.zones.forEach((z, i) => {
+        const s = m.state.zones?.[i];
+        if (!s) return;
+        const p = this.project(z.x, z.y + 2.6, z.z, true);
+        if (p) out.push({ id: `z${i}`, cls: 'z', text: 'ABC'[i], x: p.x, y: p.y, color: s.owner < 0 ? '#f5f7f8' : s.owner === me.team ? hex(pal.ally) : hex(pal.foe), alpha: Math.hypot(p.x - innerWidth / 2, p.y - innerHeight / 2) < 80 ? 0.35 : 0.95 });
+      });
+      const at = m.state.quest?.at ?? (this.course && this.d.cfg.mode === 'parcours' && !this.course.done ? this.course.rings[this.course.next] : null);
+      if (at) {
+        const d = Math.hypot(at[0] - cam.x, at[2] - cam.z);
+        const p = d > 4 ? this.project(at[0], at[1] + (this.course ? 0 : 2.3), at[2], true) : null;
+        if (p) out.push({ id: 'job', cls: 'ping', text: `${Math.round(d)} m`, x: p.x, y: p.y, alpha: 0.95 });
+      }
+    }
+    for (const q of [...this.pings]) {
+      q.t -= dt;
+      if (q.t <= 0) this.pings.splice(this.pings.indexOf(q), 1);
+      const p = this.project(...q.p, true);
+      if (p) out.push({ id: `p${q.id}`, cls: q.foe ? 'foe' : 'ping', text: `${Math.round(Math.hypot(q.p[0] - cam.x, q.p[2] - cam.z))} m`, x: p.x, y: p.y, alpha: Math.min(1, q.t) });
+    }
+    this.dmg = this.dmg.filter((d) => (d.age += dt) < 0.8);
+    this.dmg.forEach((d) => {
+      const p = this.project(d.p[0], d.p[1] + 0.25 + d.age * 0.5, d.p[2], false);
+      if (p) out.push({ id: `d${d.id}`, cls: d.head ? 'dmg head' : 'dmg', text: String(d.n), x: p.x + 34, y: p.y - 14, alpha: clamp((0.8 - d.age) * 4, 0, 1) });
+    });
+    this.hud.setMarks(out);
+  }
+
+  private radar(): void {
+    const { me, match: m, hud } = this;
+    const c = this.stage.camera;
+    const x = me.alive ? me.x : c.position.x;
+    const z = me.alive ? me.z : c.position.z;
+    const y = me.alive ? me.y : c.position.y - 1.6;
+    const pal = this.stage.cast.palette;
+    const b: Blip[] = [];
+    if (this.d.cfg.mode === 'zombies') for (const s of m.world.def.zombieStations) b.push({ x: s.x, z: s.z, dy: s.y - y, kind: 'station' });
+    m.world.def.zones.forEach((q, i) => {
+      const s = m.state.zones?.[i];
+      if (s) b.push({ x: q.x, z: q.z, dy: q.y - y, kind: 'zone', label: 'ABC'[i], color: s.owner < 0 ? '#46586a' : s.owner === me.team ? hex(pal.ally) : hex(pal.foe) });
+    });
+    for (const a of m.actors.values()) {
+      if (a === me || !a.alive) continue;
+      if (!m.hostile(me, a)) b.push({ x: a.x, z: a.z, dy: a.y - y, kind: 'ally', yaw: a.yaw });
+      else if (a.marked > 0 || (a.kind === 'zombie' && Math.hypot(a.x - x, a.z - z) < 30)) b.push({ x: a.x, z: a.z, dy: a.y - y, kind: 'foe' });
+    }
+    const q = m.state.quest?.at ?? (this.course && !this.course.done && this.course.rings.length ? this.course.rings[this.course.next] : null);
+    if (q) b.push({ x: q[0], z: q[2], dy: q[1] - y, kind: 'job' });
+    for (const p of this.pings) b.push({ x: p.p[0], z: p.p[2], dy: 0, kind: p.foe ? 'foe' : 'ping' });
+    hud.drawRadar(x, z, c.rotation.y, b, { ally: hex(pal.ally), foe: hex(pal.foe) });
+  }
+
+  table(): { head: string[]; rows: BoardRow[] } {
+    const m = this.match;
+    const team = TEAM_MODES.has(this.d.cfg.mode);
+    const z = this.d.cfg.mode === 'zombies';
+    const ping = (id: string) => this.d.session?.members.find((x) => x.id === id)?.ping ?? 0;
+    const list = [...m.actors.values()].filter((a) => a.kind !== 'zombie')
+      .sort((a, b) => (team ? (a.team === this.me.team ? 0 : 1) - (b.team === this.me.team ? 0 : 1) : 0) || b.score - a.score || b.kills - a.kills);
+    return {
+      head: [t('s_name'), z ? t('cost', { n: '' }).trim() : t('s_score'), t('s_kills'), t('s_deaths'), t('s_assists'), ...(this.d.session ? [t('s_ping')] : [])],
+      rows: list.map((a) => ({ name: a.name, me: a === this.me, cells: [z ? fmt(a.points) : a.score, a.kills, a.deaths, a.assists, ...(this.d.session ? [a.kind === 'bot' ? 'Bot' : ping(a.id) || '–'] : [])], side: team ? (a.team === this.me.team ? 'a' : 'b') : undefined })),
+    };
+  }
+
+  // ---- end --------------------------------------------------------------------------
+
+  private end(): void {
+    this.done = true;
+    const { me, d } = this;
+    const mode = d.cfg.mode;
+    const w = this.winner;
+    const won = w.won ?? (typeof w.w === 'number' ? w.w === me.team : w.w === me.id);
+    this.stage.audio.ui(won ? 'win' : 'lose');
+    this.d.input.active = false;
+    d.onOver({
+      map: d.cfg.mapId, mode, kills: me.kills, deaths: me.deaths, assists: me.assists, heads: this.stats.heads, shots: me.shots, hits: me.hits, won, seconds: this.stats.live, bestStreak: this.stats.best, topSpeed: this.player.topSpeedKmh,
+      round: mode === 'zombies' ? this.match.state.round : 0, slideKills: this.stats.slide, airKills: this.stats.air, weaponKills: this.stats.weapons,
+      winner: w.w, draw: w.w === null && w.won === undefined, escaped: mode === 'zombies' && !!w.won, time: this.finished?.time ?? null, best: this.finished?.best ?? false, ghost: this.finished?.best ? (this.course?.record ?? null) : null,
+    });
+  }
+  /** Saves the best run of a normal course or the course of the day. */
+  static saveRun(p: Progress, r: PlayResult, daily: number | null): void {
+    if (r.time === null || !r.best) return;
+    if (daily !== null) p.dailyRun = { day: daily, time: r.time };
+    else {
+      const m: MapTimes = (p.maps[r.map] ??= { parcours: null, round: 0, kills: 0 });
+      m.parcours = r.time;
+      if (r.ghost) m.ghost = r.ghost;
+    }
+  }
+  dispose(): void {
+    this.hud.show(false);
+    this.hud.reset();
+    this.stage.cast.clear();
+    this.stage.props.clear();
+    this.stage.fx.clear();
+    this.stage.hands.root.visible = false;
+    this.stage.audio.motion(0, false, 'concrete');
+    this.stage.audio.onCaption = undefined;
+    Object.assign(this.stage.renderer.fx, { hurt: 0, grey: 0, scope: 0, speed: 0 });
+  }
+}
+
+/** Input of someone who may not move yet. */
+const STILL = { moveX: 0, moveY: 0, isDown: () => false, stepPressed: () => false, hasBufferedJump: () => false, consumeBufferedJump: () => {} };
