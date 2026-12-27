@@ -1,0 +1,10 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "velocity",
+  "compatibility_date": "2026-12-01",
+  // Files only, no code runs on the server
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "velocity.maximilianauer.at", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+}
