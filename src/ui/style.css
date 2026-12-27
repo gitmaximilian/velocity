@@ -101,7 +101,7 @@ button {
   background: rgb(20 32 43 / 0.93);
 }
 .menu.gear::before {
-  background: linear-gradient(90deg, rgb(20 32 43 / 0.95) 0 20%, rgb(20 32 43 / 0.5) 34% 60%, rgb(20 32 43 / 0.95) 72%);
+  background: linear-gradient(90deg, rgb(20 32 43 / 0.95) 0 20%, rgb(20 32 43 / 0.28) 34% 60%, rgb(20 32 43 / 0.95) 72%);
 }
 .top {
   display: flex;

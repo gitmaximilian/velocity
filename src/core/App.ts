@@ -270,6 +270,9 @@ export class App implements MenuHost {
       this.pause();
       return;
     }
+    // Weapons are judged in daylight
+    if (s === 'loadout') this.stage.setTime('day');
+    else this.preview(true);
     this.showGun(s === 'loadout');
   }
   private showGun(on = this.menu.screen === 'loadout' && !this.menu.el.hidden): void {
