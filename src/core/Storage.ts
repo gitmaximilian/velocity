@@ -1,4 +1,4 @@
-import { WEAPON_ORDER, defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { WEAPON_ORDER, defaultAttachments } from '../weapons/WeaponDefs';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
 import { cleanGun, cleanPicks, defaultClasses, type ClassSlot, type Kit } from '../weapons/Kit';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
