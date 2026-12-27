@@ -1,5 +1,5 @@
 import type { Pt } from './Mesher';
-import { BRASS, CHALK, INK, METAL, POLY, STEEL, type Gun, type Spec } from './Gun';
+import { BRASS, CHALK, INK, METAL, POLY, STEEL, TRITIUM, type Gun, type Spec } from './Gun';
 
 /** Frame, slide and magazine shared by the self-loading pistols. */
 function pistol(g: Gun, l: number, slide: Pt[], name: string, o: { guard?: Pt[]; mag: number; p: typeof POLY; w: number }): Spec['grip'] {
@@ -67,6 +67,54 @@ export function finch(g: Gun): Spec {
     mag: [-0.03, -0.1],
     sight: -0.025,
     iron: [-0.046, 0.132, 0.008],
+    eject: [0.016, 0.046, 0.05],
+    throw: 0.034,
+  };
+}
+
+/** Long, quiet and flat: the silencer is part of the gun and closes flush with the slide. */
+export function nightjar(g: Gun): Spec {
+  Object.assign(g, { a: { ...g.a, muzzle: 'none' } });
+  const w = 0.029;
+  const grip = pistol(
+    g,
+    0.215,
+    [
+      [-0.062, 0.022],
+      [-0.066, 0.034, 0.004],
+      [-0.054, 0.053, 0.005],
+      [0.106, 0.053, 0.002],
+      [0.098, 0.022],
+    ],
+    'N-1',
+    { mag: 0.012, p: g.skin, w }
+  );
+  g.prof(
+    INK,
+    [
+      [0.101, 0.02],
+      [0.109, 0.053, 0.002],
+      [0.222, 0.053, 0.007],
+      [0.23, 0.044, 0.004],
+      [0.224, 0.02, 0.005],
+    ],
+    w,
+    { bevel: 0.0045, steps: 2 }
+  );
+  // One line of light along each side, a clean cut above it
+  for (const s of [-1, 1]) g.box(TRITIUM, (s * w) / 2, 0.034, 0.166, 0.0012, 0.0018, 0.088, { bevel: 0 });
+  g.slots(0.13, 0.205, 0.045, 0.004, w / 2, 5, 0.0015, METAL);
+  return {
+    kind: 'pistol',
+    bore: 0.037,
+    top: 0.0535,
+    rail: null,
+    barrel: [0.12, 0.231, 0.0066],
+    grip,
+    fore: [-0.02, -0.045, 0.034, 0.05],
+    mag: [-0.03, -0.1],
+    sight: -0.025,
+    iron: [-0.046, 0.21, 0.008],
     eject: [0.016, 0.046, 0.05],
     throw: 0.034,
   };

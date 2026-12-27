@@ -339,6 +339,34 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.05,
     accent: 0x20242a,
   },
+  /** Made for fun: silent, and any hit to the head ends it. */
+  nightjar: {
+    id: 'nightjar',
+    name: 'N-1 Nightjar',
+    weaponClass: 'pistol',
+    slot: 'secondary',
+    fireMode: 'semi',
+    rpm: 420,
+    magSize: 16,
+    reserveMags: 6,
+    damage: 58,
+    headMult: 4,
+    pellets: 1,
+    adsMs: 90,
+    reloadSec: 1.15,
+    recoilV: 0.005,
+    recoilH: 0.0018,
+    pattern: FLAT,
+    hipDeg: 1.1,
+    adsDeg: 0.08,
+    moveMult: 1.16,
+    range: 40,
+    minMult: 0.8,
+    penetration: 2,
+    muzzleVelocity: 420,
+    inertia: 0.05,
+    accent: 0x20242a,
+  },
   raven: {
     id: 'raven',
     name: 'RV-6 Raven',
@@ -633,6 +661,7 @@ export const WEAPON_ORDER: WeaponId[] = [
   'fang',
   'jay',
   'stub',
+  'nightjar',
 ];
 export const PRIMARY_IDS = WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'primary');
 /** Whoever wants to may carry a sidearm in the first place as well. */

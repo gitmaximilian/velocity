@@ -56,11 +56,13 @@ Speed is something you build up, not something you switch on. The training cours
 
 Jump can be put on the mouse wheel in the settings.
 
+Press `H` for a vision pulse: for a few seconds it shows every enemy within 40 metres through walls. It is ready again after 14 seconds.
+
 ## What is inside
 
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
 - Six maps and a training course, each by day, at dusk and at night, plus a map editor
-- 21 guns with six part slots, seven sights for every one of them (from a dot without zoom to thermal), and sidearms that can carry a whole match
+- 22 guns with six part slots, seven sights for every one of them (from a dot without zoom to thermal), and sidearms that can carry a whole match
 - Five classes with two guns, throwables, perks and three scorestreaks each
 - Eight scorestreaks: radar, jammer, resupply, sentry, airstrike, wingman, overdrive, gunship
 - English and German, colour modes, subtitles, less motion, FPS counter, target frame rate

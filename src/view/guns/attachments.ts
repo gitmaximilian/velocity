@@ -1,5 +1,5 @@
 import type { Pt } from './Mesher';
-import { BRIGHT, FOG, INK, LENS, METAL, POLY, STEEL, TRITIUM, type Gun, type Spec } from './Gun';
+import { BRASS, BRIGHT, FOG, INK, LENS, METAL, POLY, STEEL, TRITIUM, type Gun, type Spec } from './Gun';
 
 /** Barrel with muzzle device. Returns the distance of the muzzle. */
 export function barrel(g: Gun, s: Spec, pistol: boolean): number {
@@ -156,37 +156,32 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
   if (!s.rail) g.box(POLY, 0, s.top + 0.002, f, 0.0215, 0.006, pistol ? 0.044 : 0.07, { bevel: 0.0015 });
   const seat = s.rail ? base : s.top + 0.004;
   if (kind === 'lv') {
-    // A base as flat as possible and a thin open frame
-    const y = seat + 0.0195;
-    g.box(POLY, 0, seat + 0.0022, f + 0.002, 0.026, 0.0045, 0.036, { bevel: 0.0014 });
-    g.box(g.skin, 0, seat + 0.0052, f + 0.012, 0.02, 0.0024, 0.012, { bevel: 0.0008 });
+    // Open to the top: a low cradle, two slim posts and a small emitter, the dot floats between them
+    const y = seat + 0.0235;
+    g.box(POLY, 0, seat + 0.002, f + 0.004, 0.03, 0.004, 0.04, { bevel: 0.0014 });
     g.slab(
       METAL,
       [
-        [-0.0182, seat + 0.003],
-        [0.0182, seat + 0.003],
-        [0.0182, y + 0.009, 0.006],
-        [0.0118, y + 0.0142, 0.006],
-        [-0.0118, y + 0.0142, 0.006],
-        [-0.0182, y + 0.009, 0.006],
+        [-0.0215, seat + 0.0025, 0.002],
+        [0.0215, seat + 0.0025, 0.002],
+        [0.0215, seat + 0.0115],
+        [0.0185, seat + 0.0115],
+        [0.0135, seat + 0.0062, 0.004],
+        [-0.0135, seat + 0.0062, 0.004],
+        [-0.0185, seat + 0.0115],
+        [-0.0215, seat + 0.0115],
       ],
-      f - 0.006,
-      f + 0.001,
-      {
-        bevel: 0.0008,
-        holes: [
-          [
-            [-0.0166, y - 0.0125, 0.002],
-            [0.0166, y - 0.0125, 0.002],
-            [0.0166, y + 0.0084, 0.005],
-            [0.011, y + 0.0126, 0.005],
-            [-0.011, y + 0.0126, 0.005],
-            [-0.0166, y + 0.0084, 0.005],
-          ],
-        ],
-      }
+      f - 0.007,
+      f + 0.003,
+      { bevel: 0.0008 }
     );
-    return { y, f: f - 0.002, glass: [0.0166, 0.0124] };
+    for (const s of [-1, 1]) {
+      g.box(METAL, s * 0.02, (seat + 0.009 + y + 0.003) / 2, f - 0.002, 0.0026, y - seat - 0.006, 0.0075, { bevel: 0.001 });
+      g.box(BRASS, s * 0.0085, seat + 0.0046, f - 0.0172, 0.0016, 0.0034, 0.0012, { bevel: 0 });
+    }
+    g.box(INK, 0, seat + 0.0085, f + 0.008, 0.015, 0.008, 0.013, { bevel: 0.0014 });
+    g.box(LENS, 0, seat + 0.0092, f + 0.0012, 0.0085, 0.0038, 0.001, { bevel: 0 });
+    return { y, f: f - 0.002, glass: [0.0185, 0.0115] };
   }
   if (kind === 'thermal') {
     // A closed box with a wide lens in front and a small screen behind

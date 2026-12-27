@@ -5,7 +5,7 @@ import type { ModeState, SimEvent } from '../sim/events';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 

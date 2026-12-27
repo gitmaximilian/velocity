@@ -311,6 +311,7 @@ export class Match {
   ): void {
     if (!v.mobile || v.shield > 0 || this.over || this.state.phase === 'countdown') return;
     const s = this.state;
+    if (w === 'nightjar' && head && v.zombie !== 'boss') dmg = Math.max(dmg, v.hp);
     if (v.kind === 'zombie') {
       if (s.effects && s.effects.instakill > 0 && v.zombie !== 'boss') dmg = v.hp;
       if (s.mutator === 'headhunter') dmg *= head ? 1.6 : 0.6;

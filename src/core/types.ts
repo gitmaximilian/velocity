@@ -10,6 +10,7 @@ export type WeaponId =
   | 'mule'
   | 'rook'
   | 'finch'
+  | 'nightjar'
   | 'raven'
   | 'lynx'
   | 'sable'

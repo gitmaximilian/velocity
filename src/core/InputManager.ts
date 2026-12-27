@@ -7,6 +7,7 @@ export type Action =
   | 'slide'
   | 'dive'
   | 'evade'
+  | 'pulse'
   | 'sprint'
   | 'fire'
   | 'ads'
@@ -44,6 +45,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   slide: ['KeyC', 'ControlLeft', 'Pad1'],
   dive: ['AltLeft', 'KeyZ', 'Pad13'],
   evade: ['KeyE', 'Pad4'],
+  pulse: ['KeyH'],
   sprint: ['ShiftLeft', 'Pad10'],
   fire: ['Mouse0', 'Pad7'],
   ads: ['Mouse2', 'Pad6'],

@@ -184,6 +184,7 @@ const body: Recipes = {
       .noise(0.05, 0.09, 850, 600, 0.2, { attack: 0.02 })
   ),
   dive: signal(0.4, -18, (s) => sweep(s, 0, 0.26, 520, 1500, 0.7).noise(0, 0.05, 900, 600, 0.4)),
+  pulse: signal(0.8, -15, (s) => sweep(s, 0, 0.6, 1500, 190, 0.8).noise(0, 0.05, 2400, 900, 0.3)),
   evade: signal(0.32, -18, (s) => sweep(s, 0, 0.2, 650, 2700, 0.7).noise(0, 0.03, 1700, 1100, 0.4)),
   vault: signal(0.3, -17.5, (s) =>
     s

@@ -1,3 +1,4 @@
+import { PULSE } from '../view/Pulse';
 import * as THREE from 'three';
 import type { CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
@@ -326,6 +327,7 @@ export class Play {
     if (this.overT >= 0 && !this.done && (this.overT -= dt) < 0) this.end();
   }
 
+  private pulseAt = -99;
   private actions(): void {
     const { input, session, hud } = this.d;
     const p = (a: Action) => input.framePressed(a);
@@ -334,6 +336,7 @@ export class Play {
     if (p('grenade')) this.throwLethal();
     if (p('tactical')) this.useTactical();
     if (p('melee')) this.swing();
+    if (p('pulse')) this.pulse();
     (['streak1', 'streak2', 'streak3'] as const).forEach((c, i) => p(c) && this.callStreak(i));
     if (p('inspect')) this.stage.hands.startInspect();
     if (p('skip')) {
@@ -344,6 +347,18 @@ export class Play {
     if (!this.me.alive && !this.replay.playing && p('fire')) this.nextWatch();
     if (p('scores')) this.boardT = 0;
     if (!input.isDown('scores')) hud.board(null);
+  }
+  /** 0 right after a pulse, 1 when it is ready again. */
+  private get pulseReady(): number {
+    return clamp((this.match.clock - this.pulseAt) / PULSE.cooldown, 0, 1);
+  }
+  private pulse(): void {
+    const c = this.match.clock;
+    if (!this.me.alive || this.pulseReady < 1) return;
+    this.pulseAt = c;
+    const { x, y, z } = this.player.position;
+    this.stage.cast.pulse(x, y, z);
+    this.stage.audio.move('pulse', 1.3);
   }
   restartRun(): void {
     if (!this.course) return;
@@ -1275,6 +1290,7 @@ export class Play {
         other: g.slots[1 - g.active]?.id ?? null,
         blind: me.alive ? clamp(me.blind / 1.4, 0, 1) : 0,
         jammed: m.arsenal.jammed(me),
+        pulse: this.pulseReady,
         evade: 1 - this.player.evadeCooldown / this.player.evadeMaxCooldown,
         reload: g.reloading ? g.reloadProgress : undefined,
         mag: slot.mag,
@@ -1609,7 +1625,11 @@ export class Play {
     for (const a of m.actors.values()) {
       if (a === me || !a.alive) continue;
       if (!m.hostile(me, a)) b.push({ x: a.x, z: a.z, dy: a.y - y, kind: 'ally', yaw: a.yaw });
-      else if ((!jam && (a.marked > 0 || m.arsenal.reveals(me, a))) || (a.kind === 'zombie' && Math.hypot(a.x - x, a.z - z) < 30))
+      else if (
+        (!jam && (a.marked > 0 || m.arsenal.reveals(me, a))) ||
+        (a.kind === 'zombie' && (Math.hypot(a.x - x, a.z - z) < 30 || (m.state.left ?? 99) <= 5)) ||
+        (m.clock - this.pulseAt < PULSE.time && Math.hypot(a.x - x, a.z - z) < PULSE.range)
+      )
         b.push({ x: a.x, z: a.z, dy: a.y - y, kind: 'foe' });
     }
     const q =

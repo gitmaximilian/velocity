@@ -213,6 +213,16 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -14,
     tail: 0.5,
   },
+  nightjar: {
+    snap: [0.35, 3400, 0.013],
+    wave: [0.8, 0.0009],
+    body: [1, 2200, 700, 0.8, 0.1],
+    thump: [0.7, 300, 84, 0.09],
+    action: [0.26, 3000],
+    drive: 2,
+    loud: -13,
+    tail: 0.5,
+  },
   raven: {
     snap: [0.55, 3500, 0.026],
     wave: [1.5, 0.0024],
@@ -350,6 +360,7 @@ const ACTIONS: Partial<Record<WeaponId, Action>> = {
   condor: 'turnbolt',
   lance: 'turnbolt',
   finch: 'slide',
+  nightjar: 'slide',
   fang: 'slide',
   jay: 'slide',
 };

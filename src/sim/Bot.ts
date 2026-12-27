@@ -104,7 +104,7 @@ export class Bot {
       const rest = [...list];
       return Array.from({ length: n }, () => rest.splice(rng.int(rest.length), 1)[0]);
     };
-    const second = rng.pick(SECONDARY_IDS);
+    const second = rng.pick(SECONDARY_IDS.filter((x) => x !== 'nightjar'));
     return {
       guns: [id, second].map((w) => ({ id: w, att: defaultAttachments(w) })),
       lethal: rng.pick(LETHALS),

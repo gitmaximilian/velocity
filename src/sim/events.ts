@@ -12,6 +12,8 @@ export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber
 /** What ended someone, apart from a gun. */
 export type Cause = 'frag' | 'sticky' | 'fire' | 'melee' | 'airstrike' | UnitKind | 'train' | 'zombie' | 'blast' | 'fall';
 export type BannerKey =
+  | 'rush'
+  | 'clear'
   | 'go'
   | 'lead'
   | 'lost_lead'

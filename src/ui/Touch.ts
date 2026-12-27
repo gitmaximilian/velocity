@@ -81,6 +81,7 @@ export class Touch {
       ['slide', 104, 132, sign('slide')],
       ['reload', 208, 26, sign('reload')],
       ['evade', 178, 104, sign('evade')],
+      ['pulse', 238, 236, sign('pulse')],
       ['grenade', 98, 212, equipmentIcon('frag')],
       ['tactical', 168, 178, equipmentIcon('flash')],
       ['melee', 238, 166, causeMark('melee')],

@@ -264,7 +264,7 @@ export class Audio {
     });
     if (at) this.say('steps', at);
   }
-  move(kind: 'jump' | 'land' | 'dive' | 'evade' | 'vault' | 'pad' | 'wall', k = 1, at: Vec3 | null = null): void {
+  move(kind: 'jump' | 'land' | 'dive' | 'evade' | 'pulse' | 'vault' | 'pad' | 'wall', k = 1, at: Vec3 | null = null): void {
     this.play(`move.${kind}`, { at, gain: 0.55 * k, rate: 0.95 + Math.random() * 0.1, wet: 0.08, ref: 4 });
   }
   /** Call every frame: wind grows with speed, sliding scrapes, running takes breath. */

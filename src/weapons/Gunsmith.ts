@@ -46,7 +46,7 @@ export function computeStats(id: WeaponId, att: WeaponAttachments): WeaponStats 
     moveMult: base.moveMult * mul('move'),
     range: base.range * mul('range'),
     zoom: specs[0].zoom ?? 1.1,
-    suppressed: specs.some((s) => s.suppressed),
+    suppressed: id === 'nightjar' || specs.some((s) => s.suppressed),
     laser: specs.some((s) => s.laser),
     flatDamage: specs.some((s) => s.flatDamage),
   };

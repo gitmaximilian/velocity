@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../core/types';
+import { Pulse } from './Pulse';
 import type { Actor, ZombieKind } from '../sim/Actor';
 import type { Effects } from './Effects';
 import { Fighter, type Look } from './Fighter';
@@ -23,6 +24,7 @@ export class Cast {
   private dying: Fighter[] = [];
   private blobs: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
+  private sight: Pulse;
   public palette = PALETTES.default;
 
   constructor(
@@ -53,6 +55,7 @@ export class Cast {
     this.blobs.renderOrder = 1;
     this.blobs.count = 0;
     scene.add(this.blobs);
+    this.sight = new Pulse(scene);
   }
   look(a: Actor): Look {
     if (a.zombie) return a.zombie as ZombieKind;
@@ -60,6 +63,10 @@ export class Cast {
   }
   color(a: Actor, me: Actor | null): number {
     return a === me || (me && a.team >= 0 && a.team === me.team) ? this.palette.ally : this.palette.foe;
+  }
+  /** Shows enemies through walls for a moment. */
+  pulse(x: number, y: number, z: number): void {
+    this.sight.start(x, y, z);
   }
   get(id: string): Fighter | undefined {
     return this.map.get(id);
@@ -98,6 +105,11 @@ export class Cast {
     this.blobs.count = n;
     this.blobs.instanceMatrix.needsUpdate = true;
     for (const id of [...this.map.keys()]) if (!actors.has(id)) this.drop(id);
+    this.sight.update(
+      dt,
+      [...actors.values()].filter((a) => a.alive && a !== me && (a.zombie || !me || a.team < 0 || a.team !== me.team)),
+      (id) => this.map.get(id)
+    );
     for (const f of [...this.dying]) {
       f.update(dt, DUMMY.at(f), true);
       if (f.dead > 0.85) {
@@ -123,6 +135,7 @@ export class Cast {
     this.map.delete(id);
   }
   clear(): void {
+    this.sight.clear();
     for (const id of [...this.map.keys()]) this.drop(id);
     for (const f of this.dying) f.dispose();
     this.dying = [];

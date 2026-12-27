@@ -35,6 +35,9 @@ interface Brain {
   rush: number;
   board: number;
   climb: number;
+  /** Seconds until a swing lands, and whom it is meant for. */
+  swing: number;
+  prey: Actor | null;
 }
 
 /** All zombies of a night shift. They share flow fields instead of planning alone. */
@@ -42,6 +45,8 @@ export class Horde {
   public brains = new Map<string, Brain>();
   public speedMult = 1;
   public hpMult = 1;
+  /** The last few of a round come running. */
+  public hurry = false;
   private flow: FlowField | null = null;
   private flowT = 0;
   private n = 0;
@@ -83,13 +88,37 @@ export class Horde {
     a.maxHp = this.hpFor(kind, round);
     a.revive(spot.s.x + m.rng.range(-1, 1), spot.s.y, spot.s.z + m.rng.range(-1, 1), spot.s.yaw);
     m.actors.set(a.id, a);
-    this.brains.set(a.id, { a, node: -1, stuck: 0, lx: a.x, lz: a.z, spit: m.rng.range(1, 3), rush: 5, board: 0, climb: 0 });
+    this.brains.set(a.id, {
+      a,
+      node: -1,
+      stuck: 0,
+      lx: a.x,
+      lz: a.z,
+      spit: m.rng.range(1, 3),
+      rush: 5,
+      board: 0,
+      climb: 0,
+      swing: 0,
+      prey: null,
+    });
     m.emit({ t: 'spawn', id: a.id, p: [a.x, a.y, a.z], yaw: a.yaw });
     return a;
   }
   adopt(a: Actor, rng: Rng): void {
     this.n = Math.max(this.n, Number(a.id.slice(1)) || 0);
-    this.brains.set(a.id, { a, node: -1, stuck: 0, lx: a.x, lz: a.z, spit: rng.range(1, 3), rush: 5, board: 0, climb: 0 });
+    this.brains.set(a.id, {
+      a,
+      node: -1,
+      stuck: 0,
+      lx: a.x,
+      lz: a.z,
+      spit: rng.range(1, 3),
+      rush: 5,
+      board: 0,
+      climb: 0,
+      swing: 0,
+      prey: null,
+    });
   }
   remove(id: string): void {
     this.brains.delete(id);
@@ -137,6 +166,13 @@ export class Horde {
     b.spit -= dt;
     b.rush -= dt;
     b.climb -= dt;
+    // The arm needs a moment: whoever slides or jumps away in time is not hit
+    if (b.prey && (b.swing -= dt) <= 0) {
+      const v = b.prey;
+      b.prey = null;
+      if (v.mobile && Math.hypot(v.x - a.x, v.z - a.z) < k.reach + 0.3 && Math.abs(v.y - a.y) < 1.7)
+        m.hurt(v, a, k.dmg * (a.armLost ? 0.5 : 1), false, 'zombie', [v.x, v.y + 1.2, v.z]);
+    }
     const sees = flat < 26 && m.world.col.canSee(a.x, a.eyeY, a.z, t.x, t.eyeY, t.z);
 
     if (kind === 'spitter' && sees && flat > 5 && flat < 20) {
@@ -203,6 +239,11 @@ export class Horde {
     }
     l = Math.hypot(dx, dz) || 1;
     let speed = k.speed * this.speedMult * (a.crawl ? 0.42 : 1) * (a.attackT > 0.25 ? 0.25 : 1);
+    if (kind !== 'boss' && kind !== 'brute') {
+      if (this.hurry) speed = Math.max(speed, a.crawl ? speed : 4.6);
+      // A hit makes them stumble
+      if (a.sinceHurt < 0.18) speed *= 0.4;
+    }
     if (kind === 'boss' && b.rush < 0 && sees && flat > 6) {
       speed *= 2.3;
       if (b.rush < -1.4) b.rush = 6;
@@ -236,7 +277,8 @@ export class Horde {
       if (kind === 'bomber') m.kill(a, null, 'blast', false, [0, 1, 0]);
       else {
         m.emit({ t: 'melee', id: a.id, target: t.id });
-        m.hurt(t, a, k.dmg * (a.armLost ? 0.5 : 1), false, 'zombie', [t.x, t.y + 1.2, t.z]);
+        b.prey = t;
+        b.swing = kind === 'boss' ? 0.4 : kind === 'runner' ? 0.2 : 0.3;
       }
     }
 

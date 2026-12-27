@@ -28,6 +28,7 @@ export interface HudFrame {
   blind: number;
   jammed: boolean;
   evade: number;
+  pulse: number;
   mag: number;
   cap: number;
   reserve: number;
@@ -142,6 +143,8 @@ export class Hud {
   private hpBar = h('div', { class: 'ticks hpbar' }, h('i', { class: 'lost' }), h('i', null));
   private hpMax = 0;
   private evade = h('div', { class: 'kit evade' }, sign('evade'), h('i', null));
+  private pulse = h('div', { class: 'kit pulse' }, sign('pulse'), h('i', null));
+  private vPulse = new Var(this.pulse, '--v', '', 0.02);
   private vEvade = new Var(this.evade, '--v', '', 0.02);
   private lethal = div('kit');
   private tactical = div('kit');
@@ -274,7 +277,14 @@ export class Hud {
       h('div', { class: 'tl' }, this.radar.canvas, this.job),
       h('div', { class: 'tc' }, this.score, this.runEl),
       h('div', { class: 'tr' }, this.fpsEl, this.feedEl),
-      h('div', { class: 'bl' }, this.chat, this.pts, h('div', { class: 'kits' }, this.evade, this.lethal, this.tactical), this.vital),
+      h(
+        'div',
+        { class: 'bl' },
+        this.chat,
+        this.pts,
+        h('div', { class: 'kits' }, this.pulse, this.evade, this.lethal, this.tactical),
+        this.vital
+      ),
       h('div', { class: 'bc' }, this.caps, this.spdBox),
       h(
         'div',
@@ -354,6 +364,8 @@ export class Hud {
     }
     toggle(this.el, 'out', hp === 0);
     toggle(this.el, 'low', hp > 0 && hp <= f.maxHp * 0.35);
+    this.vPulse.set(f.pulse);
+    toggle(this.pulse, 'off', f.pulse < 1);
     this.vEvade.set(f.evade);
     toggle(this.evade, 'off', f.evade < 1);
     if (f.lethal.id !== this.lethalId) {

@@ -33,6 +33,8 @@ export class Night implements Mode {
   private bossId = '';
   private fuses: number[] = [];
   private drops = 0;
+  /** Kills in quick succession, each worth a little more. */
+  private chain = new Map<string, { n: number; t: number }>();
 
   fill(): number {
     return 0;
@@ -81,6 +83,8 @@ export class Night implements Mode {
                 : 'walker'
       );
     }
+    const rush = n % 5 === 4;
+    if (rush) this.queue = this.queue.map(() => 'runner');
     if (n % 5 === 0) this.queue.splice(3, 0, 'boss');
     s.mutator = n >= 3 && n % 3 === 0 ? m.rng.pick(MUTATORS) : undefined;
     m.horde.speedMult = (1 + Math.min(0.35, n * 0.012)) * (s.mutator === 'sprint' ? 1.35 : 1);
@@ -88,6 +92,7 @@ export class Night implements Mode {
     m.emit({ t: 'banner', key: 'round', n });
     if (s.mutator) m.emit({ t: 'banner', key: 'mutator', name: s.mutator });
     if (n % 5 === 0) m.emit({ t: 'banner', key: 'boss' });
+    if (rush) m.emit({ t: 'banner', key: 'rush' });
     for (const a of m.people()) {
       a.grenades = Math.min(4, a.grenades + 2);
       if (!a.alive) m.respawnNow(a);
@@ -103,6 +108,7 @@ export class Night implements Mode {
     let alive = 0;
     for (const b of m.horde.brains.values()) if (b.a.alive) alive++;
     s.left = this.queue.length + alive;
+    m.horde.hurry = !this.queue.length && alive <= 3;
     this.spawnT -= dt;
     const cap = Math.min(28, 10 + s.round * 2 + m.people().length * 2);
     if (this.queue.length && this.spawnT <= 0 && alive < cap) {
@@ -111,10 +117,15 @@ export class Night implements Mode {
         if (z.zombie === 'boss') this.bossId = z.id;
         this.queue.shift();
       }
-      this.spawnT = Math.max(0.22, 1.5 - s.round * 0.09) * m.rng.range(0.7, 1.3);
+      this.spawnT = Math.max(0.22, 1.5 - s.round * 0.09) * (s.round % 5 === 4 ? 0.6 : 1) * m.rng.range(0.7, 1.3);
     }
     if (s.left === 0) {
-      if (!s.waitNext) s.waitNext = 9;
+      if (!s.waitNext) {
+        s.waitNext = 9;
+        const n = 100 + s.round * 50;
+        for (const a of m.people()) a.points += n;
+        m.emit({ t: 'banner', key: 'clear', n });
+      }
       s.waitNext = Math.max(0.01, s.waitNext - dt);
       if (s.waitNext <= 0.01) this.round(m, s.round + 1);
     }
@@ -133,7 +144,10 @@ export class Night implements Mode {
     const kind = v.zombie!;
     if (k) {
       const mult = (s.effects!.double > 0 ? 2 : 1) * (s.mutator === 'bounty' ? 1.5 : 1);
-      k.points += Math.round((ZOMBIES[kind].points + (head ? 40 : 0)) * mult);
+      const c = this.chain.get(k.id);
+      const n = c && m.clock - c.t < 3.5 ? c.n + 1 : 0;
+      this.chain.set(k.id, { n, t: m.clock });
+      k.points += Math.round((ZOMBIES[kind].points + (head ? 40 : 0) + Math.min(n, 10) * 10) * mult);
       k.score = k.kills;
     }
     if (kind === 'bomber' || s.mutator === 'volatile') {
@@ -143,7 +157,12 @@ export class Night implements Mode {
     if (kind === 'boss') {
       if (v.id === this.bossId && s.quest?.key === 'boss') this.next(m);
       this.drop(m, 'max_ammo', v);
-    } else if (this.drops < 4 && m.rng.next() < 0.035) this.drop(m, m.rng.pick(POWERUPS), v);
+    } else {
+      // Every round leaves something behind, a rush round always ammunition
+      const last = !this.queue.length && ![...m.horde.brains.values()].some((b) => b.a !== v && b.a.alive);
+      if (last && s.round % 5 === 4) this.drop(m, 'max_ammo', v);
+      else if ((last && !this.drops) || (this.drops < 4 && m.rng.next() < 0.035)) this.drop(m, m.rng.pick(POWERUPS), v);
+    }
   }
   private drop(m: Match, kind: PowerupKind, at: Actor): void {
     this.drops++;
