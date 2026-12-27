@@ -87,6 +87,7 @@ const DEFAULT_RECORDS: PersonalRecords = {
   shoot_house: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
   highrise: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
   cargo_docks: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
+  gemeindebau: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
   academy: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
 };
 

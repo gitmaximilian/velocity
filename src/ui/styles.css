@@ -204,7 +204,7 @@ body {
 /* PLAY TAB SYMMETRIC BENTO GRID */
 .play-maps-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -251,6 +251,10 @@ body {
 }
 .map-swatch.cargo_docks {
   background: linear-gradient(135deg, #eae7df 0%, #2b3a4a 60%, #1e2024 100%);
+}
+
+.map-swatch.gemeindebau {
+  background: linear-gradient(180deg, #5d9be6 0%, #a9cdf2 46%, #efe9d8 47%, #e3dcc8 74%, #5f8f3e 75%, #7a7f80 100%);
 }
 
 .map-swatch::after {

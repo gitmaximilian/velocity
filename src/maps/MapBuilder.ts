@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../physics/CollisionWorld';
 import type { MapDefinition, MapPropDef, MaterialTag } from './MapTypes';
+import { createUrbanMaterials, UrbanKit, VIENNA_LIGHT } from './UrbanKit';
+
+const SOFT_EDGE_MATERIALS = new Set<MaterialTag>([
+  'floor_tile', 'signal_glut', 'plaster_white', 'plaster_beige', 'raw_block', 'asphalt', 'paving', 'grass', 'hedge', 'wood',
+]);
 
 function createArchTexture(
   baseColor: string,
@@ -158,6 +163,8 @@ export class MapBuilder {
   private hemiLight: THREE.HemisphereLight;
   private emergencyLights: THREE.PointLight[] = [];
   private scene: THREE.Scene;
+  private urbanKit: UrbanKit;
+  private environment: 'alpine' | 'vienna' = 'alpine';
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -189,7 +196,9 @@ export class MapBuilder {
         metalness: 0.18,
       }),
       floor_tile: new THREE.MeshStandardMaterial({ map: texFloor, roughness: 0.78, metalness: 0.06 }),
+      ...createUrbanMaterials(),
     };
+    this.urbanKit = new UrbanKit(this.materials);
 
     // Alpine Tactical Daylight Rig
     this.hemiLight = new THREE.HemisphereLight(0xe8eef5, 0xd6d1c7, 0.98);
@@ -271,6 +280,7 @@ export class MapBuilder {
     world.clear();
     world.bounds = { ...def.bounds };
     world.killPlaneY = def.killPlaneY;
+    this.environment = def.environment ?? 'alpine';
 
     // 1. Structural Blocks with world-space UV tiling
     for (let i = 0; i < def.blocks.length; i++) {
@@ -279,11 +289,11 @@ export class MapBuilder {
       scaleBoxUVs(geo, b.w, b.h, b.d, b.material === 'floor_tile' ? 4.0 : 3.5);
       const mesh = new THREE.Mesh(geo, this.materials[b.material]);
       mesh.position.set(b.x, b.y, b.z);
-      mesh.castShadow = b.material !== 'glass' && b.material !== 'floor_tile';
+      mesh.castShadow = b.material !== 'glass' && b.material !== 'floor_tile' && b.h > 0.1;
       mesh.receiveShadow = true;
-      this.mapGroup.add(mesh);
+      if (b.visible !== false) this.mapGroup.add(mesh);
 
-      if (b.material !== 'floor_tile' && b.material !== 'signal_glut') {
+      if (b.visible !== false && !SOFT_EDGE_MATERIALS.has(b.material)) {
         const edges = new THREE.EdgesGeometry(geo);
         const lineMat = new THREE.LineBasicMaterial({
           color: b.material === 'glass' ? 0xffffff : 0x121417,
@@ -365,9 +375,11 @@ export class MapBuilder {
 
     // 3. Detailed Multi-Part Architectural & Tactical Props
     if (def.props) {
+      this.urbanKit.begin(this.mapGroup, world);
       for (const prop of def.props) {
-        this.buildProp(prop, world);
+        if (!this.urbanKit.build(prop)) this.buildProp(prop, world);
       }
+      this.urbanKit.finish(this.environment === 'vienna');
     }
 
     // 4. Jump/Boost Pads with glowing inner chevron core
@@ -719,6 +731,32 @@ export class MapBuilder {
   }
 
   setAtmosphere(mode: 'daylight' | 'zombies_night'): void {
+    this.applyBaseAtmosphere(mode);
+    const vienna = this.environment === 'vienna';
+    this.skylineGroup.visible = !vienna;
+    this.urbanKit.setNight(mode === 'zombies_night');
+    const sun = vienna ? VIENNA_LIGHT.sunPosition : ([30, 52, 24] as const);
+    this.sunLight.position.set(sun[0], sun[1], sun[2]);
+    const extent = vienna ? VIENNA_LIGHT.shadowExtent : 46;
+    const cam = this.sunLight.shadow.camera;
+    if (cam.right !== extent) {
+      cam.left = cam.bottom = -extent;
+      cam.right = cam.top = extent;
+      cam.updateProjectionMatrix();
+    }
+    if (vienna && mode === 'daylight') {
+      this.scene.background = new THREE.Color(VIENNA_LIGHT.sky);
+      this.scene.fog = new THREE.Fog(VIENNA_LIGHT.haze, 110, 260);
+      this.scene.environmentIntensity = 0.42;
+      this.hemiLight.color.setHex(0xcfe2fa);
+      this.hemiLight.groundColor.setHex(0xa59d8c);
+      this.hemiLight.intensity = 0.8;
+      this.sunLight.color.setHex(0xfff1d8);
+      this.sunLight.intensity = 2.6;
+    }
+  }
+
+  private applyBaseAtmosphere(mode: 'daylight' | 'zombies_night'): void {
     if (mode === 'daylight') {
       this.scene.background = new THREE.Color(0xd6e5f5);
       this.scene.fog = new THREE.Fog(0xe7e9ec, 72, 195);
@@ -750,6 +788,11 @@ export class MapBuilder {
     while (this.mapGroup.children.length > 0) {
       const child = this.mapGroup.children[0];
       this.mapGroup.remove(child);
+      // Materials are shared between maps, geometry is not: free it or every map switch leaks GPU memory
+      child.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
+      });
     }
     for (const l of this.emergencyLights) {
       this.lightGroup.remove(l);

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { MapDefinition } from '../maps/MapTypes';
+import { NavFollower } from '../maps/NavPath';
 import { CollisionWorld } from '../physics/CollisionWorld';
 import type { HitboxTarget } from '../physics/Raycaster';
 import { createZombieMesh, type ZombieClass, type ZombieVisualRig } from './ZombieMesh';
@@ -27,6 +29,7 @@ export class ZombieAgent {
   private hitFlash = 0;
   private moveSpeed: number;
   private scene: THREE.Scene;
+  private nav = new NavFollower();
 
   constructor(id: string, kind: ZombieClass, round: number, spawnPos: THREE.Vector3, scene: THREE.Scene) {
     this.id = id;
@@ -118,7 +121,8 @@ export class ZombieAgent {
     dt: number,
     targetPos: THREE.Vector3,
     world: CollisionWorld,
-    allZombies: ZombieAgent[]
+    allZombies: ZombieAgent[],
+    map: MapDefinition
   ): { meleeDamage: number; selfExploded: boolean } {
     if (!this.alive) return { meleeDamage: 0, selfExploded: false };
 
@@ -136,6 +140,14 @@ export class ZombieAgent {
     // Steering toward player + gentle crowd separation for authentic CoD zombie "trains"
     let dirX = dist > 0.05 ? dx / dist : 0;
     let dirZ = dist > 0.05 ? dz / dist : 0;
+    if (map.zombiePathing) {
+      const goal = this.nav.steer(dt, this.position, targetPos, map, world);
+      const gx = goal.x - this.position.x;
+      const gz = goal.z - this.position.z;
+      const gl = Math.hypot(gx, gz);
+      dirX = gl > 0.05 ? gx / gl : 0;
+      dirZ = gl > 0.05 ? gz / gl : 0;
+    }
 
     for (let i = 0; i < allZombies.length; i++) {
       const other = allZombies[i];

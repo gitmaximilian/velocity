@@ -1,5 +1,5 @@
 export type WeaponId = 'm4a1' | 'mp5' | 'ak105' | 'm870' | 'mk14' | 'ax50';
-export type PlayableMapId = 'shoot_house' | 'highrise' | 'cargo_docks';
+export type PlayableMapId = 'shoot_house' | 'highrise' | 'cargo_docks' | 'gemeindebau';
 export type MapId = PlayableMapId | 'academy';
 export type GameMode = 'tactical_mp' | 'zombies' | 'parcours' | 'tutorial';
 export type MpSubMode = 'ffa' | 'team';

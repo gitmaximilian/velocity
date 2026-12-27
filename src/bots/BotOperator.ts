@@ -41,6 +41,9 @@ export class BotOperator {
   private currentNavId = 0;
   private strafeDir = 1;
   private strafeTimer = 1.2;
+  private stuckTimer = 0;
+  private stuckX = 0;
+  private stuckZ = 0;
   private fireCooldown = 0.5;
   private sightTimer = 0;
   private sniperGlintTimer = 0;
@@ -186,7 +189,7 @@ export class BotOperator {
         const ndx = node.x - this.position.x;
         const ndz = node.z - this.position.z;
         const ndist = Math.hypot(ndx, ndz);
-        if (ndist < 2.2) {
+        if (ndist < 1.0) {
           // Pick next nav neighbor (bias toward player for breacher, sniper spot for sniper)
           this.currentNavId = this.chooseNextNav(map, playerPos);
         } else {
@@ -200,7 +203,10 @@ export class BotOperator {
     this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, moveZ, Math.min(1, dt * 8));
     this.velocity.y -= 24.5 * dt;
 
-    world.resolveMovement(this.position, this.velocity, 0.36, 1.8, dt);
+    const move = world.resolveMovement(this.position, this.velocity, 0.36, 1.8, dt);
+    // Climb low cover instead of running against it
+    if (move.vaultTargetY !== null && move.grounded) this.velocity.y = 8.4;
+    this.recoverWhenStuck(dt, moveX, moveZ, map);
     if (this.position.y < world.killPlaneY) {
       const sp = map.enemySpawns[0];
       this.spawn(sp, map);
@@ -311,6 +317,30 @@ export class BotOperator {
       }
     }
     return best;
+  }
+
+  /** Leaves a leg of the nav graph that turned out to be blocked, e.g. after being pushed off the route by a fight. */
+  private recoverWhenStuck(dt: number, moveX: number, moveZ: number, map: MapDefinition): void {
+    this.stuckTimer += dt;
+    if (this.stuckTimer < 0.8) return;
+    const moved = Math.hypot(this.position.x - this.stuckX, this.position.z - this.stuckZ);
+    if (moved < 0.5 && Math.hypot(moveX, moveZ) > 1) {
+      const cur = map.navNodes[this.currentNavId];
+      const options = map.navNodes
+        .filter((n) => n.id !== this.currentNavId && Math.abs(n.y - this.position.y) < 1.5)
+        .sort((a, b) => this.flatDistance(a) - this.flatDistance(b))
+        .slice(0, 3)
+        .map((n) => n.id);
+      const pool = options.length > 0 ? options : (cur?.neighbors ?? [0]);
+      this.currentNavId = pool[Math.floor(Math.random() * pool.length)];
+    }
+    this.stuckTimer = 0;
+    this.stuckX = this.position.x;
+    this.stuckZ = this.position.z;
+  }
+
+  private flatDistance(p: { x: number; z: number }): number {
+    return Math.hypot(p.x - this.position.x, p.z - this.position.z);
   }
 
   private chooseNextNav(map: MapDefinition, playerPos: THREE.Vector3): number {

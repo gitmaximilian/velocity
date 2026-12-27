@@ -467,6 +467,7 @@ export class MenuUI {
               <div>
                 <div class="map-title">${m.name}</div>
                 <div class="map-sub">${m.subtitle}</div>
+                ${m.credit ? `<div class="map-sub" style="font-size:10px;opacity:0.7">${m.credit}</div>` : ''}
               </div>
               <span class="map-record">${recText}</span>
             </button>

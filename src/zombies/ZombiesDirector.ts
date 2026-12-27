@@ -219,7 +219,7 @@ export class ZombiesDirector {
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
       if (!z.alive) continue;
-      const res = z.update(dt, playerPos, world, this.zombies);
+      const res = z.update(dt, playerPos, world, this.zombies, map);
       if (res.meleeDamage > 0) totalDamage += res.meleeDamage;
       if (res.selfExploded) {
         this.detonateExploder(z.position);
