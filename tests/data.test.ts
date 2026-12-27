@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMatch, levelOf, refreshGoals, type MatchResult } from '../src/core/Progression';
 import { decodeRun, encodeRun } from '../src/core/runLink';
-import { cleanName, emptyProgress, loadLoadout, loadProgress, loadSettings, sanitizeAttachments } from '../src/core/Storage';
+import { classOf, cleanName, emptyProgress, loadLoadout, loadProgress, loadSettings, sanitizeAttachments } from '../src/core/Storage';
 import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
 import { computeStats, damageAt, timeToKill } from '../src/weapons/Gunsmith';
@@ -53,7 +53,7 @@ describe('saved data', () => {
       box.set(k, '{"xp":"NaN","sensitivity":-1e9,');
     expect(loadSettings().sensitivity).toBeGreaterThan(0);
     expect(loadProgress().xp).toBe(0);
-    expect(WEAPON_DEFS[loadLoadout().primary]).toBeDefined();
+    expect(WEAPON_DEFS[classOf(loadLoadout()).primary]).toBeDefined();
   });
   it('cleans names', () => {
     expect(cleanName('  <img src=x>  '.repeat(4)).length).toBeLessThanOrEqual(16);

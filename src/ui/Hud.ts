@@ -1,5 +1,6 @@
 import type { Settings } from '../core/Storage';
-import { clock, fmt, lap, t } from '../i18n';
+import type { LethalId, StreakId, TacticalId, WeaponId } from '../core/types';
+import { clock, fmt, lap, t, tx } from '../i18n';
 import type { ModeState } from '../sim/events';
 import { fill, h, toggle, Txt, Var } from './dom';
 import { Radar, type Blip } from './Radar';
@@ -7,7 +8,17 @@ import { Radar, type Blip } from './Radar';
 export interface HudFrame {
   hp: number;
   maxHp: number;
-  grenades: number;
+  lethal: { id: LethalId; n: number };
+  tactical: { id: TacticalId; n: number };
+  /** `k` is the way to the next one in 0..1, `n` how many wait. */
+  streaks: { id: StreakId; k: number; n: number; key: string }[];
+  /** Points since the last death. */
+  run: number;
+  weapon: WeaponId;
+  other: WeaponId | null;
+  /** Blinded by a flash, 0..1. */
+  blind: number;
+  jammed: boolean;
   evade: number;
   mag: number;
   cap: number;
@@ -21,6 +32,12 @@ export interface HudFrame {
   scoped: boolean;
   points: number | null;
   fps: number | null;
+}
+export interface FeedHow {
+  w: string;
+  label: string;
+  head: boolean;
+  wall: boolean;
 }
 export interface Mark {
   id: string;
@@ -245,8 +262,9 @@ export class Hud {
     this.vHp.set(hp / f.maxHp);
     toggle(this.el, 'out', hp === 0);
     toggle(this.vit, 'low', hp <= f.maxHp * 0.35);
-    if (this.nade.textContent !== `${t('k_grenade')} ${f.grenades}`) this.nade.textContent = `${t('k_grenade')} ${f.grenades}`;
-    toggle(this.nade, 'on', f.grenades > 0);
+    if (this.nade.textContent !== `${tx(`t_${f.lethal.id}`)} ${f.lethal.n}`)
+      this.nade.textContent = `${tx(`t_${f.lethal.id}`)} ${f.lethal.n}`;
+    toggle(this.nade, 'on', f.lethal.n > 0);
     if (!this.evade.textContent) this.evade.textContent = t('k_evade');
     toggle(this.evade, 'on', f.evade >= 1);
     this.pts.set(f.points === null ? '' : t('cost', { n: fmt(f.points) }));
@@ -307,8 +325,9 @@ export class Hud {
     fill(this.medal, h('p', null, title), h('p', { class: 'pts' }, points), ...medals.map((m) => h('p', null, m)));
     this.medalT = 1.7;
   }
-  feed(a: { name: string; cls: string } | null, how: string, b: { name: string; cls: string }): void {
-    const p = h('p', null, a && h('span', { class: a.cls }, a.name), h('i', null, how), h('span', { class: b.cls }, b.name));
+  /** `how.w` is a weapon id or a cause such as `melee`, `airstrike`, `frag`. */
+  feed(a: { name: string; cls: string } | null, how: FeedHow, b: { name: string; cls: string }): void {
+    const p = h('p', null, a && h('span', { class: a.cls }, a.name), h('i', null, how.label), h('span', { class: b.cls }, b.name));
     this.feedEl.append(p);
     while (this.feedEl.children.length > 5) this.feedEl.firstChild!.remove();
     setTimeout(() => p.remove(), 5200);

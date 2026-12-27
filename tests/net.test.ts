@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { MatchConfig, WeaponId } from '../src/core/types';
+import type { MatchConfig } from '../src/core/types';
 import { createMode } from '../src/modes';
 import { Session } from '../src/net/Session';
 import { LoopHub } from '../src/net/Transport';
 import { Match } from '../src/sim/Match';
-import { defaultAttachments } from '../src/weapons/WeaponDefs';
+import { kitOf } from '../src/core/Storage';
+import { defaultClasses } from '../src/weapons/Kit';
 import { config, world } from './helpers';
 
-const gear = (['kestrel', 'finch'] as WeaponId[]).map((id) => ({ id, att: defaultAttachments(id) }));
+const gear = kitOf(defaultClasses()[0]);
 
 class Rig {
   hub: LoopHub;

@@ -1,5 +1,25 @@
 export type WeaponId =
-  'kestrel' | 'wasp' | 'hammer' | 'breaker' | 'pike' | 'condor' | 'triton' | 'vesper' | 'mule' | 'rook' | 'finch' | 'raven';
+  | 'kestrel'
+  | 'wasp'
+  | 'hammer'
+  | 'breaker'
+  | 'pike'
+  | 'condor'
+  | 'triton'
+  | 'vesper'
+  | 'mule'
+  | 'rook'
+  | 'finch'
+  | 'raven'
+  | 'lynx'
+  | 'sable'
+  | 'swift'
+  | 'heron'
+  | 'anvil'
+  | 'lance'
+  | 'fang'
+  | 'jay'
+  | 'stub';
 export type PlayableMapId = 'yard' | 'skydeck' | 'pier' | 'gemeindebau' | 'metro' | 'summit';
 export type MapId = PlayableMapId | 'academy' | 'custom';
 export type ModeId = 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination' | 'zombies' | 'parcours' | 'tutorial';
@@ -22,6 +42,13 @@ export interface WeaponAttachments {
   underbarrel: UnderbarrelId;
   magazine: MagazineId;
 }
+
+export type LethalId = 'frag' | 'sticky' | 'fire';
+export type TacticalId = 'flash' | 'smoke' | 'stim';
+export type ThrowId = LethalId | 'flash' | 'smoke';
+/** Perks a class can bring along. The night shift sells its own. */
+export type PickPerk = 'run' | 'hands' | 'scavenger' | 'ghost' | 'padding' | 'tracker';
+export type StreakId = 'radar' | 'jammer' | 'resupply' | 'sentry' | 'airstrike' | 'wingman' | 'overdrive' | 'gunship';
 
 export interface MatchConfig {
   mapId: MapId;

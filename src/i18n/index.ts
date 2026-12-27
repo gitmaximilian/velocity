@@ -1,13 +1,13 @@
 import { de } from './de';
 import { en } from './en';
 
-export type Key = keyof typeof de;
+export type Key = keyof typeof en;
 type Vars = Record<string, string | number>;
-let dict: Record<Key, string> = de;
-export let lang: 'de' | 'en' = 'de';
+let dict: Record<Key, string> = en;
+export let lang: 'de' | 'en' = 'en';
 
-export function setLang(l: 'auto' | 'de' | 'en'): void {
-  lang = l === 'auto' ? (typeof navigator !== 'undefined' && !navigator.language.toLowerCase().startsWith('de') ? 'en' : 'de') : l;
+export function setLang(l: 'de' | 'en'): void {
+  lang = l;
   dict = lang === 'de' ? de : en;
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
 }

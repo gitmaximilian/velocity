@@ -1,9 +1,10 @@
-import type { MatchConfig, Stance, Vec3, WeaponAttachments, WeaponId } from '../core/types';
+import type { MatchConfig, Stance, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ActorKind, ZombieKind } from '../sim/Actor';
 import type { ModeState, SimEvent } from '../sim/events';
+import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun'];
 
@@ -15,7 +16,6 @@ export interface Member {
   link: 'local' | 'direct' | 'relay' | null;
   away?: boolean;
 }
-export type Gear = { id: WeaponId; att: WeaponAttachments }[];
 
 /** id, x, y, z, vx, vy, vz, yaw, pitch, flags, stance, weapon, hp, height, attack */
 export type Row = [string, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
@@ -54,11 +54,11 @@ export interface InputRow {
 }
 
 export type Msg =
-  | { t: 'join'; v: number; name: string; gear: Gear }
+  | { t: 'join'; v: number; name: string; gear: Kit }
   | { t: 'refuse'; why: 'full' | 'version' | 'kicked' }
   | { t: 'roster'; members: Member[]; cfg: MatchConfig; live: boolean }
   | { t: 'ready'; ready: boolean; name: string }
-  | { t: 'gear'; gear: Gear }
+  | { t: 'gear'; gear: Kit }
   | { t: 'start'; sync: Sync }
   | { t: 'lobby' }
   | { t: 'snap'; c: number; rows: Row[]; state?: ModeState; sc?: Score[] }
@@ -67,7 +67,10 @@ export type Msg =
   | { t: 'ev'; list: SimEvent[] }
   | { t: 'in'; i: InputRow }
   | { t: 'fire'; o: Vec3; d: Vec3[]; w: WeaponId; when: number }
-  | { t: 'nade'; p: Vec3; v: Vec3 }
+  | { t: 'nade'; kind: ThrowId; p: Vec3; v: Vec3 }
+  | { t: 'stim' }
+  | { t: 'swing' }
+  | { t: 'call'; kind: StreakId; p: Vec3; d: number }
   | { t: 'mark'; p: Vec3; foe: boolean }
   | { t: 'say'; n: number }
   | { t: 'place'; p: Vec3 }

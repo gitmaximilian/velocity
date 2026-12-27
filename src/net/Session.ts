@@ -1,11 +1,11 @@
 import { clamp, wrapAngle } from '../core/Rng';
 import { cleanName, sanitizeAttachments } from '../core/Storage';
-import type { MatchConfig, Vec3, WeaponId } from '../core/types';
+import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
 import { Actor } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
 import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
-import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { cleanGun, cleanPicks, defaultClasses, type Kit } from '../weapons/Kit';
 import {
   FLAG,
   isVec,
@@ -15,7 +15,6 @@ import {
   STANCES,
   weaponAt,
   weaponIndex,
-  type Gear,
   type InputRow,
   type Member,
   type Meta,
@@ -32,7 +31,7 @@ const AWAY_LIMIT = 40;
 
 /** What the host remembers about a guest. */
 interface Guest {
-  gear: Gear;
+  gear: Kit;
   stats: Map<WeaponId, WeaponStats>;
   /** Shots the weapon may still fire right now. */
   budget: number;
@@ -92,7 +91,7 @@ export class Session {
     public transport: Transport,
     isHost: boolean,
     private name: string,
-    private gear: Gear,
+    private gear: Kit,
     cfg: MatchConfig
   ) {
     this.cfg = { ...cfg };
@@ -134,7 +133,7 @@ export class Session {
     else this.toHost({ t: 'ready', ready, name });
     this.onRoster?.();
   }
-  setGear(g: Gear): void {
+  setGear(g: Kit): void {
     this.gear = g;
     if (!this.isHost) this.toHost({ t: 'gear', gear: g });
   }
@@ -194,8 +193,17 @@ export class Session {
       when: this.renderClock,
     });
   }
-  grenade(p: Vec3, v: Vec3): void {
-    this.toHost({ t: 'nade', p, v });
+  throwItem(kind: ThrowId, p: Vec3, v: Vec3): void {
+    this.toHost({ t: 'nade', kind, p, v });
+  }
+  stim(): void {
+    this.toHost({ t: 'stim' });
+  }
+  swing(): void {
+    this.toHost({ t: 'swing' });
+  }
+  call(kind: StreakId, p: Vec3, d: number): void {
+    this.toHost({ t: 'call', kind, p, d });
   }
   mark(p: Vec3, foe: boolean): void {
     if (this.isHost) this.event({ t: 'ping', id: this.id, p, foe }, true);
@@ -698,8 +706,7 @@ export class Session {
       for (const m of this.members)
         if (m.id !== this.id) {
           this.guests.set(m.id, {
-            gear: [],
-            stats: new Map(),
+            ...readGear(null),
             budget: 3,
             fired: 0,
             reloadT: 0,
@@ -744,17 +751,18 @@ export class Session {
   }
 }
 
-function readGear(raw: unknown): { gear: Gear; stats: Map<WeaponId, WeaponStats> } {
+function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> } {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown };
   const stats = new Map<WeaponId, WeaponStats>();
-  const gear: Gear = [];
-  for (const g of (Array.isArray(raw) ? raw : []).slice(0, 3)) {
-    const id = (g as { id?: string })?.id as WeaponId;
-    if (typeof id !== 'string' || !Object.hasOwn(WEAPON_DEFS, id)) continue;
-    const att = sanitizeAttachments(id, (g as { att?: unknown }).att);
-    gear.push({ id, att });
+  const d = defaultClasses()[0];
+  const list = Array.isArray(r.guns) ? (r.guns as { id?: unknown; att?: unknown }[]) : [];
+  const guns = ([d.primary, d.secondary] as const).map((fallback, i) => {
+    const id = cleanGun(list[i]?.id, i ? 'secondary' : 'primary', fallback);
+    const att = sanitizeAttachments(id, list[i]?.att);
     stats.set(id, computeStats(id, att));
-  }
-  return { gear, stats };
+    return { id, att };
+  });
+  return { gear: { guns, ...cleanPicks(raw, d) }, stats };
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;

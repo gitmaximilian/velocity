@@ -1,8 +1,5 @@
-import type { Gear } from '../net/protocol';
 import type { PlayResult } from './Play';
-import type { Loadout, MapTimes, Progress } from './Storage';
-
-export const gearOf = (l: Loadout): Gear => [l.primary, l.secondary].map((id) => ({ id, att: l.book[id] }));
+import type { MapTimes, Progress } from './Storage';
 
 /** Keeps the best time of a course, the ghost included. */
 export function saveRun(p: Progress, r: PlayResult, daily: number | null): void {

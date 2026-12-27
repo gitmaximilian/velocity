@@ -1,7 +1,7 @@
 import { clamp } from '../core/Rng';
-import type { Surface, Vec3 } from '../core/types';
+import type { StreakId, Surface, Vec3, WeaponId } from '../core/types';
 import type { MapDefinition } from '../maps/MapTypes';
-import type { WeaponClass } from '../weapons/WeaponDefs';
+import { WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
 import { Music } from './Music';
 
 export type Bus = 'sfx' | 'music' | 'ui' | 'ambience';
@@ -272,8 +272,8 @@ export class Audio {
 
   // ---- weapons -------------------------------------------------------------
 
-  shot(cls: WeaponClass, quiet: boolean, tier: number, at: Vec3 | null): void {
-    const g = GUNS[cls];
+  shot(id: WeaponId, quiet: boolean, tier: number, at: Vec3 | null): void {
+    const g = GUNS[WEAPON_DEFS[id].weaponClass];
     const o = this.out(at, quiet ? g.gain * 0.36 : g.gain, quiet ? 0.12 : 0.85, quiet ? 3 : 9);
     if (!o) return;
     const { node: n, t, dist } = o;
@@ -293,6 +293,25 @@ export class Audio {
     if (tier > 0) this.tone(n, t, 'sawtooth', 1700 + tier * 260, 210, 0.16, 0.16);
     if (!at) this.hiss(n, t + 0.03, 'bandpass', 3400 * j, 2600, 6, 0.24, 0.025);
   }
+  /** Throwables: pin and throw by hand, the rest where it lands. */
+  throwable(kind: 'pin' | 'throw' | 'stick' | 'flash' | 'smoke' | 'fire', at: Vec3 | null = null): void {
+    void at;
+    if (kind === 'throw') this.move('evade', 0.6);
+  }
+  stim(): void {}
+  melee(hit: boolean, at: Vec3 | null = null): void {
+    this.move('evade', hit ? 1 : 0.6, at);
+  }
+  /** Ears ring after a flash, 0..1. */
+  deafen(_k: number): void {}
+  /** A scorestreak was called in, by us or by the other side. */
+  streak(_kind: StreakId, _ours: boolean): void {
+    this.ui('streak');
+  }
+  jet(_at: Vec3): void {}
+  unitShot(_kind: 'sentry' | 'wingman' | 'gunship', _at: Vec3): void {}
+  /** Running machines, called every frame with everything that hums. */
+  units(_list: { id: number; kind: 'sentry' | 'wingman' | 'gunship'; p: Vec3 }[]): void {}
   reload(stage: 'start' | 'out' | 'in' | 'seat' | 'bolt', at: Vec3 | null = null): void {
     const o = this.out(at, 0.5, 0.15, 2.5);
     if (!o) return;

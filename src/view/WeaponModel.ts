@@ -289,10 +289,21 @@ interface Spec {
   sight: number;
 }
 
+const STAND_IN: Partial<Record<WeaponId, WeaponId>> = {
+  lynx: 'kestrel',
+  sable: 'vesper',
+  swift: 'wasp',
+  heron: 'pike',
+  anvil: 'mule',
+  lance: 'condor',
+  fang: 'finch',
+  jay: 'finch',
+  stub: 'breaker',
+};
 function build(id: WeaponId, g: Gun, a: WeaponAttachments): Spec {
   const long = a.magazine === 'extended' ? 1.32 : a.magazine === 'fast' || a.magazine === 'velocity' ? 0.86 : 1;
   const S = g.skin;
-  switch (id) {
+  switch (STAND_IN[id] ?? id) {
     case 'kestrel': {
       g.prof(
         S,

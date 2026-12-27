@@ -15,8 +15,8 @@ import type { Play, PlayResult } from './Play';
 import { applyMatch, goalDef, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
 import { decodeRun, encodeRun, type Rival } from './runLink';
-import { gearOf, saveRun } from './runs';
-import { loadLoadout, loadProgress, loadSettings, saveLoadout, saveProgress, saveSettings } from './Storage';
+import { saveRun } from './runs';
+import { classOf, kitOf, loadLoadout, partsOf, loadProgress, loadSettings, saveLoadout, saveProgress, saveSettings } from './Storage';
 import type { MatchConfig } from './types';
 
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
@@ -236,7 +236,7 @@ export class App implements MenuHost {
     } else if (what === 'loadout') {
       saveLoadout(this.loadout);
       saveProgress(this.progress);
-      this.session?.setGear(gearOf(this.loadout));
+      this.session?.setGear(kitOf(classOf(this.loadout)));
       this.play_?.gearChanged();
       this.showGun();
     } else {
@@ -283,7 +283,7 @@ export class App implements MenuHost {
     }
     if (!on) return;
     const id = this.menu.gun;
-    const m = buildWeapon(id, this.loadout.book[id], this.progress.camo[id] ?? 0);
+    const m = buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0);
     const box = new THREE.Box3().setFromObject(m.group);
     const c = box.getCenter(new THREE.Vector3());
     m.group.position.sub(c);
@@ -579,7 +579,7 @@ export class App implements MenuHost {
     this.code = join ? cleanCode(join) : roomCode();
     let id = sessionStorage.getItem('velocity.id');
     if (!id) sessionStorage.setItem('velocity.id', (id = `p${crypto.getRandomValues(new Uint32Array(2)).join('')}`));
-    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, gearOf(this.loadout), this.pick);
+    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, kitOf(classOf(this.loadout)), this.pick);
     this.session = s;
     this.menu.screen = 'room';
     this.menu.render();

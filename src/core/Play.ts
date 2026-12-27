@@ -26,7 +26,7 @@ import type { Action, InputManager } from './InputManager';
 import type { MatchResult } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
 import type { Rival } from './runLink';
-import type { Loadout, Progress, Settings } from './Storage';
+import { classOf, type Loadout, type Progress, type Settings } from './Storage';
 import { TEAM_MODES, type MatchConfig, type Surface, type Vec3, type WeaponId } from './types';
 
 const STEP = 1 / 120;
@@ -225,7 +225,7 @@ export class Play {
     };
   }
   private equip(): void {
-    const l = this.d.loadout;
+    const l = classOf(this.d.loadout);
     if (this.d.cfg.mode === 'gunladder') this.guns.equip([LADDER[Math.min(this.me.level, LADDER.length - 1)]], {});
     else this.guns.equip([l.primary, l.secondary], l.book);
   }
@@ -488,7 +488,7 @@ export class Play {
     fx.muzzle(mz, s.stats.suppressed, big);
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
     fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
-    this.stage.audio.shot(s.stats.base.weaponClass, s.stats.suppressed, s.tier, null);
+    this.stage.audio.shot(s.weaponId, s.stats.suppressed, s.tier, null);
     if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null);
     else {
       // Show the shot at once; whether it hit is decided by the host
@@ -543,7 +543,7 @@ export class Play {
     this.stage.audio.move('evade', 0.6);
     if (this.match.authority) this.match.throwGrenade(this.me, p, v);
     else {
-      this.d.session!.grenade(p, v);
+      this.d.session!.throwItem('frag', p, v);
       this.me.grenades--;
     }
     if (this.tutorial) this.me.grenades = 2;
@@ -604,7 +604,7 @@ export class Play {
         f?.fire();
         const from = f && f.root.visible ? f.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o);
         fx.muzzle(from, e.quiet, false);
-        audio.shot(WEAPON_DEFS[e.w].weaponClass, e.quiet, e.tier, [from.x, from.y, from.z]);
+        audio.shot(e.w, e.quiet, e.tier, [from.x, from.y, from.z]);
         const c = stage.camera.position;
         for (const x of e.ends) {
           this.trail(from, x.p, x.n, x.s, e.tier);
@@ -754,10 +754,14 @@ export class Play {
     if (z) stage.audio.zombie('die', at, v.size);
     const how = e.w in WEAPON_DEFS ? WEAPON_DEFS[e.w as WeaponId].name.split(' ')[1] : tx(`weapon_${e.w}`);
     if (!z)
-      hud.feed(by ? { name: by.name, cls: this.cls(by) } : null, e.head ? `${how}, ${t('headshot')}` : how, {
-        name: v.name,
-        cls: this.cls(v),
-      });
+      hud.feed(
+        by ? { name: by.name, cls: this.cls(by) } : null,
+        { w: e.w, label: how, head: e.head, wall: !!e.wall },
+        {
+          name: v.name,
+          cls: this.cls(v),
+        }
+      );
     if (e.assists.includes(me.id)) hud.kill(t('assist'), '+50', []);
     if (by === me && v !== me) {
       hud.hit('kill');
@@ -815,7 +819,7 @@ export class Play {
       this.stage.hands.equip(g.slot, this.d.progress.camo[g.slot.id] ?? 0);
     } else if (e.what === 'arsenal') {
       const free = [...PRIMARY_IDS, 'raven' as const].filter((id) => !g.slots.some((s) => s.id === id));
-      g.replaceActive(free[Math.floor(Math.random() * free.length)], this.d.loadout.book);
+      g.replaceActive(free[Math.floor(Math.random() * free.length)], classOf(this.d.loadout).book);
       this.hud.banner(g.stats.base.name.split(' ')[1], 'good');
     } else if (e.what.startsWith('perk_')) {
       this.me.perks.add(e.what.slice(5) as 'run');
@@ -1095,7 +1099,19 @@ export class Play {
       {
         hp: me.alive ? me.hp : 0,
         maxHp: me.maxHp,
-        grenades: me.grenades,
+        lethal: { id: classOf(this.d.loadout).lethal, n: me.grenades },
+        tactical: { id: classOf(this.d.loadout).tactical, n: 1 },
+        streaks: classOf(this.d.loadout).streaks.map((id, i) => ({
+          id,
+          k: 0,
+          n: 0,
+          key: keyFor(s.bindings, `streak${i + 1}` as Action, false),
+        })),
+        run: 0,
+        weapon: slot.id,
+        other: g.slots[1 - g.active]?.id ?? null,
+        blind: 0,
+        jammed: false,
         evade: 1 - this.player.evadeCooldown / this.player.evadeMaxCooldown,
         mag: slot.mag,
         cap: g.magCap(slot),

@@ -4,7 +4,7 @@ import type { WeaponId } from '../core/types';
 import { Baker, bevelBox, type Paint } from '../maps/Baker';
 import { paintMaterial } from '../maps/Materials';
 import type { Actor, ZombieKind } from '../sim/Actor';
-import { defaultAttachments } from '../weapons/WeaponDefs';
+import { defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { buildWeapon } from './WeaponModel';
 
 export type Look = 'rusher' | 'flanker' | 'anchor' | ZombieKind;
@@ -228,7 +228,7 @@ export function heldWeapon(id: WeaponId): HeldWeapon {
   const geo = new THREE.BufferGeometry();
   for (const k of ['position', 'normal', 'color', 'surf'] as const)
     geo.setAttribute(k, new THREE.Float32BufferAttribute(at[k], k === 'surf' ? 4 : 3));
-  h = { geo, fore: m.fore, muzzle: m.muzzle, pistol: id === 'finch' || id === 'raven' };
+  h = { geo, fore: m.fore, muzzle: m.muzzle, pistol: WEAPON_DEFS[id].slot === 'secondary' };
   heldCache.set(id, h);
   return h;
 }

@@ -16,6 +16,11 @@ export type Action =
   | 'slot2'
   | 'use'
   | 'grenade'
+  | 'tactical'
+  | 'melee'
+  | 'streak1'
+  | 'streak2'
+  | 'streak3'
   | 'ping'
   | 'chat1'
   | 'chat2'
@@ -37,7 +42,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   right: ['KeyD', 'ArrowRight'],
   jump: ['Space', 'Pad0'],
   slide: ['KeyC', 'ControlLeft', 'Pad1'],
-  dive: ['KeyV', 'AltLeft', 'Pad13'],
+  dive: ['AltLeft', 'KeyZ', 'Pad13'],
   evade: ['KeyE', 'Pad4'],
   sprint: ['ShiftLeft', 'Pad10'],
   fire: ['Mouse0', 'Pad7'],
@@ -48,6 +53,11 @@ export const DEFAULT_BINDINGS: Bindings = {
   slot2: ['Digit2'],
   use: ['KeyF', 'Pad2'],
   grenade: ['KeyG', 'Pad5'],
+  tactical: ['KeyT'],
+  melee: ['KeyV', 'Pad11'],
+  streak1: ['Digit3'],
+  streak2: ['Digit4'],
+  streak3: ['Digit5'],
   ping: ['KeyX', 'Mouse1', 'Pad12'],
   chat1: ['F1'],
   chat2: ['F2'],

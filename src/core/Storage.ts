@@ -1,5 +1,6 @@
 import { WEAPON_ORDER, defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
+import { cleanGun, cleanPicks, defaultClasses, type ClassSlot, type Kit } from '../weapons/Kit';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
 import type { MapId, ModeId, WeaponAttachments, WeaponId } from './types';
@@ -8,7 +9,7 @@ export type Quality = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
 export type ColorMode = 'default' | 'deuter' | 'protan' | 'tritan';
 
 export interface Settings {
-  lang: 'auto' | 'de' | 'en';
+  lang: 'de' | 'en';
   playerName: string;
   /** Centimetres are derived from this: 1.0 turns 0.126° per count. */
   sensitivity: number;
@@ -37,6 +38,8 @@ export interface Settings {
   subtitles: boolean;
   quality: Quality;
   dynamicRes: boolean;
+  /** Frames per second to aim for, 0 is the rate of the screen. */
+  targetFps: number;
   showFps: boolean;
   colorMode: ColorMode;
   highContrast: boolean;
@@ -94,20 +97,28 @@ export interface Progress {
   dailyRun: { day: number; time: number | null };
 }
 export interface Loadout {
-  primary: WeaponId;
-  secondary: WeaponId;
-  book: Record<WeaponId, WeaponAttachments>;
+  active: number;
+  classes: ClassSlot[];
 }
+export const classOf = (l: Loadout): ClassSlot => l.classes[l.active];
+export const partsOf = (c: ClassSlot, id: WeaponId): WeaponAttachments => c.book[id] ?? defaultAttachments(id);
+export const kitOf = (c: ClassSlot): Kit => ({
+  guns: [c.primary, c.secondary].map((id) => ({ id, att: partsOf(c, id) })),
+  lethal: c.lethal,
+  tactical: c.tactical,
+  perks: c.perks,
+  streaks: c.streaks,
+});
 
 const KEYS = {
   settings: 'velocity.settings.v3',
-  loadout: 'velocity.loadout.v2',
+  loadout: 'velocity.classes.v1',
   progress: 'velocity.progress.v1',
   maps: 'velocity.maps.v1',
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  lang: 'auto',
+  lang: 'en',
   playerName: '',
   sensitivity: 1,
   adsSensitivity: 0.75,
@@ -135,6 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   subtitles: false,
   quality: 'auto',
   dynamicRes: true,
+  targetFps: 0,
   showFps: false,
   colorMode: 'default',
   highContrast: false,
@@ -144,14 +156,6 @@ export const DEFAULT_SETTINGS: Settings = {
   tutorialDone: false,
 };
 
-const OLD_WEAPON: Record<string, WeaponId> = {
-  m4a1: 'kestrel',
-  mp5: 'wasp',
-  ak105: 'hammer',
-  m870: 'breaker',
-  mk14: 'pike',
-  ax50: 'condor',
-};
 const OLD_PART: Record<string, string> = {
   acog: 'mid',
   sniper_scope: 'scope',
@@ -183,7 +187,7 @@ function write(key: string, v: unknown): void {
 }
 
 /** Letters, digits and a few signs. Names travel to other players, so nothing else gets through. */
-export function cleanName(raw: unknown, fallback = 'Gast'): string {
+export function cleanName(raw: unknown, fallback = 'Guest'): string {
   const s = String(raw ?? '')
     .normalize('NFC')
     .replace(/[^\p{L}\p{N} _.-]/gu, '')
@@ -217,6 +221,7 @@ const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   volUi: [0, 1],
   volAmbience: [0, 1],
   hudScale: [0.7, 1.5],
+  targetFps: [0, 360],
 };
 
 export function loadSettings(): Settings {
@@ -249,30 +254,43 @@ export function loadSettings(): Settings {
       s.tutorialDone = !!old.tutorialCompleted;
     } else if (typeof matchMedia !== 'undefined') s.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
+  // Earlier versions followed the browser; German is a choice now
+  if (s.lang !== 'de') s.lang = 'en';
   for (const [k, [a, b]] of Object.entries(RANGES)) {
     const rec = s as unknown as Record<string, number>;
     rec[k] = Number.isFinite(rec[k]) ? clamp(rec[k], a, b) : (DEFAULT_SETTINGS as unknown as Record<string, number>)[k];
   }
-  s.playerName = cleanName(s.playerName, `Gast ${100 + Math.floor(Math.random() * 900)}`);
+  s.playerName = cleanName(s.playerName, `Guest ${100 + Math.floor(Math.random() * 900)}`);
   return s;
 }
 export const saveSettings = (s: Settings): void => write(KEYS.settings, s);
 
+/** Fills gaps in stored classes, so an old or damaged file still gives five usable ones. */
+export function cleanLoadout(raw: unknown): Loadout {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { active?: unknown; classes?: unknown };
+  const list = Array.isArray(r.classes) ? r.classes : [];
+  const classes = defaultClasses().map((d, i) => {
+    const c = (list[i] && typeof list[i] === 'object' ? list[i] : {}) as Partial<ClassSlot>;
+    const book: ClassSlot['book'] = {};
+    for (const id of WEAPON_ORDER) if (c.book?.[id]) book[id] = sanitizeAttachments(id, c.book[id]);
+    return {
+      name: cleanName(c.name, d.name),
+      primary: cleanGun(c.primary, 'primary', d.primary),
+      secondary: cleanGun(c.secondary, 'secondary', d.secondary),
+      book,
+      ...cleanPicks(c, d),
+    };
+  });
+  return { active: clamp(Math.floor(Number(r.active) || 0), 0, classes.length - 1), classes };
+}
 export function loadLoadout(): Loadout {
   const saved = read<Loadout>(KEYS.loadout);
-  const old = saved ? null : read<Record<string, unknown>>('mv_alpine_loadouts_v1');
-  const book = {} as Loadout['book'];
-  for (const id of WEAPON_ORDER) {
-    const legacy = old ? Object.entries(OLD_WEAPON).find(([, n]) => n === id)?.[0] : undefined;
-    book[id] = sanitizeAttachments(id, saved?.book?.[id] ?? (legacy ? old![legacy] : null));
-  }
-  const ok = (id: unknown, slot: string): id is WeaponId =>
-    typeof id === 'string' && id in WEAPON_DEFS && WEAPON_DEFS[id as WeaponId].slot === slot;
-  return {
-    primary: ok(saved?.primary, 'primary') ? saved!.primary! : 'kestrel',
-    secondary: ok(saved?.secondary, 'secondary') ? saved!.secondary! : 'finch',
-    book,
-  };
+  if (saved) return cleanLoadout(saved);
+  // The single loadout of earlier versions becomes the first class
+  const l = cleanLoadout(null);
+  const old = read<{ primary: WeaponId; secondary: WeaponId; book: ClassSlot['book'] }>('velocity.loadout.v2');
+  if (old) l.classes[0] = cleanLoadout({ classes: [old] }).classes[0];
+  return l;
 }
 export const saveLoadout = (l: Loadout): void => write(KEYS.loadout, l);
 

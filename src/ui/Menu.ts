@@ -1,7 +1,7 @@
 import type { Action } from '../core/InputManager';
 import { DEFAULT_BINDINGS } from '../core/InputManager';
 import { camoTier, CAMO_STEPS, goalDef, levelOf } from '../core/Progression';
-import { cleanName, type Goal, type Loadout, type Progress, type Settings } from '../core/Storage';
+import { classOf, cleanName, partsOf, type Goal, type Loadout, type Progress, type Settings } from '../core/Storage';
 import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponAttachments, WeaponId } from '../core/types';
 import { fmt, lap, setLang, t, tx } from '../i18n';
 import { PLAYABLE } from '../maps';
@@ -66,7 +66,7 @@ export class Menu {
     root: HTMLElement,
     private g: MenuHost
   ) {
-    this.gun = g.loadout.primary;
+    this.gun = classOf(g.loadout).primary;
     this.el = h(
       'div',
       { class: 'menu' },
@@ -274,10 +274,11 @@ export class Menu {
   // ---- loadout ----------------------------------------------------------------
 
   private armoury(): HTMLElement {
-    const { loadout: L, progress: P } = this.g;
+    const { progress: P } = this.g;
+    const L = classOf(this.g.loadout);
     const id = this.gun;
     const def = WEAPON_DEFS[id];
-    const att = L.book[id];
+    const att = partsOf(L, id);
     const list = h(
       'div',
       { class: 'guns scroll' },
@@ -641,9 +642,9 @@ export class Menu {
           h('div', { class: 'row' }, t('set_name'), n),
           choice(
             t('set_lang'),
-            ['auto', 'de', 'en'] as const,
+            ['en', 'de'] as const,
             () => S.lang,
-            (v) => ({ auto: 'Auto', de: 'Deutsch', en: 'English' })[v],
+            (v) => ({ de: 'Deutsch', en: 'English' })[v],
             (v) => {
               S.lang = v;
               setLang(v);

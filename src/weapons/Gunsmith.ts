@@ -64,7 +64,7 @@ export function ratings(s: WeaponStats): Record<'damage' | 'fireRate' | 'range' 
     damage: pct(s.damage * s.base.pellets, 10, 136),
     fireRate: pct(s.rpm, 0, 1000),
     range: pct(Math.sqrt(s.range), 2, 11),
-    control: pct(-(s.recoilV * Math.sqrt(s.rpm) + s.recoilH * 8), -0.62, -0.12),
+    control: pct(-(s.recoilV * Math.sqrt(s.rpm) + s.recoilH * 8), -0.38, -0.07),
     mobility: pct(s.moveMult * 200 - s.adsMs * 0.25, 85, 190),
   };
 }

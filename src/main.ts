@@ -10,7 +10,7 @@ try {
   const app = new App(canvas, ui);
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) Object.assign(window, { velocity: app });
 } catch (e) {
-  setLang('auto');
+  setLang('en');
   console.error(e);
   ui.append(
     h(

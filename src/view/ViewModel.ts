@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../core/Rng';
-import type { Stance } from '../core/types';
+import type { Stance, ThrowId } from '../core/types';
 import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
 import { buildArm } from './Arms';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
@@ -108,6 +108,15 @@ export class ViewModel {
   }
   punch(): void {
     this.melee = 1;
+  }
+  swing(): void {
+    this.punch();
+  }
+  throwItem(_kind: ThrowId): void {
+    this.punch();
+  }
+  stim(): void {
+    this.punch();
   }
 
   update(
