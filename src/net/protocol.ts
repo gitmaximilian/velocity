@@ -1,0 +1,82 @@
+import type { MatchConfig, Stance, Vec3, WeaponAttachments, WeaponId } from '../core/types';
+import type { ActorKind, ZombieKind } from '../sim/Actor';
+import type { ModeState, SimEvent } from '../sim/events';
+import { WEAPON_ORDER } from '../weapons/WeaponDefs';
+
+export const PROTOCOL = 3;
+export const MAX_PLAYERS = 4;
+export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun'];
+
+export interface Member {
+  id: string;
+  name: string;
+  ready: boolean;
+  ping: number;
+  link: 'local' | 'direct' | 'relay' | null;
+  away?: boolean;
+}
+export type Gear = { id: WeaponId; att: WeaponAttachments }[];
+
+/** id, x, y, z, vx, vy, vz, yaw, pitch, flags, stance, weapon, hp, height, attack */
+export type Row = [string, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+export interface Meta {
+  id: string;
+  kind: ActorKind;
+  name: string;
+  team: number;
+  zombie: ZombieKind | null;
+  size: number;
+  maxHp: number;
+  arm?: boolean;
+}
+/** id, kills, deaths, assists, score, level, points, grenades, tier, streak */
+export type Score = [string, number, number, number, number, number, number, number, number, number];
+export interface Sync {
+  cfg: MatchConfig;
+  clock: number;
+  broken: number[];
+  gates: string[];
+  planks: number[];
+  meta: Meta[];
+  state: ModeState;
+  powers: { id: number; kind: string; p: Vec3 }[];
+}
+export interface InputRow {
+  p: Vec3;
+  v: Vec3;
+  y: number;
+  x: number;
+  f: number;
+  s: number;
+  w: number;
+  h: number;
+  use: boolean;
+}
+
+export type Msg =
+  | { t: 'join'; v: number; name: string; gear: Gear }
+  | { t: 'refuse'; why: 'full' | 'version' | 'kicked' }
+  | { t: 'roster'; members: Member[]; cfg: MatchConfig; live: boolean }
+  | { t: 'ready'; ready: boolean; name: string }
+  | { t: 'gear'; gear: Gear }
+  | { t: 'start'; sync: Sync }
+  | { t: 'lobby' }
+  | { t: 'snap'; c: number; rows: Row[]; state?: ModeState; sc?: Score[] }
+  | { t: 'meta'; list: Meta[]; gone: string[] }
+  | { t: 'need' }
+  | { t: 'ev'; list: SimEvent[] }
+  | { t: 'in'; i: InputRow }
+  | { t: 'fire'; o: Vec3; d: Vec3[]; w: WeaponId; when: number }
+  | { t: 'nade'; p: Vec3; v: Vec3 }
+  | { t: 'mark'; p: Vec3; foe: boolean }
+  | { t: 'say'; n: number }
+  | { t: 'place'; p: Vec3 }
+  | { t: 'ping'; at: number }
+  | { t: 'pong'; at: number }
+  | { t: 'bye' };
+
+export const FLAG = { grounded: 1, ads: 2, reloading: 4, alive: 8, downed: 16, arm: 32, crawl: 64, shield: 128, marked: 256, quiet: 512 } as const;
+export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
+export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'kestrel';
+export const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const isVec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(num);

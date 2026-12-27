@@ -1,0 +1,685 @@
+import { clamp, wrapAngle } from '../core/Rng';
+import { cleanName, sanitizeAttachments } from '../core/Storage';
+import type { MatchConfig, Vec3, WeaponId } from '../core/types';
+import { Actor } from '../sim/Actor';
+import type { SimEvent } from '../sim/events';
+import type { Match } from '../sim/Match';
+import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
+import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import {
+  FLAG, isVec, MAX_PLAYERS, num, PROTOCOL, STANCES, weaponAt, weaponIndex,
+  type Gear, type InputRow, type Member, type Meta, type Msg, type Row, type Score, type Sync,
+} from './protocol';
+import type { Transport } from './Transport';
+
+const INTERP = 0.1;
+const HOST_TIMEOUT = 4;
+const AWAY_LIMIT = 40;
+
+/** What the host remembers about a guest. */
+interface Guest {
+  gear: Gear;
+  stats: Map<WeaponId, WeaponStats>;
+  /** Shots the weapon may still fire right now. */
+  budget: number;
+  fired: number;
+  reloadT: number;
+  lastIn: number;
+  awayT: number;
+  use: boolean;
+  strikes: number;
+  tiers: Map<WeaponId, number>;
+}
+interface Frame {
+  c: number;
+  rows: Map<string, Row>;
+}
+
+/** Lobby and match traffic. The host decides everything; guests send what they press and where they stand. */
+export class Session {
+  public members: Member[] = [];
+  public hostId: string | null = null;
+  public live = false;
+  public cfg: MatchConfig;
+  public match: Match | null = null;
+  public error: 'full' | 'version' | 'kicked' | 'lost' | null = null;
+  public muted = new Set<string>();
+
+  public onRoster?: () => void;
+  /** Guests: build the world for this and return the match that follows. */
+  public onStart?: (s: Sync) => void | Promise<void>;
+  public onEvent?: (e: SimEvent) => void;
+  public onLobby?: () => void;
+  public onPlace?: (p: Vec3) => void;
+  public onHost?: () => void;
+  public onRefuse?: () => void;
+
+  private guests = new Map<string, Guest>();
+  private frames: Frame[] = [];
+  private time = 0;
+  private offset: number | null = null;
+  private heard = 0;
+  private snapT = 0;
+  private inT = 0;
+  private pingT = 0;
+  private scoreT = 0;
+  private joinT = 0;
+  /** The host says a round is running. */
+  private roomLive = false;
+  private metaSent = new Map<string, string>();
+  private out: SimEvent[] = [];
+  private needT = 0;
+  /** Messages that arrive while the map is being built. */
+  private held: [string, Msg][] | null = null;
+
+  constructor(public transport: Transport, isHost: boolean, private name: string, private gear: Gear, cfg: MatchConfig) {
+    this.cfg = { ...cfg };
+    transport.onMessage = (from, m) => {
+      try {
+        this.receive(from, m);
+      } catch {
+        // A broken message must never stop the game
+      }
+    };
+    if (isHost) this.hostId = transport.id;
+    this.members = [{ id: transport.id, name, ready: isHost, ping: 0, link: null }];
+  }
+  get id(): string {
+    return this.transport.id;
+  }
+  get isHost(): boolean {
+    return this.hostId === this.id;
+  }
+  get people(): Member[] {
+    return this.members.filter((m) => !m.away);
+  }
+
+  // ---- lobby ---------------------------------------------------------------
+
+  setConfig(c: MatchConfig): void {
+    if (!this.isHost) return;
+    this.cfg = { ...c };
+    this.roster();
+  }
+  setReady(ready: boolean, name = this.name): void {
+    this.name = name;
+    const me = this.members.find((m) => m.id === this.id);
+    if (me) {
+      me.ready = ready;
+      me.name = name;
+    }
+    if (this.isHost) this.roster();
+    else this.toHost({ t: 'ready', ready, name });
+    this.onRoster?.();
+  }
+  setGear(g: Gear): void {
+    this.gear = g;
+    if (!this.isHost) this.toHost({ t: 'gear', gear: g });
+  }
+  kick(id: string): void {
+    if (!this.isHost || id === this.id) return;
+    this.transport.send(id, { t: 'refuse', why: 'kicked' }, true);
+    this.drop(id);
+  }
+  /** Host: call after the match exists. */
+  launch(match: Match): void {
+    this.match = match;
+    this.live = true;
+    this.metaSent.clear();
+    for (const m of this.people) if (m.id !== this.id) this.transport.send(m.id, { t: 'start', sync: this.sync() }, true);
+    this.roster();
+  }
+  /** Guest: the match built for `onStart`. */
+  follow(match: Match): void {
+    this.match = match;
+    this.live = true;
+  }
+  toLobby(): void {
+    this.match = null;
+    this.live = false;
+    this.frames = [];
+    for (const m of this.members) m.ready = m.id === this.hostId;
+    if (this.isHost) {
+      this.transport.send(null, { t: 'lobby' }, true);
+      this.roster();
+    }
+  }
+  leave(): void {
+    this.transport.send(null, { t: 'bye' }, true);
+    const t = this.transport;
+    t.onMessage = () => {};
+    globalThis.setTimeout(() => t.close(), 250);
+  }
+  private roster(): void {
+    if (this.isHost) this.transport.send(null, { t: 'roster', members: this.members, cfg: this.cfg, live: this.live }, true);
+    this.onRoster?.();
+  }
+  private toHost(m: Msg, reliable = true): void {
+    if (this.hostId) this.transport.send(this.hostId, m, reliable);
+  }
+
+  // ---- game actions of the local player --------------------------------------
+
+  fire(o: Vec3, d: Vec3[], w: WeaponId): void {
+    const r = (v: number) => Math.round(v * 1e4) / 1e4;
+    this.toHost({ t: 'fire', o: o.map((v) => Math.round(v * 100) / 100) as Vec3, d: d.map((x) => x.map(r) as Vec3), w, when: this.renderClock });
+  }
+  grenade(p: Vec3, v: Vec3): void {
+    this.toHost({ t: 'nade', p, v });
+  }
+  mark(p: Vec3, foe: boolean): void {
+    if (this.isHost) this.event({ t: 'ping', id: this.id, p, foe }, true);
+    else this.toHost({ t: 'mark', p, foe });
+  }
+  say(n: number): void {
+    if (this.isHost) this.event({ t: 'chat', id: this.id, n }, true);
+    else this.toHost({ t: 'say', n });
+  }
+  /** Host: every event of the match goes through here. */
+  event(e: SimEvent, local = false): void {
+    this.out.push(e);
+    const g = e.t === 'grant' ? this.guests.get(e.id) : undefined;
+    const a = g && this.match?.actors.get((e as { id: string }).id);
+    if (g && a && e.t === 'grant') {
+      if (e.what === 'overclock') {
+        a.tier = Math.min(3, a.tier + 1);
+        g.tiers.set(a.weapon, a.tier);
+      }
+      // A full weapon starts counting its shots again
+      g.fired = 0;
+    }
+    if (local) this.onEvent?.(e);
+  }
+
+  /** Host clock as well as we know it. */
+  get hostClock(): number {
+    return this.isHost ? (this.match?.clock ?? 0) : this.offset === null ? 0 : this.time + this.offset;
+  }
+  get renderClock(): number {
+    return this.hostClock - INTERP;
+  }
+
+  // ---- traffic ---------------------------------------------------------------
+
+  private receive(from: string, m: Msg): void {
+    if (this.held) {
+      if (m.t !== 'snap') this.held.push([from, m]);
+      return;
+    }
+    if (m.t === 'ping') return this.transport.send(from, { t: 'pong', at: m.at }, false);
+    if (m.t === 'pong') {
+      const who = this.members.find((x) => x.id === from);
+      if (who && num(m.at)) who.ping = Math.round(who.ping ? who.ping * 0.7 + (this.time - m.at) * 300 : (this.time - m.at) * 1000);
+      return;
+    }
+    if (this.isHost) this.asHost(from, m);
+    else this.asGuest(from, m);
+  }
+
+  private asHost(from: string, m: Msg): void {
+    if (m.t === 'join') {
+      if (m.v !== PROTOCOL) return this.transport.send(from, { t: 'refuse', why: 'version' }, true);
+      let who = this.members.find((x) => x.id === from);
+      if (!who) {
+        if (this.members.length >= MAX_PLAYERS) {
+          const gone = this.members.find((x) => x.away);
+          if (!gone) return this.transport.send(from, { t: 'refuse', why: 'full' }, true);
+          this.drop(gone.id);
+        }
+        who = { id: from, name: '', ready: false, ping: 0, link: null };
+        this.members.push(who);
+      }
+      const back = who.away === true;
+      who.away = false;
+      who.name = this.freeName(cleanName(m.name), from);
+      const g = this.guests.get(from);
+      this.guests.set(from, { ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, tiers: new Map() }), ...readGear(m.gear), lastIn: this.time, awayT: 0 } as Guest);
+      if (this.live && this.match) {
+        const fresh = !this.match.actors.has(from);
+        const a = this.match.addPlayer(from, who.name);
+        if (fresh || back) {
+          this.match.balanceBots();
+          if (this.match.mode.respawn(this.match, a) !== null || this.match.cfg.mode === 'zombies') this.match.respawnNow(a);
+        }
+        this.transport.send(from, { t: 'start', sync: this.sync() }, true);
+      }
+      return this.roster();
+    }
+    const g = this.guests.get(from);
+    const who = this.members.find((x) => x.id === from);
+    if (!g || !who) return;
+    if (m.t === 'bye') {
+      this.drop(from);
+      return;
+    }
+    if (m.t === 'ready') {
+      who.ready = !!m.ready;
+      who.name = this.freeName(cleanName(m.name), from);
+      return this.roster();
+    }
+    if (m.t === 'gear') {
+      Object.assign(g, readGear(m.gear));
+      return;
+    }
+    if (m.t === 'need') {
+      if (this.match) this.transport.send(from, { t: 'start', sync: this.sync() }, true);
+      return;
+    }
+    const match = this.match;
+    const a = match?.actors.get(from);
+    if (m.t === 'say' && num(m.n)) return this.event({ t: 'chat', id: from, n: clamp(Math.floor(m.n), 0, 7) }, true);
+    if (!match || !a) return;
+    if (m.t === 'in') this.input(from, g, a, m.i);
+    else if (m.t === 'mark' && isVec(m.p)) this.event({ t: 'ping', id: from, p: m.p, foe: !!m.foe }, true);
+    else if (m.t === 'nade') {
+      if (!isVec(m.p) || !isVec(m.v) || Math.hypot(m.p[0] - a.x, m.p[2] - a.z) > 2.5 || Math.hypot(...m.v) > 40) return;
+      match.throwGrenade(a, m.p, m.v);
+    } else if (m.t === 'fire') this.shot(g, a, m, match);
+  }
+
+  private input(id: string, g: Guest, a: Actor, i: InputRow): void {
+    if (!i || !isVec(i.p) || !isVec(i.v) || !num(i.y) || !num(i.x) || !num(i.f) || !num(i.h)) return;
+    const dt = clamp(this.time - g.lastIn, 0.01, 0.5);
+    g.lastIn = this.time;
+    g.use = !!i.use;
+    if (!a.alive) return;
+    const m = this.match!;
+    const b = m.world.def.bounds;
+    const far = Math.hypot(i.p[0] - a.x, i.p[2] - a.z);
+    const up = i.p[1] - a.y;
+    const inside = i.p[0] > b.minX - 1 && i.p[0] < b.maxX + 1 && i.p[2] > b.minZ - 1 && i.p[2] < b.maxZ + 1;
+    // Faster than any move in the game: put the player back
+    if (!inside || far > 24 * dt + 1.6 || up > 26 * dt + 1.6) {
+      g.strikes++;
+      this.transport.send(id, { t: 'place', p: [a.x, a.y, a.z] }, true);
+      return;
+    }
+    [a.x, a.y, a.z] = i.p;
+    [a.vx, a.vy, a.vz] = i.v;
+    a.yaw = wrapAngle(i.y);
+    a.pitch = clamp(i.x, -1.6, 1.6);
+    a.grounded = !!(i.f & FLAG.grounded);
+    a.ads = !!(i.f & FLAG.ads);
+    const was = a.reloading;
+    a.reloading = !!(i.f & FLAG.reloading);
+    if (a.reloading) g.reloadT += dt;
+    else if (was) {
+      const s = g.stats.get(a.weapon);
+      if (s && g.reloadT > s.reloadSec * 0.32) g.fired = 0;
+      g.reloadT = 0;
+    }
+    if (!a.downed) a.stance = STANCES[i.s] ?? 'stand';
+    a.height = clamp(i.h, 0.7, 1.8);
+    const w = weaponAt(i.w);
+    if (w !== a.weapon && this.owns(g, w)) {
+      a.weapon = w;
+      a.tier = g.tiers.get(w) ?? 0;
+      g.fired = 0;
+    }
+    a.suppressed = g.stats.get(a.weapon)?.suppressed ?? false;
+    if (a.y < m.world.col.killPlaneY) m.kill(a, null, 'fall', false, [0, -1, 0]);
+  }
+  private owns(g: Guest, w: WeaponId): boolean {
+    const mode = this.match!.cfg.mode;
+    if (mode === 'gunladder') return false;
+    if (g.stats.has(w)) return true;
+    if (mode !== 'zombies') return false;
+    // Arsenal weapons come with standard parts
+    g.stats.set(w, computeStats(w, sanitizeAttachments(w, null)));
+    return true;
+  }
+  private shot(g: Guest, a: Actor, m: Extract<Msg, { t: 'fire' }>, match: Match): void {
+    if (m.w !== a.weapon || !isVec(m.o) || !Array.isArray(m.d) || !num(m.when)) return;
+    let s = g.stats.get(a.weapon);
+    if (!s) g.stats.set(a.weapon, (s = computeStats(a.weapon, sanitizeAttachments(a.weapon, null))));
+    if (m.d.length !== s.base.pellets || !m.d.every(isVec)) return;
+    const cap = Math.round(s.magSize * (1 + 0.5 * a.tier)) + 2;
+    const eye = Math.hypot(m.o[0] - a.x, m.o[1] - a.eyeY, m.o[2] - a.z);
+    if (g.budget < 1 || g.fired >= cap || eye > 2.2) {
+      g.strikes++;
+      return;
+    }
+    const f: Vec3 = [-Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), -Math.cos(a.yaw) * Math.cos(a.pitch)];
+    const dirs = m.d.map((d) => {
+      const l = Math.hypot(...d) || 1;
+      return [d[0] / l, d[1] / l, d[2] / l] as Vec3;
+    });
+    if (dirs.some((d) => d[0] * f[0] + d[1] * f[1] + d[2] * f[2] < 0.55)) return;
+    g.budget -= 1;
+    g.fired++;
+    match.fire(a, m.o, dirs, s, clamp(m.when, match.clock - 0.45, match.clock));
+  }
+
+  private asGuest(from: string, m: Msg): void {
+    if (m.t === 'roster') {
+      if (this.hostId && from !== this.hostId) return;
+      if (!Array.isArray(m.members) || !m.members.some((x) => x.id === from)) return;
+      this.hostId = from;
+      this.heard = this.time;
+      this.members = m.members.slice(0, MAX_PLAYERS).map((x) => ({
+        ...x, name: cleanName(x.name), link: x.id === from ? this.transport.linkOf(from) : null, ping: x.id === from ? (this.members.find((o) => o.id === from)?.ping ?? 0) : x.ping,
+      }));
+      this.cfg = m.cfg;
+      this.roomLive = !!m.live;
+      this.onRoster?.();
+      return;
+    }
+    if (m.t === 'refuse' && !this.live) {
+      this.error = m.why;
+      this.onRefuse?.();
+      return;
+    }
+    if (from !== this.hostId) return;
+    this.heard = this.time;
+    if (m.t === 'refuse') {
+      this.error = m.why;
+      this.onRefuse?.();
+    } else if (m.t === 'start') {
+      this.frames = [];
+      this.offset = m.sync.clock - this.time;
+      if (this.live && this.match) this.apply(m.sync);
+      else {
+        this.live = true;
+        this.cfg = m.sync.cfg;
+        const sync = m.sync;
+        const built = this.onStart?.(sync);
+        if (built) {
+          this.held = [];
+          void built.then(() => {
+            const list = this.held ?? [];
+            this.held = null;
+            this.offset = null;
+            if (this.match) this.apply(sync);
+            for (const [f, x] of list) this.receive(f, x);
+          });
+        } else if (this.match) this.apply(sync);
+      }
+    } else if (m.t === 'lobby') {
+      this.toLobby();
+      this.onLobby?.();
+    } else if (m.t === 'place' && isVec(m.p)) this.onPlace?.(m.p);
+    else if (m.t === 'bye') {
+      this.members = this.members.filter((x) => x.id !== from);
+      this.heard = -99;
+    } else if (!this.match) return;
+    else if (m.t === 'snap') this.snapshot(m);
+    else if (m.t === 'meta') {
+      for (const x of m.list) this.meta(x);
+      for (const id of m.gone) this.match.actors.delete(id);
+    } else if (m.t === 'ev') {
+      for (const e of m.list) {
+        this.match.follow(e);
+        this.onEvent?.(e);
+      }
+    }
+  }
+
+  private snapshot(m: Extract<Msg, { t: 'snap' }>): void {
+    const match = this.match!;
+    const off = m.c - this.time;
+    // The quickest packets show the true distance between the clocks
+    this.offset = this.offset === null || off > this.offset ? off : this.offset + (off - this.offset) * 0.02;
+    const last = this.frames[this.frames.length - 1];
+    if (last && m.c <= last.c) return;
+    this.frames.push({ c: m.c, rows: new Map(m.rows.map((r) => [r[0], r])) });
+    if (this.frames.length > 24) this.frames.shift();
+    if (m.state) match.state = m.state;
+    for (const s of m.sc ?? []) {
+      const a = match.actors.get(s[0]);
+      if (a) [, a.kills, a.deaths, a.assists, a.score, a.level, a.points, a.grenades, a.tier, a.streak] = s;
+    }
+    for (const r of m.rows) {
+      const a = match.actors.get(r[0]);
+      if (!a) {
+        if (this.time > this.needT) {
+          this.needT = this.time + 1.5;
+          this.toHost({ t: 'need' });
+        }
+        continue;
+      }
+      a.hp = r[12];
+      const f = r[9];
+      a.alive = !!(f & FLAG.alive);
+      a.downed = !!(f & FLAG.downed);
+      a.armLost = !!(f & FLAG.arm);
+      a.crawl = !!(f & FLAG.crawl);
+      a.shield = f & FLAG.shield ? 0.2 : 0;
+      a.marked = f & FLAG.marked ? 0.3 : 0;
+      a.suppressed = !!(f & FLAG.quiet);
+    }
+  }
+  /** Guests: place everyone else between two known positions. */
+  private interpolate(): void {
+    const t = this.renderClock;
+    const fr = this.frames;
+    if (!fr.length) return;
+    let i = fr.length - 1;
+    while (i > 0 && fr[i].c > t) i--;
+    const a = fr[i];
+    const b = fr[Math.min(i + 1, fr.length - 1)];
+    const k = b === a ? 0 : clamp((t - a.c) / (b.c - a.c), 0, 1);
+    const ahead = b === a ? clamp(t - a.c, 0, 0.15) : 0;
+    for (const [id, rb] of b.rows) {
+      if (id === this.id) continue;
+      const x = this.match!.actors.get(id);
+      if (!x) continue;
+      const ra = a.rows.get(id) ?? rb;
+      const jump = Math.hypot(rb[1] - ra[1], rb[3] - ra[3]) > 5;
+      const q = jump ? 1 : k;
+      const mix = (n: number) => (ra[n] as number) + ((rb[n] as number) - (ra[n] as number)) * q;
+      x.x = mix(1) + rb[4] * ahead;
+      x.y = mix(2);
+      x.z = mix(3) + rb[6] * ahead;
+      x.vx = rb[4];
+      x.vy = rb[5];
+      x.vz = rb[6];
+      x.yaw = ra[7] + wrapAngle(rb[7] - ra[7]) * q;
+      x.pitch = mix(8);
+      x.grounded = !!(rb[9] & FLAG.grounded);
+      x.ads = !!(rb[9] & FLAG.ads);
+      x.reloading = !!(rb[9] & FLAG.reloading);
+      x.stance = STANCES[rb[10]] ?? 'stand';
+      x.weapon = weaponAt(rb[11]);
+      x.height = rb[13];
+      x.attackT = rb[14];
+    }
+  }
+
+  // ---- host side ----------------------------------------------------------------
+
+  private sync(): Sync {
+    const m = this.match!;
+    return {
+      cfg: m.cfg, clock: m.clock, broken: m.world.brokenIds(), gates: m.world.gates.filter((g) => g.open).map((g) => g.def.id),
+      planks: m.world.barricades.map((b) => b.planks), meta: [...m.actors.values()].map(metaOf), state: m.state,
+      powers: m.powers.map((p) => ({ id: p.id, kind: p.kind, p: p.p })),
+    };
+  }
+  private apply(s: Sync): void {
+    const m = this.match!;
+    for (const id of s.broken) m.world.breakProp(id);
+    for (const g of m.world.gates) m.setGate(g.def.id, s.gates.includes(g.def.id));
+    s.planks.forEach((n, i) => m.world.setPlanks(i, n));
+    const ids = new Set(s.meta.map((x) => x.id));
+    for (const id of [...m.actors.keys()]) if (!ids.has(id) && id !== this.id) m.actors.delete(id);
+    for (const x of s.meta) this.meta(x);
+    m.state = s.state;
+    m.powers = s.powers.map((p) => ({ ...p, kind: p.kind as 'nuke', age: 0 }));
+  }
+  private meta(x: Meta): void {
+    const m = this.match!;
+    let a = m.actors.get(x.id);
+    if (!a) m.actors.set(x.id, (a = new Actor(x.id, x.kind)));
+    a.name = x.kind === 'zombie' ? x.name : cleanName(x.name);
+    a.team = x.team;
+    a.zombie = x.zombie;
+    a.size = x.size;
+    a.maxHp = x.maxHp;
+  }
+
+  /** Call once per frame. */
+  update(dt: number, use: boolean): void {
+    this.time += dt;
+    this.pingT -= dt;
+    if (this.pingT <= 0) {
+      this.pingT = 1;
+      if (this.isHost) {
+        for (const m of this.people) if (m.id !== this.id) this.transport.send(m.id, { t: 'ping', at: this.time }, false);
+        for (const m of this.members) m.link = m.id === this.id ? null : this.transport.linkOf(m.id);
+        this.roster();
+      } else this.toHost({ t: 'ping', at: this.time }, false);
+    }
+    if (this.isHost) this.hostTick(dt);
+    else this.guestTick(dt, use);
+  }
+
+  private hostTick(dt: number): void {
+    const m = this.match;
+    for (const [id, g] of this.guests) {
+      const who = this.members.find((x) => x.id === id);
+      if (!who) continue;
+      const a = m?.actors.get(id);
+      const s = a && g.stats.get(a.weapon);
+      const rate = s ? (s.rpm / 60) * (a.perks.has('tempo') || a.streak >= 8 ? 1.6 : 1.12) : 12;
+      g.budget = Math.min(3.5, g.budget + rate * dt);
+      if (m && a) {
+        m.use(a, g.use, dt);
+        if (!who.away && this.time - g.lastIn > 6) {
+          who.away = true;
+          g.use = false;
+          a.alive = false;
+          a.timer = -1;
+          m.balanceBots();
+          this.roster();
+        }
+      }
+      if (who.away) {
+        g.awayT += dt;
+        if (g.awayT > AWAY_LIMIT) this.drop(id);
+      }
+    }
+    if (!m || this.members.length < 2) {
+      this.out = [];
+      return;
+    }
+    this.snapT -= dt;
+    this.scoreT -= dt;
+    const meta: Meta[] = [];
+    for (const a of m.actors.values()) {
+      const key = `${a.name}|${a.team}|${a.maxHp}`;
+      if (this.metaSent.get(a.id) !== key) {
+        this.metaSent.set(a.id, key);
+        meta.push(metaOf(a));
+      }
+    }
+    const gone = [...this.metaSent.keys()].filter((id) => !m.actors.has(id));
+    for (const id of gone) this.metaSent.delete(id);
+    if (meta.length) this.transport.send(null, { t: 'meta', list: meta, gone: [] }, true);
+    if (this.out.length) {
+      this.transport.send(null, { t: 'ev', list: this.out }, true);
+      this.out = [];
+    }
+    if (gone.length) this.transport.send(null, { t: 'meta', list: [], gone }, true);
+    if (this.snapT <= 0) {
+      this.snapT = this.people.some((x) => this.transport.linkOf(x.id) === 'relay') ? 0.085 : 0.05;
+      const sc = this.scoreT <= 0;
+      if (sc) this.scoreT = 0.4;
+      this.transport.send(null, {
+        t: 'snap', c: Math.round(m.clock * 1000) / 1000, rows: [...m.actors.values()].map(rowOf), state: m.state,
+        sc: sc ? [...m.actors.values()].filter((a) => a.kind !== 'zombie').map(scoreOf) : undefined,
+      }, false);
+    }
+  }
+
+  private guestTick(dt: number, use: boolean): void {
+    if (!this.hostId || (!this.live && (this.roomLive || this.time - this.heard > 5))) {
+      this.joinT -= dt;
+      if (this.joinT <= 0) {
+        this.joinT = 1.2;
+        this.transport.send(this.hostId, { t: 'join', v: PROTOCOL, name: this.name, gear: this.gear }, true);
+      }
+    }
+    if (this.hostId && this.time - this.heard > HOST_TIMEOUT) this.replaceHost();
+    const m = this.match;
+    if (!m || this.isHost) return;
+    m.clock = this.hostClock;
+    this.interpolate();
+    this.inT -= dt;
+    const a = m.actors.get(this.id);
+    if (a && this.inT <= 0) {
+      this.inT = 0.033;
+      const r = rowOf(a);
+      this.toHost({ t: 'in', i: { p: [r[1], r[2], r[3]], v: [r[4], r[5], r[6]], y: r[7], x: r[8], f: r[9], s: r[10], w: r[11], h: r[13], use } }, false);
+    }
+  }
+
+  /** The host is gone. Everyone picks the same successor: the next in the list. */
+  private replaceHost(): void {
+    const old = this.hostId;
+    this.members = this.members.filter((x) => x.id !== old);
+    this.heard = this.time;
+    const next = this.members.find((x) => !x.away);
+    if (!next) {
+      this.error = 'lost';
+      this.onRefuse?.();
+      return;
+    }
+    this.hostId = next.id;
+    if (next.id === this.id) {
+      for (const m of this.members) if (m.id !== this.id) {
+        this.guests.set(m.id, { gear: [], stats: new Map(), budget: 3, fired: 0, reloadT: 0, lastIn: this.time, awayT: 0, use: false, strikes: 0, tiers: new Map() });
+        this.transport.send(m.id, { t: 'ping', at: this.time }, true);
+      }
+      if (this.match) {
+        this.match.clock = Math.max(this.match.clock, this.frames[this.frames.length - 1]?.c ?? 0);
+        if (old) this.match.removeActor(old);
+        this.match.promote();
+      }
+      this.roster();
+      this.onHost?.();
+    } else {
+      // Send loadout and position to the new host
+      this.joinT = 0;
+      this.offset = null;
+      this.frames = [];
+      this.transport.send(next.id, { t: 'join', v: PROTOCOL, name: this.name, gear: this.gear }, true);
+      this.onRoster?.();
+    }
+  }
+  private drop(id: string): void {
+    this.members = this.members.filter((x) => x.id !== id);
+    this.guests.delete(id);
+    if (this.match) {
+      this.match.removeActor(id);
+      this.match.balanceBots();
+    }
+    this.roster();
+  }
+  private freeName(n: string, id: string): string {
+    let out = n;
+    for (let i = 2; this.members.some((m) => m.id !== id && m.name === out); i++) out = `${n.slice(0, 14)} ${i}`;
+    return out;
+  }
+}
+
+function readGear(raw: unknown): { gear: Gear; stats: Map<WeaponId, WeaponStats> } {
+  const stats = new Map<WeaponId, WeaponStats>();
+  const gear: Gear = [];
+  for (const g of (Array.isArray(raw) ? raw : []).slice(0, 3)) {
+    const id = (g as { id?: string })?.id as WeaponId;
+    if (typeof id !== 'string' || !Object.hasOwn(WEAPON_DEFS, id)) continue;
+    const att = sanitizeAttachments(id, (g as { att?: unknown }).att);
+    gear.push({ id, att });
+    stats.set(id, computeStats(id, att));
+  }
+  return { gear, stats };
+}
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+function rowOf(a: Actor): Row {
+  const f = (a.grounded ? FLAG.grounded : 0) | (a.ads ? FLAG.ads : 0) | (a.reloading ? FLAG.reloading : 0) | (a.alive ? FLAG.alive : 0) | (a.downed ? FLAG.downed : 0) |
+    (a.armLost ? FLAG.arm : 0) | (a.crawl ? FLAG.crawl : 0) | (a.shield > 0 ? FLAG.shield : 0) | (a.marked > 0 ? FLAG.marked : 0) | (a.suppressed ? FLAG.quiet : 0);
+  return [a.id, r2(a.x), r2(a.y), r2(a.z), r2(a.vx), r2(a.vy), r2(a.vz), r3(a.yaw), r3(a.pitch), f, STANCES.indexOf(a.stance), weaponIndex(a.weapon), Math.ceil(a.hp), r2(a.height), r2(a.attackT)];
+}
+const metaOf = (a: Actor): Meta => ({ id: a.id, kind: a.kind, name: a.name, team: a.team, zombie: a.zombie, size: a.size, maxHp: a.maxHp });
+const scoreOf = (a: Actor): Score => [a.id, a.kills, a.deaths, a.assists, a.score, a.level, a.points, a.grenades, a.tier, a.streak];
