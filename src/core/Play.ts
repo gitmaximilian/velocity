@@ -4,6 +4,7 @@ import { fmt, t, tx } from '../i18n';
 import type { ZombieStationDef } from '../maps/MapTypes';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
+import { STREAK_COST } from '../weapons/Kit';
 import { overclockCost, STATION_COST, USE_RANGE } from '../modes/night';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { MAX_PLANKS } from '../maps/World';
@@ -13,7 +14,7 @@ import { CameraRig, vertical } from '../player/CameraRig';
 import { PlayerController } from '../player/PlayerController';
 import { Actor } from '../sim/Actor';
 import { scatter, trace } from '../sim/Combat';
-import type { SimEvent } from '../sim/events';
+import type { BoomKind, SimEvent } from '../sim/events';
 import { Match } from '../sim/Match';
 import type { BoardRow, Hud, Mark, Prompt, ScoreLine } from '../ui/Hud';
 import { keyFor } from '../ui/keys';
@@ -26,8 +27,8 @@ import type { Action, InputManager } from './InputManager';
 import type { MatchResult } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
 import type { Rival } from './runLink';
-import { classOf, type Loadout, type Progress, type Settings } from './Storage';
-import { TEAM_MODES, type MatchConfig, type Surface, type Vec3, type WeaponId } from './types';
+import { classOf, kitOf, type Loadout, type Progress, type Settings } from './Storage';
+import { TEAM_MODES, type MatchConfig, type StreakId, type Surface, type ThrowId, type Vec3, type WeaponId } from './types';
 
 const STEP = 1 / 120;
 const RAD_PER_COUNT = 0.0022;
@@ -116,6 +117,10 @@ export class Play {
   private onceFrame = new Set<Action>();
   private wasDowned = false;
   private preShot = 0;
+  /** Hands are throwing or striking, seconds left. */
+  private busy = 0;
+  /** Who carries a sticky charge of ours. */
+  private stuckTo = '';
   private pendingGear = false;
 
   constructor(private d: PlayDeps) {
@@ -129,8 +134,8 @@ export class Play {
       this.on(e);
     });
     const id = ses?.id ?? 'me';
-    this.me = this.match.addPlayer(id, d.settings.playerName);
-    if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name);
+    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout)));
+    if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
       ses.onEvent = (e) => this.on(e);
       ses.onPlace = (p) => {
@@ -232,8 +237,11 @@ export class Play {
   /** The loadout screen was used during the match. */
   gearChanged(): void {
     if (this.d.cfg.mode === 'gunladder' || this.d.cfg.mode === 'zombies') return;
-    if (this.match.state.phase === 'countdown' || this.course || this.me.shield > 0) this.equip();
-    else this.pendingGear = true;
+    this.me.next = kitOf(classOf(this.d.loadout));
+    if (this.course || this.match.canSuit(this.me)) {
+      this.match.suit(this.me);
+      this.equip();
+    } else this.pendingGear = true;
   }
   private held(s: WeaponSlot): void {
     this.stage.hands.equip(s, this.d.progress.camo[s.id] ?? 0);
@@ -306,7 +314,10 @@ export class Play {
     const p = (a: Action) => input.framePressed(a);
     if (p('ping') && this.me.alive) this.ping();
     if (session) (['chat1', 'chat2', 'chat3', 'chat4'] as const).forEach((c, i) => p(c) && session.say(i));
-    if (p('grenade')) this.grenade();
+    if (p('grenade')) this.throwLethal();
+    if (p('tactical')) this.useTactical();
+    if (p('melee')) this.swing();
+    (['streak1', 'streak2', 'streak3'] as const).forEach((c, i) => p(c) && this.callStreak(i));
     if (p('inspect')) this.stage.hands.startInspect();
     if (p('skip')) {
       if (this.replay.playing) this.stopReplay();
@@ -392,7 +403,7 @@ export class Play {
       weaponSpeedMult: this.guns.stats.moveMult,
       isAds: this.guns.ads > 0.4,
       endurance: this.me.perks.has('run'),
-      overdrive: this.me.streak >= 8,
+      overdrive: this.me.over > 0 || this.me.haste > 0,
       autoTacSprint: s.autoTacSprint,
       isDowned: this.me.downed,
     });
@@ -438,7 +449,14 @@ export class Play {
   private shoot(dt: number): void {
     const { input } = this.d;
     const m = this.match;
-    const can = !this.paused && m.state.phase === 'live' && !this.me.downed && !m.over && !['tac_sprint'].includes(this.player.stance);
+    this.busy = Math.max(0, this.busy - dt);
+    const can =
+      !this.paused &&
+      this.busy <= 0 &&
+      m.state.phase === 'live' &&
+      !this.me.downed &&
+      !m.over &&
+      !['tac_sprint'].includes(this.player.stance);
     const once = this.onceFrame;
     once.clear();
     for (const a of ['fire', 'reload', 'swap', 'slot1', 'slot2'] as const) if (!this.paused && input.framePressed(a)) once.add(a);
@@ -455,10 +473,10 @@ export class Play {
           grounded: this.player.grounded,
           speed: Math.hypot(this.player.velocity.x, this.player.velocity.z),
           fastHands: this.me.perks.has('hands'),
-          rapidFire: this.me.perks.has('tempo') || (this.me.streak >= 8 && m.state.phase === 'live'),
-          overdrive: this.me.streak >= 8,
+          rapidFire: this.me.perks.has('tempo') || this.me.over > 0,
+          overdrive: this.me.over > 0,
           infiniteReserve: !!this.course || this.d.cfg.mode === 'gunladder',
-          canFire: can || (this.preShot > 0.07 && m.state.phase === 'live'),
+          canFire: can || (this.preShot > 0.07 && this.busy <= 0 && m.state.phase === 'live'),
         }
       );
       if (shot) this.fire(shot);
@@ -500,8 +518,8 @@ export class Play {
       session!.fire(eye, dirs, s.weaponId);
     }
     if (this.course) this.hitTargets(eye, dirs);
-    // Two thirds stay and have to be pulled down, one third settles by itself
-    p.look(s.recoilH * 0.62, s.recoilV * 0.62);
+    // Half of it stays and wants to be pulled down, the other half settles by itself
+    p.look(s.recoilH * 0.5, s.recoilV * 0.5);
     this.rig.kick(s.recoilV * 0.5, s.recoilH * 0.5);
     this.rig.shake((big ? 0.16 : 0.035) * settings.shake);
   }
@@ -531,22 +549,63 @@ export class Play {
       this.stage.audio.impact(s, p);
     }
   }
-  private grenade(): void {
-    if (!this.me.mobile || this.me.grenades <= 0 || this.match.state.phase !== 'live' || this.replay.playing) return;
+  private free(): boolean {
+    return this.me.mobile && this.busy <= 0 && this.match.state.phase === 'live' && !this.replay.playing;
+  }
+  private toss(kind: ThrowId): void {
     const c = this.stage.camera;
     c.getWorldDirection(this.v);
     const o = c.position;
     const pv = this.player.velocity;
     const p: Vec3 = [o.x + this.v.x * 0.4, o.y - 0.12, o.z + this.v.z * 0.4];
     const v: Vec3 = [this.v.x * 17 + pv.x * 0.6, this.v.y * 17 + 3.4 + Math.max(0, pv.y * 0.3), this.v.z * 17 + pv.z * 0.6];
-    this.stage.hands.punch();
-    this.stage.audio.move('evade', 0.6);
-    if (this.match.authority) this.match.throwGrenade(this.me, p, v);
-    else {
-      this.d.session!.throwItem('frag', p, v);
-      this.me.grenades--;
-    }
+    this.stage.hands.throwItem(kind);
+    this.stage.audio.throwable('throw');
+    this.busy = 0.32;
+    if (this.match.authority) this.match.throwItem(this.me, kind, p, v);
+    else this.d.session!.throwItem(kind, p, v);
+  }
+  private throwLethal(): void {
+    if (!this.free() || this.me.grenades <= 0) return;
+    this.toss(this.me.kit!.lethal);
+    if (!this.match.authority) this.me.grenades--;
     if (this.tutorial) this.me.grenades = 2;
+  }
+  private useTactical(): void {
+    const { me } = this;
+    if (!this.free() || me.tacticals <= 0) return;
+    const kind = me.kit!.tactical;
+    if (kind !== 'stim') this.toss(kind);
+    else {
+      this.busy = 0.45;
+      if (this.match.authority) {
+        this.match.arsenal.stim(me);
+        return;
+      }
+      this.d.session!.stim();
+    }
+    if (!this.match.authority) me.tacticals--;
+  }
+  private swing(): void {
+    if (!this.free()) return;
+    this.busy = 0.5;
+    this.stage.hands.swing();
+    this.sync();
+    if (this.match.authority) this.match.arsenal.swing(this.me);
+    else this.d.session!.swing();
+  }
+  private callStreak(i: number): void {
+    const { me, match: m } = this;
+    const kind: StreakId | undefined = me.kit?.streaks[i];
+    if (!kind || !this.free() || !(me.bank[i] > 0)) return;
+    const c = this.stage.camera;
+    c.getWorldDirection(this.v);
+    const o = c.position;
+    const h = this.stage.world.col.raycast(o.x, o.y, o.z, this.v.x, this.v.y, this.v.z, 90);
+    const d = h?.t ?? 40;
+    const p: Vec3 = [o.x + this.v.x * d, Math.max(0, o.y + this.v.y * d), o.z + this.v.z * d];
+    if (m.authority) m.arsenal.call(me, kind, p, this.player.yaw);
+    else this.d.session!.call(kind, p, this.player.yaw);
   }
   private ping(): void {
     const c = this.stage.camera;
@@ -582,11 +641,13 @@ export class Play {
       case 'spawn': {
         if (e.id === me.id) {
           this.player.spawn(e.p[0], e.p[1], e.p[2], e.yaw);
+          if (!m.authority) m.suit(me);
           if (this.pendingGear || !this.spawned || this.d.cfg.mode === 'zombies') this.equip();
           else this.guns.refill();
           this.pendingGear = false;
           this.guns.select(0);
           this.spawned = true;
+          this.busy = 0;
           this.stopReplay();
           this.rig.reset();
           this.killer = null;
@@ -645,18 +706,81 @@ export class Play {
       case 'kill':
         this.onKill(e, actor);
         break;
-      case 'grenade':
-        if (e.by !== me.id) audio.move('evade', 0.5, e.p);
+      case 'throw':
+        if (e.by !== me.id) audio.throwable('throw', e.p);
+        break;
+      case 'stick':
+        audio.throwable('stick', e.p);
+        this.stuckTo = e.to;
+        if (e.to === me.id) {
+          hud.banner(t('stuck'), 'bad');
+          this.rig.shake(0.2);
+        }
+        break;
+      case 'flash': {
+        fx.bang(e.p);
+        audio.throwable('flash', e.p);
+        const own = e.hit.find((h) => h.id === me.id);
+        if (own) audio.deafen(own.k);
+        if (e.by === me.id && e.hit.some((h) => h.id !== me.id)) {
+          hud.hit('body');
+          audio.hit('body');
+        }
+        break;
+      }
+      case 'cloud':
+        audio.throwable(e.kind, e.p);
+        break;
+      case 'stim':
+        if (e.id === me.id) {
+          audio.stim();
+          stage.hands.stim();
+        }
+        break;
+      case 'swing':
+        if (e.id !== me.id) {
+          cast.get(e.id)?.fire();
+          if (actor) audio.melee(!!e.hit, [actor.x, actor.y + 1.3, actor.z]);
+        } else audio.melee(!!e.hit);
+        break;
+      case 'unit':
+        break;
+      case 'unitfire': {
+        const u = m.arsenal.units.find((x) => x.id === e.id);
+        if (!u) break;
+        const from = stage.supports.muzzle(e.id, e.from).clone();
+        fx.muzzle(from, false, u.kind !== 'wingman');
+        for (const x of e.ends) this.trail(from, x.p, x.n, u.kind === 'gunship' ? null : x.s, 0);
+        audio.unitShot(u.kind, e.from);
+        break;
+      }
+      case 'unithit':
+        if (e.by === me.id) {
+          hud.hit('body');
+          audio.hit('body');
+        }
+        break;
+      case 'unitend':
+        if (e.boom) {
+          fx.boom(e.p, 2.6, 'unit');
+          audio.boom('grenade', e.p);
+        }
+        break;
+      case 'earned':
+        if (e.id === me.id) {
+          hud.banner(t('streak_ready', { name: tx(`st_${e.kind}`) }), 'good');
+          audio.ui('streak');
+        }
         break;
       case 'spit':
         audio.zombie('spit', e.p);
         break;
       case 'boom': {
         fx.boom(e.p, e.r, e.kind);
-        audio.boom(e.kind, e.p);
+        audio.boom(LOUD[e.kind], e.p);
         const d = stage.camera.position.distanceTo(this.v.set(...e.p));
         this.rig.shake(clamp((e.r * 2.6 - d) / (e.r * 2.6), 0, 1) * (e.kind === 'spit' ? 0.25 : 0.85));
-        if (this.tut && e.kind === 'grenade') this.tut.boom = Math.hypot(e.p[0] - COURSE.circle.x, e.p[2]);
+        if (this.tut && e.kind !== 'spit') this.tut.boom = Math.hypot(e.p[0] - COURSE.circle.x, e.p[2]);
         break;
       }
       case 'break': {
@@ -685,9 +809,16 @@ export class Play {
         break;
       }
       case 'streak':
-        if (e.id === me.id) {
-          hud.banner(tx(`st_${e.kind}`), 'good');
-          audio.ui('streak');
+        {
+          const ours = !!actor && (actor === me || !m.hostile(me, actor));
+          audio.streak(e.kind, ours);
+          const name = tx(`st_${e.kind}`);
+          if (!ours) hud.banner(t('streak_foe', { name }), 'bad');
+          else if (actor === me) hud.banner(name, 'good');
+          if (e.kind === 'airstrike') {
+            if (!stage.def?.indoor) stage.supports.jet(e.p, e.d);
+            audio.jet(e.p);
+          }
         }
         break;
       case 'power':
@@ -702,7 +833,7 @@ export class Play {
       case 'deny':
         if (e.id === me.id) {
           audio.ui('deny');
-          hud.banner(tx(`deny_${e.why}`), 'bad');
+          hud.banner(e.why === 'place' ? t('streak_no') : tx(`deny_${e.why}`), 'bad');
         }
         break;
       case 'limb': {
@@ -752,7 +883,12 @@ export class Play {
     stage.cast.die(e.id, e.dir, e.head);
     const at: Vec3 = [v.x, v.y + 1, v.z];
     if (z) stage.audio.zombie('die', at, v.size);
-    const how = e.w in WEAPON_DEFS ? WEAPON_DEFS[e.w as WeaponId].name.split(' ')[1] : tx(`weapon_${e.w}`);
+    const how =
+      e.w in WEAPON_DEFS
+        ? WEAPON_DEFS[e.w as WeaponId].name.split(' ')[1]
+        : e.w === 'frag' || e.w === 'sticky'
+          ? tx(`t_${e.w}`)
+          : tx(`weapon_${e.w}`);
     if (!z)
       hud.feed(
         by ? { name: by.name, cls: this.cls(by) } : null,
@@ -783,6 +919,7 @@ export class Play {
         this.stats.air++;
         medals.push(t('air_kill'));
       }
+      if (e.w === 'sticky' && this.stuckTo === v.id) medals.push(t('stuck'));
       if (e.wall) medals.push(t('wallbang'));
       if (Math.hypot(v.x - me.x, v.z - me.z) > 45) medals.push(t('longshot'));
       if (v.id === this.nemesis) {
@@ -975,6 +1112,11 @@ export class Play {
     }
     stage.props.update(vis, m, cam, stage.cast.palette, me.team, this.beacon(), this.course);
 
+    stage.supports.update(vis, m, stage.fx, (id) => {
+      const o = m.actors.get(id);
+      return o ? stage.cast.color(o, me) : 0xffffff;
+    });
+    stage.audio.units(m.arsenal.units.map((u) => ({ id: u.id, kind: u.kind, p: m.arsenal.unitAt(u, [0, 0, 0]) })));
     this.hurtFx = Math.max(0, this.hurtFx - dt * 1.7);
     const low = me.alive ? clamp(1 - me.hp / (me.maxHp * 0.45), 0, 1) : 0;
     fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
@@ -1095,23 +1237,24 @@ export class Play {
     const crossOn = me.alive && !this.replay.playing && g.ads < 0.45 && !g.reloading;
     const px = (deg: number) => (Math.tan((deg * Math.PI) / 180) / Math.tan((this.rig.fov * Math.PI) / 360)) * innerHeight * 0.5;
     const move = this.player.currentSpeedKmh / 30;
+    const kit = me.kit ?? kitOf(classOf(this.d.loadout));
     hud.frame(
       {
         hp: me.alive ? me.hp : 0,
         maxHp: me.maxHp,
-        lethal: { id: classOf(this.d.loadout).lethal, n: me.grenades },
-        tactical: { id: classOf(this.d.loadout).tactical, n: 1 },
-        streaks: classOf(this.d.loadout).streaks.map((id, i) => ({
+        lethal: { id: kit.lethal, n: me.grenades },
+        tactical: { id: kit.tactical, n: me.tacticals },
+        streaks: (m.arsenal.streaksOn ? kit.streaks : []).map((id, i) => ({
           id,
-          k: 0,
-          n: 0,
+          k: clamp(me.run / STREAK_COST[id], 0, 1),
+          n: me.bank[i] ?? 0,
           key: keyFor(s.bindings, `streak${i + 1}` as Action, false),
         })),
-        run: 0,
+        run: me.run,
         weapon: slot.id,
         other: g.slots[1 - g.active]?.id ?? null,
-        blind: 0,
-        jammed: false,
+        blind: me.alive ? clamp(me.blind / 1.4, 0, 1) : 0,
+        jammed: m.arsenal.jammed(me),
         evade: 1 - this.player.evadeCooldown / this.player.evadeMaxCooldown,
         mag: slot.mag,
         cap: g.magCap(slot),
@@ -1428,10 +1571,18 @@ export class Play {
           color: s.owner < 0 ? '#46586a' : s.owner === me.team ? hex(pal.ally) : hex(pal.foe),
         });
     });
+    const jam = m.arsenal.jammed(me);
+    for (const u of m.arsenal.units) {
+      const o = m.actors.get(u.by);
+      if (!o || u.kind === 'gunship' || (u.kind === 'wingman' && o === me)) continue;
+      const foe = m.hostile(me, o);
+      const p = m.arsenal.unitAt(u, [0, 0, 0]);
+      if (!foe || !jam) b.push({ x: p[0], z: p[2], dy: p[1] - 1 - y, kind: foe ? 'foe' : 'ally', yaw: u.yaw });
+    }
     for (const a of m.actors.values()) {
       if (a === me || !a.alive) continue;
       if (!m.hostile(me, a)) b.push({ x: a.x, z: a.z, dy: a.y - y, kind: 'ally', yaw: a.yaw });
-      else if (a.marked > 0 || (a.kind === 'zombie' && Math.hypot(a.x - x, a.z - z) < 30))
+      else if ((!jam && (a.marked > 0 || m.arsenal.reveals(me, a))) || (a.kind === 'zombie' && Math.hypot(a.x - x, a.z - z) < 30))
         b.push({ x: a.x, z: a.z, dy: a.y - y, kind: 'foe' });
     }
     const q =
@@ -1518,6 +1669,8 @@ export class Play {
     this.hud.reset();
     this.stage.cast.clear();
     this.stage.props.clear();
+    this.stage.supports.clear();
+    this.stage.audio.units([]);
     this.stage.fx.clear();
     this.stage.hands.root.visible = false;
     this.stage.audio.motion(0, false, 'concrete');
@@ -1525,6 +1678,18 @@ export class Play {
     Object.assign(this.stage.renderer.fx, { hurt: 0, grey: 0, scope: 0, speed: 0 });
   }
 }
+
+/** Which recorded blast stands for which cause. */
+const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke'> = {
+  frag: 'grenade',
+  sticky: 'grenade',
+  strike: 'bomber',
+  shell: 'grenade',
+  unit: 'grenade',
+  bomber: 'bomber',
+  spit: 'spit',
+  nuke: 'nuke',
+};
 
 /** Input of someone who may not move yet. */
 const STILL = {

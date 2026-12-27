@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Surface, Vec3 } from '../core/types';
+import type { BoomKind } from '../sim/events';
 import type { CollisionWorld } from '../physics/CollisionWorld';
 import { flashTexture } from './ViewModel';
 
@@ -305,7 +306,7 @@ void main(){
       1.3
     );
   }
-  boom(p: Vec3, radius: number, kind: 'grenade' | 'bomber' | 'spit' | 'nuke'): void {
+  boom(p: Vec3, radius: number, kind: BoomKind): void {
     const r = () => Math.random() - 0.5;
     if (kind === 'spit') {
       for (let i = 0; i < 9; i++)
@@ -363,6 +364,17 @@ void main(){
         18
       );
     this.flash(p[0], p[1] + 0.8, p[2], kind === 'nuke' ? 900 : 260, kind === 'nuke' ? 0.7 : 0.22, 0xffa050);
+  }
+  /** Flash grenade: one white burst and a ring. */
+  bang(p: Vec3): void {
+    this.sprite('glow', p[0], p[1] + 0.2, p[2], 0, 0, 0, 0.22, 4.5, 6, 0xffffff, 7);
+    this.sprite('ring', p[0], p[1] + 0.1, p[2], 0, 0, 0, 0.35, 0.3, 5, 0xffffff, 1);
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * 6.28;
+      const k = 4 + Math.random() * 8;
+      this.sprite('spark', p[0], p[1] + 0.2, p[2], Math.cos(a) * k, Math.random() * 7, Math.sin(a) * k, 0.4, 0.018, 0.005, 0xffffff, 6, 16);
+    }
+    this.flash(p[0], p[1] + 0.5, p[2], 420, 0.2, 0xf4f8ff);
   }
   shatter(
     box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number },

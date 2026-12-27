@@ -1,38 +1,26 @@
 import { clamp, Rng } from '../core/Rng';
-import { TEAM_MODES, type MatchConfig, type Vec3, type WeaponId } from '../core/types';
+import { isPvp, TEAM_MODES, type MatchConfig, type ThrowId, type Vec3, type WeaponId } from '../core/types';
 import type { SpawnPoint } from '../maps/MapTypes';
 import type { World } from '../maps/World';
 import type { Mode } from '../modes/Mode';
 import type { WeaponStats } from '../weapons/Gunsmith';
+import type { Kit } from '../weapons/Kit';
 import { Actor } from './Actor';
 import { Bot, SKILL, type Persona } from './Bot';
 import { trace } from './Combat';
-import { type Emit, type ModeState, type PowerupKind, type SimEvent, type StreakKind } from './events';
+import type { BoomKind, Cause, Emit, ModeState, PowerupKind, SimEvent } from './events';
+import { Arsenal, type Thrown } from './Arsenal';
 import { Horde } from './Horde';
 import { NavGrid } from './NavGrid';
 
 export const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
 const PERSONAS: Persona[] = ['rusher', 'flanker', 'anchor'];
-const FUSE = 2.1;
-const STREAKS: [number, StreakKind][] = [
-  [3, 'radar'],
-  [5, 'supply'],
-  [8, 'overdrive'],
-];
+/** Blasts hurt through the point where they happen, and padding helps against them. */
+const BLASTS: ReadonlySet<string> = new Set(['frag', 'sticky', 'fire', 'blast', 'airstrike', 'gunship']);
+/** Kills by machines count, but do not feed the next streak. */
+const BY_STREAK: ReadonlySet<string> = new Set(['airstrike', 'sentry', 'wingman', 'gunship']);
+const CAUSE: Partial<Record<BoomKind, Cause>> = { frag: 'frag', sticky: 'sticky', strike: 'airstrike', shell: 'gunship' };
 
-export interface Projectile {
-  id: number;
-  kind: 'grenade' | 'spit';
-  by: string;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  age: number;
-  dmg: number;
-}
 export interface Power {
   id: number;
   kind: PowerupKind;
@@ -48,7 +36,8 @@ export class Match {
   public readonly rng: Rng;
   public clock = 0;
   public state: ModeState = { phase: 'countdown', countdown: 3, timeLeft: 0, limit: 0, teams: [0, 0], round: 1 };
-  public projectiles: Projectile[] = [];
+  public projectiles: Thrown[] = [];
+  public readonly arsenal = new Arsenal(this);
   public powers: Power[] = [];
   public useHeld = new Map<string, number>();
   public nav: NavGrid;
@@ -56,7 +45,7 @@ export class Match {
   /** Where people died, for the heat map. */
   public deathsAt: Vec3[] = [];
   private pid = 0;
-  private booms: { p: Vec3; r: number; dmg: number; by: Actor | null; kind: 'grenade' | 'bomber'; t: number }[] = [];
+  private booms: { p: Vec3; r: number; dmg: number; by: Actor | null; kind: BoomKind; t: number }[] = [];
   private selfRevives = new Set<string>();
   private trainNear = 0;
 
@@ -73,6 +62,9 @@ export class Match {
     for (const g of world.gates) this.nav.addGate(g.def.id, g.box);
     this.nav.closedGates.clear();
   }
+  nextId(): number {
+    return ++this.pid;
+  }
   emit(e: SimEvent): void {
     if (this.authority) this.sink(e);
   }
@@ -85,7 +77,17 @@ export class Match {
   hostile(a: Actor, b: Actor): boolean {
     return a !== b && (a.team !== b.team || a.team < 0);
   }
-  addPlayer(id: string, name: string): Actor {
+  /** Puts on the class chosen last, with its perks. */
+  suit(a: Actor): void {
+    a.wear();
+    if (a.kit && isPvp(this.cfg.mode)) a.perks = new Set(a.kit.perks);
+    a.ghost = a.perks.has('ghost');
+  }
+  /** Changing counts at once only before the first fight of a life. */
+  canSuit(a: Actor): boolean {
+    return this.state.phase === 'countdown' || a.shield > 0;
+  }
+  addPlayer(id: string, name: string, kit?: Kit): Actor {
     let a = this.actors.get(id);
     if (!a) {
       a = new Actor(id, 'player', name);
@@ -93,6 +95,8 @@ export class Match {
       a.team = this.pickTeam(a);
     }
     a.name = name;
+    if (kit) a.next = kit;
+    if (!a.kit) this.suit(a);
     return a;
   }
   removeActor(id: string): void {
@@ -142,7 +146,12 @@ export class Match {
     a.revive(s.x, s.y, s.z, s.yaw);
     a.shield = 2;
     a.timer = 0;
-    if (this.cfg.mode !== 'zombies') a.grenades = Math.max(1, a.grenades);
+    this.suit(a);
+    a.over = a.haste = a.blind = a.swingT = 0;
+    if (this.cfg.mode !== 'zombies') {
+      a.grenades = Math.max(1, a.grenades);
+    }
+    a.tacticals = Math.max(1, a.tacticals);
     const bot = this.bots.get(a.id);
     if (bot) {
       bot.onSpawn();
@@ -221,8 +230,19 @@ export class Match {
     return best;
   }
   dangerCost(node: number): number {
+    const n = this.nav.nodes[node];
+    if (this.arsenal.clouds.length && this.arsenal.burning(n.x, n.y, n.z)) return 25;
     if (!this.world.movers.some((m) => m.def.deadly)) return 0;
-    return this.nav.nodes[node].y < -0.6 ? (this.trainNear > 0 ? 40 : 5) : 0;
+    return n.y < -0.6 ? (this.trainNear > 0 ? 40 : 5) : 0;
+  }
+  /** Clear line between two people: no wall, no smoke. */
+  sees(a: Actor, e: Actor): boolean {
+    const c = this.world.col;
+    const low = e.y + e.height * 0.45;
+    return (
+      (c.canSee(a.x, a.eyeY, a.z, e.x, e.eyeY - 0.1, e.z) || c.canSee(a.x, a.eyeY, a.z, e.x, low, e.z)) &&
+      !this.arsenal.hidden(a.x, a.eyeY, a.z, e.x, low, e.z)
+    );
   }
 
   // ---- combat --------------------------------------------------------------
@@ -240,6 +260,16 @@ export class Match {
     const targets = [...this.actors.values()].filter((t) => this.hostile(a, t));
     for (const d of dirs) {
       const r = trace(this.world, targets, a, o, d, stats, a.tier, when);
+      const span = Math.hypot(r.end.p[0] - o[0], r.end.p[1] - o[1], r.end.p[2] - o[2]);
+      const met = this.arsenal.shotAt(a, o, d, span, stats.damage);
+      if (met !== null) {
+        ends.push({
+          p: [o[0] + d[0] * met, o[1] + d[1] * met, o[2] + d[2] * met] as Vec3,
+          n: [-d[0], -d[1], -d[2]] as Vec3,
+          s: 'metal' as const,
+        });
+        continue;
+      }
       ends.push(r.end);
       for (const id of r.broken) broken.set(id, (broken.get(id) ?? 0) + stats.damage);
       for (const h of r.hits) {
@@ -286,6 +316,8 @@ export class Match {
       if (s.mutator === 'headhunter') dmg *= head ? 1.6 : 0.6;
       if (v.zombie === 'brute' && !head) dmg *= 0.6;
     }
+    const blast = BLASTS.has(w);
+    if (blast && v.perks.has('padding')) dmg *= 0.5;
     dmg = Math.min(v.hp, Math.max(1, Math.round(dmg)));
     v.hp -= dmg;
     v.sinceHurt = 0;
@@ -295,8 +327,9 @@ export class Match {
       v.damagedBy.set(by.id, { dmg: (k?.dmg ?? 0) + dmg, t: this.clock });
       if (v.kind === 'zombie' && by.kind === 'player') by.points += 10 * (s.effects!.double > 0 ? 2 : 1);
       this.bots.get(v.id)?.onHurt(by, this.clock);
+      if (by.perks.has('tracker')) v.marked = Math.max(v.marked, 4);
     }
-    const from: Vec3 = by ? [by.x, by.y + 1.4, by.z] : at;
+    const from: Vec3 = by && !blast ? [by.x, by.y + 1.4, by.z] : at;
     this.emit({ t: 'hurt', id: v.id, by: by?.id ?? '', dmg, hp: v.hp, from: round(from), head, at: round(at) });
     if (v.kind === 'zombie' && v.zombie !== 'boss') {
       if (legs && !v.crawl && dmg > v.maxHp * 0.3 && this.rng.next() < 0.6) {
@@ -335,6 +368,8 @@ export class Match {
     v.hp = 0;
     v.deaths++;
     v.streak = 0;
+    v.run = 0;
+    v.over = 0;
     v.timer = this.mode.respawn(this, v) ?? -1;
     if (v.kind !== 'zombie') this.deathsAt.push([v.x, v.y, v.z]);
     const assists: string[] = [];
@@ -344,6 +379,7 @@ export class Match {
       if (a) {
         a.assists++;
         assists.push(id);
+        if (v.kind !== 'zombie') this.arsenal.earn(a, 50);
       }
     }
     if (by === v) by = null;
@@ -354,9 +390,12 @@ export class Match {
       by.streak++;
       pts = head ? 150 : 100;
       if (v.kind !== 'zombie') {
-        by.grenades = Math.min(2, by.grenades + (by.streak % 2 === 0 ? 1 : 0));
-        const st = STREAKS.find(([n]) => n === by!.streak);
-        if (st && this.cfg.mode !== 'gunladder') this.streak(by, st[1]);
+        const every = by.perks.has('scavenger') ? 1 : 3;
+        if (by.streak % every === 0) {
+          by.grenades = Math.min(2, by.grenades + 1);
+          by.tacticals = Math.min(2, by.tacticals + 1);
+        }
+        if (!BY_STREAK.has(w)) this.arsenal.earn(by, pts);
       }
     }
     if (v.kind === 'zombie' && head) this.emit({ t: 'limb', id: v.id, part: 'head' });
@@ -367,30 +406,23 @@ export class Match {
       this.actors.delete(v.id);
     }
   }
-  private streak(a: Actor, kind: StreakKind): void {
-    if (kind === 'radar') for (const o of this.actors.values()) if (this.hostile(a, o)) o.marked = 18;
-    if (kind === 'supply') {
-      a.hp = a.maxHp;
-      a.grenades = 2;
-      this.emit({ t: 'grant', id: a.id, what: 'refill', cost: 0 });
-    }
-    this.emit({ t: 'streak', id: a.id, kind });
-  }
-
-  throwGrenade(a: Actor, p: Vec3, v: Vec3): void {
-    if (!this.authority || a.grenades <= 0 || !a.mobile) return;
-    a.grenades--;
+  throwItem(a: Actor, kind: ThrowId, p: Vec3, v: Vec3): void {
+    if (!this.authority || !a.mobile) return;
+    const lethal = kind !== 'flash' && kind !== 'smoke';
+    if ((lethal ? a.grenades : a.tacticals) <= 0) return;
+    if (lethal) a.grenades--;
+    else a.tacticals--;
     a.shield = 0;
-    const id = ++this.pid;
-    this.projectiles.push({ id, kind: 'grenade', by: a.id, x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], age: 0, dmg: 140 });
-    this.emit({ t: 'grenade', id, by: a.id, p: round(p), v: round(v) });
+    const id = this.nextId();
+    this.projectiles.push({ id, kind, by: a.id, x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], age: 0, dmg: 140 });
+    this.emit({ t: 'throw', id, kind, by: a.id, p: round(p), v: round(v) });
   }
   spit(a: Actor, _n: number, p: Vec3, v: Vec3, dmg: number): void {
     const id = ++this.pid;
     this.projectiles.push({ id, kind: 'spit', by: a.id, x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], age: 0, dmg });
     this.emit({ t: 'spit', id, by: a.id, p: round(p), v: round(v) });
   }
-  explode(p: Vec3, r: number, dmg: number, by: Actor | null, kind: 'grenade' | 'bomber', delay = 0): void {
+  explode(p: Vec3, r: number, dmg: number, by: Actor | null, kind: BoomKind, delay = 0): void {
     this.booms.push({ p, r, dmg, by, kind, t: delay });
   }
   private boom(b: (typeof this.booms)[number]): void {
@@ -406,8 +438,15 @@ export class Match {
         continue;
       }
       if (!this.world.col.canSee(b.p[0], b.p[1] + 0.3, b.p[2], a.x, a.y + a.height * 0.6, a.z)) continue;
-      this.hurt(a, b.by, b.dmg * (own ? 0.6 : 1) * (1 - 0.75 * (d / b.r)), false, b.kind === 'grenade' ? 'grenade' : 'blast', b.p);
+      this.hurt(a, b.by, b.dmg * (own ? 0.6 : 1) * (1 - 0.75 * (d / b.r)), false, CAUSE[b.kind] ?? 'blast', b.p);
     }
+    if (b.by)
+      for (const u of [...this.arsenal.units]) {
+        const p = this.arsenal.unitAt(u, [0, 0, 0]);
+        const o = this.actors.get(u.by);
+        const d = Math.hypot(p[0] - b.p[0], p[1] - b.p[1], p[2] - b.p[2]);
+        if (o && this.hostile(b.by, o) && d < b.r && u.kind !== 'gunship') this.arsenal.damageUnit(u, b.dmg * (1.4 - d / b.r), b.by);
+      }
     for (const q of this.world.breakables) {
       if (q.box.disabled) continue;
       const o = q.box;
@@ -487,6 +526,7 @@ export class Match {
 
   /** Guests repeat what the host decided. */
   follow(e: SimEvent): void {
+    this.arsenal.follow(e);
     const a = 'id' in e && typeof e.id === 'string' ? this.actors.get(e.id) : undefined;
     switch (e.t) {
       case 'spawn':
@@ -520,11 +560,20 @@ export class Match {
       case 'planks':
         this.world.setPlanks(e.id, e.n);
         break;
-      case 'grenade':
+      case 'stick': {
+        const p = this.projectiles.find((x) => x.id === e.id);
+        if (p && p.stuck === undefined) {
+          [p.x, p.y, p.z] = e.p;
+          p.vx = p.vy = p.vz = 0;
+          p.stuck = e.to;
+        }
+        break;
+      }
+      case 'throw':
       case 'spit':
         this.projectiles.push({
           id: e.id,
-          kind: e.t,
+          kind: e.t === 'throw' ? e.kind : 'spit',
           by: e.by,
           x: e.p[0],
           y: e.p[1],
@@ -567,11 +616,16 @@ export class Match {
     if (this.authority) this.clock += dt;
     this.world.updateMovers(this.clock);
     this.stepProjectiles(dt);
+    this.arsenal.update(dt);
     for (const a of this.actors.values()) {
       a.sinceHurt += dt;
       a.sinceShot += dt;
       a.shield = Math.max(0, a.shield - dt);
       a.marked = Math.max(0, a.marked - dt);
+      a.over = Math.max(0, a.over - dt);
+      a.haste = Math.max(0, a.haste - dt);
+      a.blind = Math.max(0, a.blind - dt);
+      a.swingT = Math.max(0, a.swingT - dt);
     }
     if (!this.authority) return;
     const s = this.state;
@@ -655,6 +709,10 @@ export class Match {
   private stepProjectiles(dt: number): void {
     for (const p of [...this.projectiles]) {
       p.age += dt;
+      if (p.stuck !== undefined) {
+        if (this.arsenal.land(p, null)) this.projectiles.splice(this.projectiles.indexOf(p), 1);
+        continue;
+      }
       p.vy -= (p.kind === 'spit' ? 10 : 19) * dt;
       const l = Math.hypot(p.vx, p.vy, p.vz) || 1e-6;
       const step = l * dt;
@@ -679,13 +737,10 @@ export class Match {
       if (p.kind === 'spit') {
         const t = this.people().find((a) => a.mobile && Math.hypot(a.x - p.x, a.z - p.z) < 0.6 && p.y > a.y && p.y < a.y + a.height);
         if (t || p.age > 4) this.splash(p);
-      } else if (p.age > FUSE) {
-        this.projectiles.splice(this.projectiles.indexOf(p), 1);
-        if (this.authority) this.explode([p.x, p.y + 0.1, p.z], 6.2, p.dmg, this.actors.get(p.by) ?? null, 'grenade');
-      }
+      } else if (this.arsenal.land(p, h)) this.projectiles.splice(this.projectiles.indexOf(p), 1);
     }
   }
-  private splash(p: Projectile): void {
+  private splash(p: Thrown): void {
     this.projectiles.splice(this.projectiles.indexOf(p), 1);
     if (!this.authority) return;
     this.emit({ t: 'boom', id: p.id, p: [p.x, p.y, p.z], r: 2.2, kind: 'spit' });

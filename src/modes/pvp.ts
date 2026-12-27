@@ -147,7 +147,11 @@ export class Domination extends Tdm {
       if (now !== s.owner) {
         if (now >= 0) {
           m.emit({ t: 'banner', key: 'zone_taken', n: i, team: now });
-          for (const a of inside) if (a.team === now) a.score += 2;
+          for (const a of inside)
+            if (a.team === now) {
+              a.score += 2;
+              m.arsenal.earn(a, 150);
+            }
         }
         s.owner = now;
       }

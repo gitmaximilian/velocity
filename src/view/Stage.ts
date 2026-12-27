@@ -8,6 +8,7 @@ import { Cast, PALETTES } from './Cast';
 import { Effects } from './Effects';
 import { MapView } from './MapView';
 import { Props } from './Props';
+import { Supports } from './Supports';
 import { Renderer } from './Renderer';
 import { ViewModel } from './ViewModel';
 
@@ -21,6 +22,7 @@ export class Stage {
   public readonly fx: Effects;
   public readonly cast: Cast;
   public readonly props: Props;
+  public readonly supports: Supports;
   public readonly hands: ViewModel;
   public readonly audio = new Audio();
   public time = 0;
@@ -36,6 +38,7 @@ export class Stage {
     this.fx = new Effects(this.scene);
     this.cast = new Cast(this.scene, this.fx);
     this.props = new Props(this.scene);
+    this.supports = new Supports(this.scene);
     this.hands = new ViewModel(this.camera);
     this.hands.root.visible = false;
     this.renderer.onTier = (t) => this.map.setShadow(t.shadow, t.span);
@@ -63,6 +66,7 @@ export class Stage {
   load(def: MapDefinition, time: TimeOfDay): void {
     this.cast.clear();
     this.props.clear();
+    this.supports.clear();
     this.fx.clear();
     this.def = def;
     this.daytime = time;

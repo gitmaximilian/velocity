@@ -1,5 +1,6 @@
 import type { MatchConfig, Stance, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ActorKind, ZombieKind } from '../sim/Actor';
+import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
@@ -29,8 +30,8 @@ export interface Meta {
   maxHp: number;
   arm?: boolean;
 }
-/** id, kills, deaths, assists, score, level, points, grenades, tier, streak */
-export type Score = [string, number, number, number, number, number, number, number, number, number];
+/** id, kills, deaths, assists, score, level, points, grenades, tier, streak, tacticals, run, then the waiting scorestreaks */
+export type Score = [string, number, number, number, number, number, number, number, number, number, number, number, ...number[]];
 export interface Sync {
   cfg: MatchConfig;
   clock: number;
@@ -40,6 +41,9 @@ export interface Sync {
   meta: Meta[];
   state: ModeState;
   powers: { id: number; kind: string; p: Vec3 }[];
+  clouds: Cloud[];
+  units: Unit[];
+  sweeps: Sweep[];
 }
 export interface InputRow {
   p: Vec3;
@@ -89,6 +93,7 @@ export const FLAG = {
   shield: 128,
   marked: 256,
   quiet: 512,
+  ghost: 1024,
 } as const;
 export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
 export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'kestrel';

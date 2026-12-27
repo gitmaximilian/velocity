@@ -1,4 +1,4 @@
-import type { ModeId, Surface, Vec3, WeaponId } from '../core/types';
+import type { ModeId, StreakId, Surface, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ZombieStationKind } from '../maps/MapTypes';
 import type { ZombieKind } from './Actor';
 
@@ -6,7 +6,11 @@ export const NO_TEAM = -1;
 export const ZOMBIE_TEAM = 9;
 
 export type PowerupKind = 'max_ammo' | 'nuke' | 'double' | 'instakill' | 'repair';
-export type StreakKind = 'radar' | 'supply' | 'overdrive';
+export type CloudKind = 'smoke' | 'fire';
+export type UnitKind = 'sentry' | 'wingman' | 'gunship';
+export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber' | 'spit' | 'nuke';
+/** What ended someone, apart from a gun. */
+export type Cause = 'frag' | 'sticky' | 'fire' | 'melee' | 'airstrike' | UnitKind | 'train' | 'zombie' | 'blast' | 'fall';
 export type BannerKey =
   | 'go'
   | 'lead'
@@ -40,23 +44,33 @@ export type SimEvent =
       t: 'kill';
       id: string;
       by: string;
-      w: WeaponId | 'grenade' | 'train' | 'zombie' | 'blast' | 'fall';
+      w: WeaponId | Cause;
       head: boolean;
       dir: Vec3;
       pts: number;
       assists: string[];
       wall?: boolean;
     }
-  | { t: 'grenade'; id: number; by: string; p: Vec3; v: Vec3 }
-  | { t: 'boom'; id: number; p: Vec3; r: number; kind: 'grenade' | 'bomber' | 'spit' | 'nuke' }
+  | { t: 'throw'; id: number; kind: ThrowId; by: string; p: Vec3; v: Vec3 }
+  | { t: 'stick'; id: number; p: Vec3; to: string }
+  | { t: 'flash'; p: Vec3; by: string; hit: { id: string; k: number }[] }
+  | { t: 'cloud'; id: number; kind: CloudKind; by: string; p: Vec3; r: number; life: number }
+  | { t: 'stim'; id: string }
+  | { t: 'swing'; id: string; hit: string }
+  | { t: 'boom'; id: number; p: Vec3; r: number; kind: BoomKind }
   | { t: 'spit'; id: number; by: string; p: Vec3; v: Vec3 }
   | { t: 'break'; ids: number[]; from: Vec3 }
   | { t: 'gate'; id: string; open: boolean; by?: string }
   | { t: 'planks'; id: number; n: number; by?: string }
-  | { t: 'streak'; id: string; kind: StreakKind }
+  | { t: 'earned'; id: string; kind: StreakId }
+  | { t: 'streak'; id: string; kind: StreakId; p: Vec3; d: number }
+  | { t: 'unit'; id: number; kind: UnitKind; by: string; p: Vec3; yaw: number; slot: number; life: number }
+  | { t: 'unitfire'; id: number; from: Vec3; ends: ShotEnd[] }
+  | { t: 'unithit'; id: number; by: string }
+  | { t: 'unitend'; id: number; boom: boolean; p: Vec3 }
   | { t: 'power'; id: number; kind: PowerupKind; p?: Vec3; by?: string }
   | { t: 'grant'; id: string; what: ZombieStationKind | 'refill' | 'weapon'; weapon?: WeaponId; cost: number }
-  | { t: 'deny'; id: string; why: 'points' | 'max' | 'owned' }
+  | { t: 'deny'; id: string; why: 'points' | 'max' | 'owned' | 'place' }
   | { t: 'banner'; key: BannerKey; n?: number; to?: string; team?: number; name?: string }
   | { t: 'limb'; id: string; part: 'arm' | 'legs' | 'head' }
   | { t: 'melee'; id: string; target: string }

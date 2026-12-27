@@ -1,9 +1,11 @@
-import type { Stance, WeaponId } from '../core/types';
+import type { PickPerk, Stance, WeaponId } from '../core/types';
+import type { Kit } from '../weapons/Kit';
 import { NO_TEAM } from './events';
 
 export type ActorKind = 'player' | 'bot' | 'zombie';
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'boss';
-export type PerkId = 'plates' | 'hands' | 'tempo' | 'run';
+/** The night shift sells plates and tempo, classes bring the others. */
+export type PerkId = 'plates' | 'tempo' | PickPerk;
 
 const HIST = 32;
 
@@ -54,7 +56,22 @@ export class Actor {
   public level = 0;
   public points = 0;
   public perks = new Set<PerkId>();
+  /** Class of this life. Null until the first one is known. */
+  public kit: Kit | null = null;
+  /** Class for the next life. */
+  public next: Kit | null = null;
+  /** Lethal and tactical throwables left. */
   public grenades = 1;
+  public tacticals = 1;
+  /** Points without a death, and the scorestreaks that wait, in the order of the class. */
+  public run = 0;
+  public bank = [0, 0, 0];
+  /** Seconds left of overdrive, stim speed, blindness and the last strike. */
+  public over = 0;
+  public haste = 0;
+  public blind = 0;
+  public swingT = 0;
+  public ghost = false;
   public damagedBy = new Map<string, { dmg: number; t: number }>();
 
   /** Night shift only. */
@@ -79,6 +96,14 @@ export class Actor {
   }
   get mobile(): boolean {
     return this.alive && !this.downed;
+  }
+  /** Puts on the class chosen last. Earned scorestreaks stay if the new class has them too. */
+  wear(kit = this.next): void {
+    this.next = null;
+    if (!kit) return;
+    const old = this.kit?.streaks ?? [];
+    this.bank = kit.streaks.map((s) => this.bank[old.indexOf(s)] ?? 0);
+    this.kit = kit;
   }
   revive(x: number, y: number, z: number, yaw: number): void {
     this.x = x;

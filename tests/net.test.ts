@@ -29,7 +29,7 @@ class Rig {
   }
   launch(host: Session): Match {
     const m = new Match(this.cfg, world(this.cfg.mapId), createMode(this.cfg.mode), true, (e) => host.event(e));
-    for (const p of host.people) m.addPlayer(p.id, p.name);
+    for (const p of host.people) m.addPlayer(p.id, p.name, host.kitOf(p.id));
     m.begin();
     host.launch(m);
     return m;
@@ -83,6 +83,31 @@ describe('rooms at 80 ms and 5 % loss', () => {
     });
     // Only a fresh spawn may be further off, for a moment
     expect(far / all).toBeLessThan(0.02);
+  });
+  it('lets a guest throw, heal and call a streak', () => {
+    const m = rig.launch(host);
+    rig.run(5);
+    const me = m.actors.get('guest')!;
+    const there = guest.match!.actors.get('guest')!;
+    // Fresh and safe, so that nobody ends the test early
+    m.respawnNow(me);
+    me.maxHp = me.hp = 5000;
+    rig.run(0.5);
+    expect(me.kit?.lethal).toBe(gear.lethal);
+    guest.stim();
+    guest.throwItem(gear.lethal, [there.x, there.y + 1.6, there.z], [0, 9, 0]);
+    // A kind that is not part of the class is refused
+    guest.throwItem('smoke', [there.x, there.y + 1.6, there.z], [0, 9, 0]);
+    me.bank[0] = 1;
+    guest.call(gear.streaks[0], [there.x, there.y, there.z], 0);
+    rig.run(1);
+    expect(me.tacticals).toBe(0);
+    expect(me.grenades).toBe(0);
+    expect(me.bank[0]).toBe(0);
+    rig.run(1);
+    expect(guest.match!.arsenal.sweeps).toHaveLength(1);
+    expect(there.bank).toEqual(me.bank);
+    expect(there.tacticals).toBe(0);
   });
   it('lets a guest hit what the guest sees', () => {
     const m = rig.launch(host);

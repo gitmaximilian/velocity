@@ -1,7 +1,8 @@
 import { clamp, wrapAngle, type Rng } from '../core/Rng';
-import type { Difficulty, Vec3, WeaponId } from '../core/types';
+import type { Difficulty, ThrowId, Vec3, WeaponId } from '../core/types';
 import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
-import { defaultAttachments } from '../weapons/WeaponDefs';
+import { LETHALS, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS, type Kit } from '../weapons/Kit';
+import { defaultAttachments, SECONDARY_IDS } from '../weapons/WeaponDefs';
 import type { Actor } from './Actor';
 import { moveBody, turn } from './Body';
 import { scatter } from './Combat';
@@ -29,9 +30,9 @@ export const SKILL: Record<Difficulty, Skill> = {
   veteran: { react: 0.24, error: 0.052, settle: 4, turn: 9.5, fov: 1.25, hearing: 34, burst: 1, smart: 1 },
 };
 const WEAPONS: Record<Persona, WeaponId[]> = {
-  rusher: ['wasp', 'breaker', 'vesper', 'rook'],
-  flanker: ['kestrel', 'triton', 'hammer'],
-  anchor: ['pike', 'mule', 'condor', 'hammer'],
+  rusher: ['wasp', 'breaker', 'vesper', 'rook', 'swift', 'sable'],
+  flanker: ['kestrel', 'triton', 'hammer', 'lynx'],
+  anchor: ['pike', 'mule', 'condor', 'heron', 'anvil', 'lance'],
 };
 const PREFERRED: Record<Persona, [number, number]> = { rusher: [3, 11], flanker: [9, 22], anchor: [17, 45] };
 
@@ -47,6 +48,9 @@ interface Memory {
 export class Bot {
   public stats: WeaponStats;
   public mag: number;
+  /** Sidearm, drawn when the main weapon runs dry up close. */
+  private side: WeaponStats;
+  private main: WeaponStats | null = null;
   private path = new PathFollower();
   private mem = new Map<string, Memory>();
   private target: Actor | null = null;
@@ -85,11 +89,37 @@ export class Bot {
     private skill: Skill,
     private rng: Rng
   ) {
-    this.stats = computeStats('kestrel', defaultAttachments('kestrel'));
+    const id = rng.pick(WEAPONS[persona]);
+    this.side = computeStats('finch', defaultAttachments('finch'));
+    this.stats = computeStats(id, defaultAttachments(id));
     this.mag = 0;
-    this.arm(rng.pick(WEAPONS[persona]));
+    a.kit = this.pack(id);
+    this.side = computeStats(a.kit.guns[1].id, a.kit.guns[1].att);
+    this.arm(id);
+  }
+  /** Every bot brings a class of its own. */
+  private pack(id: WeaponId): Kit {
+    const { rng } = this;
+    const any = <T>(list: readonly T[], n: number): T[] => {
+      const rest = [...list];
+      return Array.from({ length: n }, () => rest.splice(rng.int(rest.length), 1)[0]);
+    };
+    const second = rng.pick(SECONDARY_IDS);
+    return {
+      guns: [id, second].map((w) => ({ id: w, att: defaultAttachments(w) })),
+      lethal: rng.pick(LETHALS),
+      tactical: rng.pick(TACTICALS),
+      perks: any(PERKS, PERK_SLOTS),
+      streaks: any(STREAKS, STREAK_SLOTS).sort((x, y) => STREAK_COST[x] - STREAK_COST[y]),
+    };
+  }
+  /** Ammunition from a teammate's resupply. */
+  restock(): void {
+    this.mag = this.stats.magSize;
+    this.reloadT = 0;
   }
   arm(id: WeaponId): void {
+    this.main = null;
     this.stats = computeStats(id, defaultAttachments(id));
     this.a.weapon = id;
     this.mag = this.stats.magSize;
@@ -102,9 +132,9 @@ export class Bot {
     this.path.set(null);
     this.goalNode = -1;
     this.state = 'patrol';
+    this.holster();
     this.mag = this.stats.magSize;
     this.reloadT = 0;
-    this.a.grenades = 1;
     this.lx = this.a.x;
     this.lz = this.a.z;
     this.lt = 0;
@@ -174,9 +204,7 @@ export class Bot {
       const close = d < 3.5;
       let see = (off < this.skill.fov || close) && d < 70 && e.shield <= 0;
       if (see) {
-        see =
-          m.world.col.canSee(a.x, a.eyeY, a.z, e.x, e.eyeY - 0.1, e.z) ||
-          m.world.col.canSee(a.x, a.eyeY, a.z, e.x, e.y + e.height * 0.45, e.z);
+        see = a.blind <= 0.4 && m.sees(a, e);
       }
       if (see) {
         this.mem.set(e.id, { p: { x: e.x, y: e.y, z: e.z }, t: m.clock, seen: (old?.seen ?? 0) + 0.15, visible: true });
@@ -213,6 +241,7 @@ export class Bot {
     const a = this.a;
     const t = this.target;
     const k = t ? this.mem.get(t.id) : undefined;
+    this.gadgets(m, k);
     const weak = a.hp < 42 || (this.reloadT > 0 && !!k?.visible);
     if (k && t && weak && this.rng.next() < this.skill.smart && this.state !== 'cover') {
       const c = this.findCover(m, k.p);
@@ -297,14 +326,36 @@ export class Bot {
     return best;
   }
 
+  /** Scorestreaks and tactical gear, when they make sense. */
+  private gadgets(m: Match, k: Memory | undefined): void {
+    const a = this.a;
+    const kit = a.kit!;
+    const smart = this.skill.smart;
+    if (a.tacticals > 0 && kit.tactical === 'stim' && a.hp < 45 && !k?.visible && this.rng.next() < smart) m.arsenal.stim(a);
+    kit.streaks.forEach((s, i) => {
+      if (a.bank[i] <= 0 || this.rng.next() > 0.3) return;
+      if (s === 'airstrike' && !k) return;
+      if (s === 'sentry' && !k) return;
+      const p: Vec3 = k ? [k.p.x, k.p.y + 1, k.p.z] : [a.x, a.y, a.z];
+      m.arsenal.call(a, s, p, a.yaw);
+    });
+  }
   private throwGrenade(m: Match, k: Memory, d: number): void {
-    if (this.a.grenades <= 0 || d < 9 || d > 24 || this.rng.next() > 0.12 * this.skill.smart) return;
+    const { lethal, tactical } = this.a.kit!;
+    const p = this.rng.next();
+    const kind: ThrowId | null =
+      this.a.grenades > 0 && p < 0.1 * this.skill.smart
+        ? lethal
+        : tactical !== 'stim' && this.a.tacticals > 0 && p < 0.16 * this.skill.smart
+          ? tactical
+          : null;
+    if (!kind || d < 9 || d > 24) return;
     const a = this.a;
     const dx = k.p.x - a.x;
     const dz = k.p.z - a.z;
     const len = Math.hypot(dx, dz);
     const v = Math.sqrt(len * 15);
-    m.throwGrenade(a, [a.x, a.eyeY, a.z], [(dx / len) * v * 0.72, v * 0.62, (dz / len) * v * 0.72]);
+    m.throwItem(a, kind, [a.x, a.eyeY, a.z], [(dx / len) * v * 0.72, v * 0.62, (dz / len) * v * 0.72]);
   }
 
   private move(dt: number, m: Match): void {
@@ -430,6 +481,10 @@ export class Bot {
     const k = t ? this.mem.get(t.id) : undefined;
     if (!t || !k) {
       a.pitch *= 1 - Math.min(1, dt * 4);
+      if (this.main) {
+        this.holster();
+        this.mag = 0;
+      }
       if (this.mag < this.stats.magSize * 0.45 && this.reloadT <= 0) this.reloadT = this.stats.reloadSec;
       return;
     }
@@ -445,11 +500,17 @@ export class Bot {
     a.yaw = turn(a.yaw, Math.atan2(-dx, -dz) + this.errX, this.skill.turn, dt);
     a.pitch += (Math.atan2(aimY, d) + this.errY - a.pitch) * Math.min(1, dt * this.skill.turn * 1.4);
     if (!k.visible || this.reloadT > 0) return;
+    if (d < 1.9 && a.swingT <= 0 && this.rng.next() < dt * 3 * this.skill.smart) m.arsenal.swing(a);
     a.ads = d > 7;
     if (k.seen < this.skill.react || this.pause > 0 || this.cooldown > 0 || a.shield > 0) return;
     if (Math.abs(wrapAngle(Math.atan2(-dx, -dz) - a.yaw)) > 0.05 + 0.9 / d + this.skill.error) return;
     if (this.mag <= 0) {
-      this.reloadT = this.stats.reloadSec;
+      if (!this.main && d < 13 && m.cfg.mode !== 'gunladder' && this.rng.next() < this.skill.smart) this.draw();
+      else {
+        this.holster();
+        this.mag = 0;
+        this.reloadT = this.stats.reloadSec;
+      }
       return;
     }
     const w = this.stats.base;
@@ -473,6 +534,22 @@ export class Bot {
     const dirs: Vec3[] = [];
     for (let i = 0; i < w.pellets; i++) dirs.push(scatter(dir, spread, () => this.rng.next()));
     m.fire(a, [a.x, a.eyeY, a.z], dirs, this.stats, null);
+  }
+
+  private draw(): void {
+    this.main = this.stats;
+    this.stats = this.side;
+    this.a.weapon = this.side.base.id;
+    this.mag = this.side.magSize;
+    this.pause = 0.3;
+    this.burstLeft = 0;
+  }
+  private holster(): void {
+    if (!this.main) return;
+    this.stats = this.main;
+    this.a.weapon = this.main.base.id;
+    this.main = null;
+    this.burstLeft = 0;
   }
 
   private watchStuck(dt: number): void {

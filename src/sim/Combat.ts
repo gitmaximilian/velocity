@@ -146,6 +146,27 @@ function raySphere(o: Vec3, d: Vec3, x: number, y: number, z: number, r: number)
   return Math.max(0, t - Math.sqrt(r * r - q));
 }
 
+/** Does the line between two points pass through a ball? */
+export function segmentSphere(
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  x: number,
+  y: number,
+  z: number,
+  r: number
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const l = dx * dx + dy * dy + dz * dz || 1e-6;
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l));
+  return (ax + dx * t - x) ** 2 + (ay + dy * t - y) ** 2 + (az + dz * t - z) ** 2 < r * r;
+}
+
 /** Random direction inside a cone, denser in the middle. */
 export function scatter(dir: Vec3, spread: number, rand: () => number): Vec3 {
   if (spread <= 0) return dir;
