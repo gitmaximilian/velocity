@@ -285,8 +285,16 @@ export class MenuUI {
             <input type="range" id="set-sens" min="0.25" max="2.5" step="0.05" value="${this.settings.sensitivity}" />
           </div>
           <div class="setting-row">
+            <span>ADS-Empfindlichkeit (<span class="mono" id="val-ads-sens">${this.settings.adsSensitivity.toFixed(2)}</span>)</span>
+            <input type="range" id="set-ads-sens" min="0.25" max="1.5" step="0.05" value="${this.settings.adsSensitivity}" />
+          </div>
+          <div class="setting-row">
             <span>Sichtfeld / FOV (<span class="mono" id="val-fov">${this.settings.fov}°</span>)</span>
-            <input type="range" id="set-fov" min="80" max="115" step="1" value="${this.settings.fov}" />
+            <input type="range" id="set-fov" min="75" max="120" step="1" value="${this.settings.fov}" />
+          </div>
+          <div class="setting-row">
+            <span>ADS-Kamera-Zoom (beim Zielen reinzoomen)</span>
+            <input type="checkbox" id="set-ads-zoom" ${this.settings.adsZoomEnabled ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent)" />
           </div>
           <div class="setting-row">
             <span>Lautstärke (<span class="mono" id="val-vol">${Math.round(this.settings.volume * 100)}%</span>)</span>
@@ -306,12 +314,18 @@ export class MenuUI {
     `;
 
     const sens = this.modalHost.querySelector('#set-sens') as HTMLInputElement;
+    const adsSens = this.modalHost.querySelector('#set-ads-sens') as HTMLInputElement;
     const fov = this.modalHost.querySelector('#set-fov') as HTMLInputElement;
     const vol = this.modalHost.querySelector('#set-vol') as HTMLInputElement;
     const tilt = this.modalHost.querySelector('#set-tilt') as HTMLInputElement;
 
     sens.oninput = () => (this.modalHost.querySelector('#val-sens')!.textContent = Number(sens.value).toFixed(2));
-    fov.oninput = () => (this.modalHost.querySelector('#val-fov')!.textContent = `${fov.value}°`);
+    adsSens.oninput = () => (this.modalHost.querySelector('#val-ads-sens')!.textContent = Number(adsSens.value).toFixed(2));
+    fov.oninput = () => {
+      this.modalHost.querySelector('#val-fov')!.textContent = `${fov.value}°`;
+      this.settings.fov = Number(fov.value);
+      this.callbacks.onSettingsChanged(this.settings);
+    };
     vol.oninput = () => (this.modalHost.querySelector('#val-vol')!.textContent = `${Math.round(Number(vol.value) * 100)}%`);
     tilt.oninput = () => (this.modalHost.querySelector('#val-tilt')!.textContent = `${Math.round(Number(tilt.value) * 100)}%`);
 
@@ -321,7 +335,9 @@ export class MenuUI {
         ...this.settings,
         playerName: nameInput.value.trim().toUpperCase() || 'ALPINE-01',
         sensitivity: Number(sens.value),
+        adsSensitivity: Number(adsSens.value),
         fov: Number(fov.value),
+        adsZoomEnabled: (this.modalHost.querySelector('#set-ads-zoom') as HTMLInputElement).checked,
         volume: Number(vol.value),
         cameraTilt: Number(tilt.value),
         autoTacSprint: (this.modalHost.querySelector('#set-autosprint') as HTMLInputElement).checked,
@@ -421,11 +437,11 @@ export class MenuUI {
           <div class="card-label" style="margin:0"><span>360°-OMNIMOVEMENT</span><span class="mono">120 HZ</span></div>
           <div class="controls-strip">
             <span><span class="kbd">SHIFT</span>360° Sprint</span>
+            <span><span class="kbd">SPACE (halten)</span>CS-Bhop</span>
             <span><span class="kbd">C</span>Omni-Slide</span>
-            <span><span class="kbd">ALT</span>Combat Dive</span>
+            <span><span class="kbd">ALT</span>Dive</span>
             <span><span class="kbd">E</span>Evade</span>
             <span><span class="kbd">RMB</span>3D-ADS</span>
-            <span><span class="kbd">1-6</span>Waffen</span>
           </div>
           <button class="cta-primary" id="btn-start-match">MATCH STARTEN</button>
         </div>

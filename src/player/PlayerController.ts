@@ -217,7 +217,7 @@ export class PlayerController {
       }
     }
 
-    // 4. Jump / Slide-Cancel / Wall-Kick
+    // 4. Counter-Strike Auto-Bunnyhop (hold Space) / Slide-Cancel / Wall-Kick
     if (this.grounded) {
       this.coyoteTimer = 0.1;
       this.wallKicksUsed = 0;
@@ -225,40 +225,43 @@ export class PlayerController {
       this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     }
 
-    if (input.hasBufferedJump()) {
-      if (this.slideTimer > 0) {
-        // Authentic CoD Slide-Cancel: clear slide friction, restore Tac-Sprint stamina, chain into hop!
-        this.slideTimer = 0;
-        this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + 1.5);
-        this.velocity.y = JUMP_SPEED;
-        this.grounded = false;
-        this.coyoteTimer = 0;
+    const spaceHeld = input.isDown('Space');
+    const freshJumpTap = input.hasBufferedJump();
+
+    if (this.slideTimer > 0 && freshJumpTap) {
+      // Authentic CoD Slide-Cancel: clear slide friction, restore Tac-Sprint stamina, chain into hop!
+      this.slideTimer = 0;
+      this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + 1.5);
+      this.velocity.y = JUMP_SPEED;
+      this.grounded = false;
+      this.coyoteTimer = 0;
+      input.consumeBufferedJump();
+      this.onJump?.();
+    } else if ((this.grounded && spaceHeld) || (this.coyoteTimer > 0 && freshJumpTap)) {
+      // Classic Counter-Strike Bunnyhop: holding Space jumps on the exact landing tick
+      // BEFORE ground friction runs, preserving 100% horizontal bhop speed!
+      this.velocity.y = JUMP_SPEED;
+      this.grounded = false;
+      this.coyoteTimer = 0;
+      this.diveTimer = 0;
+      this.diveRecoverTimer = 0;
+      input.consumeBufferedJump();
+      this.onJump?.();
+    } else if (freshJumpTap && this.wallKicksUsed < 2 && this.diveTimer <= 0 && !this.grounded) {
+      // Tactical Wall-Kick off vertical wall (requires fresh Space tap in mid-air)
+      const wallNormal = world.probeNearbyWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65);
+      if (wallNormal) {
+        this.wallKicksUsed++;
+        const tangentSpeed = Math.max(11.8 * speedBonus, Math.hypot(this.velocity.x, this.velocity.z));
+        const kickDirX = this.wishDir.lengthSq() > 0.01 ? this.wishDir.x : this.forwardVec.x;
+        const kickDirZ = this.wishDir.lengthSq() > 0.01 ? this.wishDir.z : this.forwardVec.z;
+        this.velocity.x = kickDirX * tangentSpeed * 0.8 + wallNormal.x * 5.8;
+        this.velocity.z = kickDirZ * tangentSpeed * 0.8 + wallNormal.z * 5.8;
+        this.velocity.y = 7.8;
+        const rightDot = wallNormal.x * this.rightVec.x + wallNormal.z * this.rightVec.z;
+        this.wallKickRoll = rightDot * 0.16;
         input.consumeBufferedJump();
         this.onJump?.();
-      } else if (this.coyoteTimer > 0) {
-        this.velocity.y = JUMP_SPEED;
-        this.grounded = false;
-        this.coyoteTimer = 0;
-        this.diveTimer = 0;
-        this.diveRecoverTimer = 0;
-        input.consumeBufferedJump();
-        this.onJump?.();
-      } else if (this.wallKicksUsed < 2 && this.diveTimer <= 0) {
-        // Tactical Wall-Kick off vertical wall
-        const wallNormal = world.probeNearbyWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65);
-        if (wallNormal) {
-          this.wallKicksUsed++;
-          const tangentSpeed = Math.max(11.5 * speedBonus, Math.hypot(this.velocity.x, this.velocity.z));
-          const kickDirX = this.wishDir.lengthSq() > 0.01 ? this.wishDir.x : this.forwardVec.x;
-          const kickDirZ = this.wishDir.lengthSq() > 0.01 ? this.wishDir.z : this.forwardVec.z;
-          this.velocity.x = kickDirX * tangentSpeed * 0.8 + wallNormal.x * 5.8;
-          this.velocity.z = kickDirZ * tangentSpeed * 0.8 + wallNormal.z * 5.8;
-          this.velocity.y = 7.8;
-          const rightDot = wallNormal.x * this.rightVec.x + wallNormal.z * this.rightVec.z;
-          this.wallKickRoll = rightDot * 0.16;
-          input.consumeBufferedJump();
-          this.onJump?.();
-        }
       }
     }
 
@@ -344,20 +347,21 @@ export class PlayerController {
         this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, this.wishDir.z * targetSpeed, Math.min(1, accel * dt));
       }
     } else {
-      // Source/Quake-inspired Air-Strafing preserving bunny-hop momentum up to 18.5 m/s
+      // Classic Counter-Strike PM_AirAccelerate:
+      // Low wishSpeed cap + high air acceleration lets A/D + synchronized mouse turns build smooth bhop speed!
       if (hasMoveInput) {
-        const wishSpeed = 3.5;
+        const wishSpeed = 2.65;
         const currentProj = this.velocity.x * this.wishDir.x + this.velocity.z * this.wishDir.z;
         const addSpeed = wishSpeed - currentProj;
         if (addSpeed > 0) {
-          const accelSpeed = Math.min(34 * dt * wishSpeed, addSpeed);
+          const accelSpeed = Math.min(125 * dt * wishSpeed, addSpeed);
           this.velocity.x += this.wishDir.x * accelSpeed;
           this.velocity.z += this.wishDir.z * accelSpeed;
         }
       }
       const airSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-      if (airSpeed > 18.5) {
-        const scale = 18.5 / airSpeed;
+      if (airSpeed > 24.0) {
+        const scale = 24.0 / airSpeed;
         this.velocity.x *= scale;
         this.velocity.z *= scale;
       }

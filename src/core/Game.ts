@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SoundEngine } from '../audio/SoundEngine';
 import { BotManager } from '../bots/BotManager';
 import { MAP_DEFS } from '../maps';
@@ -123,9 +124,14 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
+    // Studio PMREM reflection map for realistic metallic weapons, chrome bolts, brass shells & glass
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.72;
+    pmrem.dispose();
     this.camera = new THREE.PerspectiveCamera(
       this.settings.fov,
       window.innerWidth / window.innerHeight,
@@ -453,6 +459,7 @@ export class Game {
       this.settings.fov,
       this.weaponSystem.adsAlpha,
       this.weaponSystem.stats.zoom,
+      this.settings.adsZoomEnabled,
       this.settings.cameraTilt
     );
 
@@ -472,6 +479,8 @@ export class Game {
     }
 
     const activeSlot = this.weaponSystem.getActiveSlot();
+    const useSniperOverlay =
+      this.settings.adsZoomEnabled && this.weaponSystem.isSniperScopeActive();
     this.viewModel.update(
       dt,
       this.weaponSystem.adsAlpha,
@@ -479,7 +488,7 @@ export class Game {
       this.player.currentSpeedKmh,
       this.weaponSystem.reloadProgress,
       this.weaponSystem.isReloading,
-      this.weaponSystem.isSniperScopeActive()
+      useSniperOverlay
     );
 
     // Health Regen (Quick-Fix triggers immediate regen on kill!)
@@ -1019,7 +1028,7 @@ export class Game {
       isReloading: this.weaponSystem.isReloading,
       reloadProgress: this.weaponSystem.reloadProgress,
       adsAlpha: this.weaponSystem.adsAlpha,
-      sniperScopeActive: this.weaponSystem.isSniperScopeActive(),
+      sniperScopeActive: this.settings.adsZoomEnabled && this.weaponSystem.isSniperScopeActive(),
       speedKmh: this.player.currentSpeedKmh,
       stance: this.player.stance,
       topLeftLabel: tlL,

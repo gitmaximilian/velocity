@@ -32,6 +32,7 @@ export class CameraRig {
     baseFov: number,
     adsAlpha: number,
     opticZoom: number,
+    adsZoomEnabled: boolean,
     tiltMultiplier: number
   ): void {
     // Interpolated world eye position
@@ -67,10 +68,10 @@ export class CameraRig {
     );
     this.camera.rotation.z = this.currentRoll;
 
-    // Dynamic FOV: speed boost vs ADS optic zoom
-    const speedRatio = THREE.MathUtils.clamp((player.currentSpeedKmh - 24) / 28, 0, 1);
-    const hipFov = baseFov + speedRatio * 10.5;
-    const adsFov = Math.max(16, baseFov / Math.max(1.0, opticZoom));
+    // Dynamic FOV: speed boost vs optional ADS optic zoom (disabled when adsZoomEnabled is false!)
+    const speedRatio = THREE.MathUtils.clamp((player.currentSpeedKmh - 26) / 36, 0, 1);
+    const hipFov = baseFov + speedRatio * 10.0;
+    const adsFov = adsZoomEnabled ? Math.max(16, baseFov / Math.max(1.0, opticZoom)) : hipFov;
     const targetFov = THREE.MathUtils.lerp(hipFov, adsFov, adsAlpha);
 
     if (Math.abs(targetFov - this.currentFov) > 0.05) {

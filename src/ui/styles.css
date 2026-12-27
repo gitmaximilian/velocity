@@ -908,6 +908,22 @@ body {
   transition: box-shadow 0.14s ease;
 }
 
+.speed-lines-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 6deg,
+    rgba(255, 255, 255, 0.14) 6deg 6.8deg,
+    transparent 6.8deg 14deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 48%, rgba(0, 0, 0, 0.95) 95%);
+  mask-image: radial-gradient(circle at center, transparent 48%, rgba(0, 0, 0, 0.95) 95%);
+  transition: opacity 0.12s ease;
+}
+
 /* ================= MODALS (PAUSE / SETTINGS / SUMMARY) ================= */
 .modal-backdrop {
   position: fixed;

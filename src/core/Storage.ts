@@ -5,6 +5,7 @@ export interface UserSettings {
   sensitivity: number;
   adsSensitivity: number;
   fov: number;
+  adsZoomEnabled: boolean;
   volume: number;
   autoTacSprint: boolean;
   cameraTilt: number;
@@ -20,15 +21,16 @@ export interface MapRecord {
 
 export type PersonalRecords = Record<MapId, MapRecord>;
 
-const SETTINGS_KEY = 'mv_alpine_settings_v1';
+const SETTINGS_KEY = 'mv_alpine_settings_v2';
 const LOADOUTS_KEY = 'mv_alpine_loadouts_v1';
 const RECORDS_KEY = 'mv_alpine_records_v1';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   playerName: 'ALPINE-01',
   sensitivity: 1.0,
-  adsSensitivity: 0.65,
-  fov: 98,
+  adsSensitivity: 0.72,
+  fov: 100,
+  adsZoomEnabled: false,
   volume: 0.65,
   autoTacSprint: true,
   cameraTilt: 1.0,

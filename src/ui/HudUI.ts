@@ -62,6 +62,7 @@ export class HudUI {
   private powerupEl: HTMLElement;
   private scopeOverlayEl: HTMLElement;
   private damageVignetteEl: HTMLElement;
+  private speedLinesEl: HTMLElement;
   private killfeedEl: HTMLElement;
   private pointsPopupEl: HTMLElement;
 
@@ -75,6 +76,7 @@ export class HudUI {
     this.root.className = 'hud-root hidden';
     this.root.innerHTML = `
       <div class="damage-vignette"></div>
+      <div class="speed-lines-overlay"></div>
       <div class="sniper-scope-overlay hidden"></div>
 
       <div class="hud-minimap hud-glass">
@@ -155,6 +157,7 @@ export class HudUI {
     this.powerupEl = this.root.querySelector('.powerup-banner')!;
     this.scopeOverlayEl = this.root.querySelector('.sniper-scope-overlay')!;
     this.damageVignetteEl = this.root.querySelector('.damage-vignette')!;
+    this.speedLinesEl = this.root.querySelector('.speed-lines-overlay')!;
     this.killfeedEl = this.root.querySelector('.hud-killfeed')!;
     this.pointsPopupEl = this.root.querySelector('.points-popup')!;
   }
@@ -264,8 +267,12 @@ export class HudUI {
     (this.crosshairEl.children[2] as HTMLElement).style.left = `${-spreadPx - 9}px`;
     (this.crosshairEl.children[3] as HTMLElement).style.left = `${spreadPx}px`;
 
-    // Sniper 5.5x Scope Overlay
+    // Sniper 5.5x Scope Overlay (only when ADS zoom is enabled; otherwise look purely through the 3D scope lens!)
     this.scopeOverlayEl.classList.toggle('hidden', !s.sniperScopeActive);
+
+    // THE FINALS / Mirror's Edge peripheral speed-lines during high-speed bhop / slide / dive
+    const speedRatio = Math.max(0, Math.min(1, (s.speedKmh - 38) / 36));
+    this.speedLinesEl.style.opacity = `${(speedRatio * 0.65).toFixed(2)}`;
 
     // Speed & Omnimovement Stance Pill
     const stanceLabels: Record<PlayerStance, string> = {

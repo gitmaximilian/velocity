@@ -128,6 +128,19 @@ export class MapBuilder {
       mesh.receiveShadow = true;
       this.mapGroup.add(mesh);
 
+      // Subtle architectural edge crispness (THE FINALS / Mirror's Edge clarity)
+      if (b.material !== 'floor_tile' && b.material !== 'signal_glut') {
+        const edges = new THREE.EdgesGeometry(geo);
+        const lineMat = new THREE.LineBasicMaterial({
+          color: b.material === 'glass' ? 0xffffff : 0x121417,
+          transparent: true,
+          opacity: b.material === 'glass' ? 0.42 : 0.13,
+        });
+        const wire = new THREE.LineSegments(edges, lineMat);
+        wire.position.copy(mesh.position);
+        this.mapGroup.add(wire);
+      }
+
       if (b.collidable !== false) {
         world.addBox({
           minX: b.x - b.w * 0.5,
@@ -217,6 +230,7 @@ export class MapBuilder {
     if (mode === 'daylight') {
       this.scene.background = new THREE.Color(0xdce8f5);
       this.scene.fog = new THREE.Fog(0xebeae4, 48, 128);
+      this.scene.environmentIntensity = 0.78;
       this.hemiLight.color.setHex(0xe8eef5);
       this.hemiLight.groundColor.setHex(0xd6d1c7);
       this.hemiLight.intensity = 0.98;
@@ -228,6 +242,7 @@ export class MapBuilder {
       // Floodlight Night-Blue (#141A24) with crisp edge readability + warm emergency lights
       this.scene.background = new THREE.Color(0x141a24);
       this.scene.fog = new THREE.Fog(0x141a24, 24, 86);
+      this.scene.environmentIntensity = 0.36;
       this.hemiLight.color.setHex(0x6f96cf);
       this.hemiLight.groundColor.setHex(0x242e3d);
       this.hemiLight.intensity = 0.85;
