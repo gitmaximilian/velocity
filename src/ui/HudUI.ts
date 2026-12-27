@@ -123,8 +123,8 @@ export class HudUI {
           <span class="mono hud-muted" style="font-size:10px" data-k="reload">[1-6 · R]</span>
         </div>
         <div class="dock-row" style="align-items:center">
-          <div class="perk-row" data-k="wtags"></div>
-          <span class="mono" style="font-size:24px;font-weight:700;line-height:1" data-k="ammo">30 | ∞</span>
+          <div class="perk-row" style="overflow:hidden;white-space:nowrap;min-width:0" data-k="wtags"></div>
+          <span class="mono" style="font-size:21px;font-weight:700;line-height:1;white-space:nowrap;flex-shrink:0" data-k="ammo">30 | ∞</span>
         </div>
       </div>
     `;

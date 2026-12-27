@@ -97,6 +97,7 @@ body {
   font-weight: 700;
   font-size: 16px;
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .brand-dot {
@@ -748,6 +749,7 @@ body {
   border-radius: 5px;
   background: rgba(255, 82, 38, 0.18);
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .badge-chip.cyan {
@@ -974,6 +976,9 @@ body {
 }
 
 @media (max-width: 960px) {
+  .brand-sub {
+    display: none;
+  }
   .play-maps-grid,
   .play-bottom-grid,
   .attachments-grid,
