@@ -55,6 +55,8 @@ const glassMat = new THREE.MeshBasicMaterial({
   side: THREE.DoubleSide,
 });
 const reticleMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.75, 0.25), transparent: true, depthWrite: false });
+/** The open sight has no pane, only a clear red point. */
+const pointMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 0.12, 0.1), transparent: true, depthWrite: false });
 
 /** `far` leaves out pins, lettering and other parts nobody can see on somebody else's gun. */
 export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = false): WeaponModel {
@@ -85,7 +87,12 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2), glassMat);
     glass.position.set(0, sight.y, -sight.f);
     const holo = a.optic === 'holo';
-    const reticle = new THREE.Mesh(holo ? new THREE.RingGeometry(0.0055, 0.0062, 32) : new THREE.CircleGeometry(0.001, 16), reticleMat);
+    const open = a.optic === 'lv';
+    glass.visible = !open;
+    const reticle = new THREE.Mesh(
+      holo ? new THREE.RingGeometry(0.0055, 0.0062, 32) : new THREE.CircleGeometry(open && pistol ? 0.0014 : 0.001, 20),
+      open ? pointMat : reticleMat
+    );
     reticle.position.set(0, sight.y, -sight.f - 0.001);
     group.add(glass, reticle);
   }

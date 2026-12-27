@@ -83,6 +83,17 @@ export class Gun {
   prof(p: Paint, pts: Pt[], w: number, o: ProfOptions = {}): void {
     const x = o.x ?? 0;
     plate(o.into ?? this.b, p, 'x', pts, x - w / 2, x + w / 2, o);
+    if (o.into !== this.mag) {
+      const f = pts.map((q) => q[0]);
+      const h = pts.map((q) => q[1]);
+      this.shells.push([Math.min(...f), Math.max(...f), Math.min(...h), Math.max(...h), Math.abs(x) + w / 2]);
+    }
+  }
+  /** Extents of the side profiles: from, to, bottom, top and half the width. */
+  private shells: [number, number, number, number, number][] = [];
+  /** Half the width of the gun in this stretch and height. */
+  halfWidth(f0: number, f1: number, y0: number, y1: number): number {
+    return this.shells.reduce((m, q) => (q[0] < f1 && q[1] > f0 && q[2] < y1 && q[3] > y0 ? Math.max(m, q[4]) : m), 0);
   }
   /** The same plate on both sides, `x` is its outer face. */
   sides(p: Paint, pts: Pt[], x: number, t: number, o: ProfOptions = {}): void {

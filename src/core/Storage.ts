@@ -236,6 +236,11 @@ export function loadSettings(): Settings {
       const b = saved.bindings?.[a];
       if (Array.isArray(b) && b.every((c) => typeof c === 'string')) s.bindings[a] = b.slice(0, 4);
     }
+    // The pulse moved to X, marking keeps the middle mouse button and gets H
+    if (s.bindings.ping.includes('KeyX') && (!saved.bindings?.pulse || s.bindings.pulse.join() === 'KeyH')) {
+      s.bindings.pulse = ['KeyX'];
+      s.bindings.ping = s.bindings.ping.map((c) => (c === 'KeyX' ? 'KeyH' : c));
+    }
   } else {
     const old = read<{
       playerName: string;
