@@ -1,131 +1,81 @@
-import type { WeaponAttachments, WeaponId } from '../core/EventBus';
-import {
-  BARREL_ATTACHMENTS,
-  MAGAZINE_ATTACHMENTS,
-  MUZZLE_ATTACHMENTS,
-  OPTIC_ATTACHMENTS,
-  UNDERBARREL_ATTACHMENTS,
-} from './AttachmentDefs';
-import { WEAPON_DEFS, type WeaponBaseDef } from './WeaponDefs';
+import type { WeaponAttachments, WeaponId } from '../core/types';
+import { ATTACHMENTS, SLOTS, type AttachmentSpec } from './AttachmentDefs';
+import { WEAPON_DEFS, type WeaponDef } from './WeaponDefs';
 
-export interface ComputedWeaponStats {
-  base: WeaponBaseDef;
+export interface WeaponStats {
+  base: WeaponDef;
   attachments: WeaponAttachments;
-  damageBody: number;
-  damageHead: number;
+  damage: number;
+  headDamage: number;
   rpm: number;
-  adsTimeMs: number;
-  reloadTimeSec: number;
-  tacticalReloadTimeSec: number;
+  adsMs: number;
+  reloadSec: number;
   magSize: number;
-  recoilVert: number;
-  recoilHoriz: number;
-  hipSpreadDeg: number;
-  adsSpreadDeg: number;
-  moveSpeedMult: number;
-  effectiveRange: number;
+  recoilV: number;
+  recoilH: number;
+  hipDeg: number;
+  adsDeg: number;
+  moveMult: number;
+  range: number;
   zoom: number;
-  isSuppressed: boolean;
-  hasTacLaser: boolean;
-  noDropoff: boolean;
-  shortTags: string[];
-  // Normalized 0..100 UI ratings
-  ratingDamage: number;
-  ratingFireRate: number;
-  ratingControl: number;
-  ratingMobility: number;
+  suppressed: boolean;
+  laser: boolean;
+  flatDamage: boolean;
 }
 
-export class Gunsmith {
-  static computeStats(weaponId: WeaponId, attachments: WeaponAttachments): ComputedWeaponStats {
-    const base = WEAPON_DEFS[weaponId];
-    const optic = OPTIC_ATTACHMENTS[attachments.optic];
-    const muzzle = MUZZLE_ATTACHMENTS[attachments.muzzle];
-    const barrel = BARREL_ATTACHMENTS[attachments.barrel];
-    const under = UNDERBARREL_ATTACHMENTS[attachments.underbarrel];
-    const mag = MAGAZINE_ATTACHMENTS[attachments.magazine];
-
-    const adsTimeMs = Math.max(
-      95,
-      Math.round(
-        base.adsTimeMs +
-          (optic.adsDeltaMs ?? 0) +
-          (muzzle.adsDeltaMs ?? 0) +
-          (barrel.adsDeltaMs ?? 0) +
-          (under.adsDeltaMs ?? 0) +
-          (mag.adsDeltaMs ?? 0)
-      )
-    );
-
-    const recoilVert =
-      base.recoilVert *
-      (optic.recoilVertMult ?? 1) *
-      (muzzle.recoilVertMult ?? 1) *
-      (barrel.recoilVertMult ?? 1) *
-      (under.recoilVertMult ?? 1);
-
-    const recoilHoriz =
-      base.recoilHoriz *
-      (muzzle.recoilHorizMult ?? 1) *
-      (barrel.recoilHorizMult ?? 1) *
-      (under.recoilHorizMult ?? 1);
-
-    const hipSpreadDeg = base.hipSpreadDeg * (under.hipSpreadMult ?? 1);
-    const moveSpeedMult =
-      base.moveSpeedMult * (barrel.moveSpeedMult ?? 1) * (mag.moveSpeedMult ?? 1);
-    const effectiveRange =
-      base.effectiveRange * (muzzle.rangeMult ?? 1) * (barrel.rangeMult ?? 1);
-    const reloadTimeSec = Math.max(0.85, base.reloadTimeSec * (mag.reloadTimeMult ?? 1));
-    const tacticalReloadTimeSec = reloadTimeSec * 0.75;
-    const magSize = Math.round(base.magSize * (mag.magSizeMult ?? 1));
-
-    const headBonus = 1 + (mag.headshotMultBonus ?? 0);
-    const damageHead = Math.round(base.damageHead * headBonus);
-
-    const tags: string[] = [];
-    if (attachments.optic !== 'iron') tags.push(optic.shortTag);
-    if (attachments.muzzle !== 'none') tags.push(muzzle.shortTag);
-    if (attachments.barrel !== 'standard') tags.push(barrel.shortTag);
-    if (attachments.underbarrel !== 'none') tags.push(under.shortTag);
-    if (attachments.magazine !== 'standard') tags.push(mag.shortTag);
-
-    const rawDamageScore =
-      base.pellets > 1 ? Math.min(100, base.damageBody * base.pellets * 0.78) : Math.min(100, base.damageBody * 0.92 + (damageHead - base.damageBody) * 0.25);
-    const ratingFireRate = Math.min(100, Math.round((base.rpm / 920) * 100));
-    const ratingControl = Math.max(
-      12,
-      Math.min(100, Math.round(100 - (recoilVert * 1450 + recoilHoriz * 950)))
-    );
-    const ratingMobility = Math.max(
-      20,
-      Math.min(100, Math.round((moveSpeedMult - 0.8) * 260 + (320 - adsTimeMs) * 0.16))
-    );
-
-    return {
-      base,
-      attachments,
-      damageBody: base.damageBody,
-      damageHead,
-      rpm: base.rpm,
-      adsTimeMs,
-      reloadTimeSec,
-      tacticalReloadTimeSec,
-      magSize,
-      recoilVert,
-      recoilHoriz,
-      hipSpreadDeg,
-      adsSpreadDeg: base.adsSpreadDeg,
-      moveSpeedMult,
-      effectiveRange,
-      zoom: optic.zoom ?? 1.08,
-      isSuppressed: Boolean(muzzle.suppressed),
-      hasTacLaser: Boolean(under.tacLaser),
-      noDropoff: Boolean(mag.noDropoff),
-      shortTags: tags,
-      ratingDamage: Math.round(rawDamageScore),
-      ratingFireRate,
-      ratingControl,
-      ratingMobility,
-    };
-  }
+export function computeStats(id: WeaponId, att: WeaponAttachments): WeaponStats {
+  const base = WEAPON_DEFS[id];
+  const specs = SLOTS.map((s) => (ATTACHMENTS[s] as Record<string, AttachmentSpec>)[att[s]] ?? { id: 'none' });
+  const mul = (k: 'recoilV' | 'recoilH' | 'hip' | 'range' | 'move' | 'reload' | 'mag' | 'head') =>
+    specs.reduce((v, s) => v * (s[k] ?? 1), 1);
+  return {
+    base,
+    attachments: att,
+    damage: base.damage,
+    headDamage: Math.round(base.damage * base.headMult * mul('head')),
+    rpm: base.rpm,
+    adsMs: Math.max(90, base.adsMs + specs.reduce((v, s) => v + (s.adsMs ?? 0), 0)),
+    reloadSec: base.reloadSec * mul('reload'),
+    magSize: Math.max(1, Math.round(base.magSize * mul('mag'))),
+    recoilV: base.recoilV * mul('recoilV'),
+    recoilH: base.recoilH * mul('recoilH'),
+    hipDeg: base.hipDeg * mul('hip'),
+    adsDeg: base.adsDeg,
+    moveMult: base.moveMult * mul('move'),
+    range: base.range * mul('range'),
+    zoom: specs[0].zoom ?? 1.1,
+    suppressed: specs.some((s) => s.suppressed),
+    laser: specs.some((s) => s.laser),
+    flatDamage: specs.some((s) => s.flatDamage),
+  };
 }
+
+export function damageAt(s: WeaponStats, distance: number, head: boolean): number {
+  const raw = head ? s.headDamage : s.damage;
+  if (s.flatDamage || distance <= s.range) return raw;
+  const t = Math.min(1, (distance - s.range) / s.range);
+  return Math.max(1, Math.round(raw * (1 - (1 - s.base.minMult) * t)));
+}
+
+/** 0..100 for the bars in the armoury. */
+export function ratings(s: WeaponStats): Record<'damage' | 'fireRate' | 'range' | 'control' | 'mobility', number> {
+  const pct = (v: number, a: number, b: number) => Math.round(Math.max(4, Math.min(100, ((v - a) / (b - a)) * 100)));
+  return {
+    damage: pct(s.damage * s.base.pellets, 10, 136),
+    fireRate: pct(s.rpm, 0, 1000),
+    range: pct(Math.sqrt(s.range), 2, 11),
+    control: pct(-(s.recoilV * Math.sqrt(s.rpm) + s.recoilH * 8), -0.62, -0.12),
+    mobility: pct(s.moveMult * 200 - s.adsMs * 0.25, 85, 190),
+  };
+}
+
+/** Seconds to kill with body hits only, all shots on target. */
+export function timeToKill(s: WeaponStats, distance: number, hp = 100): number {
+  const perShot = damageAt(s, distance, false) * s.base.pellets;
+  const shots = Math.ceil(hp / perShot);
+  const gap = 60 / s.rpm;
+  if (s.base.fireMode !== 'burst') return (shots - 1) * gap;
+  const bursts = Math.ceil(shots / 3) - 1;
+  return (shots - 1 - bursts) * gap + bursts * (gap + BURST_PAUSE);
+}
+export const BURST_PAUSE = 0.17;

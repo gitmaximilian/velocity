@@ -1,0 +1,647 @@
+import { clamp, Rng } from '../core/Rng';
+import { TEAM_MODES, type MatchConfig, type Vec3, type WeaponId } from '../core/types';
+import type { SpawnPoint } from '../maps/MapTypes';
+import type { World } from '../maps/World';
+import type { Mode } from '../modes/Mode';
+import type { WeaponStats } from '../weapons/Gunsmith';
+import { Actor } from './Actor';
+import { Bot, SKILL, type Persona } from './Bot';
+import { trace } from './Combat';
+import { type Emit, type ModeState, type PowerupKind, type SimEvent, type StreakKind } from './events';
+import { Horde } from './Horde';
+import { NavGrid } from './NavGrid';
+
+export const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
+const PERSONAS: Persona[] = ['rusher', 'flanker', 'anchor'];
+const FUSE = 2.1;
+const STREAKS: [number, StreakKind][] = [[3, 'radar'], [5, 'supply'], [8, 'overdrive']];
+
+export interface Projectile {
+  id: number;
+  kind: 'grenade' | 'spit';
+  by: string;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  age: number;
+  dmg: number;
+}
+export interface Power {
+  id: number;
+  kind: PowerupKind;
+  p: Vec3;
+  age: number;
+}
+
+/** One running game. With `authority` it decides everything; without it only follows events. */
+export class Match {
+  public readonly actors = new Map<string, Actor>();
+  public readonly bots = new Map<string, Bot>();
+  public readonly horde = new Horde();
+  public readonly rng: Rng;
+  public clock = 0;
+  public state: ModeState = { phase: 'countdown', countdown: 3, timeLeft: 0, limit: 0, teams: [0, 0], round: 1 };
+  public projectiles: Projectile[] = [];
+  public powers: Power[] = [];
+  public useHeld = new Map<string, number>();
+  public nav: NavGrid;
+  public over = false;
+  /** Where people died, for the heat map. */
+  public deathsAt: Vec3[] = [];
+  private pid = 0;
+  private booms: { p: Vec3; r: number; dmg: number; by: Actor | null; kind: 'grenade' | 'bomber'; t: number }[] = [];
+  private selfRevives = new Set<string>();
+  private trainNear = 0;
+
+  constructor(
+    public readonly cfg: MatchConfig,
+    public readonly world: World,
+    public mode: Mode,
+    public authority: boolean,
+    private sink: Emit
+  ) {
+    this.rng = new Rng(cfg.seed);
+    const def = world.def;
+    this.nav = NavGrid.build(world.col, [...def.playerSpawns, ...def.enemySpawns]);
+    for (const g of world.gates) this.nav.addGate(g.def.id, g.box);
+    this.nav.closedGates.clear();
+  }
+  emit(e: SimEvent): void {
+    if (this.authority) this.sink(e);
+  }
+
+  // ---- people -------------------------------------------------------------
+
+  people(): Actor[] {
+    return [...this.actors.values()].filter((a) => a.kind === 'player');
+  }
+  hostile(a: Actor, b: Actor): boolean {
+    return a !== b && (a.team !== b.team || a.team < 0);
+  }
+  addPlayer(id: string, name: string): Actor {
+    let a = this.actors.get(id);
+    if (!a) {
+      a = new Actor(id, 'player', name);
+      this.actors.set(id, a);
+      a.team = this.pickTeam(a);
+    }
+    a.name = name;
+    return a;
+  }
+  removeActor(id: string): void {
+    this.actors.delete(id);
+    this.bots.delete(id);
+    this.useHeld.delete(id);
+  }
+  private pickTeam(a: Actor): number {
+    if (this.cfg.mode === 'zombies' || this.cfg.mode === 'parcours' || this.cfg.mode === 'tutorial') return 0;
+    if (!TEAM_MODES.has(this.cfg.mode)) return -1;
+    const n = [0, 0];
+    for (const o of this.actors.values()) if (o !== a && o.team >= 0) n[o.team] += o.kind === 'player' ? 1.01 : 1;
+    return n[0] <= n[1] ? 0 : 1;
+  }
+  /** Adds or removes bots until both sides are full. */
+  balanceBots(): void {
+    const want = this.mode.fill(this, this.people().length);
+    while (this.bots.size > want) {
+      const ids = [...this.bots.keys()];
+      const n = [0, 0];
+      for (const o of this.actors.values()) if (o.team >= 0 && o.team < 2) n[o.team]++;
+      const big = n[0] >= n[1] ? 0 : 1;
+      this.removeActor(ids.find((i) => this.actors.get(i)!.team === big) ?? ids[0]);
+    }
+    let i = 0;
+    while (this.bots.size < want) {
+      while (this.actors.has(`b${i}`)) i++;
+      const persona = PERSONAS[i % 3];
+      const a = new Actor(`b${i}`, 'bot', BOT_NAMES[i % BOT_NAMES.length]);
+      this.actors.set(a.id, a);
+      a.team = this.pickTeam(a);
+      this.bots.set(a.id, new Bot(a, persona, SKILL[this.cfg.difficulty], this.rng));
+      if (this.state.phase === 'live' && this.mode.respawn(this, a) !== null) this.respawnNow(a);
+    }
+  }
+  begin(): void {
+    this.balanceBots();
+    this.mode.start(this);
+    this.respawnAll();
+  }
+  respawnAll(): void {
+    for (const a of this.actors.values()) if (a.kind !== 'zombie') this.respawnNow(a);
+  }
+  respawnNow(a: Actor): void {
+    const s = this.mode.spawn?.(this, a) ?? this.pickSpawn(a);
+    const w = this.mode.weapon?.(this, a);
+    a.revive(s.x, s.y, s.z, s.yaw);
+    a.shield = 2;
+    a.timer = 0;
+    if (this.cfg.mode !== 'zombies') a.grenades = Math.max(1, a.grenades);
+    const bot = this.bots.get(a.id);
+    if (bot) {
+      bot.onSpawn();
+      if (w) bot.arm(w);
+      a.shield = 1;
+    } else if (w) a.weapon = w;
+    this.emit({ t: 'spawn', id: a.id, p: [a.x, a.y, a.z], yaw: a.yaw });
+  }
+  arm(a: Actor, w: WeaponId): void {
+    a.weapon = w;
+    const bot = this.bots.get(a.id);
+    if (bot) bot.arm(w);
+    else this.emit({ t: 'grant', id: a.id, what: 'weapon', weapon: w, cost: 0 });
+  }
+
+  freeSpawn(list: SpawnPoint[], a: Actor): SpawnPoint {
+    const free = list.filter((s) => {
+      for (const o of this.actors.values()) if (o !== a && o.alive && Math.hypot(o.x - s.x, o.z - s.z) < 1.4) return false;
+      return true;
+    });
+    return this.rng.pick(free.length ? free : list);
+  }
+  private pickSpawn(a: Actor): SpawnPoint {
+    const d = this.world.def;
+    if (a.team === 0 && !TEAM_MODES.has(this.cfg.mode)) return this.freeSpawn(d.playerSpawns, a);
+    const all = [...d.playerSpawns, ...d.enemySpawns];
+    let best = all[0];
+    let score = -Infinity;
+    for (const s of all) {
+      let near = 60;
+      let v = this.rng.next() * 7;
+      for (const o of this.actors.values()) {
+        if (o === a || !o.alive) continue;
+        const q = Math.hypot(o.x - s.x, o.z - s.z);
+        if (this.hostile(a, o)) {
+          near = Math.min(near, q);
+          if (q < 32 && this.world.col.canSee(o.x, o.eyeY, o.z, s.x, s.y + 1.6, s.z)) v -= 22;
+        } else if (q < 1.4) v -= 60;
+        else if (q < 18) v += 4;
+      }
+      v += Math.min(near, 30);
+      if (TEAM_MODES.has(this.cfg.mode) && this.clock < 1) v += (d.playerSpawns.includes(s) ? 0 : 1) === a.team ? 90 : 0;
+      if (v > score) {
+        score = v;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  // ---- bot helpers ---------------------------------------------------------
+
+  callout(a: Actor, e: Actor): void {
+    if (a.team < 0) return;
+    for (const b of this.bots.values()) if (b.a !== a && b.a.team === a.team) b.hear(e, 30, e, this.clock);
+  }
+  patrolNode(a: Actor, persona: Persona, rng: Rng): number {
+    const z = this.world.def.zones;
+    if (persona === 'anchor' && z.length && rng.next() < 0.6) {
+      const c = rng.pick(z);
+      return this.nav.nearest({ x: c.x + rng.range(-5, 5), y: c.y, z: c.z + rng.range(-5, 5) });
+    }
+    // Look for the fight: random places, the closest of three to an enemy
+    let best = -1;
+    let bd = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const n = rng.int(this.nav.nodes.length);
+      const p = this.nav.nodes[n];
+      let d = 90;
+      for (const o of this.actors.values()) if (o.alive && this.hostile(a, o)) d = Math.min(d, Math.hypot(o.x - p.x, o.z - p.z));
+      if (d < bd) {
+        bd = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+  dangerCost(node: number): number {
+    if (!this.world.movers.some((m) => m.def.deadly)) return 0;
+    return this.nav.nodes[node].y < -0.6 ? (this.trainNear > 0 ? 40 : 5) : 0;
+  }
+
+  // ---- combat --------------------------------------------------------------
+
+  /** Judges one trigger pull. `when` is the moment the shooter saw. */
+  fire(a: Actor, o: Vec3, dirs: Vec3[], stats: WeaponStats, when: number | null): void {
+    if (!this.authority || !a.mobile) return;
+    a.sinceShot = 0;
+    a.shield = 0;
+    a.shots++;
+    if (!stats.suppressed) a.marked = Math.max(a.marked, 1.6);
+    const ends = [];
+    const sum = new Map<Actor, { dmg: number; head: boolean; legs: boolean; p: Vec3; wall: boolean }>();
+    const broken = new Map<number, number>();
+    const targets = [...this.actors.values()].filter((t) => this.hostile(a, t));
+    for (const d of dirs) {
+      const r = trace(this.world, targets, a, o, d, stats, a.tier, when);
+      ends.push(r.end);
+      for (const id of r.broken) broken.set(id, (broken.get(id) ?? 0) + stats.damage);
+      for (const h of r.hits) {
+        const s = sum.get(h.actor);
+        if (s) {
+          s.dmg += h.dmg;
+          s.head ||= h.head;
+        } else sum.set(h.actor, { dmg: h.dmg, head: h.head, legs: h.legs, p: h.p, wall: h.wall });
+      }
+    }
+    this.emit({ t: 'shot', id: a.id, w: a.weapon, o: round(o), ends: ends.map((e) => ({ p: round(e.p), n: e.n, s: e.s })), quiet: stats.suppressed, tier: a.tier });
+    for (const [id, dmg] of broken) this.damageProp(id, dmg, o);
+    if (sum.size) a.hits++;
+    for (const [t, h] of sum) this.hurt(t, a, h.dmg, h.head, a.weapon, h.p, h.legs, h.wall);
+    for (const b of this.bots.values()) b.hear(a, stats.suppressed ? 8 : 45, a, this.clock);
+  }
+  damageProp(id: number, dmg: number, from: Vec3): void {
+    const ids = this.world.damageProp(id, dmg);
+    if (ids.length) this.emit({ t: 'break', ids, from });
+  }
+
+  hurt(v: Actor, by: Actor | null, dmg: number, head: boolean, w: Extract<SimEvent, { t: 'kill' }>['w'], at: Vec3, legs = false, wall = false): void {
+    if (!v.mobile || v.shield > 0 || this.over || this.state.phase === 'countdown') return;
+    const s = this.state;
+    if (v.kind === 'zombie') {
+      if (s.effects && s.effects.instakill > 0 && v.zombie !== 'boss') dmg = v.hp;
+      if (s.mutator === 'headhunter') dmg *= head ? 1.6 : 0.6;
+      if (v.zombie === 'brute' && !head) dmg *= 0.6;
+    }
+    dmg = Math.min(v.hp, Math.max(1, Math.round(dmg)));
+    v.hp -= dmg;
+    v.sinceHurt = 0;
+    if (by && by !== v) {
+      by.damage += dmg;
+      const k = v.damagedBy.get(by.id);
+      v.damagedBy.set(by.id, { dmg: (k?.dmg ?? 0) + dmg, t: this.clock });
+      if (v.kind === 'zombie' && by.kind === 'player') by.points += 10 * (s.effects!.double > 0 ? 2 : 1);
+      this.bots.get(v.id)?.onHurt(by, this.clock);
+    }
+    const from: Vec3 = by ? [by.x, by.y + 1.4, by.z] : at;
+    this.emit({ t: 'hurt', id: v.id, by: by?.id ?? '', dmg, hp: v.hp, from: round(from), head, at: round(at) });
+    if (v.kind === 'zombie' && v.zombie !== 'boss') {
+      if (legs && !v.crawl && dmg > v.maxHp * 0.3 && this.rng.next() < 0.6) {
+        v.crawl = true;
+        this.emit({ t: 'limb', id: v.id, part: 'legs' });
+      } else if (!legs && !head && !v.armLost && dmg > v.maxHp * 0.25 && this.rng.next() < 0.45) {
+        v.armLost = true;
+        this.emit({ t: 'limb', id: v.id, part: 'arm' });
+      }
+    }
+    if (v.hp <= 0) {
+      const l = Math.hypot(v.x - from[0], v.z - from[2]) || 1;
+      this.kill(v, by, w, head, [(v.x - from[0]) / l, 0.2, (v.z - from[2]) / l], wall);
+    }
+  }
+
+  kill(v: Actor, by: Actor | null, w: Extract<SimEvent, { t: 'kill' }>['w'], head: boolean, dir: Vec3, wall = false): void {
+    if (!this.authority || !v.alive || this.over) return;
+    // Together you go down first and can be helped up; alone there is one second chance
+    if (this.cfg.mode === 'zombies' && v.kind === 'player' && !v.downed && w !== 'fall') {
+      const others = this.people().some((p) => p !== v && p.mobile);
+      if (others || !this.selfRevives.has(v.id)) {
+        if (!others) this.selfRevives.add(v.id);
+        v.downed = true;
+        v.stance = 'downed';
+        v.hp = 1;
+        v.timer = others ? 30 : 5;
+        v.perks.clear();
+        v.maxHp = 100;
+        this.emit({ t: 'banner', key: 'downed', name: v.name });
+        return;
+      }
+    }
+    v.alive = false;
+    v.downed = false;
+    v.hp = 0;
+    v.deaths++;
+    v.streak = 0;
+    v.timer = this.mode.respawn(this, v) ?? -1;
+    if (v.kind !== 'zombie') this.deathsAt.push([v.x, v.y, v.z]);
+    const assists: string[] = [];
+    for (const [id, k] of v.damagedBy) {
+      if (id === by?.id || this.clock - k.t > 8 || k.dmg < 20) continue;
+      const a = this.actors.get(id);
+      if (a) {
+        a.assists++;
+        assists.push(id);
+      }
+    }
+    if (by === v) by = null;
+    let pts = 0;
+    if (by) {
+      by.kills++;
+      if (head) by.headshots++;
+      by.streak++;
+      pts = head ? 150 : 100;
+      if (v.kind !== 'zombie') {
+        by.grenades = Math.min(2, by.grenades + (by.streak % 2 === 0 ? 1 : 0));
+        const st = STREAKS.find(([n]) => n === by!.streak);
+        if (st && this.cfg.mode !== 'gunladder') this.streak(by, st[1]);
+      }
+    }
+    if (v.kind === 'zombie' && head) this.emit({ t: 'limb', id: v.id, part: 'head' });
+    this.emit({ t: 'kill', id: v.id, by: by?.id ?? '', w, head, dir, pts, assists, wall });
+    this.mode.onKill?.(this, v, by, head);
+    if (v.kind === 'zombie') {
+      this.horde.remove(v.id);
+      this.actors.delete(v.id);
+    }
+  }
+  private streak(a: Actor, kind: StreakKind): void {
+    if (kind === 'radar') for (const o of this.actors.values()) if (this.hostile(a, o)) o.marked = 18;
+    if (kind === 'supply') {
+      a.hp = a.maxHp;
+      a.grenades = 2;
+      this.emit({ t: 'grant', id: a.id, what: 'refill', cost: 0 });
+    }
+    this.emit({ t: 'streak', id: a.id, kind });
+  }
+
+  throwGrenade(a: Actor, p: Vec3, v: Vec3): void {
+    if (!this.authority || a.grenades <= 0 || !a.mobile) return;
+    a.grenades--;
+    a.shield = 0;
+    const id = ++this.pid;
+    this.projectiles.push({ id, kind: 'grenade', by: a.id, x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], age: 0, dmg: 140 });
+    this.emit({ t: 'grenade', id, by: a.id, p: round(p), v: round(v) });
+  }
+  spit(a: Actor, _n: number, p: Vec3, v: Vec3, dmg: number): void {
+    const id = ++this.pid;
+    this.projectiles.push({ id, kind: 'spit', by: a.id, x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], age: 0, dmg });
+    this.emit({ t: 'spit', id, by: a.id, p: round(p), v: round(v) });
+  }
+  explode(p: Vec3, r: number, dmg: number, by: Actor | null, kind: 'grenade' | 'bomber', delay = 0): void {
+    this.booms.push({ p, r, dmg, by, kind, t: delay });
+  }
+  private boom(b: (typeof this.booms)[number]): void {
+    this.emit({ t: 'boom', id: 0, p: round(b.p), r: b.r, kind: b.kind });
+    for (const a of [...this.actors.values()]) {
+      if (!a.mobile) continue;
+      const d = Math.hypot(a.x - b.p[0], a.y + 0.9 - b.p[1], a.z - b.p[2]);
+      if (d > b.r) continue;
+      const own = b.by === a;
+      if (b.by && !own && !this.hostile(b.by, a)) continue;
+      if (b.kind === 'bomber' && a.kind === 'player') {
+        this.hurt(a, null, 45 * (1 - d / b.r), false, 'blast', b.p);
+        continue;
+      }
+      if (!this.world.col.canSee(b.p[0], b.p[1] + 0.3, b.p[2], a.x, a.y + a.height * 0.6, a.z)) continue;
+      this.hurt(a, b.by, b.dmg * (own ? 0.6 : 1) * (1 - 0.75 * (d / b.r)), false, b.kind === 'grenade' ? 'grenade' : 'blast', b.p);
+    }
+    for (const q of this.world.breakables) {
+      if (q.box.disabled) continue;
+      const o = q.box;
+      const d = Math.hypot(clamp(b.p[0], o.minX, o.maxX) - b.p[0], clamp(b.p[1], o.minY, o.maxY) - b.p[1], clamp(b.p[2], o.minZ, o.maxZ) - b.p[2]);
+      if (d < b.r * 0.62) this.damageProp(q.id, 260 * (1 - d / b.r), b.p);
+    }
+  }
+
+  // ---- world ---------------------------------------------------------------
+
+  setGate(id: string, open: boolean): void {
+    this.world.setGate(id, open);
+    if (open) this.nav.closedGates.delete(id);
+    else this.nav.closedGates.add(id);
+  }
+  openGate(id: string, by?: string): void {
+    this.setGate(id, true);
+    this.emit({ t: 'gate', id, open: true, by });
+  }
+  setPlanks(id: number, n: number, by?: string): void {
+    this.world.setPlanks(id, n);
+    this.emit({ t: 'planks', id, n: this.world.barricades[id].planks, by });
+  }
+  dropPower(kind: PowerupKind, p: Vec3): void {
+    const id = ++this.pid;
+    this.powers.push({ id, kind, p, age: 0 });
+    this.emit({ t: 'power', id, kind, p: round(p) });
+  }
+  private takePower(w: Power, a: Actor): void {
+    const fx = this.state.effects;
+    this.emit({ t: 'power', id: w.id, kind: w.kind, by: a.id });
+    if (w.kind === 'max_ammo') for (const p of this.people()) this.emit({ t: 'grant', id: p.id, what: 'refill', cost: 0 });
+    if (w.kind === 'double' && fx) fx.double = 25;
+    if (w.kind === 'instakill' && fx) fx.instakill = 20;
+    if (w.kind === 'repair') for (const b of this.world.barricades) this.setPlanks(b.id, 5);
+    if (w.kind === 'nuke') {
+      this.emit({ t: 'boom', id: 0, p: w.p, r: 30, kind: 'nuke' });
+      for (const z of [...this.horde.brains.values()]) if (z.a.zombie !== 'boss') this.kill(z.a, null, 'blast', false, [0, 1, 0]);
+      for (const p of this.people()) p.points += 400;
+    }
+  }
+  reviveUp(v: Actor, by: Actor | null): void {
+    v.downed = false;
+    v.stance = 'stand';
+    v.hp = v.maxHp;
+    v.shield = 2;
+    if (by) by.points += 100;
+    this.emit({ t: 'banner', key: 'revived', name: v.name });
+  }
+  addTeam(team: number, n: number): void {
+    if (team !== 0 && team !== 1) return;
+    this.state.teams[team] += n;
+    if (this.state.teams[team] >= this.state.limit) this.finish(team);
+  }
+  finish(winner: string | number | null, won?: boolean): void {
+    if (this.over) return;
+    this.emit({ t: 'end', mode: this.cfg.mode, winner, won });
+    this.over = true;
+    this.state.phase = 'over';
+  }
+  /** Call every tick while the use key is down, `false` when it is released. */
+  use(a: Actor, down: boolean, dt: number): void {
+    if (!down || !a.mobile) {
+      this.useHeld.delete(a.id);
+      return;
+    }
+    const h = this.useHeld.get(a.id);
+    this.useHeld.set(a.id, (h ?? 0) + (h === undefined ? 0 : dt));
+    this.mode.use?.(this, a, h === undefined ? 0 : h + dt);
+  }
+
+  // ---- following a host -------------------------------------------------------
+
+  /** Guests repeat what the host decided. */
+  follow(e: SimEvent): void {
+    const a = 'id' in e && typeof e.id === 'string' ? this.actors.get(e.id) : undefined;
+    switch (e.t) {
+      case 'spawn':
+        if (a) {
+          a.revive(e.p[0], e.p[1], e.p[2], e.yaw);
+          a.shield = 2;
+        }
+        break;
+      case 'hurt':
+        if (a) {
+          a.hp = e.hp;
+          a.sinceHurt = 0;
+        }
+        break;
+      case 'kill':
+        if (a) {
+          a.alive = a.downed = false;
+          a.hp = 0;
+          if (a.kind === 'zombie') this.actors.delete(a.id);
+        }
+        break;
+      case 'shot':
+        if (a) a.sinceShot = 0;
+        break;
+      case 'break':
+        for (const id of e.ids) this.world.breakProp(id);
+        break;
+      case 'gate':
+        this.setGate(e.id, e.open);
+        break;
+      case 'planks':
+        this.world.setPlanks(e.id, e.n);
+        break;
+      case 'grenade':
+      case 'spit':
+        this.projectiles.push({ id: e.id, kind: e.t, by: e.by, x: e.p[0], y: e.p[1], z: e.p[2], vx: e.v[0], vy: e.v[1], vz: e.v[2], age: 0, dmg: 0 });
+        break;
+      case 'power':
+        this.powers = this.powers.filter((p) => p.id !== e.id);
+        if (e.p) this.powers.push({ id: e.id, kind: e.kind, p: e.p, age: 0 });
+        break;
+      case 'end':
+        this.over = true;
+        break;
+    }
+  }
+  /** The host left and this machine takes over with what it knows. */
+  promote(): void {
+    this.authority = true;
+    this.pid = 10000;
+    for (const a of this.actors.values()) {
+      if (a.kind === 'bot') {
+        const b = new Bot(a, PERSONAS[Number(a.id.slice(1)) % 3], SKILL[this.cfg.difficulty], this.rng);
+        this.bots.set(a.id, b);
+        b.arm(a.weapon);
+      } else if (a.kind === 'zombie') this.horde.adopt(a, this.rng);
+      if (!a.alive && a.kind !== 'zombie') a.timer = this.mode.respawn(this, a) ?? -1;
+    }
+    this.mode.resume?.(this);
+    this.balanceBots();
+  }
+
+  // ---- time ----------------------------------------------------------------
+
+  tick(dt: number): void {
+    if (this.authority) this.clock += dt;
+    this.world.updateMovers(this.clock);
+    this.stepProjectiles(dt);
+    for (const a of this.actors.values()) {
+      a.sinceHurt += dt;
+      a.sinceShot += dt;
+      a.shield = Math.max(0, a.shield - dt);
+      a.marked = Math.max(0, a.marked - dt);
+    }
+    if (!this.authority) return;
+    const s = this.state;
+    if (s.phase === 'countdown') {
+      s.countdown -= dt;
+      if (s.countdown <= 0) {
+        s.phase = 'live';
+        s.countdown = 0;
+        this.emit({ t: 'banner', key: 'go' });
+      }
+    }
+    const live = s.phase === 'live';
+    if (live) {
+      for (const b of this.bots.values()) b.update(dt, this);
+      this.horde.update(dt, this);
+    }
+    for (const a of this.actors.values()) {
+      if (a.alive && !a.downed && a.kind !== 'zombie' && a.sinceHurt > 4.5 && a.hp < a.maxHp) a.hp = Math.min(a.maxHp, a.hp + 38 * dt);
+      if (a.downed) {
+        a.timer -= dt;
+        if (a.timer <= 0) {
+          if (this.people().some((p) => p !== a && p.mobile)) {
+            a.timer = -1;
+            a.alive = false;
+            a.downed = false;
+            a.deaths++;
+            this.emit({ t: 'kill', id: a.id, by: '', w: 'zombie', head: false, dir: [0, 0, 0], pts: 0, assists: [] });
+          } else this.reviveUp(a, null);
+        }
+      } else if (!a.alive && a.timer > 0 && live) {
+        a.timer -= dt;
+        if (a.timer <= 0) this.respawnNow(a);
+      }
+      a.record(this.clock);
+    }
+    for (const b of [...this.booms]) {
+      b.t -= dt;
+      if (b.t <= 0) {
+        this.booms.splice(this.booms.indexOf(b), 1);
+        this.boom(b);
+      }
+    }
+    this.trains(dt);
+    for (const w of [...this.powers]) {
+      w.age += dt;
+      const taker = this.people().find((a) => a.mobile && Math.hypot(a.x - w.p[0], a.z - w.p[2]) < 1.5 && Math.abs(a.y - w.p[1]) < 2);
+      if (taker || w.age > 28) {
+        this.powers.splice(this.powers.indexOf(w), 1);
+        if (taker) this.takePower(w, taker);
+        else this.emit({ t: 'power', id: w.id, kind: w.kind });
+      }
+    }
+    if (!this.over) this.mode.update(this, dt);
+  }
+
+  private trains(dt: number): void {
+    this.trainNear = Math.max(0, this.trainNear - dt);
+    for (const m of this.world.movers) {
+      if (!m.def.deadly) continue;
+      const v = Math.hypot(m.box.moveX ?? 0, m.box.moveZ ?? 0);
+      if (v < 0.01) continue;
+      if (this.trainNear <= 0) this.emit({ t: 'banner', key: 'train' });
+      this.trainNear = 1.2;
+      const b = m.box;
+      for (const a of [...this.actors.values()]) {
+        if (!a.alive) continue;
+        if (a.x > b.minX - 0.7 && a.x < b.maxX + 0.7 && a.z > b.minZ - 0.4 && a.z < b.maxZ + 0.4 && a.y < b.maxY - 0.1 && a.y + a.height > b.minY) {
+          this.kill(a, null, 'train', false, [Math.sign(b.moveX ?? 0), 0.6, 0]);
+        }
+      }
+    }
+  }
+
+  private stepProjectiles(dt: number): void {
+    for (const p of [...this.projectiles]) {
+      p.age += dt;
+      p.vy -= (p.kind === 'spit' ? 10 : 19) * dt;
+      const l = Math.hypot(p.vx, p.vy, p.vz) || 1e-6;
+      const step = l * dt;
+      const h = this.world.col.raycast(p.x, p.y, p.z, p.vx / l, p.vy / l, p.vz / l, step + 0.09);
+      if (h) {
+        if (p.kind === 'spit') {
+          this.splash(p);
+          continue;
+        }
+        if (h.box?.breakId !== undefined && this.world.breakables[h.box.breakId].kind === 'glass' && this.authority) this.damageProp(h.box.breakId, 99, [p.x, p.y, p.z]);
+        const dot = p.vx * h.nx + p.vy * h.ny + p.vz * h.nz;
+        const k = 1.42 * dot;
+        p.vx = (p.vx - k * h.nx) * 0.72;
+        p.vy = (p.vy - k * h.ny) * 0.72;
+        p.vz = (p.vz - k * h.nz) * 0.72;
+      } else {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+      }
+      if (p.kind === 'spit') {
+        const t = this.people().find((a) => a.mobile && Math.hypot(a.x - p.x, a.z - p.z) < 0.6 && p.y > a.y && p.y < a.y + a.height);
+        if (t || p.age > 4) this.splash(p);
+      } else if (p.age > FUSE) {
+        this.projectiles.splice(this.projectiles.indexOf(p), 1);
+        if (this.authority) this.explode([p.x, p.y + 0.1, p.z], 6.2, p.dmg, this.actors.get(p.by) ?? null, 'grenade');
+      }
+    }
+  }
+  private splash(p: Projectile): void {
+    this.projectiles.splice(this.projectiles.indexOf(p), 1);
+    if (!this.authority) return;
+    this.emit({ t: 'boom', id: p.id, p: [p.x, p.y, p.z], r: 2.2, kind: 'spit' });
+    for (const a of this.people()) if (Math.hypot(a.x - p.x, a.y + 0.9 - p.y, a.z - p.z) < 2.2) this.hurt(a, this.actors.get(p.by) ?? null, p.dmg, false, 'zombie', [p.x, p.y, p.z]);
+  }
+}
+
+const round = (v: Vec3): Vec3 => [Math.round(v[0] * 100) / 100, Math.round(v[1] * 100) / 100, Math.round(v[2] * 100) / 100];

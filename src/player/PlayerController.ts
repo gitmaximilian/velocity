@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { PlayerStance } from '../core/EventBus';
-import { InputManager } from '../core/InputManager';
+import type { MoveInput } from '../core/InputManager';
+import type { Stance, Surface } from '../core/types';
 import { CollisionWorld } from '../physics/CollisionWorld';
 
 const GRAVITY = 24.5;
@@ -25,8 +25,8 @@ const EVADE_SPEED = 15.0;
 export interface MovementModState {
   weaponSpeedMult: number;
   isAds: boolean;
-  hasStaminUp: boolean;
-  hasSpecialist: boolean;
+  endurance: boolean;
+  overdrive: boolean;
   autoTacSprint: boolean;
   isDowned: boolean;
 }
@@ -40,7 +40,7 @@ export class PlayerController {
   public pitch = 0;
 
   public grounded = false;
-  public stance: PlayerStance = 'stand';
+  public stance: Stance = 'stand';
   public eyeHeight = STAND_EYE;
   public currentHeight = STAND_HEIGHT;
 
@@ -93,6 +93,10 @@ export class PlayerController {
   private wishDir = new THREE.Vector3();
   private forwardVec = new THREE.Vector3();
   private rightVec = new THREE.Vector3();
+  private wallNormal = new THREE.Vector3();
+  private wallRunTimer = 0;
+  private wallRunUsed = false;
+  public surface: Surface = 'concrete';
 
   spawn(x: number, y: number, z: number, yaw = 0): void {
     this.position.set(x, y, z);
@@ -117,19 +121,22 @@ export class PlayerController {
     this.tacSprintStamina = 4.0;
     this.evadeCooldown = 0;
     this.stepSpringOffset = 0;
+    this.landingImpulse = 0;
+    this.evadeActiveTimer = 0;
+    this.wallRunTimer = 0;
+    this.wallRunUsed = false;
   }
 
-  applyLookDelta(dx: number, dy: number, sensitivity: number, adsMult: number, isAds: boolean): void {
-    const mult = 0.0022 * sensitivity * (isAds ? adsMult : 1.0);
-    this.yaw -= dx * mult;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * mult, -Math.PI * 0.485, Math.PI * 0.485);
+  /** Angles in radians. */
+  look(dyaw: number, dpitch: number): void {
+    this.yaw += dyaw;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dpitch, -Math.PI * 0.485, Math.PI * 0.485);
   }
 
-  stepPhysics(dt: number, input: InputManager, world: CollisionWorld, mods: MovementModState): void {
+  stepPhysics(dt: number, input: MoveInput, world: CollisionWorld, mods: MovementModState): void {
     this.prevPosition.copy(this.position);
-    input.tickBuffer(dt);
 
-    this.evadeMaxCooldown = mods.hasStaminUp ? 2.0 : 3.0;
+    this.evadeMaxCooldown = mods.endurance ? 2.0 : 3.0;
     if (this.evadeCooldown > 0) this.evadeCooldown = Math.max(0, this.evadeCooldown - dt);
     if (this.slideCooldown > 0) this.slideCooldown = Math.max(0, this.slideCooldown - dt);
     if (this.wallKickRoll !== 0) {
@@ -175,14 +182,14 @@ export class PlayerController {
 
     const wasGrounded = this.grounded;
     const prevVelY = this.velocity.y;
-    const speedBonus = mods.weaponSpeedMult * (mods.hasSpecialist ? 1.16 : 1.0) * (mods.hasStaminUp ? 1.1 : 1.0);
+    const speedBonus = mods.weaponSpeedMult * (mods.overdrive ? 1.16 : 1.0) * (mods.endurance ? 1.1 : 1.0);
 
     this.computeWishDir(input);
     const hasMoveInput = this.wishDir.lengthSq() > 0.001;
 
     // 1. Quick-Evade (E) - 360 degree directional micro-dash
-    if (input.wasPressed('KeyE') && this.evadeCooldown <= 0) {
-      this.evadeDir.copy(hasMoveInput ? this.wishDir : this.forwardVec);
+    if (input.stepPressed('evade') && this.evadeCooldown <= 0) {
+      this.evadeDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
       this.evadeActiveTimer = 0.16;
       this.evadeCooldown = this.evadeMaxCooldown;
       this.velocity.x = this.evadeDir.x * EVADE_SPEED;
@@ -194,12 +201,12 @@ export class PlayerController {
 
     // 2. 360-Degree Combat Dive (AltLeft or KeyV)
     if (
-      (input.wasPressed('AltLeft') || input.wasPressed('KeyV')) &&
+      input.stepPressed('dive') &&
       this.grounded &&
       this.diveTimer <= 0 &&
       this.diveRecoverTimer <= 0
     ) {
-      this.diveDir.copy(hasMoveInput ? this.wishDir : this.forwardVec);
+      this.diveDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
       this.diveTimer = 0.65;
       this.slideTimer = 0;
       this.grounded = false;
@@ -212,11 +219,11 @@ export class PlayerController {
     }
 
     // 3. 360-Degree Omni-Slide & Slide-Cancel (KeyC or ControlLeft)
-    const wantsSlide = input.wasPressed('KeyC') || input.wasPressed('ControlLeft');
+    const wantsSlide = input.stepPressed('slide');
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     if (wantsSlide && this.grounded && this.slideTimer <= 0 && this.diveTimer <= 0) {
       if (horizSpeed > 6.2 && this.slideCooldown <= 0) {
-        this.slideDir.copy(hasMoveInput ? this.wishDir : this.velocity.clone().setY(0).normalize());
+        this.slideDir.copy(hasMoveInput ? this.wishDir : this.velocity).setY(0).normalize();
         const boostSpeed = Math.max(horizSpeed * 1.12, SLIDE_IMPULSE_SPEED * speedBonus);
         this.velocity.x = this.slideDir.x * boostSpeed;
         this.velocity.z = this.slideDir.z * boostSpeed;
@@ -231,6 +238,8 @@ export class PlayerController {
     if (this.grounded) {
       this.coyoteTimer = 0.1;
       this.wallKicksUsed = 0;
+      this.wallRunUsed = false;
+      this.wallRunTimer = 0;
       this.groundContactTimer += dt;
       if (this.groundContactTimer > 0.18) {
         this.bhopChainCount = 0;
@@ -242,7 +251,7 @@ export class PlayerController {
       }
     }
 
-    const spaceHeld = input.isDown('Space');
+    const spaceHeld = input.isDown('jump');
     const freshJumpTap = input.hasBufferedJump();
 
     if (this.slideTimer > 0 && freshJumpTap) {
@@ -279,8 +288,9 @@ export class PlayerController {
       this.onJump?.();
     } else if (freshJumpTap && this.wallKicksUsed < 2 && this.diveTimer <= 0 && !this.grounded) {
       // Tactical Wall-Kick off vertical wall (requires fresh Space tap in mid-air)
-      const wallNormal = world.probeNearbyWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65);
-      if (wallNormal) {
+      const wallNormal = this.wallNormal;
+      if (world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65, wallNormal)) {
+        this.wallRunTimer = 0;
         this.wallKicksUsed++;
         this.lastWallKickCount++;
         const tangentSpeed = Math.max(11.8 * speedBonus, Math.hypot(this.velocity.x, this.velocity.z));
@@ -334,17 +344,17 @@ export class PlayerController {
       }
     } else if (this.grounded) {
       // Omnidirectional 360° Sprint & Tactical Sprint (including sideways and backwards!)
-      const shiftHeld = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+      const shiftHeld = input.isDown('sprint');
       const wantsSprint = hasMoveInput && !mods.isAds && (shiftHeld || mods.autoTacSprint);
 
-      if (wantsSprint && (input.doubleTapShiftFlag || mods.autoTacSprint) && (this.tacSprintStamina > 0.25 || mods.hasStaminUp)) {
+      if (wantsSprint && (shiftHeld || mods.autoTacSprint) && (this.tacSprintStamina > 0.25 || mods.endurance)) {
         this.tacSprintActive = true;
       } else if (!wantsSprint) {
         this.tacSprintActive = false;
       }
 
       if (this.tacSprintActive) {
-        if (!mods.hasStaminUp) {
+        if (!mods.endurance) {
           this.tacSprintStamina = Math.max(0, this.tacSprintStamina - dt);
           if (this.tacSprintStamina <= 0) this.tacSprintActive = false;
         }
@@ -399,7 +409,8 @@ export class PlayerController {
     }
 
     // 6. Gravity & Collision Resolution
-    this.velocity.y -= GRAVITY * dt;
+    this.updateWallRun(dt, input, world);
+    this.velocity.y -= GRAVITY * (this.wallRunTimer > 0 ? 0.16 : 1) * dt;
 
     const targetHeight =
       this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' ? CROUCH_HEIGHT : STAND_HEIGHT;
@@ -413,18 +424,25 @@ export class PlayerController {
 
     const res = world.resolveMovement(this.position, this.velocity, PLAYER_RADIUS, this.currentHeight, dt);
     this.grounded = res.grounded;
+    if (res.grounded) this.surface = res.surface;
+    if (res.ground && (res.ground.moveX || res.ground.moveZ)) {
+      this.position.x += res.ground.moveX ?? 0;
+      this.position.z += res.ground.moveZ ?? 0;
+    }
 
     if (res.steppedUp > 0.01) {
       this.stepSpringOffset -= res.steppedUp;
     }
 
     // Ledge Vault trigger when pressing Space against a vaultable edge
-    if (res.vaultTargetY !== null && (input.isDown('Space') || input.hasBufferedJump()) && !this.grounded) {
+    // Holding jump vaults; falling past an edge while pushing towards it grabs it as well
+    const ledgeGrab = this.velocity.y < -1.5 && hasMoveInput && this.diveTimer <= 0;
+    if (res.vaultY !== null && !this.grounded && (input.isDown('jump') || input.hasBufferedJump() || ledgeGrab)) {
       this.vaultActive = true;
       this.lastVaultCount++;
       this.vaultTimer = 0;
       this.vaultStartY = this.position.y;
-      this.vaultTargetY = res.vaultTargetY;
+      this.vaultTargetY = res.vaultY;
       this.slideTimer = 0;
       this.diveTimer = 0;
       input.consumeBufferedJump();
@@ -465,30 +483,57 @@ export class PlayerController {
     this.updateSpeedMetrics();
   }
 
+  /** One short run along a wall per jump, started by holding jump at sprint speed. */
+  private updateWallRun(dt: number, input: MoveInput, world: CollisionWorld): void {
+    if (this.wallRunTimer > 0) {
+      this.wallRunTimer -= dt;
+      const still =
+        input.isDown('jump') && !this.grounded &&
+        world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.4, this.wallNormal);
+      if (!still) this.wallRunTimer = 0;
+      else {
+        this.stance = 'wallrun';
+        const side = this.wallNormal.x * this.rightVec.x + this.wallNormal.z * this.rightVec.z;
+        this.wallKickRoll = THREE.MathUtils.lerp(this.wallKickRoll, side * -0.14, Math.min(1, dt * 12));
+        this.velocity.y = Math.max(this.velocity.y, -1.2);
+      }
+      if (this.wallRunTimer <= 0 && this.stance === 'wallrun') this.stance = 'stand';
+      return;
+    }
+    if (this.stance === 'wallrun') this.stance = 'stand';
+    if (this.wallRunUsed || this.grounded || !input.isDown('jump') || this.velocity.y > 2.5 || this.velocity.y < -6) return;
+    if (this.diveTimer > 0 || this.evadeActiveTimer > 0) return;
+    if (Math.hypot(this.velocity.x, this.velocity.z) < 7.5) return;
+    if (!world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.3, this.wallNormal)) return;
+    const n = this.wallNormal;
+    const along = Math.abs(this.velocity.x * n.z - this.velocity.z * n.x);
+    if (along < 7) return;
+    this.wallRunUsed = true;
+    this.wallRunTimer = 0.75;
+    this.velocity.y = Math.max(this.velocity.y, 1.2);
+  }
+
   getCameraRoll(tiltMultiplier: number): number {
     const stanceBoost = this.stance === 'dive' ? 0.11 : this.stance === 'slide' ? 0.085 : 0.042;
     return (this.lateralBankInput * stanceBoost + this.wallKickRoll) * tiltMultiplier;
   }
 
-  private computeWishDir(input: InputManager): void {
+  private computeWishDir(input: MoveInput): void {
     this.forwardVec.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.rightVec.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
-    let f = 0;
-    let r = 0;
-    if (input.isDown('KeyW')) f += 1;
-    if (input.isDown('KeyS')) f -= 1;
-    if (input.isDown('KeyD')) r += 1;
-    if (input.isDown('KeyA')) r -= 1;
+    const f = input.moveY;
+    const r = input.moveX;
 
     this.wishDir.set(
       this.forwardVec.x * f + this.rightVec.x * r,
       0,
       this.forwardVec.z * f + this.rightVec.z * r
     );
-    if (this.wishDir.lengthSq() > 0.001) {
-      this.wishDir.normalize();
-    }
+    const len = this.wishDir.length();
+    // Sticks may push gently; keys on two axes must not run faster
+    if (len > 1) this.wishDir.divideScalar(len);
+    else if (len < 0.03) this.wishDir.set(0, 0, 0);
   }
 
   private updateSpeedMetrics(): void {

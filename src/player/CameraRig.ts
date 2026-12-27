@@ -1,83 +1,61 @@
 import * as THREE from 'three';
-import { PlayerController } from './PlayerController';
+import { clamp, damp, lerp } from '../core/Rng';
+import type { PlayerController } from './PlayerController';
+
+const ASPECT = 16 / 9;
+/** Settings use the horizontal angle on a 16:9 screen, the camera wants the vertical one. */
+export const vertical = (h: number): number => (2 * Math.atan(Math.tan((h * Math.PI) / 360) / ASPECT) * 180) / Math.PI;
 
 export class CameraRig {
-  public camera: THREE.PerspectiveCamera;
-  private recoilPitch = 0;
-  private recoilYaw = 0;
-  private currentRoll = 0;
-  private currentFov = 98;
-  private shakeTime = 0;
-  private shakeIntensity = 0;
-  private interpPos = new THREE.Vector3();
+  public pitch = 0;
+  public yaw = 0;
+  public roll = 0;
+  public fov = 68;
+  private trauma = 0;
+  private t = 0;
+  private pos = new THREE.Vector3();
+  private punchY = 0;
 
-  constructor(camera: THREE.PerspectiveCamera) {
-    this.camera = camera;
+  constructor(public camera: THREE.PerspectiveCamera) {
+    camera.rotation.order = 'YXZ';
+  }
+  /** Visual part of the recoil; the bigger part moves the aim itself. */
+  kick(p: number, y: number): void {
+    this.pitch = Math.min(0.2, this.pitch + p);
+    this.yaw = clamp(this.yaw + y, -0.08, 0.08);
+  }
+  shake(k: number): void {
+    this.trauma = Math.min(1, this.trauma + k);
+  }
+  flinch(side: number): void {
+    this.punchY = clamp(this.punchY + side, -0.05, 0.05);
+  }
+  reset(): void {
+    this.trauma = this.pitch = this.yaw = this.roll = this.punchY = 0;
   }
 
-  addRecoil(pitchKick: number, yawKick: number): void {
-    this.recoilPitch = Math.min(0.24, this.recoilPitch + pitchKick);
-    this.recoilYaw = THREE.MathUtils.clamp(this.recoilYaw + yawKick, -0.1, 0.1);
+  update(dt: number, alpha: number, p: PlayerController, o: { fov: number; speedFov: boolean; ads: number; zoom: number; tilt: number; shake: number }): void {
+    this.t += dt;
+    this.pos.lerpVectors(p.prevPosition, p.position, alpha);
+    this.pitch = damp(this.pitch, 0, 15, dt);
+    this.yaw = damp(this.yaw, 0, 15, dt);
+    this.punchY = damp(this.punchY, 0, 11, dt);
+    this.roll = damp(this.roll, p.getCameraRoll(o.tilt) * (1 - o.ads * 0.72), 12, dt);
+    this.trauma = Math.max(0, this.trauma - dt * 1.7);
+    const s = this.trauma * this.trauma * o.shake;
+    const n = (k: number) => Math.sin(this.t * 41 * k) * 0.6 + Math.sin(this.t * 67 * k + k) * 0.4;
+    const c = this.camera;
+    c.position.set(this.pos.x, this.pos.y + p.eyeHeight + p.stepSpringOffset + p.landingImpulse, this.pos.z);
+    c.rotation.set(clamp(p.pitch + this.pitch + n(1.1) * s * 0.035, -1.54, 1.54), p.yaw + this.yaw + n(0.9) * s * 0.035, this.roll + this.punchY + n(1.3) * s * 0.05);
+    const base = vertical(o.fov);
+    const wide = o.speedFov ? clamp((p.currentSpeedKmh - 27) / 34, 0, 1) * 7 : 0;
+    const aimed = (Math.atan(Math.tan((base * Math.PI) / 360) / o.zoom) * 360) / Math.PI;
+    this.set(damp(this.fov, lerp(base + wide, aimed, o.ads * o.ads * (3 - 2 * o.ads)), 22, dt));
   }
-
-  addShake(intensity: number, duration = 0.14): void {
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
-    this.shakeTime = Math.max(this.shakeTime, duration);
-  }
-
-  update(
-    dt: number,
-    alpha: number,
-    player: PlayerController,
-    baseFov: number,
-    adsAlpha: number,
-    opticZoom: number,
-    adsZoomEnabled: boolean,
-    tiltMultiplier: number
-  ): void {
-    // Interpolated world eye position
-    this.interpPos.lerpVectors(player.prevPosition, player.position, alpha);
-    const eyeY = this.interpPos.y + player.eyeHeight + player.stepSpringOffset + player.landingImpulse;
-
-    // Recoil spring recovery
-    const recDecay = Math.exp(-16 * dt);
-    this.recoilPitch *= recDecay;
-    this.recoilYaw *= recDecay;
-
-    // Camera roll (banking during 360° Omnimovement & wall-kicks, reduced during ADS)
-    const targetRoll = player.getCameraRoll(tiltMultiplier) * (1 - adsAlpha * 0.72);
-    this.currentRoll = THREE.MathUtils.lerp(this.currentRoll, targetRoll, Math.min(1, dt * 12));
-
-    // Shake offset
-    let sx = 0;
-    let sy = 0;
-    if (this.shakeTime > 0) {
-      this.shakeTime = Math.max(0, this.shakeTime - dt);
-      const amp = this.shakeIntensity * (this.shakeTime / 0.14);
-      sx = (Math.random() - 0.5) * amp;
-      sy = (Math.random() - 0.5) * amp;
-    }
-
-    this.camera.position.set(this.interpPos.x + sx, eyeY + sy, this.interpPos.z);
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.y = player.yaw + this.recoilYaw;
-    this.camera.rotation.x = THREE.MathUtils.clamp(
-      player.pitch + this.recoilPitch,
-      -Math.PI * 0.49,
-      Math.PI * 0.49
-    );
-    this.camera.rotation.z = this.currentRoll;
-
-    // Dynamic FOV: speed boost vs optional ADS optic zoom (disabled when adsZoomEnabled is false!)
-    const speedRatio = THREE.MathUtils.clamp((player.currentSpeedKmh - 26) / 36, 0, 1);
-    const hipFov = baseFov + speedRatio * 10.0;
-    const adsFov = adsZoomEnabled ? Math.max(16, baseFov / Math.max(1.0, opticZoom)) : hipFov;
-    const targetFov = THREE.MathUtils.lerp(hipFov, adsFov, adsAlpha);
-
-    if (Math.abs(targetFov - this.currentFov) > 0.05) {
-      this.currentFov = THREE.MathUtils.lerp(this.currentFov, targetFov, Math.min(1, dt * 18));
-      this.camera.fov = this.currentFov;
-      this.camera.updateProjectionMatrix();
-    }
+  set(fov: number): void {
+    this.fov = fov;
+    if (Math.abs(this.camera.fov - fov) < 0.01) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 }

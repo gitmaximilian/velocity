@@ -1,206 +1,54 @@
-import type { BarrelId, MagazineId, MuzzleId, OpticId, UnderbarrelId } from '../core/EventBus';
+import type { WeaponAttachments } from '../core/types';
 
-export interface AttachmentSpec<T extends string> {
-  id: T;
-  name: string;
-  shortTag: string;
-  summary: string;
-  adsDeltaMs?: number;
+/** Every part has a gain and a price. Multipliers unless the name says Ms. */
+export interface AttachmentSpec {
+  id: string;
   zoom?: number;
-  recoilVertMult?: number;
-  recoilHorizMult?: number;
-  hipSpreadMult?: number;
-  rangeMult?: number;
-  moveSpeedMult?: number;
-  reloadTimeMult?: number;
-  magSizeMult?: number;
-  headshotMultBonus?: number;
-  noDropoff?: boolean;
+  adsMs?: number;
+  recoilV?: number;
+  recoilH?: number;
+  hip?: number;
+  range?: number;
+  move?: number;
+  reload?: number;
+  mag?: number;
+  head?: number;
+  flatDamage?: boolean;
   suppressed?: boolean;
-  tacLaser?: boolean;
+  laser?: boolean;
 }
 
-export const OPTIC_ATTACHMENTS: Record<OpticId, AttachmentSpec<OpticId>> = {
-  iron: {
-    id: 'iron',
-    name: 'Kimme & Korn',
-    shortTag: 'IRON',
-    summary: 'Schnellstes ADS, freies Sichtfeld',
-    zoom: 1.08,
-    adsDeltaMs: 0,
+type Slot = keyof WeaponAttachments;
+export const ATTACHMENTS: { [K in Slot]: Record<WeaponAttachments[K], AttachmentSpec> } = {
+  optic: {
+    iron: { id: 'iron', zoom: 1.1, adsMs: -12 },
+    reflex: { id: 'reflex', zoom: 1.2 },
+    holo: { id: 'holo', zoom: 1.4, adsMs: 14 },
+    mid: { id: 'mid', zoom: 2.6, adsMs: 34, recoilV: 0.95 },
+    scope: { id: 'scope', zoom: 5.5, adsMs: 60, move: 0.98 },
   },
-  reflex: {
-    id: 'reflex',
-    name: 'Reflex-Rotpunkt',
-    shortTag: '1.2x RED',
-    summary: '1.2x Zoom, präziser Leuchtpunkt',
-    zoom: 1.2,
-    adsDeltaMs: 8,
+  muzzle: {
+    none: { id: 'none' },
+    suppressor: { id: 'suppressor', suppressed: true, adsMs: 22, range: 0.88 },
+    compensator: { id: 'compensator', recoilV: 0.8, adsMs: 14 },
+    brake: { id: 'brake', recoilH: 0.7, adsMs: 8, recoilV: 1.04 },
   },
-  holo: {
-    id: 'holo',
-    name: 'Holo-Visier',
-    shortTag: '1.35x HOLO',
-    summary: '1.35x Zoom, Ring-Absehen',
-    zoom: 1.35,
-    adsDeltaMs: 14,
+  barrel: {
+    standard: { id: 'standard' },
+    short: { id: 'short', adsMs: -28, move: 1.04, range: 0.78, recoilV: 1.1 },
+    heavy: { id: 'heavy', range: 1.3, recoilV: 0.86, adsMs: 26, move: 0.95 },
   },
-  acog: {
-    id: 'acog',
-    name: 'VLK ACOG 2.5x',
-    shortTag: '2.5x VLK',
-    summary: '2.5x Mitteldistanz-Optik',
-    zoom: 2.5,
-    adsDeltaMs: 20,
-    recoilVertMult: 0.94,
+  underbarrel: {
+    none: { id: 'none' },
+    laser: { id: 'laser', laser: true, adsMs: -24, hip: 0.82 },
+    angled: { id: 'angled', recoilH: 0.8, adsMs: -6, hip: 1.12 },
+    vertical: { id: 'vertical', recoilV: 0.88, hip: 0.8, adsMs: 12 },
   },
-  sniper_scope: {
-    id: 'sniper_scope',
-    name: 'Sniper-Optik 5.5x',
-    shortTag: '5.5x SCOPE',
-    summary: '5.5x Zielfernrohr mit Fadenkreuz',
-    zoom: 5.5,
-    adsDeltaMs: 45,
+  magazine: {
+    standard: { id: 'standard' },
+    fast: { id: 'fast', reload: 0.72, mag: 0.85 },
+    extended: { id: 'extended', mag: 1.4, reload: 1.14, move: 0.97, adsMs: 12 },
+    velocity: { id: 'velocity', flatDamage: true, head: 1.08, mag: 0.8 },
   },
 };
-
-export const MUZZLE_ATTACHMENTS: Record<MuzzleId, AttachmentSpec<MuzzleId>> = {
-  none: {
-    id: 'none',
-    name: 'Standard-Mündung',
-    shortTag: 'STD',
-    summary: 'Ohne Aufsatz',
-  },
-  suppressor: {
-    id: 'suppressor',
-    name: 'Monolith-Schalldämpfer',
-    shortTag: 'SILENCED',
-    summary: 'Leise, kein Blitz, +12% Reichweite',
-    suppressed: true,
-    rangeMult: 1.12,
-    adsDeltaMs: 18,
-  },
-  compensator: {
-    id: 'compensator',
-    name: 'Kompensator',
-    shortTag: 'COMP',
-    summary: '-25% vertikaler Rückstoß',
-    recoilVertMult: 0.75,
-    adsDeltaMs: 10,
-  },
-  brake: {
-    id: 'brake',
-    name: 'Mündungsbremse',
-    shortTag: 'BRAKE',
-    summary: '-20% horizontaler Kick',
-    recoilHorizMult: 0.8,
-    adsDeltaMs: 8,
-  },
-};
-
-export const BARREL_ATTACHMENTS: Record<BarrelId, AttachmentSpec<BarrelId>> = {
-  standard: {
-    id: 'standard',
-    name: 'Standard-Lauf',
-    shortTag: 'STD',
-    summary: 'Ausgewogenes Handling',
-  },
-  cqb: {
-    id: 'cqb',
-    name: 'CQB-Kurzlauf',
-    shortTag: 'CQB',
-    summary: '-35 ms ADS, +8% Bewegungstempo',
-    adsDeltaMs: -35,
-    moveSpeedMult: 1.08,
-    recoilVertMult: 1.12,
-    rangeMult: 0.88,
-  },
-  heavy: {
-    id: 'heavy',
-    name: 'Präzisionslauf',
-    shortTag: 'HEAVY',
-    summary: '+25% Reichweite, -20% Rückstoß',
-    rangeMult: 1.25,
-    recoilVertMult: 0.8,
-    recoilHorizMult: 0.86,
-    moveSpeedMult: 0.96,
-    adsDeltaMs: 22,
-  },
-};
-
-export const UNDERBARREL_ATTACHMENTS: Record<UnderbarrelId, AttachmentSpec<UnderbarrelId>> = {
-  none: {
-    id: 'none',
-    name: 'Ohne Unterlauf',
-    shortTag: 'NONE',
-    summary: 'Kein Gewichtszuwachs',
-  },
-  tac_laser: {
-    id: 'tac_laser',
-    name: 'Grüner Tac-Laser',
-    shortTag: 'LASER',
-    summary: 'Grüner ADS-Laser, -30 ms ADS',
-    tacLaser: true,
-    adsDeltaMs: -30,
-    hipSpreadMult: 0.88,
-  },
-  commando_grip: {
-    id: 'commando_grip',
-    name: 'Kommando-Griff',
-    shortTag: 'COMMANDO',
-    summary: '-18% Horizontal-Rückstoß & Sway',
-    recoilHorizMult: 0.82,
-    recoilVertMult: 0.94,
-    adsDeltaMs: 6,
-  },
-  merc_grip: {
-    id: 'merc_grip',
-    name: 'Söldner-Griff',
-    shortTag: 'MERC',
-    summary: '-30% Hüft-/Slide-Streuung',
-    hipSpreadMult: 0.7,
-    recoilVertMult: 0.9,
-    adsDeltaMs: 12,
-  },
-};
-
-export const MAGAZINE_ATTACHMENTS: Record<MagazineId, AttachmentSpec<MagazineId>> = {
-  standard: {
-    id: 'standard',
-    name: 'Standard-Magazin',
-    shortTag: 'STD',
-    summary: 'Werksmagazin',
-  },
-  fast_mag: {
-    id: 'fast_mag',
-    name: 'Fast-Mag',
-    shortTag: 'FAST',
-    summary: '-35% Nachladezeit',
-    reloadTimeMult: 0.65,
-  },
-  ext_mag: {
-    id: 'ext_mag',
-    name: 'Erweitertes Magazin',
-    shortTag: 'EXT +50%',
-    summary: '+50% Kapazität, +15 ms ADS',
-    magSizeMult: 1.5,
-    adsDeltaMs: 15,
-    moveSpeedMult: 0.98,
-  },
-  high_velocity: {
-    id: 'high_velocity',
-    name: 'HV-Munition',
-    shortTag: 'HV-AP',
-    summary: '+15% Kopftreffer, kein Distanzverlust',
-    headshotMultBonus: 0.15,
-    noDropoff: true,
-  },
-};
-
-export const SLOT_LABELS = {
-  optic: 'Visier',
-  muzzle: 'Mündung',
-  barrel: 'Lauf',
-  underbarrel: 'Unterlauf',
-  magazine: 'Magazin',
-} as const;
+export const SLOTS: Slot[] = ['optic', 'muzzle', 'barrel', 'underbarrel', 'magazine'];

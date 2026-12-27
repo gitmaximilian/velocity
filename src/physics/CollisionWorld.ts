@@ -1,368 +1,452 @@
 import * as THREE from 'three';
+import { clamp } from '../core/Rng';
+import type { Surface } from '../core/types';
 
-export interface BoxCollider {
-  minX: number;
-  minY: number;
-  minZ: number;
-  maxX: number;
-  maxY: number;
-  maxZ: number;
+export interface Box {
+  minX: number; minY: number; minZ: number;
+  maxX: number; maxY: number; maxZ: number;
+}
+export interface BoxCollider extends Box {
   vaultable?: boolean;
-  isWallKickable?: boolean;
+  surface?: Surface;
+  /** Glass and wire: blocks bodies, not sight. */
+  seeThrough?: boolean;
+  /** Set when the collider belongs to something that can be destroyed. */
+  breakId?: number;
+  disabled?: boolean;
+  /** Displacement of a moving collider during the last tick. */
+  moveX?: number; moveY?: number; moveZ?: number;
 }
-
 export interface RampCollider {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-  yStart: number;
-  yEnd: number;
+  minX: number; maxX: number; minZ: number; maxZ: number;
+  yStart: number; yEnd: number;
   axis: 'x' | 'z';
+  surface?: Surface;
 }
-
 export interface JumpPad {
-  x: number;
-  y: number;
-  z: number;
+  x: number; y: number; z: number;
   radius: number;
-  boostY: number;
-  boostX: number;
-  boostZ: number;
+  boostY: number; boostX: number; boostZ: number;
 }
-
 export interface MoveResult {
   grounded: boolean;
   steppedUp: number;
-  hitWallNormal: THREE.Vector3 | null;
-  vaultTargetY: number | null;
+  wall: boolean;
+  wallX: number;
+  wallZ: number;
+  vaultY: number | null;
   jumpPad: JumpPad | null;
+  surface: Surface;
+  ground: BoxCollider | null;
+  ceiling: boolean;
+}
+export interface RayHit {
+  t: number;
+  nx: number; ny: number; nz: number;
+  box: BoxCollider | null;
+  surface: Surface;
 }
 
 const EPS = 0.001;
-const MAX_STEP_UP = 0.48;
+export const MAX_STEP = 0.48;
+export const VAULT_REACH = 2.15;
+const RAMP_THICK = 0.3;
+const CELL = 4;
 
+/** Axis-aligned boxes and ramps in a 2D hash grid. */
 export class CollisionWorld {
   public boxes: BoxCollider[] = [];
   public ramps: RampCollider[] = [];
   public jumpPads: JumpPad[] = [];
+  /** Colliders that change position every tick. Kept outside the grid. */
+  public dynamic: BoxCollider[] = [];
   public killPlaneY = -14;
   public bounds = { minX: -40, maxX: 40, minZ: -40, maxZ: 40 };
 
-  private scratchNormal = new THREE.Vector3();
+  private grid = new Map<number, number[]>();
+  private stamp: number[] = [];
+  private mark = 0;
+  private near: BoxCollider[] = [];
+  private result: MoveResult = {
+    grounded: false, steppedUp: 0, wall: false, wallX: 0, wallZ: 0, vaultY: null, jumpPad: null,
+    surface: 'concrete', ground: null, ceiling: false,
+  };
 
   clear(): void {
     this.boxes = [];
     this.ramps = [];
     this.jumpPads = [];
+    this.dynamic = [];
+    this.grid.clear();
+    this.stamp = [];
     this.killPlaneY = -14;
   }
 
-  addBox(box: BoxCollider): void {
-    this.boxes.push(box);
+  addBox(b: BoxCollider): BoxCollider {
+    const idx = this.boxes.length;
+    this.boxes.push(b);
+    this.stamp.push(0);
+    // Huge ground slabs would fill thousands of cells; clip them to the playable area
+    const x0 = Math.floor(clamp(b.minX, this.bounds.minX - 12, this.bounds.maxX + 12) / CELL);
+    const x1 = Math.floor(clamp(b.maxX, this.bounds.minX - 12, this.bounds.maxX + 12) / CELL);
+    const z0 = Math.floor(clamp(b.minZ, this.bounds.minZ - 12, this.bounds.maxZ + 12) / CELL);
+    const z1 = Math.floor(clamp(b.maxZ, this.bounds.minZ - 12, this.bounds.maxZ + 12) / CELL);
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        const k = key(x, z);
+        const list = this.grid.get(k);
+        if (list) list.push(idx);
+        else this.grid.set(k, [idx]);
+      }
+    }
+    return b;
+  }
+  addDynamic(b: BoxCollider): BoxCollider {
+    this.dynamic.push(b);
+    return b;
+  }
+  addRamp(r: RampCollider): void {
+    this.ramps.push(r);
+  }
+  addJumpPad(p: JumpPad): void {
+    this.jumpPads.push(p);
   }
 
-  addRamp(ramp: RampCollider): void {
-    this.ramps.push(ramp);
-  }
-
-  addJumpPad(pad: JumpPad): void {
-    this.jumpPads.push(pad);
-  }
-
-  getRampHeightAt(x: number, z: number, currentY: number): number | null {
-    let bestY: number | null = null;
-    for (let i = 0; i < this.ramps.length; i++) {
-      const r = this.ramps[i];
-      if (x >= r.minX - 0.25 && x <= r.maxX + 0.25 && z >= r.minZ - 0.25 && z <= r.maxZ + 0.25) {
-        const t =
-          r.axis === 'x'
-            ? THREE.MathUtils.clamp((x - r.minX) / Math.max(0.01, r.maxX - r.minX), 0, 1)
-            : THREE.MathUtils.clamp((z - r.minZ) / Math.max(0.01, r.maxZ - r.minZ), 0, 1);
-        const ry = r.yStart + (r.yEnd - r.yStart) * t;
-        if (ry <= currentY + MAX_STEP_UP + 0.15 && (bestY === null || ry > bestY)) {
-          bestY = ry;
+  /** Colliders whose cells touch the area. The array is reused by the next call. */
+  query(minX: number, maxX: number, minZ: number, maxZ: number): BoxCollider[] {
+    const out = this.near;
+    out.length = 0;
+    this.mark++;
+    const x1 = Math.floor(maxX / CELL);
+    const z1 = Math.floor(maxZ / CELL);
+    for (let x = Math.floor(minX / CELL); x <= x1; x++) {
+      for (let z = Math.floor(minZ / CELL); z <= z1; z++) {
+        const list = this.grid.get(key(x, z));
+        if (!list) continue;
+        for (const i of list) {
+          if (this.stamp[i] === this.mark) continue;
+          this.stamp[i] = this.mark;
+          if (!this.boxes[i].disabled) out.push(this.boxes[i]);
         }
       }
     }
-    return bestY;
+    for (const d of this.dynamic) if (!d.disabled) out.push(d);
+    return out;
   }
 
-  hasHeadroom(x: number, feetY: number, z: number, radius: number, height: number): boolean {
-    const minX = x - radius;
-    const maxX = x + radius;
-    const minY = feetY + 0.05;
-    const maxY = feetY + height;
-    const minZ = z - radius;
-    const maxZ = z + radius;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+  rampY(r: RampCollider, x: number, z: number): number {
+    const t = r.axis === 'x' ? (x - r.minX) / (r.maxX - r.minX) : (z - r.minZ) / (r.maxZ - r.minZ);
+    return r.yStart + (r.yEnd - r.yStart) * clamp(t, 0, 1);
+  }
+
+  getRampHeightAt(x: number, z: number, y: number): number | null {
+    let best: number | null = null;
+    for (const r of this.ramps) {
+      if (x < r.minX - 0.25 || x > r.maxX + 0.25 || z < r.minZ - 0.25 || z > r.maxZ + 0.25) continue;
+      const ry = this.rampY(r, x, z);
+      if (ry <= y + MAX_STEP + 0.15 && (best === null || ry > best)) best = ry;
+    }
+    return best;
+  }
+
+  /** Lowest ramp underside above the feet, or null. */
+  private rampCeiling(x: number, z: number, y: number): number | null {
+    let best: number | null = null;
+    for (const r of this.ramps) {
+      if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
+      const top = this.rampY(r, x, z);
+      if (top <= y + MAX_STEP + 0.15) continue;
+      const under = top - RAMP_THICK;
+      if (best === null || under < best) best = under;
+    }
+    return best;
+  }
+
+  hasHeadroom(x: number, y: number, z: number, radius: number, height: number): boolean {
+    const y0 = y + 0.05;
+    const y1 = y + height;
+    for (const b of this.query(x - radius, x + radius, z - radius, z + radius)) {
       if (
-        maxX > b.minX + EPS &&
-        minX < b.maxX - EPS &&
-        maxY > b.minY + EPS &&
-        minY < b.maxY - EPS &&
-        maxZ > b.minZ + EPS &&
-        minZ < b.maxZ - EPS
-      ) {
-        return false;
-      }
+        x + radius > b.minX + EPS && x - radius < b.maxX - EPS &&
+        y1 > b.minY + EPS && y0 < b.maxY - EPS &&
+        z + radius > b.minZ + EPS && z - radius < b.maxZ - EPS
+      ) return false;
     }
-    return true;
+    const c = this.rampCeiling(x, z, y);
+    return c === null || y1 <= c;
   }
 
-  resolveMovement(
-    pos: THREE.Vector3,
-    vel: THREE.Vector3,
-    radius: number,
-    height: number,
-    dt: number
-  ): MoveResult {
-    let grounded = false;
-    let steppedUp = 0;
-    let hitWall = false;
-    let vaultTargetY: number | null = null;
-    this.scratchNormal.set(0, 0, 0);
+  resolveMovement(pos: THREE.Vector3, vel: THREE.Vector3, radius: number, height: number, dt: number): MoveResult {
+    const res = this.result;
+    res.grounded = res.wall = res.ceiling = false;
+    res.steppedUp = 0;
+    res.wallX = res.wallZ = 0;
+    res.vaultY = null;
+    res.jumpPad = null;
+    res.ground = null;
+    res.surface = 'concrete';
 
-    // 1. Move X
-    pos.x += vel.x * dt;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
-      if (!this.overlaps(pos.x, pos.y, pos.z, radius, height, b)) continue;
+    this.moveAxis(pos, vel, radius, height, dt, 'x', res);
+    this.moveAxis(pos, vel, radius, height, dt, 'z', res);
 
-      const stepDelta = b.maxY - pos.y;
-      if (stepDelta > 0 && stepDelta <= MAX_STEP_UP && this.hasHeadroom(pos.x, b.maxY, pos.z, radius * 0.92, height)) {
-        pos.y = b.maxY;
-        steppedUp = Math.max(steppedUp, stepDelta);
-        grounded = true;
-        continue;
-      }
-
-      if (stepDelta > MAX_STEP_UP && stepDelta <= 2.15 && b.vaultable !== false) {
-        const probeX = pos.x + Math.sign(vel.x) * (radius + 0.35);
-        if (this.hasHeadroom(probeX, b.maxY + 0.02, pos.z, radius * 0.85, 1.5)) {
-          vaultTargetY = b.maxY;
-        }
-      }
-
-      if (vel.x > 0) {
-        pos.x = b.minX - radius - EPS;
-        this.scratchNormal.x = -1;
-      } else if (vel.x < 0) {
-        pos.x = b.maxX + radius + EPS;
-        this.scratchNormal.x = 1;
-      } else {
-        const dLeft = Math.abs(pos.x - (b.minX - radius));
-        const dRight = Math.abs(pos.x - (b.maxX + radius));
-        pos.x = dLeft < dRight ? b.minX - radius - EPS : b.maxX + radius + EPS;
-      }
-      vel.x = 0;
-      hitWall = true;
-    }
-
-    // 2. Move Z
-    pos.z += vel.z * dt;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
-      if (!this.overlaps(pos.x, pos.y, pos.z, radius, height, b)) continue;
-
-      const stepDelta = b.maxY - pos.y;
-      if (stepDelta > 0 && stepDelta <= MAX_STEP_UP && this.hasHeadroom(pos.x, b.maxY, pos.z, radius * 0.92, height)) {
-        pos.y = b.maxY;
-        steppedUp = Math.max(steppedUp, stepDelta);
-        grounded = true;
-        continue;
-      }
-
-      if (stepDelta > MAX_STEP_UP && stepDelta <= 2.15 && b.vaultable !== false) {
-        const probeZ = pos.z + Math.sign(vel.z) * (radius + 0.35);
-        if (this.hasHeadroom(pos.x, b.maxY + 0.02, probeZ, radius * 0.85, 1.5)) {
-          vaultTargetY = b.maxY;
-        }
-      }
-
-      if (vel.z > 0) {
-        pos.z = b.minZ - radius - EPS;
-        this.scratchNormal.z = -1;
-      } else if (vel.z < 0) {
-        pos.z = b.maxZ + radius + EPS;
-        this.scratchNormal.z = 1;
-      } else {
-        const dBack = Math.abs(pos.z - (b.minZ - radius));
-        const dFront = Math.abs(pos.z - (b.maxZ + radius));
-        pos.z = dBack < dFront ? b.minZ - radius - EPS : b.maxZ + radius + EPS;
-      }
-      vel.z = 0;
-      hitWall = true;
-    }
-
-    // 3. Move Y
     pos.y += vel.y * dt;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
-      if (!this.overlaps(pos.x, pos.y, pos.z, radius, height, b)) continue;
-      if (vel.y <= 0) {
+    for (const b of this.query(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius)) {
+      if (!overlaps(pos.x, pos.y, pos.z, radius, height, b)) continue;
+      // Decide by where the body came from, not only by its speed: a rising lift must not push it down
+      if (vel.y <= 0 || pos.y > (b.minY + b.maxY) / 2) {
         pos.y = b.maxY;
-        vel.y = 0;
-        grounded = true;
+        vel.y = Math.max(0, b.moveY ? b.moveY / dt : 0);
+        res.grounded = true;
+        res.ground = b;
+        res.surface = b.surface ?? 'concrete';
       } else {
         pos.y = b.minY - height - EPS;
         vel.y = 0;
+        res.ceiling = true;
+      }
+    }
+    if (vel.y > 0) {
+      const c = this.rampCeiling(pos.x, pos.z, pos.y);
+      if (c !== null && pos.y + height > c) {
+        pos.y = c - height - EPS;
+        vel.y = 0;
+        res.ceiling = true;
       }
     }
 
-    // 4. Ramp projection
-    const rampY = this.getRampHeightAt(pos.x, pos.z, pos.y);
-    if (rampY !== null && pos.y <= rampY + 0.18 && vel.y <= 0.5) {
-      if (pos.y < rampY) {
-        steppedUp = Math.max(steppedUp, rampY - pos.y);
-      }
-      pos.y = rampY;
+    const ry = this.getRampHeightAt(pos.x, pos.z, pos.y);
+    if (ry !== null && pos.y <= ry + 0.18 && vel.y <= 0.5) {
+      if (pos.y < ry) res.steppedUp = Math.max(res.steppedUp, ry - pos.y);
+      pos.y = ry;
       vel.y = 0;
-      grounded = true;
+      res.grounded = true;
+      res.surface = this.ramps.find((r) => pos.x >= r.minX && pos.x <= r.maxX && pos.z >= r.minZ && pos.z <= r.maxZ)?.surface ?? 'concrete';
     }
 
-    // 5. Probe ground epsilon if barely above surface
-    if (!grounded && vel.y <= 0.05) {
-      for (let i = 0; i < this.boxes.length; i++) {
-        const b = this.boxes[i];
+    if (!res.grounded && vel.y <= 0.05) {
+      for (const b of this.query(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius)) {
         if (
-          pos.x + radius > b.minX + EPS &&
-          pos.x - radius < b.maxX - EPS &&
-          pos.z + radius > b.minZ + EPS &&
-          pos.z - radius < b.maxZ - EPS &&
+          pos.x + radius > b.minX + EPS && pos.x - radius < b.maxX - EPS &&
+          pos.z + radius > b.minZ + EPS && pos.z - radius < b.maxZ - EPS &&
           Math.abs(pos.y - b.maxY) < 0.035
         ) {
           pos.y = b.maxY;
-          grounded = true;
+          res.grounded = true;
+          res.ground = b;
+          res.surface = b.surface ?? 'concrete';
           break;
         }
       }
     }
 
-    // 6. Jump pad check
-    let triggeredPad: JumpPad | null = null;
-    for (let i = 0; i < this.jumpPads.length; i++) {
-      const pad = this.jumpPads[i];
+    for (const pad of this.jumpPads) {
       const dx = pos.x - pad.x;
       const dz = pos.z - pad.z;
       if (dx * dx + dz * dz <= pad.radius * pad.radius && Math.abs(pos.y - pad.y) < 0.85) {
-        triggeredPad = pad;
+        res.jumpPad = pad;
         break;
       }
     }
-
-    if (hitWall) {
-      this.scratchNormal.normalize();
-    }
-
-    return {
-      grounded,
-      steppedUp,
-      hitWallNormal: hitWall ? this.scratchNormal : null,
-      vaultTargetY,
-      jumpPad: triggeredPad,
-    };
+    return res;
   }
 
-  probeNearbyWall(pos: THREE.Vector3, radius: number, height: number, maxDist: number): THREE.Vector3 | null {
-    const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
-    for (let d = 0; d < dirs.length; d++) {
-      const px = pos.x + dirs[d][0] * (radius + maxDist);
-      const pz = pos.z + dirs[d][1] * (radius + maxDist);
-      for (let i = 0; i < this.boxes.length; i++) {
-        const b = this.boxes[i];
+  private moveAxis(pos: THREE.Vector3, vel: THREE.Vector3, r: number, h: number, dt: number, axis: 'x' | 'z', res: MoveResult): void {
+    const from = pos[axis];
+    const v = vel[axis];
+    pos[axis] += v * dt;
+    const hits = this.query(pos.x - r, pos.x + r, pos.z - r, pos.z + r).slice();
+    for (const b of hits) {
+      if (!overlaps(pos.x, pos.y, pos.z, r, h, b)) continue;
+      const rise = b.maxY - pos.y;
+      if (rise > 0 && rise <= MAX_STEP && this.hasHeadroom(pos.x, b.maxY, pos.z, r * 0.92, h)) {
+        pos.y = b.maxY;
+        res.steppedUp = Math.max(res.steppedUp, rise);
+        res.grounded = true;
+        res.ground = b;
+        res.surface = b.surface ?? 'concrete';
+        continue;
+      }
+      if (rise > MAX_STEP && rise <= VAULT_REACH && b.vaultable !== false) {
+        const reach = Math.sign(v) * (r + 0.35);
+        const px = pos.x + (axis === 'x' ? reach : 0);
+        const pz = pos.z + (axis === 'z' ? reach : 0);
+        if (this.hasHeadroom(px, b.maxY + 0.02, pz, r * 0.85, 1.0)) res.vaultY = b.maxY;
+      }
+      const lo = axis === 'x' ? b.minX : b.minZ;
+      const hi = axis === 'x' ? b.maxX : b.maxZ;
+      let n: number;
+      if (v > 0) n = -1;
+      else if (v < 0) n = 1;
+      else n = Math.abs(pos[axis] - (lo - r)) < Math.abs(pos[axis] - (hi + r)) ? -1 : 1;
+      pos[axis] = n < 0 ? lo - r - EPS : hi + r + EPS;
+      vel[axis] = 0;
+      res.wall = true;
+      if (axis === 'x') res.wallX = n;
+      else res.wallZ = n;
+    }
+    // Low end of a ramp seen from below or from the side
+    const c = this.rampCeiling(pos.x, pos.z, pos.y);
+    if (c !== null && pos.y + h > c && v !== 0) {
+      pos[axis] = from;
+      vel[axis] = 0;
+      res.wall = true;
+      if (axis === 'x') res.wallX = -Math.sign(v);
+      else res.wallZ = -Math.sign(v);
+    }
+  }
+
+  /** Outward normal of a tall wall next to the body. */
+  probeWall(pos: THREE.Vector3, radius: number, height: number, dist: number, out: THREE.Vector3): boolean {
+    for (let d = 0; d < 4; d++) {
+      const dx = d === 0 ? 1 : d === 1 ? -1 : 0;
+      const dz = d === 2 ? 1 : d === 3 ? -1 : 0;
+      const px = pos.x + dx * (radius + dist);
+      const pz = pos.z + dz * (radius + dist);
+      for (const b of this.query(Math.min(px, pos.x), Math.max(px, pos.x), Math.min(pz, pos.z), Math.max(pz, pos.z))) {
         if (b.maxY - b.minY < 1.2) continue;
-        if (
-          px >= b.minX &&
-          px <= b.maxX &&
-          pz >= b.minZ &&
-          pz <= b.maxZ &&
-          pos.y + height * 0.7 > b.minY &&
-          pos.y + 0.3 < b.maxY
-        ) {
-          return this.scratchNormal.set(-dirs[d][0], 0, -dirs[d][1]);
+        if (px >= b.minX && px <= b.maxX && pz >= b.minZ && pz <= b.maxZ && pos.y + height * 0.7 > b.minY && pos.y + 0.3 < b.maxY) {
+          out.set(-dx, 0, -dz);
+          return true;
         }
       }
     }
-    return null;
+    return false;
   }
 
-  hasLineOfSight(a: THREE.Vector3, b: THREE.Vector3): boolean {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const dz = b.z - a.z;
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist < 0.05) return true;
-    const inv = 1 / dist;
-    const dirX = dx * inv;
-    const dirY = dy * inv;
-    const dirZ = dz * inv;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const t = intersectRayBox(a.x, a.y, a.z, dirX, dirY, dirZ, this.boxes[i]);
-      if (t !== null && t > 0.05 && t < dist - 0.15) {
-        return false;
+  /** Nearest hit along a normalized direction. `sight` ignores glass and wire. */
+  raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, sight = false): RayHit | null {
+    let t = max;
+    let hit: BoxCollider | null = null;
+    const test = (b: BoxCollider) => {
+      if (b.disabled || (sight && b.seeThrough)) return;
+      const h = rayBox(ox, oy, oz, dx, dy, dz, b);
+      if (h !== null && h > 0.02 && h < t) {
+        t = h;
+        hit = b;
+      }
+    };
+    // Walk the grid cell by cell and stop as soon as the hit lies in a visited cell
+    this.mark++;
+    let cx = Math.floor(ox / CELL);
+    let cz = Math.floor(oz / CELL);
+    const sx = dx > 0 ? 1 : -1;
+    const sz = dz > 0 ? 1 : -1;
+    const tdx = Math.abs(dx) > 1e-9 ? CELL / Math.abs(dx) : Infinity;
+    const tdz = Math.abs(dz) > 1e-9 ? CELL / Math.abs(dz) : Infinity;
+    let tx = Math.abs(dx) > 1e-9 ? ((cx + (dx > 0 ? 1 : 0)) * CELL - ox) / dx : Infinity;
+    let tz = Math.abs(dz) > 1e-9 ? ((cz + (dz > 0 ? 1 : 0)) * CELL - oz) / dz : Infinity;
+    let entered = 0;
+    for (let i = 0; i < 160 && entered < t; i++) {
+      const list = this.grid.get(key(cx, cz));
+      if (list) {
+        for (const idx of list) {
+          if (this.stamp[idx] === this.mark) continue;
+          this.stamp[idx] = this.mark;
+          test(this.boxes[idx]);
+        }
+      }
+      if (tx < tz) {
+        entered = tx;
+        tx += tdx;
+        cx += sx;
+      } else {
+        entered = tz;
+        tz += tdz;
+        cz += sz;
       }
     }
-    return true;
+    for (const d of this.dynamic) test(d);
+
+    let ramp: RampCollider | null = null;
+    let rnx = 0;
+    let rny = 1;
+    let rnz = 0;
+    for (const r of this.ramps) {
+      const run = r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ;
+      const slope = (r.yEnd - r.yStart) / run;
+      // Plane y = yStart + slope * (u - uMin)
+      const u0 = r.axis === 'x' ? ox - r.minX : oz - r.minZ;
+      const du = r.axis === 'x' ? dx : dz;
+      const denom = dy - slope * du;
+      if (Math.abs(denom) < 1e-9) continue;
+      const th = (r.yStart + slope * u0 - oy) / denom;
+      if (th <= 0.02 || th >= t) continue;
+      const hx = ox + dx * th;
+      const hz = oz + dz * th;
+      if (hx < r.minX || hx > r.maxX || hz < r.minZ || hz > r.maxZ) continue;
+      t = th;
+      ramp = r;
+      const inv = 1 / Math.hypot(slope, 1);
+      const side = denom < 0 ? 1 : -1;
+      rnx = r.axis === 'x' ? -slope * inv * side : 0;
+      rnz = r.axis === 'z' ? -slope * inv * side : 0;
+      rny = inv * side;
+    }
+    if (ramp) return { t, nx: rnx, ny: rny, nz: rnz, box: null, surface: ramp.surface ?? 'concrete' };
+    if (!hit) return null;
+    const b = hit as BoxCollider;
+    const hx = ox + dx * t;
+    const hy = oy + dy * t;
+    const hz = oz + dz * t;
+    const faces: [number, number, number, number][] = [
+      [Math.abs(hx - b.minX), -1, 0, 0], [Math.abs(hx - b.maxX), 1, 0, 0],
+      [Math.abs(hy - b.minY), 0, -1, 0], [Math.abs(hy - b.maxY), 0, 1, 0],
+      [Math.abs(hz - b.minZ), 0, 0, -1], [Math.abs(hz - b.maxZ), 0, 0, 1],
+    ];
+    faces.sort((p, q) => p[0] - q[0]);
+    return { t, nx: faces[0][1], ny: faces[0][2], nz: faces[0][3], box: b, surface: b.surface ?? 'concrete' };
   }
 
-  private overlaps(x: number, y: number, z: number, r: number, h: number, b: BoxCollider): boolean {
-    return (
-      x + r > b.minX + EPS &&
-      x - r < b.maxX - EPS &&
-      y + h > b.minY + EPS &&
-      y < b.maxY - EPS &&
-      z + r > b.minZ + EPS &&
-      z - r < b.maxZ - EPS
-    );
+  canSee(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < 0.05) return true;
+    return this.raycast(ax, ay, az, dx / d, dy / d, dz / d, d - 0.1, true) === null;
+  }
+
+  /** Floor below a point, null over a drop. */
+  floorBelow(x: number, y: number, z: number, max = 30): number | null {
+    const h = this.raycast(x, y, z, 0, -1, 0, max);
+    return h ? y - h.t : null;
   }
 }
 
-export function intersectRayBox(
-  ox: number,
-  oy: number,
-  oz: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  box: { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }
-): number | null {
-  let tmin = -Infinity;
-  let tmax = Infinity;
+function key(x: number, z: number): number {
+  return (x + 512) * 1024 + (z + 512);
+}
 
+function overlaps(x: number, y: number, z: number, r: number, h: number, b: Box): boolean {
+  return (
+    x + r > b.minX + EPS && x - r < b.maxX - EPS &&
+    y + h > b.minY + EPS && y < b.maxY - EPS &&
+    z + r > b.minZ + EPS && z - r < b.maxZ - EPS
+  );
+}
+
+/** Slab test. Returns the entry distance, or the exit distance from inside. */
+export function rayBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, b: Box): number | null {
+  let lo = -Infinity;
+  let hi = Infinity;
   if (Math.abs(dx) > 1e-8) {
-    const tx1 = (box.minX - ox) / dx;
-    const tx2 = (box.maxX - ox) / dx;
-    tmin = Math.max(tmin, Math.min(tx1, tx2));
-    tmax = Math.min(tmax, Math.max(tx1, tx2));
-  } else if (ox < box.minX || ox > box.maxX) {
-    return null;
-  }
-
+    const a = (b.minX - ox) / dx;
+    const c = (b.maxX - ox) / dx;
+    lo = Math.max(lo, Math.min(a, c));
+    hi = Math.min(hi, Math.max(a, c));
+  } else if (ox < b.minX || ox > b.maxX) return null;
   if (Math.abs(dy) > 1e-8) {
-    const ty1 = (box.minY - oy) / dy;
-    const ty2 = (box.maxY - oy) / dy;
-    tmin = Math.max(tmin, Math.min(ty1, ty2));
-    tmax = Math.min(tmax, Math.max(ty1, ty2));
-  } else if (oy < box.minY || oy > box.maxY) {
-    return null;
-  }
-
+    const a = (b.minY - oy) / dy;
+    const c = (b.maxY - oy) / dy;
+    lo = Math.max(lo, Math.min(a, c));
+    hi = Math.min(hi, Math.max(a, c));
+  } else if (oy < b.minY || oy > b.maxY) return null;
   if (Math.abs(dz) > 1e-8) {
-    const tz1 = (box.minZ - oz) / dz;
-    const tz2 = (box.maxZ - oz) / dz;
-    tmin = Math.max(tmin, Math.min(tz1, tz2));
-    tmax = Math.min(tmax, Math.max(tz1, tz2));
-  } else if (oz < box.minZ || oz > box.maxZ) {
-    return null;
-  }
-
-  if (tmax < 0 || tmin > tmax) return null;
-  return tmin >= 0 ? tmin : tmax;
+    const a = (b.minZ - oz) / dz;
+    const c = (b.maxZ - oz) / dz;
+    lo = Math.max(lo, Math.min(a, c));
+    hi = Math.min(hi, Math.max(a, c));
+  } else if (oz < b.minZ || oz > b.maxZ) return null;
+  if (hi < 0 || lo > hi) return null;
+  return lo >= 0 ? lo : hi;
 }

@@ -1,0 +1,137 @@
+import type { Stance, WeaponId } from '../core/types';
+import { NO_TEAM } from './events';
+
+export type ActorKind = 'player' | 'bot' | 'zombie';
+export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'boss';
+export type PerkId = 'plates' | 'hands' | 'tempo' | 'run';
+
+const HIST = 32;
+
+/** One fighter. Rules, bots, net code and graphics all read the same object. */
+export class Actor {
+  public name: string;
+  public team = NO_TEAM;
+  public x = 0;
+  public y = 0;
+  public z = 0;
+  public vx = 0;
+  public vy = 0;
+  public vz = 0;
+  public yaw = 0;
+  public pitch = 0;
+  public stance: Stance = 'stand';
+  public height = 1.8;
+  public grounded = true;
+  public ads = false;
+  public reloading = false;
+
+  public hp = 100;
+  public maxHp = 100;
+  public alive = false;
+  public downed = false;
+  /** Seconds until a downed player dies, or until a dead one returns. */
+  public timer = 0;
+  public shield = 0;
+  public sinceHurt = 99;
+  public sinceShot = 99;
+  /** Enemies see the actor on the radar while above zero. */
+  public marked = 0;
+
+  public weapon: WeaponId = 'kestrel';
+  public tier = 0;
+  public suppressed = false;
+  public scoped = false;
+
+  public kills = 0;
+  public deaths = 0;
+  public assists = 0;
+  public headshots = 0;
+  public shots = 0;
+  public hits = 0;
+  public damage = 0;
+  public score = 0;
+  public streak = 0;
+  public level = 0;
+  public points = 0;
+  public perks = new Set<PerkId>();
+  public grenades = 1;
+  public damagedBy = new Map<string, { dmg: number; t: number }>();
+
+  /** Night shift only. */
+  public zombie: ZombieKind | null = null;
+  public armLost = false;
+  public crawl = false;
+  public attackT = 0;
+  public size = 1;
+
+  private hist = new Float64Array(HIST * 5);
+  private histN = 0;
+
+  constructor(public id: string, public kind: ActorKind, name = id) {
+    this.name = name;
+  }
+  get eyeY(): number {
+    return this.y + this.height * 0.9;
+  }
+  get mobile(): boolean {
+    return this.alive && !this.downed;
+  }
+  revive(x: number, y: number, z: number, yaw: number): void {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.vx = this.vy = this.vz = 0;
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.stance = 'stand';
+    this.height = 1.8;
+    this.hp = this.maxHp;
+    this.alive = true;
+    this.downed = false;
+    this.sinceHurt = 99;
+    this.damagedBy.clear();
+    this.histN = 0;
+  }
+
+  record(t: number): void {
+    const o = (this.histN++ % HIST) * 5;
+    this.hist[o] = t;
+    this.hist[o + 1] = this.x;
+    this.hist[o + 2] = this.y;
+    this.hist[o + 3] = this.z;
+    this.hist[o + 4] = this.height;
+  }
+  /** Position at an earlier time, so shots are judged by what the shooter saw. */
+  at(t: number, out: { x: number; y: number; z: number; h: number }): void {
+    out.x = this.x;
+    out.y = this.y;
+    out.z = this.z;
+    out.h = this.height;
+    const n = Math.min(this.histN, HIST);
+    let nx = this.x;
+    let ny = this.y;
+    let nz = this.z;
+    let nt = Infinity;
+    for (let i = 1; i <= n; i++) {
+      const o = ((this.histN - i) % HIST) * 5;
+      const ht = this.hist[o];
+      if (ht <= t) {
+        const k = nt === Infinity ? 0 : (t - ht) / Math.max(1e-6, nt - ht);
+        out.x = this.hist[o + 1] + (nx - this.hist[o + 1]) * k;
+        out.y = this.hist[o + 2] + (ny - this.hist[o + 2]) * k;
+        out.z = this.hist[o + 3] + (nz - this.hist[o + 3]) * k;
+        out.h = this.hist[o + 4];
+        return;
+      }
+      nt = ht;
+      nx = this.hist[o + 1];
+      ny = this.hist[o + 2];
+      nz = this.hist[o + 3];
+    }
+    if (n > 0) {
+      out.x = nx;
+      out.y = ny;
+      out.z = nz;
+    }
+  }
+}
