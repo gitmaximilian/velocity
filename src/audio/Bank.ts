@@ -7,8 +7,8 @@ export interface Recipe {
   takes?: number;
   /** Paints once per ear. */
   stereo?: boolean;
-  /** Can go round without a seam. */
-  loop?: boolean;
+  /** Goes round without a seam. Says what it mostly consists of. */
+  loop?: 'noise' | 'tone';
   paint(s: Sketch, ch: number): unknown;
 }
 
@@ -23,7 +23,7 @@ export function render(key: string, r: Recipe, take = 0): Float32Array<ArrayBuff
   const ears = Array.from({ length: r.stereo ? 2 : 1 }, (_, ch) => {
     const s = new Sketch(r.sec + over, new Rng(seedOf(key, take, ch)));
     r.paint(s, ch);
-    return r.loop ? s.seamless(over) : s.faded();
+    return r.loop ? s.seamless(over, r.loop) : s.faded();
   });
   const top = Math.max(...ears.map(peakOf));
   if (top > 0.98) for (const d of ears) for (let i = 0; i < d.length; i++) d[i] *= 0.98 / top;

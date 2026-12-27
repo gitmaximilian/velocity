@@ -202,7 +202,7 @@ const body: Recipes = {
 const movement: Recipes = {
   'loop.wind': {
     sec: 3,
-    loop: true,
+    loop: 'noise',
     paint: (s) => {
       s.noise(0, 60, 700, 700, 0.5, { q: 0.45, attack: 0.001 }).noise(0, 60, 240, 240, 0.35, { type: 'low', attack: 0.001 });
       // Gusts that fit into the length of the loop
@@ -211,7 +211,7 @@ const movement: Recipes = {
   },
   'loop.slide': {
     sec: 1.4,
-    loop: true,
+    loop: 'noise',
     paint: (s) => s.noise(0, 60, 1000, 1000, 0.5, { q: 0.4 }).grains(0, 1.68, 60, 700, 3200, 0.4, 0.02),
   },
   'breath.in': { ...signal(0.42, -24, (s) => s.noise(0, 0.3, 1500, 2300, 0.4, { q: 1.4, attack: 0.13 })), takes: 2 },
@@ -303,7 +303,7 @@ const effects: Recipes = {
   ),
   'loop.smoke': {
     sec: 1.5,
-    loop: true,
+    loop: 'noise',
     paint: (s) => (s.noise(0, 60, 2900, 2900, 0.4, { q: 0.7 }).noise(0, 60, 750, 750, 0.18, { q: 0.8 }), s.loud(-20)),
   },
   'throw.fire': signal(1.1, -12, (s) => {
@@ -313,7 +313,7 @@ const effects: Recipes = {
   }),
   'loop.fire': {
     sec: 2.6,
-    loop: true,
+    loop: 'noise',
     paint: (s) => {
       s.noise(0, 60, 320, 320, 0.55, { q: 0.5 });
       for (let i = 0; i < s.d.length; i++)
@@ -358,7 +358,7 @@ const effects: Recipes = {
   // Machines
   'loop.jet': {
     sec: 2,
-    loop: true,
+    loop: 'noise',
     paint: (s) => {
       s.noise(0, 60, 420, 420, 0.8, { q: 0.35 }).noise(0, 60, 1900, 1900, 0.35, { q: 0.6 }).noise(0, 60, 120, 120, 0.7, { type: 'low' });
       s.tone(0, 60, 1650, 1650, 0.07).tone(0, 60, 2475, 2475, 0.04).drive(2).loud(-10);
@@ -366,7 +366,7 @@ const effects: Recipes = {
   },
   'loop.sentry': {
     sec: 1,
-    loop: true,
+    loop: 'tone',
     paint: (s) => {
       s.tone(0, 60, 100, 100, 0.3).tone(0, 60, 200, 200, 0.12).tone(0, 60, 640, 640, 0.05).noise(0, 60, 1500, 1500, 0.09, { q: 3 });
       for (const t of [0.1, 0.6]) s.strike(t, 1500, 0.03, 0.1).noise(t + 0.02, 0.16, 800, 1150, 0.2, { q: 4, attack: 0.05 });
@@ -375,7 +375,7 @@ const effects: Recipes = {
   },
   'loop.wingman': {
     sec: 1,
-    loop: true,
+    loop: 'tone',
     paint: (s) => {
       // Four rotors, slightly apart, so they beat against each other
       for (const f of [186, 191, 197, 203])
@@ -391,7 +391,7 @@ const effects: Recipes = {
   },
   'loop.gunship': {
     sec: 2,
-    loop: true,
+    loop: 'tone',
     paint: (s) => {
       s.noise(0, 60, 520, 520, 0.6, { q: 0.4 }).noise(0, 60, 160, 160, 0.9, { type: 'low' });
       // Blades: eleven strokes a second
@@ -409,7 +409,7 @@ const effects: Recipes = {
   },
   'loop.ears': {
     sec: 1,
-    loop: true,
+    loop: 'tone',
     paint: (s) => s.tone(0, 60, 2637, 2637, 0.4, 0.01).tone(0, 60, 2641, 2641, 0.3, 0.01).tone(0, 60, 3520, 3520, 0.1, 0.01),
   },
 
@@ -522,7 +522,7 @@ const effects: Recipes = {
       s.noise(0, 1.6, 1500, 380, 0.13, { q: 0.4, attack: 0.02 });
     },
   },
-  noise: { sec: 2, loop: true, paint: (s) => s.noise(0, 1e4, 20, 20, 1, { type: 'high' }) },
+  noise: { sec: 2, loop: 'noise', paint: (s) => s.noise(0, 1e4, 20, 20, 1, { type: 'high' }) },
 };
 
 /** In the order in which they are most likely needed. */

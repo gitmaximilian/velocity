@@ -183,14 +183,16 @@ export class Sketch {
     return this;
   }
 
-  /** Blends the end into the start, so the sound can go round. */
-  seamless(over: number): Float32Array<ArrayBuffer> {
+  /** Blends the end into the start, so the sound can go round. Tones line up and add, noise does not, so the curves differ. */
+  seamless(over: number, kind: 'noise' | 'tone'): Float32Array<ArrayBuffer> {
     const n = Math.floor(over * RATE);
     const len = this.d.length - n;
     const out = new Float32Array(this.d.subarray(0, len));
     for (let i = 0; i < n; i++) {
       const k = i / n;
-      out[i] = this.d[i] * Math.sqrt(k) + this.d[len + i] * Math.sqrt(1 - k);
+      const up = kind === 'tone' ? k : Math.sqrt(k);
+      const down = kind === 'tone' ? 1 - k : Math.sqrt(1 - k);
+      out[i] = this.d[i] * up + this.d[len + i] * down;
     }
     return out;
   }

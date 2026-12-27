@@ -538,6 +538,14 @@ export function gunRecipes(): Record<string, Recipe> {
     r[`tail.${size}.in`] = { sec: 0.62 + big * 0.22, stereo: true, paint: (s, ch) => paintTail(s, big, true, ch) };
     r[`tail.${size}.out`] = { sec: 0.95 + big * 0.36, stereo: true, paint: (s, ch) => paintTail(s, big, false, ch) };
   });
+  // Charged rounds of the night shift: a short zap on top of the shot
+  r['shot.tier'] = {
+    sec: 0.2,
+    paint: (s) => {
+      s.tone(0, 0.17, 1900, 240, 0.4).tone(0, 0.12, 2860, 330, 0.2).noise(0, 0.1, 3400, 900, 0.2, { q: 3 });
+      s.loud(-20);
+    },
+  };
   for (const a of Object.keys(HANDS) as Action[])
     for (const [stage, paint] of Object.entries(HANDS[a]))
       r[`reload.${a}.${stage}`] = {
