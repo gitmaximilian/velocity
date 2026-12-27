@@ -872,6 +872,27 @@ body {
   letter-spacing: 0.08em;
 }
 
+.tutorial-hud-card {
+  position: fixed;
+  left: 50%;
+  top: 78px;
+  transform: translateX(-50%);
+  width: 460px;
+  max-width: calc(100vw - 380px);
+  padding: 13px 16px;
+  border-radius: 13px;
+  border: 1.5px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tutorial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
 .sniper-scope-overlay {
   position: fixed;
   inset: 0;
@@ -1000,7 +1021,8 @@ body {
   .attachments-grid,
   .lobby-grid,
   .gunsmith-stage,
-  .lobby-bar {
+  .lobby-bar,
+  .tutorial-grid {
     grid-template-columns: 1fr;
   }
 }

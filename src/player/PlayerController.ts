@@ -75,6 +75,11 @@ export class PlayerController {
   public topSpeedKmh = 0;
   public currentSpeedKmh = 0;
   public lateralBankInput = 0;
+  public bhopChainCount = 0;
+  public lastVaultCount = 0;
+  public lastWallKickCount = 0;
+  public slideCancelCount = 0;
+  private groundContactTimer = 0;
 
   // Audio cue callbacks
   public onJump?: () => void;
@@ -104,6 +109,11 @@ export class PlayerController {
     this.diveRecoverTimer = 0;
     this.vaultActive = false;
     this.wallKicksUsed = 0;
+    this.bhopChainCount = 0;
+    this.lastVaultCount = 0;
+    this.lastWallKickCount = 0;
+    this.slideCancelCount = 0;
+    this.groundContactTimer = 0;
     this.tacSprintStamina = 4.0;
     this.evadeCooldown = 0;
     this.stepSpringOffset = 0;
@@ -221,8 +231,15 @@ export class PlayerController {
     if (this.grounded) {
       this.coyoteTimer = 0.1;
       this.wallKicksUsed = 0;
-    } else if (this.coyoteTimer > 0) {
-      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      this.groundContactTimer += dt;
+      if (this.groundContactTimer > 0.18) {
+        this.bhopChainCount = 0;
+      }
+    } else {
+      this.groundContactTimer = 0;
+      if (this.coyoteTimer > 0) {
+        this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      }
     }
 
     const spaceHeld = input.isDown('Space');
@@ -231,15 +248,28 @@ export class PlayerController {
     if (this.slideTimer > 0 && freshJumpTap) {
       // Authentic CoD Slide-Cancel: clear slide friction, restore Tac-Sprint stamina, chain into hop!
       this.slideTimer = 0;
+      this.slideCancelCount++;
       this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + 1.5);
       this.velocity.y = JUMP_SPEED;
       this.grounded = false;
       this.coyoteTimer = 0;
+      this.bhopChainCount++;
       input.consumeBufferedJump();
       this.onJump?.();
     } else if ((this.grounded && spaceHeld) || (this.coyoteTimer > 0 && freshJumpTap)) {
       // Classic Counter-Strike Bunnyhop: holding Space jumps on the exact landing tick
       // BEFORE ground friction runs, preserving 100% horizontal bhop speed!
+      if (this.groundContactTimer < 0.06 && Math.hypot(this.velocity.x, this.velocity.z) > 7.2) {
+        this.bhopChainCount++;
+        // Subtle CS momentum reward on clean chained hops up to cap
+        const curSpd = Math.hypot(this.velocity.x, this.velocity.z);
+        if (curSpd < 19.5) {
+          this.velocity.x *= 1.035;
+          this.velocity.z *= 1.035;
+        }
+      } else {
+        this.bhopChainCount = Math.max(1, this.bhopChainCount);
+      }
       this.velocity.y = JUMP_SPEED;
       this.grounded = false;
       this.coyoteTimer = 0;
@@ -252,6 +282,7 @@ export class PlayerController {
       const wallNormal = world.probeNearbyWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65);
       if (wallNormal) {
         this.wallKicksUsed++;
+        this.lastWallKickCount++;
         const tangentSpeed = Math.max(11.8 * speedBonus, Math.hypot(this.velocity.x, this.velocity.z));
         const kickDirX = this.wishDir.lengthSq() > 0.01 ? this.wishDir.x : this.forwardVec.x;
         const kickDirZ = this.wishDir.lengthSq() > 0.01 ? this.wishDir.z : this.forwardVec.z;
@@ -390,6 +421,7 @@ export class PlayerController {
     // Ledge Vault trigger when pressing Space against a vaultable edge
     if (res.vaultTargetY !== null && (input.isDown('Space') || input.hasBufferedJump()) && !this.grounded) {
       this.vaultActive = true;
+      this.lastVaultCount++;
       this.vaultTimer = 0;
       this.vaultStartY = this.position.y;
       this.vaultTargetY = res.vaultTargetY;

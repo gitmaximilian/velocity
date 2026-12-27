@@ -9,6 +9,7 @@ import type { LobbyConfig } from '../net/NetProtocol';
 import { NetworkManager } from '../net/NetworkManager';
 import { RemoteOperatorMesh } from '../net/RemoteOperatorMesh';
 import { ParcoursDirector } from '../parcours/ParcoursDirector';
+import { TutorialDirector, type TutorialHudInfo } from '../tutorial/TutorialDirector';
 import { CollisionWorld } from '../physics/CollisionWorld';
 import { Raycaster, type HitboxTarget } from '../physics/Raycaster';
 import { CameraRig } from '../player/CameraRig';
@@ -60,6 +61,7 @@ export class Game {
   private bots: BotManager;
   private zombies: ZombiesDirector;
   private parcours: ParcoursDirector;
+  private tutorial: TutorialDirector;
   private net: NetworkManager;
   private remoteMeshes = new Map<string, RemoteOperatorMesh>();
 
@@ -150,11 +152,13 @@ export class Game {
     this.weaponSystem = new WeaponSystem(this.loadouts, this.events);
     this.weaponSystem.onWeaponChanged = (wid, _stats, pap) => {
       this.viewModel.setWeapon(wid, this.loadouts[wid], pap);
+      this.tutorial.notifyWeaponEquipped(wid);
     };
 
     this.bots = new BotManager(this.scene);
     this.zombies = new ZombiesDirector(this.scene, this.events);
     this.parcours = new ParcoursDirector(this.scene);
+    this.tutorial = new TutorialDirector(this.scene);
     this.net = new NetworkManager(this.events);
 
     this.input = new InputManager(
@@ -171,6 +175,7 @@ export class Game {
     this.hud = new HudUI(appRoot);
     this.menu = new MenuUI(appRoot, this.net, this.settings, this.loadouts, this.records, {
       onStartMatch: (cfg, primaryWeapon) => this.startMatch(cfg, primaryWeapon),
+      onStartTutorial: (startStep) => this.startTutorial(startStep),
       onMapPreviewChanged: (mapId, isZombies) => this.loadMapPreview(mapId, isZombies),
       onSettingsChanged: (s) => {
         this.settings = s;
@@ -216,8 +221,11 @@ export class Game {
     this.events.on('weaponFired', ({ weaponId, isSuppressed, papTier }) => {
       this.sound.playGunshot(weaponId, isSuppressed, papTier);
     });
-    this.events.on('reloadState', ({ reloading, progress }) => {
-      if (reloading && progress === 0) this.sound.playReloadClick(false);
+    this.events.on('reloadState', ({ reloading, progress, tactical }) => {
+      if (reloading && progress === 0) {
+        this.sound.playReloadClick(false);
+        if (tactical) this.tutorial.notifyTacticalReload();
+      }
       if (!reloading) this.sound.playReloadClick(true);
     });
     this.events.on('pointsChanged', ({ delta, reason }) => {
@@ -248,6 +256,26 @@ export class Game {
 
     this.parcours.onCheckpoint = () => {
       this.sound.playStinger('buy');
+    };
+
+    this.tutorial.onStepCompleted = (_prev, _next) => {
+      this.sound.playStinger('powerup');
+    };
+    this.tutorial.onSpawnTrainingBots = () => {
+      this.bots.spawnBots(3, this.currentMap, 'ffa');
+    };
+    this.tutorial.onEnterZombiesLab = () => {
+      this.bots.clear();
+      this.mapBuilder.setAtmosphere('zombies_night');
+      this.hud.setVisible(true, true);
+      this.zombies.start(this.currentMap, 1);
+      this.zombies.points = 5000;
+      this.events.emit('pointsChanged', { total: 5000, delta: 4500, reason: 'TRAINING' });
+    };
+    this.tutorial.onTutorialFinished = () => {
+      this.settings.tutorialCompleted = true;
+      Storage.saveSettings(this.settings);
+      this.endMatch(true, 'VELOCITY ACADEMY ABGESCHLOSSEN ✓');
     };
 
     this.net.onMatchStart = (cfg) => {
@@ -301,6 +329,7 @@ export class Game {
     this.bots.clear();
     this.zombies.clear();
     this.parcours.clear();
+    this.tutorial.clear();
     this.clearRemoteMeshes();
 
     this.kills = 0;
@@ -346,6 +375,23 @@ export class Game {
     this.input.requestPointerLock();
   }
 
+  private startTutorial(startStep = 1): void {
+    this.startMatch(
+      {
+        mapId: 'academy',
+        mode: 'tutorial',
+        mpSubMode: 'ffa',
+        difficulty: 'recruit',
+        botCount: 0,
+      },
+      'm4a1'
+    );
+    if (startStep >= 6) {
+      this.player.spawn(11, 0.1, -2, -Math.PI * 0.5);
+    }
+    this.tutorial.start(startStep, this.player.position);
+  }
+
   private togglePause(): void {
     if (this.state === 'playing') {
       this.pauseMatch();
@@ -384,9 +430,14 @@ export class Game {
     this.bots.clear();
     this.zombies.clear();
     this.parcours.clear();
+    this.tutorial.clear();
     this.clearRemoteMeshes();
     this.viewModel.root.visible = false;
     this.hud.setVisible(false);
+    if (this.currentMap.id === 'academy') {
+      this.currentMap = MAP_DEFS[this.menu.draftConfig.mapId];
+      this.mapBuilder.buildMap(this.currentMap, this.world);
+    }
     this.menu.setRecords(this.records);
     this.menu.setVisible(true);
     this.mapBuilder.setAtmosphere(this.menu.draftConfig.mode === 'zombies' ? 'zombies_night' : 'daylight');
@@ -521,8 +572,45 @@ export class Game {
     // Mode Directors
     let promptText: string | null = null;
     let promptAffordable = true;
+    let tutorialInfo: TutorialHudInfo | null = null;
 
-    if (this.activeConfig.mode === 'tactical_mp') {
+    if (this.activeConfig.mode === 'tutorial') {
+      tutorialInfo = this.tutorial.update(dt, this.player, this.input);
+      if (this.state !== 'playing') return;
+
+      if (this.bots.bots.length > 0) {
+        const botShots = this.bots.update(
+          dt,
+          nowSec,
+          this.player.position,
+          this.player.currentSpeedKmh / 3.6,
+          this.player.stance === 'slide' || this.player.stance === 'dive',
+          true,
+          this.world,
+          this.currentMap,
+          'recruit',
+          'ffa'
+        );
+        for (const bs of botShots) {
+          this.particles.spawnTracer(bs.origin, bs.endPoint, 0xff9466, 0.055);
+          if (bs.hitPlayer) this.applyPlayerDamage(bs.damage, bs.weaponName);
+        }
+      }
+
+      if (this.zombies.active) {
+        this.maxHp = this.zombies.perks.jugger ? 200 : 100;
+        const zRes = this.zombies.update(dt, this.player.position, this.world, this.currentMap);
+        if (zRes.meleeDamage > 0) this.applyPlayerDamage(zRes.meleeDamage, 'Zombie');
+        const stPrompt = this.zombies.getStationPrompt(this.player.position, activeSlot.papTier);
+        if (stPrompt) {
+          promptText = stPrompt.text;
+          promptAffordable = stPrompt.affordable;
+          if (this.input.wasPressed('KeyF') && stPrompt.affordable) {
+            this.executeZombieStationPurchase(stPrompt.station.kind, activeSlot.papTier);
+          }
+        }
+      }
+    } else if (this.activeConfig.mode === 'tactical_mp') {
       this.matchTimeRemaining = Math.max(0, this.matchTimeRemaining - dt);
       const botShots = this.bots.update(
         dt,
@@ -585,13 +673,14 @@ export class Game {
 
     // Update Minimap & HUD
     this.updateMinimap(nowSec);
-    this.updateHud(dt, promptText, promptAffordable);
+    this.updateHud(dt, promptText, promptAffordable, tutorialInfo);
 
     this.input.endFrame();
   }
 
   private processLocalShot(shot: FireShotInfo): void {
     this.shotsFired++;
+    this.tutorial.notifyPapShotFired(shot.papTier);
     this.viewModel.triggerFireKick(shot.weaponId === 'ax50' || shot.weaponId === 'm870' ? 1.8 : 1.0);
     this.cameraRig.addRecoil(
       shot.recoilVert,
@@ -620,6 +709,10 @@ export class Game {
       targets.push(...this.zombies.getHitboxes());
     } else if (this.activeConfig.mode === 'parcours') {
       targets.push(...this.parcours.getHitboxes());
+    } else if (this.activeConfig.mode === 'tutorial') {
+      targets.push(...this.tutorial.getHitboxes());
+      targets.push(...this.bots.getHitboxes('ffa'));
+      targets.push(...this.zombies.getHitboxes());
     }
 
     this.camera.getWorldPosition(this.rayOrigin);
@@ -714,7 +807,10 @@ export class Game {
         } else if (hit.kind === 'remote_player') {
           this.net.sendPlayerHit(hit.targetId, dmg, hit.isHeadshot, shot.stats.base.shortName);
         } else if (hit.kind === 'parcours_target') {
-          const destroyed = this.parcours.hitTarget(hit.targetId, hit.isHeadshot);
+          const destroyed =
+            this.activeConfig.mode === 'tutorial'
+              ? this.tutorial.notifyDummyHit(hit.targetId)
+              : this.parcours.hitTarget(hit.targetId, hit.isHeadshot);
           if (destroyed) {
             anyKill = true;
             this.kills++;
@@ -738,6 +834,7 @@ export class Game {
     this.kills++;
     this.streak++;
     if (isHeadshot) this.headshots++;
+    this.tutorial.notifyBotKilled();
 
     // Quick-Fix + Scavenger instant kill reward
     this.quickFixActiveTimer = 2.6;
@@ -764,6 +861,12 @@ export class Game {
 
   private applyPlayerDamage(amount: number, _source: string): void {
     if (this.isDowned) return;
+    if (this.activeConfig.mode === 'tutorial') {
+      this.hp = Math.max(30, this.hp - amount);
+      this.lastDamageTime = performance.now() / 1000;
+      this.hud.triggerDamageFlash();
+      return;
+    }
     this.hp -= amount;
     this.lastDamageTime = performance.now() / 1000;
     this.quickFixActiveTimer = 0;
@@ -806,6 +909,7 @@ export class Game {
     );
     if (!this.zombies.trySpend(cost)) return;
     this.sound.playStinger('buy');
+    this.tutorial.notifyZombieUpgradePurchased();
 
     switch (kind) {
       case 'pack_a_punch': {
@@ -929,14 +1033,16 @@ export class Game {
 
   private updateMinimap(nowSec: number): void {
     const actors: MinimapActor[] = [];
-    const isNight = this.activeConfig.mode === 'zombies';
+    const isNight =
+      this.activeConfig.mode === 'zombies' ||
+      (this.activeConfig.mode === 'tutorial' && this.zombies.active);
 
-    if (this.activeConfig.mode === 'tactical_mp') {
+    if (this.activeConfig.mode === 'tactical_mp' || this.activeConfig.mode === 'tutorial') {
       for (const b of this.bots.bots) {
         if (!b.alive) continue;
         const isFriendly = this.activeConfig.mpSubMode === 'team' && b.team === 0;
         const recentlyFired = nowSec - b.lastShotPingTime < 1.8;
-        if (isFriendly || this.uavTimer > 0 || recentlyFired) {
+        if (isFriendly || this.uavTimer > 0 || recentlyFired || this.activeConfig.mode === 'tutorial') {
           actors.push({
             x: b.position.x,
             z: b.position.z,
@@ -945,7 +1051,8 @@ export class Game {
           });
         }
       }
-    } else if (this.activeConfig.mode === 'zombies') {
+    }
+    if (this.activeConfig.mode === 'zombies' || (this.activeConfig.mode === 'tutorial' && this.zombies.active)) {
       for (const z of this.zombies.zombies) {
         if (!z.alive) continue;
         actors.push({
@@ -979,7 +1086,12 @@ export class Game {
     );
   }
 
-  private updateHud(dt: number, promptText: string | null, promptAffordable: boolean): void {
+  private updateHud(
+    dt: number,
+    promptText: string | null,
+    promptAffordable: boolean,
+    tutorialInfo: TutorialHudInfo | null = null
+  ): void {
     const slot = this.weaponSystem.getActiveSlot();
     const fmtTime = (sec: number) => {
       const s = Math.max(0, Math.ceil(sec));
@@ -1009,6 +1121,15 @@ export class Game {
       tmV = `${this.parcours.getEffectiveTime().toFixed(1)}s`;
       trL = 'ZIELE';
       trV = `${this.parcours.targetsCleared}/${this.parcours.totalTargets}`;
+    } else if (this.activeConfig.mode === 'tutorial') {
+      tlL = 'ACADEMY';
+      tlV = `${this.tutorial.step}/10`;
+      tmL = 'TOP KM/H';
+      tmV = `${Math.round(this.player.topSpeedKmh)}`;
+      trL = this.zombies.active ? 'PUNKTE' : 'BHOP';
+      trV = this.zombies.active
+        ? this.zombies.points.toLocaleString('de-DE')
+        : `×${this.player.bhopChainCount}`;
     }
 
     this.hud.update(dt, {
@@ -1023,13 +1144,14 @@ export class Game {
       weaponStats: this.weaponSystem.stats,
       ammoInMag: slot.ammoInMag,
       reserveAmmo: slot.reserveAmmo,
-      infiniteReserve: this.activeConfig.mode !== 'zombies',
+      infiniteReserve: this.activeConfig.mode !== 'zombies' && !(this.activeConfig.mode === 'tutorial' && this.zombies.active),
       papTier: slot.papTier,
       isReloading: this.weaponSystem.isReloading,
       reloadProgress: this.weaponSystem.reloadProgress,
       adsAlpha: this.weaponSystem.adsAlpha,
       sniperScopeActive: this.settings.adsZoomEnabled && this.weaponSystem.isSniperScopeActive(),
       speedKmh: this.player.currentSpeedKmh,
+      bhopChain: this.player.bhopChainCount,
       stance: this.player.stance,
       topLeftLabel: tlL,
       topLeftValue: tlV,
@@ -1040,6 +1162,7 @@ export class Game {
       promptText,
       promptAffordable,
       powerUpBanner: this.powerUpBannerText,
+      tutorialInfo,
     });
   }
 

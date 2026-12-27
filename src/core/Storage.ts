@@ -9,6 +9,7 @@ export interface UserSettings {
   volume: number;
   autoTacSprint: boolean;
   cameraTilt: number;
+  tutorialCompleted?: boolean;
 }
 
 export type WeaponLoadouts = Record<WeaponId, WeaponAttachments>;
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   volume: 0.65,
   autoTacSprint: true,
   cameraTilt: 1.0,
+  tutorialCompleted: false,
 };
 
 export const DEFAULT_LOADOUTS: WeaponLoadouts = {
@@ -85,6 +87,7 @@ const DEFAULT_RECORDS: PersonalRecords = {
   shoot_house: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
   highrise: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
   cargo_docks: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
+  academy: { mpBestKills: 0, zombiesBestRound: 0, parcoursBestSec: null },
 };
 
 export class Storage {

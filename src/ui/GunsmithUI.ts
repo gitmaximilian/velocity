@@ -44,7 +44,7 @@ export class GunsmithUI {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xf4f2ec);
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.05, 20);
-    this.camera.position.set(0, 0.08, 1.02);
+    this.camera.position.set(0, 0.06, 1.34);
 
     const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d5cd, 1.4);
     const key = new THREE.DirectionalLight(0xfffdf8, 2.2);
@@ -94,10 +94,16 @@ export class GunsmithUI {
     while (this.turntable.children.length > 0) {
       this.turntable.remove(this.turntable.children[0]);
     }
-    const built = buildWeaponMesh(this.selectedWeapon, this.loadouts[this.selectedWeapon], 0);
-    built.group.scale.setScalar(1.22);
-    built.group.position.set(0, -0.02, 0.08);
-    if (built.laserBeam) built.laserBeam.visible = true;
+    const built = buildWeaponMesh(this.selectedWeapon, this.loadouts[this.selectedWeapon], 0, false);
+    // Center bounding box cleanly so long AX-50 Sniper + Suppressor never clips the viewport edges!
+    const bbox = new THREE.Box3().setFromObject(built.group);
+    const center = bbox.getCenter(new THREE.Vector3());
+    const size = bbox.getSize(new THREE.Vector3());
+    const maxSpan = Math.max(0.55, size.z, size.x);
+    const fitScale = Math.min(1.26, 0.92 / maxSpan);
+    built.group.scale.setScalar(fitScale);
+    built.group.position.set(-center.x * fitScale, -center.y * fitScale, -center.z * fitScale);
+    if (built.laserBeam) built.laserBeam.visible = false;
     this.turntable.add(built.group);
   }
 

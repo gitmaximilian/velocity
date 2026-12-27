@@ -11,9 +11,11 @@ export interface BuiltWeaponModel {
   magMesh: THREE.Group;
   boltMesh: THREE.Mesh | null;
   pumpMesh: THREE.Group | null;
+  leftHandGroup: THREE.Group | null;
   magRestY: number;
   boltRestZ: number;
   pumpRestZ: number;
+  leftHandRestPos: THREE.Vector3;
 }
 
 // High-craft PBR materials for THE FINALS × Modern Warfare contrast
@@ -41,6 +43,16 @@ const MAT_FDE_TAN = new THREE.MeshStandardMaterial({
   color: 0xc2aa82,
   roughness: 0.48,
   metalness: 0.22,
+});
+const MAT_GLOVE_DARK = new THREE.MeshStandardMaterial({
+  color: 0x1a1d22,
+  roughness: 0.72,
+  metalness: 0.12,
+});
+const MAT_SLEEVE = new THREE.MeshStandardMaterial({
+  color: 0x252b34,
+  roughness: 0.82,
+  metalness: 0.06,
 });
 const MAT_BRASS = new THREE.MeshStandardMaterial({
   color: 0xd4af37,
@@ -90,10 +102,35 @@ function addPicatinnyTeeth(parent: THREE.Group, y: number, zStart: number, zEnd:
   }
 }
 
+function createGlovedHand(isLeft: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.044, 0.068), MAT_GLOVE_DARK);
+  const knucklePlate = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.012, 0.042), MAT_FDE_TAN);
+  knucklePlate.position.set(0, 0.023, -0.008);
+
+  // Wrapped tactical fingers
+  for (let f = 0; f < 4; f++) {
+    const finger = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.036, 0.013), MAT_GLOVE_DARK);
+    finger.position.set((isLeft ? 1 : -1) * 0.024, -0.008, -0.022 + f * 0.015);
+    g.add(finger);
+  }
+  const wristStrap = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.048, 0.016), MAT_ACCENT_GLUT);
+  wristStrap.position.set(0, 0, 0.04);
+
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.28, 10), MAT_SLEEVE);
+  forearm.rotation.x = Math.PI * 0.44;
+  forearm.rotation.z = isLeft ? 0.32 : -0.22;
+  forearm.position.set(isLeft ? -0.048 : 0.038, -0.038, 0.17);
+
+  g.add(palm, knucklePlate, wristStrap, forearm);
+  return g;
+}
+
 export function buildWeaponMesh(
   weaponId: WeaponId,
   attachments: WeaponAttachments,
-  papTier = 0
+  papTier = 0,
+  includeHands = true
 ): BuiltWeaponModel {
   const def = WEAPON_DEFS[weaponId];
   const group = new THREE.Group();
@@ -109,19 +146,33 @@ export function buildWeaponMesh(
   const recH = isShotgun ? 0.068 : 0.074;
   const recW = isSniper ? 0.05 : 0.045;
 
-  // 1. Split Upper & Lower Receiver (chamfered layered look)
+  // 1. Split Upper & Lower Receiver
   const lowerRec = new THREE.Mesh(new THREE.BoxGeometry(recW * 0.94, recH * 0.5, recLen), MAT_GUNMETAL);
   lowerRec.position.set(0, -recH * 0.22, 0);
   const upperRec = new THREE.Mesh(new THREE.BoxGeometry(recW, recH * 0.56, recLen + 0.015), primaryMat);
   upperRec.position.set(0, recH * 0.24, -0.005);
   group.add(lowerRec, upperRec);
 
-  // Chamfered top spine + Picatinny Rail teeth
-  const railSpine = new THREE.Mesh(new THREE.BoxGeometry(recW * 0.62, 0.011, recLen + 0.14), MAT_DARK_STEEL);
-  railSpine.position.set(0, recH * 0.52 + 0.005, -0.05);
+  // Handguard & Barrel Dimensions (computed upfront so top rail spans seamlessly!)
+  const baseBarrelLen = isSniper ? 0.44 : isShotgun ? 0.37 : isDmr ? 0.35 : isSmg ? 0.17 : 0.27;
+  const barrelScale =
+    attachments.barrel === 'cqb' ? 0.72 : attachments.barrel === 'heavy' ? 1.2 : 1.0;
+  const barrelLen = baseBarrelLen * barrelScale;
+  const barrelStartZ = -recLen * 0.5;
+  const barrelEndZ = barrelStartZ - barrelLen;
+  const handguardLen = Math.min(barrelLen * 0.74, 0.28);
+
+  // Continuous Top Spine + Ventilated Barrel Rib (ensures front iron sight NEVER floats!)
+  const fullRailEndZ = barrelStartZ - handguardLen;
+  const fullRailLen = recLen * 0.5 + Math.abs(fullRailEndZ);
+  const railSpine = new THREE.Mesh(
+    new THREE.BoxGeometry(recW * 0.62, 0.011, fullRailLen),
+    MAT_DARK_STEEL
+  );
+  railSpine.position.set(0, recH * 0.52 + 0.005, (recLen * 0.5 + fullRailEndZ) * 0.5);
   group.add(railSpine);
   const railTopY = recH * 0.52 + 0.013;
-  addPicatinnyTeeth(group, railTopY, recLen * 0.42, -recLen * 0.5 - 0.1, recW * 0.58);
+  addPicatinnyTeeth(group, railTopY, recLen * 0.44, fullRailEndZ + 0.01, recW * 0.58);
 
   // Ejection Port + Reciprocating Chrome Bolt Carrier
   const ejectPort = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.022, 0.065), MAT_DARK_STEEL);
@@ -131,7 +182,7 @@ export function buildWeaponMesh(
   boltMesh.position.set(recW * 0.47, recH * 0.24, boltRestZ);
   group.add(ejectPort, boltMesh);
 
-  // Brass Deflector + Anodized Fire Selector + Charging Handle (THE FINALS signature details)
+  // Brass Deflector + Anodized Fire Selector + Charging Handle
   const deflector = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.024, 0.022), MAT_GUNMETAL);
   deflector.position.set(recW * 0.54, recH * 0.22, 0.032);
   deflector.rotation.y = 0.35;
@@ -142,7 +193,7 @@ export function buildWeaponMesh(
   chargingHandle.position.set(0, recH * 0.34, recLen * 0.52);
   group.add(deflector, selector, chargingHandle);
 
-  // Trigger Guard & Curved Trigger
+  // Trigger Guard & Trigger
   const tGuard = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.006, 0.055), MAT_GUNMETAL);
   tGuard.position.set(0, -recH * 0.55 - 0.02, 0.048);
   const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.022, 0.009), MAT_ACCENT_GLUT);
@@ -160,34 +211,25 @@ export function buildWeaponMesh(
     group.add(stripL, stripR);
   }
 
-  // 2. Handguard & Barrel Assembly (affected by Barrel attachment)
-  const baseBarrelLen = isSniper ? 0.46 : isShotgun ? 0.38 : isDmr ? 0.36 : isSmg ? 0.17 : 0.27;
-  const barrelScale =
-    attachments.barrel === 'cqb' ? 0.72 : attachments.barrel === 'heavy' ? 1.24 : 1.0;
-  const barrelLen = baseBarrelLen * barrelScale;
-  const barrelStartZ = -recLen * 0.5;
-  const barrelEndZ = barrelStartZ - barrelLen;
-
-  const handguardLen = Math.min(barrelLen * 0.72, 0.28);
+  // 2. Handguard & Barrel Assembly
   const handguard = new THREE.Mesh(
-    new THREE.BoxGeometry(recW * 0.9, recH * 0.68, handguardLen),
+    new THREE.BoxGeometry(recW * 0.9, recH * 0.72, handguardLen),
     isAk ? MAT_FDE_TAN : MAT_GUNMETAL
   );
-  handguard.position.set(0, 0.008, barrelStartZ - handguardLen * 0.5);
+  handguard.position.set(0, 0.012, barrelStartZ - handguardLen * 0.5);
   group.add(handguard);
 
-  // M-LOK cooling slots + anodized inner barrel glimpse along handguard
+  // M-LOK cooling slots
   const slotCount = Math.max(2, Math.floor(handguardLen / 0.042));
   for (let i = 0; i < slotCount; i++) {
     const sz = barrelStartZ - 0.032 - i * 0.04;
     const slotL = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.011, 0.022), MAT_DARK_STEEL);
-    slotL.position.set(-recW * 0.46, 0.01, sz);
+    slotL.position.set(-recW * 0.46, 0.012, sz);
     const slotR = slotL.clone();
     slotR.position.x = recW * 0.46;
     group.add(slotL, slotR);
   }
 
-  // Heavy / Fluted Barrel Tube
   const barrelRadius = isSniper ? 0.014 : isShotgun ? 0.0145 : 0.0098;
   const barrelMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(barrelRadius, barrelRadius * 1.12, barrelLen, 14),
@@ -197,16 +239,15 @@ export function buildWeaponMesh(
   barrelMesh.position.set(0, 0.014, barrelStartZ - barrelLen * 0.5);
   group.add(barrelMesh);
 
-  // Gas Block (AR/AK/DMR)
   if (!isSmg && !isShotgun) {
     const gasBlock = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.028), MAT_GUNMETAL);
     gasBlock.position.set(0, 0.019, barrelStartZ - handguardLen - 0.018);
     group.add(gasBlock);
   }
 
-  // Weapon-specific Details: Shotgun Pump + Side Shell Saddle, MP5 Cocking Tube, AX-50 Bolt Handle
+  // Shotgun Pump + Side Saddle, MP5 Cocking Tube, AX-50 Bolt Handle
   let pumpMesh: THREE.Group | null = null;
-  const pumpRestZ = barrelStartZ - 0.14;
+  const pumpRestZ = barrelStartZ - 0.13;
   if (isShotgun) {
     const tube = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0125, 0.0125, barrelLen * 0.88, 12),
@@ -216,7 +257,13 @@ export function buildWeaponMesh(
     tube.position.set(0, -0.017, barrelStartZ - barrelLen * 0.44);
     const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.045, 0.016), MAT_DARK_STEEL);
     clamp.position.set(0, -0.002, barrelEndZ + 0.06);
-    group.add(tube, clamp);
+    // Ventilated shotgun top rib extending all the way to barrel tip
+    const ventRib = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.009, barrelLen),
+      MAT_DARK_STEEL
+    );
+    ventRib.position.set(0, 0.031, barrelStartZ - barrelLen * 0.5);
+    group.add(tube, clamp, ventRib);
 
     pumpMesh = new THREE.Group();
     const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.14, 12), MAT_POLYMER);
@@ -230,7 +277,6 @@ export function buildWeaponMesh(
     pumpMesh.position.set(0, -0.018, pumpRestZ);
     group.add(pumpMesh);
 
-    // Side Saddle holding 4 bright 12-gauge shells
     for (let s = 0; s < 4; s++) {
       const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.036, 8), MAT_SHELL_RED);
       hull.position.set(-recW * 0.58, 0.006, -0.05 + s * 0.022);
@@ -258,7 +304,7 @@ export function buildWeaponMesh(
   // 3. Muzzle Attachment
   let muzzleTipZ = barrelEndZ;
   if (attachments.muzzle === 'suppressor') {
-    const supLen = 0.175;
+    const supLen = 0.165;
     const sup = new THREE.Mesh(new THREE.CylinderGeometry(0.0195, 0.0195, supLen, 16), MAT_DARK_STEEL);
     sup.rotation.x = Math.PI * 0.5;
     sup.position.set(0, 0.014, barrelEndZ - supLen * 0.5);
@@ -283,15 +329,14 @@ export function buildWeaponMesh(
     group.add(brake);
     muzzleTipZ -= 0.056;
   } else if (isSniper) {
-    // Signature massive .50 BMG tank brake even on standard muzzle
-    const brake = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.028, 0.062), MAT_GUNMETAL);
-    brake.position.set(0, 0.014, barrelEndZ - 0.031);
+    const brake = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.028, 0.06), MAT_GUNMETAL);
+    brake.position.set(0, 0.014, barrelEndZ - 0.03);
     group.add(brake);
-    muzzleTipZ -= 0.062;
+    muzzleTipZ -= 0.06;
   }
 
   // 4. Stock & Ergonomic Pistol Grip
-  const stockLen = attachments.barrel === 'cqb' ? 0.14 : 0.22;
+  const stockLen = attachments.barrel === 'cqb' ? 0.14 : 0.21;
   const stockGroup = new THREE.Group();
   const bufferTube = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, stockLen, 10), MAT_DARK_STEEL);
   bufferTube.rotation.x = Math.PI * 0.5;
@@ -311,7 +356,7 @@ export function buildWeaponMesh(
   gripCap.rotation.x = 0.28;
   group.add(grip, gripCap);
 
-  // 5. Detailed Magazine Group (curved / straight / extended + Signal-Glut baseplate)
+  // 5. Detailed Magazine
   const magMesh = new THREE.Group();
   const magRestY = -recH * 0.5;
   const magH = isShotgun ? 0.026 : isSniper ? 0.078 : attachments.magazine === 'ext_mag' ? 0.195 : 0.135;
@@ -320,7 +365,6 @@ export function buildWeaponMesh(
   const magMat = attachments.magazine === 'high_velocity' ? MAT_FDE_TAN : MAT_DARK_STEEL;
 
   if (isAk || isSmg) {
-    // Segmented curved banana magazine
     const seg1 = new THREE.Mesh(new THREE.BoxGeometry(magW, magH * 0.54, magD), magMat);
     seg1.position.set(0, -magH * 0.27, 0);
     const seg2 = new THREE.Mesh(new THREE.BoxGeometry(magW * 0.96, magH * 0.52, magD), magMat);
@@ -339,20 +383,25 @@ export function buildWeaponMesh(
   magMesh.rotation.x = isAk ? -0.18 : -0.06;
   group.add(magMesh);
 
-  // 6. Underbarrel Attachment (Grips or Green Tac-Laser with visible emitter beam)
+  // 6. Underbarrel Attachment
   let laserBeam: THREE.Mesh | null = null;
+  const supportGripZ = barrelStartZ - handguardLen * 0.58;
+  let supportGripY = -0.03;
+
   if (attachments.underbarrel === 'commando_grip') {
     const angled = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.044, 0.1), MAT_POLYMER);
-    angled.position.set(0, -0.036, barrelStartZ - handguardLen * 0.55);
+    angled.position.set(0, -0.036, supportGripZ);
     angled.rotation.x = -0.35;
     group.add(angled);
+    supportGripY = -0.048;
   } else if (attachments.underbarrel === 'merc_grip') {
     const vert = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.0155, 0.095, 12), MAT_POLYMER);
-    vert.position.set(0, -0.068, barrelStartZ - handguardLen * 0.55);
+    vert.position.set(0, -0.068, supportGripZ);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0155, 0.0025, 6, 12), MAT_ACCENT_GLUT);
     ring.rotation.x = Math.PI * 0.5;
-    ring.position.set(0, -0.098, barrelStartZ - handguardLen * 0.55);
+    ring.position.set(0, -0.098, supportGripZ);
     group.add(vert, ring);
+    supportGripY = -0.072;
   } else if (attachments.underbarrel === 'tac_laser') {
     const peq = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.024, 0.072), MAT_FDE_TAN);
     peq.position.set(recW * 0.68, 0.014, barrelStartZ - handguardLen * 0.65);
@@ -369,66 +418,82 @@ export function buildWeaponMesh(
     group.add(laserBeam);
   }
 
-  // 7. High-Detail 3D Optics + Exact sightAnchor for dead-center (0, 0) ADS alignment
+  // 7. First-Person Tactical Gloved Hands & Forearms (THE FINALS FPS Presence!)
+  let leftHandGroup: THREE.Group | null = null;
+  const leftHandRestPos = new THREE.Vector3(-0.014, isShotgun ? -0.038 : supportGripY, isShotgun ? pumpRestZ : supportGripZ);
+  if (includeHands) {
+    const rightHand = createGlovedHand(false);
+    rightHand.position.set(0.006, -0.082, recLen * 0.36);
+    group.add(rightHand);
+
+    leftHandGroup = createGlovedHand(true);
+    leftHandGroup.position.copy(leftHandRestPos);
+    group.add(leftHandGroup);
+  }
+
+  // 8. High-Detail 3D Optics + Exact sightAnchor seated flush on railTopY
   const sightAnchor = new THREE.Vector3(0, railTopY + 0.024, 0.02);
+  const frontSightZ = fullRailEndZ + 0.022;
 
   if (attachments.optic === 'iron') {
     const rearBase = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.024), MAT_DARK_STEEL);
-    rearBase.position.set(0, railTopY + 0.006, 0.08);
-    const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.022, 0.014), MAT_GUNMETAL);
-    rearL.position.set(-0.011, railTopY + 0.02, 0.08);
+    rearBase.position.set(0, railTopY + 0.004, 0.08);
+    const rearL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.02, 0.014), MAT_GUNMETAL);
+    rearL.position.set(-0.011, railTopY + 0.018, 0.08);
     const rearR = rearL.clone();
     rearR.position.x = 0.011;
-    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.026, 0.006), MAT_DARK_STEEL);
-    frontPost.position.set(0, railTopY + 0.013, barrelStartZ - handguardLen * 0.85);
+    // Front post base anchored directly into railSpine (zero floating gap!)
+    const frontBase = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.01, 0.02), MAT_DARK_STEEL);
+    frontBase.position.set(0, railTopY + 0.002, frontSightZ);
+    const frontPost = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.024, 0.006), MAT_DARK_STEEL);
+    frontPost.position.set(0, railTopY + 0.012, frontSightZ);
     const frontFiber = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 8), MAT_RETICLE_GLUT);
-    frontFiber.position.set(0, railTopY + 0.025, barrelStartZ - handguardLen * 0.85);
-    group.add(rearBase, rearL, rearR, frontPost, frontFiber);
-    sightAnchor.set(0, railTopY + 0.025, 0.08);
+    frontFiber.position.set(0, railTopY + 0.024, frontSightZ);
+    group.add(rearBase, rearL, rearR, frontBase, frontPost, frontFiber);
+    sightAnchor.set(0, railTopY + 0.024, 0.08);
   } else if (attachments.optic === 'reflex') {
     const mount = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.011, 0.054), MAT_DARK_STEEL);
-    mount.position.set(0, railTopY + 0.0055, 0.01);
+    mount.position.set(0, railTopY + 0.004, 0.01);
     const hoodL = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.034, 0.013), MAT_GUNMETAL);
-    hoodL.position.set(-0.017, railTopY + 0.026, 0.005);
+    hoodL.position.set(-0.017, railTopY + 0.025, 0.005);
     const hoodR = hoodL.clone();
     hoodR.position.x = 0.017;
     const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.0045, 0.013), MAT_GUNMETAL);
-    hoodTop.position.set(0, railTopY + 0.043, 0.005);
+    hoodTop.position.set(0, railTopY + 0.042, 0.005);
     const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.03), MAT_LENS);
-    lens.position.set(0, railTopY + 0.026, 0.005);
+    lens.position.set(0, railTopY + 0.025, 0.005);
     const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 8, 8), MAT_RETICLE_RED);
-    dot.position.set(0, railTopY + 0.026, 0.004);
+    dot.position.set(0, railTopY + 0.025, 0.004);
     group.add(mount, hoodL, hoodR, hoodTop, lens, dot);
-    sightAnchor.set(0, railTopY + 0.026, 0.01);
+    sightAnchor.set(0, railTopY + 0.025, 0.01);
   } else if (attachments.optic === 'holo') {
     const hoodW = 0.044;
     const hoodH = 0.038;
     const basePlate = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.013, 0.072), MAT_DARK_STEEL);
-    basePlate.position.set(0, railTopY + 0.0065, 0.01);
+    basePlate.position.set(0, railTopY + 0.005, 0.01);
     const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.0055, hoodH, 0.052), MAT_GUNMETAL);
-    sideL.position.set(-hoodW * 0.5, railTopY + 0.029, 0.01);
+    sideL.position.set(-hoodW * 0.5, railTopY + 0.028, 0.01);
     const sideR = sideL.clone();
     sideR.position.x = hoodW * 0.5;
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(hoodW + 0.006, 0.0055, 0.052), MAT_GUNMETAL);
-    topBar.position.set(0, railTopY + 0.048, 0.01);
+    topBar.position.set(0, railTopY + 0.047, 0.01);
     const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.032), MAT_LENS);
-    lens.position.set(0, railTopY + 0.029, 0.01);
+    lens.position.set(0, railTopY + 0.028, 0.01);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.0055, 0.0068, 24), MAT_RETICLE_GLUT);
-    ring.position.set(0, railTopY + 0.029, 0.009);
+    ring.position.set(0, railTopY + 0.028, 0.009);
     const dot = new THREE.Mesh(new THREE.SphereGeometry(0.001, 8, 8), MAT_RETICLE_GLUT);
-    dot.position.set(0, railTopY + 0.029, 0.009);
+    dot.position.set(0, railTopY + 0.028, 0.009);
     group.add(basePlate, sideL, sideR, topBar, lens, ring, dot);
-    sightAnchor.set(0, railTopY + 0.029, 0.015);
+    sightAnchor.set(0, railTopY + 0.028, 0.015);
   } else if (attachments.optic === 'acog') {
     const mount = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, 0.084), MAT_DARK_STEEL);
-    mount.position.set(0, railTopY + 0.009, 0.0);
+    mount.position.set(0, railTopY + 0.008, 0.0);
     const tube = new THREE.Mesh(
       new THREE.CylinderGeometry(0.022, 0.018, 0.135, 16, 1, true),
       MAT_GUNMETAL
     );
     tube.rotation.x = Math.PI * 0.5;
     tube.position.set(0, railTopY + 0.034, -0.01);
-    // Glowing fiber-optic light collector on top of ACOG
     const fiber = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.075, 8), MAT_RETICLE_GLUT);
     fiber.rotation.x = Math.PI * 0.5;
     fiber.position.set(0, railTopY + 0.058, -0.01);
@@ -440,7 +505,7 @@ export function buildWeaponMesh(
     sightAnchor.set(0, railTopY + 0.034, 0.048);
   } else if (attachments.optic === 'sniper_scope') {
     const mount = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, 0.12), MAT_DARK_STEEL);
-    mount.position.set(0, railTopY + 0.011, -0.01);
+    mount.position.set(0, railTopY + 0.01, -0.01);
     const ringF = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.005, 8, 16), MAT_GUNMETAL);
     ringF.position.set(0, railTopY + 0.038, -0.055);
     const ringR = ringF.clone();
@@ -463,14 +528,12 @@ export function buildWeaponMesh(
     );
     sunshade.rotation.x = Math.PI * 0.5;
     sunshade.position.set(0, railTopY + 0.038, -0.155);
-    // Turrets
     const topTurret = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.016, 12), MAT_GUNMETAL);
     topTurret.position.set(0, railTopY + 0.062, -0.01);
     const sideTurret = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.016, 12), MAT_GUNMETAL);
     sideTurret.rotation.z = Math.PI * 0.5;
     sideTurret.position.set(0.025, railTopY + 0.038, -0.01);
 
-    // Real 3D coated glass lens + precision illuminated crosshair inside scope tube
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 20), MAT_LENS);
     lens.position.set(0, railTopY + 0.038, -0.09);
     const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.0007, 0.001), MAT_RETICLE_DARK);
@@ -506,9 +569,11 @@ export function buildWeaponMesh(
     magMesh,
     boltMesh,
     pumpMesh,
+    leftHandGroup,
     magRestY,
     boltRestZ,
     pumpRestZ,
+    leftHandRestPos,
   };
 }
 
@@ -536,7 +601,7 @@ export class ViewModel3D {
     if (this.currentModel) {
       this.root.remove(this.currentModel.group);
     }
-    this.currentModel = buildWeaponMesh(weaponId, attachments, papTier);
+    this.currentModel = buildWeaponMesh(weaponId, attachments, papTier, true);
     this.root.add(this.currentModel.group);
   }
 
@@ -585,7 +650,6 @@ export class ViewModel3D {
     const bobX = moving ? Math.cos(this.bobPhase) * 0.0085 * damp : 0;
     const bobY = moving ? Math.abs(Math.sin(this.bobPhase)) * 0.0085 * damp : 0;
 
-    // Exact mathematical ADS alignment: sightAnchor lands cleanly at (0, 0, -0.24)
     const anchor = this.currentModel.sightAnchor;
     const adsX = -anchor.x;
     const adsY = -anchor.y;
@@ -613,23 +677,35 @@ export class ViewModel3D {
       hipY = -0.18;
     }
 
+    const pumpOffset = this.currentModel.pumpMesh ? Math.sin(this.pumpCycle * Math.PI) * 0.065 : 0;
+
     if (isReloading) {
       const dip = Math.sin(reloadProgress * Math.PI);
       hipY -= dip * 0.14;
       hipRotX -= dip * 0.48;
       hipRotZ += dip * 0.36;
       this.currentModel.magMesh.position.y = this.currentModel.magRestY - dip * 0.11;
+      // Support hand moves to magazine well during reload!
+      if (this.currentModel.leftHandGroup) {
+        this.currentModel.leftHandGroup.position.set(
+          -0.01,
+          this.currentModel.magRestY - 0.05 - dip * 0.11,
+          -0.025
+        );
+      }
     } else {
       this.currentModel.magMesh.position.y = this.currentModel.magRestY;
+      if (this.currentModel.leftHandGroup) {
+        this.currentModel.leftHandGroup.position.copy(this.currentModel.leftHandRestPos);
+        this.currentModel.leftHandGroup.position.z += pumpOffset;
+      }
     }
 
-    // Reciprocating bolt carrier blowback + shotgun pump forend cycle
     if (this.currentModel.boltMesh) {
       this.currentModel.boltMesh.position.z = this.currentModel.boltRestZ + this.boltKick * 0.045;
     }
     if (this.currentModel.pumpMesh) {
-      const pOffset = Math.sin(this.pumpCycle * Math.PI) * 0.065;
-      this.currentModel.pumpMesh.position.z = this.currentModel.pumpRestZ + pOffset;
+      this.currentModel.pumpMesh.position.z = this.currentModel.pumpRestZ + pumpOffset;
     }
 
     const px = THREE.MathUtils.lerp(hipX, adsX, adsAlpha) + bobX + this.swayX * damp;

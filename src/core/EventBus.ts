@@ -1,6 +1,7 @@
 export type WeaponId = 'm4a1' | 'mp5' | 'ak105' | 'm870' | 'mk14' | 'ax50';
-export type MapId = 'shoot_house' | 'highrise' | 'cargo_docks';
-export type GameMode = 'tactical_mp' | 'zombies' | 'parcours';
+export type PlayableMapId = 'shoot_house' | 'highrise' | 'cargo_docks';
+export type MapId = PlayableMapId | 'academy';
+export type GameMode = 'tactical_mp' | 'zombies' | 'parcours' | 'tutorial';
 export type MpSubMode = 'ffa' | 'team';
 export type Difficulty = 'recruit' | 'mercenary' | 'veteran';
 export type PlayerStance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'downed';

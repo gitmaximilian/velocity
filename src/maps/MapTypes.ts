@@ -28,6 +28,65 @@ export interface MapRampDef extends RampCollider {
   material: MaterialTag;
 }
 
+export type MapPropDef =
+  | {
+      kind: 'iso_container';
+      x: number;
+      y: number;
+      z: number;
+      axis: 'x' | 'z';
+      theme: 'navy' | 'white' | 'glut' | 'sand' | 'charcoal';
+      openThrough?: boolean;
+    }
+  | {
+      kind: 'slide_gate';
+      x: number;
+      y: number;
+      z: number;
+      axis: 'x' | 'z';
+      width?: number;
+    }
+  | {
+      kind: 'jersey_barrier';
+      x: number;
+      y: number;
+      z: number;
+      axis: 'x' | 'z';
+      length?: number;
+    }
+  | {
+      kind: 'hvac_cluster';
+      x: number;
+      y: number;
+      z: number;
+    }
+  | {
+      kind: 'floodlight_tower';
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      height?: number;
+    }
+  | {
+      kind: 'glass_canopy';
+      x: number;
+      y: number;
+      z: number;
+      w: number;
+      d: number;
+      height?: number;
+    }
+  | {
+      kind: 'arena_banner';
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      label: string;
+      subLabel?: string;
+    };
+
 export interface SpawnPoint {
   x: number;
   y: number;
@@ -78,6 +137,7 @@ export interface MapDefinition {
   previewCamera: { radius: number; height: number; lookY: number };
   blocks: MapBlockDef[];
   ramps: MapRampDef[];
+  props?: MapPropDef[];
   jumpPads: JumpPad[];
   playerSpawns: SpawnPoint[];
   enemySpawns: SpawnPoint[];

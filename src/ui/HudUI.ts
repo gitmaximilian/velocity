@@ -1,4 +1,5 @@
 import type { GameMode, KillEventData, PlayerStance } from '../core/EventBus';
+import type { TutorialHudInfo } from '../tutorial/TutorialDirector';
 import type { ComputedWeaponStats } from '../weapons/Gunsmith';
 import type { PlayerPerks } from '../zombies/ZombiesDirector';
 import { MinimapUI } from './MinimapUI';
@@ -22,6 +23,7 @@ export interface HudUpdateState {
   adsAlpha: number;
   sniperScopeActive: boolean;
   speedKmh: number;
+  bhopChain: number;
   stance: PlayerStance;
   topLeftLabel: string;
   topLeftValue: string;
@@ -32,6 +34,7 @@ export interface HudUpdateState {
   promptText: string | null;
   promptAffordable: boolean;
   powerUpBanner: string | null;
+  tutorialInfo?: TutorialHudInfo | null;
 }
 
 export class HudUI {
@@ -60,6 +63,7 @@ export class HudUI {
   private speedPillEl: HTMLElement;
   private promptEl: HTMLElement;
   private powerupEl: HTMLElement;
+  private tutorialCardEl: HTMLElement;
   private scopeOverlayEl: HTMLElement;
   private damageVignetteEl: HTMLElement;
   private speedLinesEl: HTMLElement;
@@ -92,6 +96,7 @@ export class HudUI {
       <div class="hud-killfeed"></div>
       <div class="points-popup hidden"></div>
       <div class="powerup-banner hidden"></div>
+      <div class="tutorial-hud-card hud-glass hidden" id="hud-tutorial-card"></div>
 
       <div class="crosshair-wrap">
         <div class="ch-tick ch-top"></div>
@@ -155,6 +160,7 @@ export class HudUI {
     this.speedPillEl = this.root.querySelector('.speed-pill')!;
     this.promptEl = this.root.querySelector('.interact-prompt')!;
     this.powerupEl = this.root.querySelector('.powerup-banner')!;
+    this.tutorialCardEl = this.root.querySelector('#hud-tutorial-card')!;
     this.scopeOverlayEl = this.root.querySelector('.sniper-scope-overlay')!;
     this.damageVignetteEl = this.root.querySelector('.damage-vignette')!;
     this.speedLinesEl = this.root.querySelector('.speed-lines-overlay')!;
@@ -284,7 +290,25 @@ export class HudUI {
       downed: 'LAST STAND',
     };
     this.speedPillEl.querySelector('[data-k="speed"]')!.textContent = `${Math.round(s.speedKmh)} km/h`;
-    this.speedPillEl.querySelector('[data-k="stance"]')!.textContent = stanceLabels[s.stance];
+    this.speedPillEl.querySelector('[data-k="stance"]')!.textContent =
+      s.bhopChain >= 2 ? `CS-BHOP ×${s.bhopChain}` : stanceLabels[s.stance];
+
+    // Tutorial Objective Coach Card
+    if (s.tutorialInfo) {
+      const ti = s.tutorialInfo;
+      this.tutorialCardEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700">
+          <span class="mono" style="color:var(--accent)">TUTORIAL · SCHRITT ${ti.stepIndex} / ${ti.totalSteps}</span>
+          <span class="mono hud-muted">[N] Überspringen · ${ti.progressText}</span>
+        </div>
+        <div style="font-size:15px;font-weight:700">${ti.title}</div>
+        <div style="font-size:12px;line-height:1.4;opacity:0.9">${ti.instructionHtml}</div>
+        <div class="hp-bar-track" style="height:5px"><div class="hp-bar-fill" style="width:${Math.round(ti.progressRatio * 100)}%"></div></div>
+      `;
+      this.tutorialCardEl.classList.remove('hidden');
+    } else {
+      this.tutorialCardEl.classList.add('hidden');
+    }
 
     // Interactive Prompt ([F] Buy / Revive)
     if (s.promptText) {
@@ -295,8 +319,8 @@ export class HudUI {
       this.promptEl.classList.add('hidden');
     }
 
-    // Power-Up Banner
-    if (s.powerUpBanner) {
+    // Power-Up Banner (shift down slightly if tutorial card is active)
+    if (s.powerUpBanner && !s.tutorialInfo) {
       this.powerupEl.textContent = s.powerUpBanner;
       this.powerupEl.classList.remove('hidden');
     } else {

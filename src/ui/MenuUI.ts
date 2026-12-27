@@ -15,10 +15,11 @@ import { WEAPON_DEFS, WEAPON_ORDER } from '../weapons/WeaponDefs';
 import { GunsmithUI } from './GunsmithUI';
 import { LobbyUI } from './LobbyUI';
 
-export type MenuTab = 'play' | 'gunsmith' | 'lobby';
+export type MenuTab = 'play' | 'tutorial' | 'gunsmith' | 'lobby';
 
 export interface MenuCallbacks {
   onStartMatch: (cfg: LobbyConfig, primaryWeapon: WeaponId) => void;
+  onStartTutorial: (startStep: number) => void;
   onMapPreviewChanged: (mapId: MapId, isZombies: boolean) => void;
   onSettingsChanged: (settings: UserSettings) => void;
   onLoadoutsChanged: (weaponId: WeaponId, loadouts: WeaponLoadouts) => void;
@@ -68,11 +69,12 @@ export class MenuUI {
       <header class="menu-topbar">
         <div class="brand">
           <span class="brand-dot"></span>
-          <span>MODERN VELOCITY</span>
+          <span>VELOCITY</span>
           <span class="brand-sub">ALPINE TACTICAL</span>
         </div>
         <nav class="nav-tabs" role="tablist">
           <button class="nav-tab active" data-tab="play">SPIELEN</button>
+          <button class="nav-tab" data-tab="tutorial">TUTORIAL</button>
           <button class="nav-tab" data-tab="gunsmith">WAFFENSCHMIED</button>
           <button class="nav-tab" data-tab="lobby">4ER-LOBBY</button>
         </nav>
@@ -353,6 +355,9 @@ export class MenuUI {
     if (this.activeTab === 'play') {
       this.gunsmithUI.setActive(false);
       this.renderPlayTab();
+    } else if (this.activeTab === 'tutorial') {
+      this.gunsmithUI.setActive(false);
+      this.renderTutorialTab();
     } else if (this.activeTab === 'gunsmith') {
       this.contentEl.appendChild(this.gunsmithUI.root);
       this.gunsmithUI.setActive(true);
@@ -361,6 +366,84 @@ export class MenuUI {
       this.lobbyUI.render();
       this.contentEl.appendChild(this.lobbyUI.root);
     }
+  }
+
+  private renderTutorialTab(): void {
+    const doneBadge = this.settings.tutorialCompleted
+      ? '<span class="badge-chip" style="background:rgba(22,163,74,0.16);color:var(--good)">ABGESCHLOSSEN ✓</span>'
+      : '<span class="badge-chip">10 INTERAKTIVE SCHRITTE</span>';
+
+    this.contentEl.innerHTML = `
+      <div class="bento-card" style="display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:6px;max-width:680px">
+          <div class="card-label" style="margin:0;gap:10px;justify-content:flex-start">
+            <span>VELOCITY ACADEMY · LIVE-TRAINING</span>
+            ${doneBadge}
+          </div>
+          <div style="font-size:22px;font-weight:700">Interaktives 3D-Tutorial für alle Systeme</div>
+          <div style="font-size:13px;color:var(--muted)">Trainiere 360°-Omnimovement, Counter-Strike-Bunnyhop, 3D-ADS, Quickscoping, Killstreaks sowie Zombies-Perks & Pack-a-Punch Schritt für Schritt in der Academy.</div>
+          <div class="pill-row" style="margin-top:6px">
+            <button class="pill-btn" data-tut-step="1">Kapitel 1: Movement & CS-Bhop</button>
+            <button class="pill-btn" data-tut-step="6">Kapitel 2: Waffen, 3D-ADS & Sniper</button>
+            <button class="pill-btn" data-tut-step="8">Kapitel 3: Bots, Zombies & Pack-a-Punch</button>
+          </div>
+        </div>
+        <div style="min-width:260px">
+          <button class="cta-primary" id="btn-start-full-tutorial">TUTORIAL STARTEN</button>
+        </div>
+      </div>
+
+      <div class="tutorial-grid">
+        <div class="bento-card" style="display:flex;flex-direction:column;gap:8px">
+          <div class="card-label" style="margin:0"><span>1 · 360°-OMNIMOVEMENT & CS-BUNNYHOP</span><span class="mono">120 HZ</span></div>
+          <div style="font-size:13px;line-height:1.55">
+            <div><span class="kbd">SHIFT</span> + <span class="kbd">WASD</span> <b>360°-Sprint & Tac-Sprint</b> in alle Richtungen – auch rückwärts bei vollem Tempo.</div>
+            <div><span class="kbd">SPACE halten</span> <b>Counter-Strike-Bunnyhop:</b> Gedrückt halten springt ohne Reibungsverlust sofort ab; <span class="kbd">A</span>/<span class="kbd">D</span> + sanfte Mauskurve baut Luft-Tempo auf.</div>
+            <div><span class="kbd">C</span> → <span class="kbd">SPACE</span> <b>360°-Omni-Slide & Slide-Cancel</b> unter Slide-Toren hindurch.</div>
+            <div><span class="kbd">ALT / V</span> <b>360°-Combat-Dive</b> mit freiem Zielen im Flug · <span class="kbd">E</span> <b>Quick-Evade</b> · <span class="kbd">SPACE</span> an Wand für <b>Wall-Kick</b>.</div>
+          </div>
+        </div>
+
+        <div class="bento-card" style="display:flex;flex-direction:column;gap:8px">
+          <div class="card-label" style="margin:0"><span>2 · WAFFENSCHMIED, 3D-ADS & FOV</span><span class="mono">6 WAFFEN</span></div>
+          <div style="font-size:13px;line-height:1.55">
+            <div><span class="kbd">RECHTSKLICK</span> <b>Echtes 3D-ADS:</b> Du blickst direkt durch dein montiertes 3D-Visier – standardmäßig <b>ohne erzwungenen Kamera-Zoom</b> (in <i>Einstellungen</i> samt FOV 75°–120° frei wählbar).</div>
+            <div><span class="kbd">1–6</span> oder <span class="kbd">B</span> wechselt jederzeit zwischen M4A1, MP5, AK-105, M870, MK14 EBR und AX-50.</div>
+            <div><span class="kbd">R</span> vor leerem Magazin startet den 25% schnelleren <b>Tactical Reload (+1 Patrone im Lauf)</b>.</div>
+            <div>Im Tab <b>WAFFENSCHMIED</b> sind alle 5 Aufsatz-Slots & 3 Schnell-Presets sofort frei.</div>
+          </div>
+        </div>
+
+        <div class="bento-card" style="display:flex;flex-direction:column;gap:8px">
+          <div class="card-label" style="margin:0"><span>3 · TAKTIK-GEFECHT & KILLSTREAKS</span><span class="mono">MP / BOTS</span></div>
+          <div style="font-size:13px;line-height:1.55">
+            <div><b>Quick-Fix & Scavenger:</b> Jeder Kill startet sofort die HP-Heilung und füllt Munition nach.</div>
+            <div><b>Movement = Schutz:</b> Hohes Tempo, Slides, Bhops und Dives senken die Trefferquote der Bots aktiv.</div>
+            <div><b>Sniper Scope-Glint:</b> Scharfschützen-Bots blitzen 0,65 s vor dem Schuss weiß auf – Zeit für Evade oder Slide!</div>
+            <div><b>3er-Serie UAV:</b> Zeigt alle Gegner 25 s live auf der Minimap · <b>5er-Serie Overdrive:</b> Schnellere Handhabung & Tempo.</div>
+          </div>
+        </div>
+
+        <div class="bento-card" style="display:flex;flex-direction:column;gap:8px">
+          <div class="card-label" style="margin:0"><span>4 · ZOMBIES & 4ER-ONLINE-LOBBY</span><span class="mono">CO-OP / 0 €</span></div>
+          <div style="font-size:13px;line-height:1.55">
+            <div><b>Punkte:</b> +10 Treffer · +90 Kill · +115 Kopftreffer. Kaufe per <span class="kbd">F</span> an Automaten <b>Jugger-Vest (200 HP)</b>, <b>Speed-Reload</b>, <b>Double-Tap</b>, <b>Stamin-Up</b>, Munition & Arsenal.</div>
+            <div><b>Pack-a-Punch (Stufe I–III):</b> +80% Schaden je Stufe, doppeltes Magazin & Leucht-Inlays.</div>
+            <div><b>4er-Online-Lobby:</b> Raum erstellen → 6-stelligen Code oder Link teilen (WebRTC P2P + automatischer WSS-Fallback, kein Server nötig). Im Co-op belebst du gefallene Freunde per <span class="kbd">F</span> wieder.</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.contentEl.querySelector('#btn-start-full-tutorial')?.addEventListener('click', () => {
+      this.callbacks.onStartTutorial(1);
+    });
+    this.contentEl.querySelectorAll('[data-tut-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const step = Number((btn as HTMLElement).dataset.tutStep || '1');
+        this.callbacks.onStartTutorial(step);
+      });
+    });
   }
 
   private renderPlayTab(): void {
