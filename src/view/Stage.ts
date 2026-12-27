@@ -59,6 +59,7 @@ export class Stage {
     const q = s.quality === 'auto' ? Renderer.guess(this.renderer.gl) : s.quality;
     if (q !== this.renderer.level || !this.def) this.renderer.setQuality(q);
     this.renderer.dynamic = s.dynamicRes;
+    this.renderer.goal = s.targetFps;
     this.cast.palette = PALETTES[s.colorMode];
     this.fx.amount = q === 'low' ? 0.5 : 1;
     this.audio.setVolumes({ master: s.volMaster, sfx: s.volSfx, music: s.volMusic, ui: s.volUi, ambience: s.volAmbience }, s.mono);

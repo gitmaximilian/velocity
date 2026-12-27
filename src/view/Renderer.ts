@@ -13,8 +13,8 @@ interface Tier {
 }
 export const TIERS: Record<Exclude<Quality, 'auto'>, Tier> = {
   low: { scale: 0.75, samples: 0, ao: false, bloom: false, shadow: 1024, span: 24, hiRes: false },
-  medium: { scale: 1, samples: 2, ao: false, bloom: true, shadow: 2048, span: 32, hiRes: true },
-  high: { scale: 1.25, samples: 4, ao: true, bloom: true, shadow: 2048, span: 34, hiRes: true },
+  medium: { scale: 1, samples: 0, ao: false, bloom: true, shadow: 1024, span: 28, hiRes: true },
+  high: { scale: 1.25, samples: 0, ao: true, bloom: true, shadow: 1536, span: 32, hiRes: true },
   ultra: { scale: 2, samples: 4, ao: true, bloom: true, shadow: 4096, span: 42, hiRes: true },
 };
 
@@ -23,6 +23,7 @@ const QUAD = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 const NEAR_SLICE = '0.0605';
 
 const AO = `
+#define TAPS 7
 varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 inv; uniform mat4 proj; uniform vec2 px;
 vec3 at(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = inv * vec4(vec3(uv, d) * 2. - 1., 1.); return p.xyz / p.w; }
 float hash(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -35,8 +36,8 @@ void main(){
   vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
   float a0 = hash(gl_FragCoord.xy) * 6.2832, o = 0.;
   float rad = 1.1;
-  for (int i = 0; i < 12; i++) {
-    float k = (float(i) + .5) / 12.;
+  for (int i = 0; i < TAPS; i++) {
+    float k = (float(i) + .5) / float(TAPS);
     float a = a0 + float(i) * 2.39996;
     vec2 off = vec2(cos(a), sin(a)) * rad * k * proj[1][1] / -p.z * .5;
     off.x *= px.x / px.y;
@@ -47,7 +48,7 @@ void main(){
     float vv = dot(v, v);
     o += max(0., dot(v, n) / sqrt(vv + 1e-4) - .12) * smoothstep(rad * rad, 0., vv);
   }
-  gl_FragColor = vec4(clamp(1. - o / 12. * 2.6, 0., 1.));
+  gl_FragColor = vec4(clamp(1. - o / float(TAPS) * 2.6, 0., 1.));
 }`;
 const BLUR = `
 varying vec2 vUv; uniform sampler2D tAo; uniform sampler2D tDepth; uniform vec2 px; uniform vec2 nf;
@@ -73,9 +74,25 @@ void main(){ vec3 c = vec3(0.);
   gl_FragColor = vec4(c / 12., 1.); }`;
 const FINAL = `
 varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tAo; uniform sampler2D tBloom;
-uniform float ao, bloom, exposure, hurt, grey, scope, speed, aspect; uniform vec3 shadowTint, lightTint; uniform vec2 px;
+uniform float fxaa, ao, bloom, exposure, hurt, grey, scope, speed, aspect; uniform vec3 shadowTint, lightTint; uniform vec2 px;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float luma(vec3 c){ c = c / (1. + c); return dot(c, vec3(.299, .587, .114)); }
+vec3 fold(vec3 c){ return c / (1. + max(c.r, max(c.g, c.b))); }
+/** Smooths edges along their direction. Bright light is folded first, so that lamps do not eat their surroundings. */
+vec3 smoothEdge(vec3 m){
+  float a = luma(texture2D(tScene, vUv + vec2(-.75, -.75) * px).rgb), b = luma(texture2D(tScene, vUv + vec2(.75, -.75) * px).rgb);
+  float c = luma(texture2D(tScene, vUv + vec2(-.75, .75) * px).rgb), d = luma(texture2D(tScene, vUv + vec2(.75, .75) * px).rgb), e = luma(m);
+  float lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
+  if (hi - lo < max(.024, hi * .11)) return m;
+  vec2 dir = vec2(-((a + b) - (c + d)), (a + c) - (b + d));
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * .03, .004)), -7., 7.) * px;
+  vec3 p = fold(texture2D(tScene, vUv - dir / 6.).rgb) + fold(texture2D(tScene, vUv + dir / 6.).rgb);
+  vec3 q = p * .25 + .25 * (fold(texture2D(tScene, vUv - dir * .5).rgb) + fold(texture2D(tScene, vUv + dir * .5).rgb));
+  float l = luma(q / max(1. - max(q.r, max(q.g, q.b)), .02));
+  q = l < lo || l > hi ? p * .5 : q;
+  return q / max(1. - max(q.r, max(q.g, q.b)), .02);
+}
 void main(){
   vec2 c = vUv - .5;
   float r2 = dot(c, c);
@@ -86,6 +103,7 @@ void main(){
   // Light sharpening gives textures bite without halos on bright edges
   vec3 n = texture2D(tScene, vUv + vec2(px.x, 0.)).rgb + texture2D(tScene, vUv - vec2(px.x, 0.)).rgb + texture2D(tScene, vUv + vec2(0., px.y)).rgb + texture2D(tScene, vUv - vec2(0., px.y)).rgb;
   vec3 diff = col - n * .25;
+  if (fxaa > .5) col = smoothEdge(col);
   col = max(vec3(0.), col + clamp(diff, -.06, .06) * .55);
   if (ao > 0.) col *= mix(1., texture2D(tAo, vUv).x, ao);
   if (bloom > 0.) col += texture2D(tBloom, vUv).rgb * bloom;
@@ -102,7 +120,7 @@ void main(){
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 255., 1.);
 }`;
 
-const LEVELS = 5;
+const LEVELS = 4;
 
 /** Draws the scene once in high range, then occlusion, glow and the final grade. */
 export class Renderer {
@@ -128,6 +146,7 @@ export class Renderer {
     tScene: null,
     tAo: null,
     tBloom: null,
+    fxaa: 0,
     ao: 0,
     bloom: 0,
     exposure: 1,
@@ -140,6 +159,12 @@ export class Renderer {
     lightTint: new THREE.Vector3(1, 1, 1),
     px: new THREE.Vector2(),
   });
+  /** Frames per second to hold. 0 follows the screen. */
+  public goal = 0;
+  /** Shortest usual frame: what the screen can show. */
+  private beat = 1000 / 60;
+  private seen: number[] = [];
+  private frame = 0;
   private slow = 0;
   private fast = 0;
   private ceiling = 1;
@@ -149,6 +174,7 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
     this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.autoUpdate = false;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.NoToneMapping;
     this.gl.info.autoReset = false;
@@ -173,6 +199,7 @@ export class Renderer {
     this.tier = TIERS[q];
     this.scale = 1;
     this.ceiling = 1;
+    this.frame = 0;
     this.resize();
     this.onTier?.(this.tier);
   }
@@ -207,12 +234,13 @@ export class Renderer {
       depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType),
     });
     const half = { type: THREE.UnsignedByteType, format: THREE.RedFormat, depthBuffer: false };
-    this.ao = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half);
-    this.ao2 = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half);
+    const [aw, ah] = [Math.max(2, Math.round(W / 3)), Math.max(2, Math.round(H / 3))];
+    this.ao = new THREE.WebGLRenderTarget(aw, ah, half);
+    this.ao2 = new THREE.WebGLRenderTarget(aw, ah, half);
     this.mips = Array.from(
       { length: LEVELS },
       (_, i) =>
-        new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false })
+        new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 2)), Math.max(2, H >> (i + 2)), { type: THREE.HalfFloatType, depthBuffer: false })
     );
   }
 
@@ -226,6 +254,8 @@ export class Renderer {
     const gl = this.gl;
     gl.info.reset();
     gl.autoClear = true;
+    // Shadows at half the rate: nobody sees it, and the graphics card draws the city once less
+    if (this.level === 'ultra' || this.frame++ % 2 === 0) gl.shadowMap.needsUpdate = true;
     gl.setRenderTarget(this.target);
     gl.render(scene, cam);
     this.stats.calls = gl.info.render.calls;
@@ -237,12 +267,12 @@ export class Renderer {
       u.tDepth.value = this.target.depthTexture;
       u.inv.value.copy(cam.projectionMatrixInverse);
       u.proj.value.copy(cam.projectionMatrix);
-      u.px.value.set(2 / W, 2 / H);
+      u.px.value.set(3 / W, 3 / H);
       this.pass(this.mAo, this.ao);
       const b = this.mBlur.uniforms;
       b.tAo.value = this.ao.texture;
       b.tDepth.value = this.target.depthTexture;
-      b.px.value.set(2 / W, 2 / H);
+      b.px.value.set(3 / W, 3 / H);
       b.nf.value.set(cam.near, cam.far);
       this.pass(this.mBlur, this.ao2);
     }
@@ -250,7 +280,8 @@ export class Renderer {
       let src: THREE.WebGLRenderTarget = this.target;
       this.mips.forEach((m, i) => {
         this.mDown.uniforms.t.value = src.texture;
-        this.mDown.uniforms.px.value.set(1 / src.width, 1 / src.height);
+        const step = i === 0 ? 2 : 1;
+        this.mDown.uniforms.px.value.set(step / src.width, step / src.height);
         this.mDown.uniforms.first.value = i === 0 ? 1 : 0;
         this.pass(this.mDown, m);
         src = m;
@@ -265,6 +296,7 @@ export class Renderer {
     f.tScene.value = this.target.texture;
     f.tAo.value = this.ao2.texture;
     f.tBloom.value = this.mips[0].texture;
+    f.fxaa.value = this.tier.samples ? 0 : 1;
     f.ao.value = this.tier.ao ? 0.85 : 0;
     f.bloom.value = this.tier.bloom ? 0.16 : 0;
     f.exposure.value = light.exposure;
@@ -286,13 +318,23 @@ export class Renderer {
     if (ms > 200) return;
     this.stats.ms += (ms - this.stats.ms) * 0.06;
     this.stats.fps = 1000 / this.stats.ms;
+    // The fastest tenth of the last frames tells the rate of the screen
+    this.seen.push(ms);
+    if (this.seen.length >= 90) {
+      const fast = this.seen.sort((a, b) => a - b)[9];
+      this.beat = Math.min(17, Math.max(4, fast < this.beat ? fast : this.beat + (fast - this.beat) * 0.05));
+      this.seen = [];
+    }
     if (!this.dynamic) return;
     this.ceilingT -= dt;
     if (this.ceilingT <= 0) this.ceiling = 1;
-    this.slow = this.stats.ms > 18.4 ? this.slow + dt : 0;
-    this.fast = this.stats.ms < 17.2 ? this.fast + dt : 0;
-    if (this.slow > 0.7 && this.scale > 0.55) {
-      this.scale = Math.max(0.55, this.scale - 0.09);
+    const want = Math.max(this.beat, this.goal > 0 ? 1000 / this.goal : 0);
+    this.slow = this.stats.ms > want * 1.1 ? this.slow + dt : 0;
+    this.fast = this.stats.ms < want * 1.03 ? this.fast + dt : 0;
+    // Above 80 pictures a second sharpness is worth more than the last few of them
+    const floor = this.stats.ms > 12.5 ? 0.55 : 0.75;
+    if (this.slow > 0.7 && this.scale > floor) {
+      this.scale = Math.max(floor, this.scale - 0.09);
       // Remember where it got slow, so the picture does not pump
       this.ceiling = this.scale + 0.02;
       this.ceilingT = 40;
