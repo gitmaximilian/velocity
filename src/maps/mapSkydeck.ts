@@ -30,14 +30,14 @@ export const MAP_SKYDECK: MapDefinition = {
 
     // Subterranean Maintenance Tunnel Floor + Glowing Ceiling Light Strips
     { x: 0, y: -3.2, z: 0, w: 24, h: 0.6, d: 12, material: 'concrete', minimap: false },
-    { x: 0, y: 0.96, z: -2.5, w: 11, h: 0.08, d: 0.18, material: 'signal_glut', collidable: false, minimap: false },
-    { x: 0, y: 0.96, z: 2.5, w: 11, h: 0.08, d: 0.18, material: 'signal_glut', collidable: false, minimap: false },
+    { x: 0, y: 0.96, z: -2.5, w: 11, h: 0.08, d: 0.18, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
+    { x: 0, y: 0.96, z: 2.5, w: 11, h: 0.08, d: 0.18, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
 
     // Raised Central Helipad (y = 1.8) + Crisp 'H' Emblem & Corner Beacons
-    { x: 0, y: 1.4, z: 0, w: 13.4, h: 0.8, d: 11.4, material: 'charcoal', vaultable: false },
-    { x: 0, y: 1.83, z: 0, w: 6.4, h: 0.06, d: 0.72, material: 'signal_glut', collidable: false },
-    { x: -2.9, y: 1.83, z: 0, w: 0.72, h: 0.06, d: 5.4, material: 'signal_glut', collidable: false },
-    { x: 2.9, y: 1.83, z: 0, w: 0.72, h: 0.06, d: 5.4, material: 'signal_glut', collidable: false },
+    { x: 0, y: 1.4, z: 0, w: 13.4, h: 0.8, d: 11.4, material: 'arch_white', tone: 'main', vaultable: false },
+    { x: 0, y: 1.83, z: 0, w: 6.4, h: 0.06, d: 0.72, material: 'arch_white', collidable: false },
+    { x: -2.9, y: 1.83, z: 0, w: 0.72, h: 0.06, d: 5.4, material: 'arch_white', collidable: false },
+    { x: 2.9, y: 1.83, z: 0, w: 0.72, h: 0.06, d: 5.4, material: 'arch_white', collidable: false },
 
     // Rooftop Glass Perimeter Balustrades (panoramic 360° city skyline view!)
     { x: 0, y: 0.9, z: -22.8, w: 60, h: 1.8, d: 0.35, material: 'glass', vaultable: false },
@@ -46,24 +46,24 @@ export const MAP_SKYDECK: MapDefinition = {
     // West Penthouse Office Facade (2nd floor sniper balcony + roof + architectural fins)
     { x: -29.8, y: 3.6, z: 0, w: 0.8, h: 7.2, d: 46, material: 'arch_white', vaultable: false },
     { x: -24.5, y: 3.6, z: 0, w: 9.5, h: 0.45, d: 24, material: 'arch_white', vaultable: false },
-    { x: -24.5, y: 7.1, z: 0, w: 10.2, h: 0.4, d: 25, material: 'charcoal', vaultable: false },
-    { x: -20.2, y: 1.8, z: -9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
-    { x: -20.2, y: 1.8, z: 9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
+    { x: -24.5, y: 7.1, z: 0, w: 10.2, h: 0.4, d: 25, material: 'arch_white', trim: 'main', vaultable: false },
+    { x: -20.2, y: 1.8, z: -9.5, w: 1.1, h: 3.6, d: 2.0, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
+    { x: -20.2, y: 1.8, z: 9.5, w: 1.1, h: 3.6, d: 2.0, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
     { x: -20.1, y: 4.4, z: 0, w: 0.3, h: 1.1, d: 18, material: 'glass', breakable: 'glass' },
 
     // East Penthouse Office Facade (symmetric mirror)
     { x: 29.8, y: 3.6, z: 0, w: 0.8, h: 7.2, d: 46, material: 'arch_white', vaultable: false },
     { x: 24.5, y: 3.6, z: 0, w: 9.5, h: 0.45, d: 24, material: 'arch_white', vaultable: false },
-    { x: 24.5, y: 7.1, z: 0, w: 10.2, h: 0.4, d: 25, material: 'charcoal', vaultable: false },
-    { x: 20.2, y: 1.8, z: -9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
-    { x: 20.2, y: 1.8, z: 9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
+    { x: 24.5, y: 7.1, z: 0, w: 10.2, h: 0.4, d: 25, material: 'arch_white', trim: 'main', vaultable: false },
+    { x: 20.2, y: 1.8, z: -9.5, w: 1.1, h: 3.6, d: 2.0, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
+    { x: 20.2, y: 1.8, z: 9.5, w: 1.1, h: 3.6, d: 2.0, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
     { x: 20.1, y: 4.4, z: 0, w: 0.3, h: 1.1, d: 18, material: 'glass', breakable: 'glass' },
 
     // South High Tower-Crane Mast + Suspended Steel Boom Catwalk
-    { x: 0, y: 6.5, z: 21.5, w: 2.2, h: 13.0, d: 2.2, material: 'signal_glut', vaultable: false },
-    { x: 0, y: 12.6, z: 14.0, w: 1.6, h: 1.4, d: 18.0, material: 'charcoal', collidable: false, minimap: false },
-    { x: 0, y: 4.6, z: 17.5, w: 24, h: 0.45, d: 2.6, material: 'charcoal', vaultable: false },
-    { x: 0, y: 4.86, z: 17.5, w: 24, h: 0.08, d: 0.25, material: 'signal_glut', collidable: false },
+    { x: 0, y: 6.5, z: 21.5, w: 2.2, h: 13.0, d: 2.2, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
+    { x: 0, y: 12.6, z: 14.0, w: 1.6, h: 1.4, d: 18.0, material: 'arch_white', collidable: false, minimap: false },
+    { x: 0, y: 4.6, z: 17.5, w: 24, h: 0.45, d: 2.6, material: 'arch_white', trim: 'main', vaultable: false },
+    { x: 0, y: 4.86, z: 17.5, w: 24, h: 0.08, d: 0.25, material: 'arch_white', tone: 'main', collidable: false },
   ],
   ramps: [
     { minX: -6.5, maxX: 6.5, minZ: -10.5, maxZ: -5.5, yStart: 0, yEnd: 1.8, axis: 'z', material: 'concrete' },
@@ -100,12 +100,28 @@ export const MAP_SKYDECK: MapDefinition = {
     { kind: 'floodlight_tower', x: -27.5, y: 0, z: -21.2, yaw: Math.PI * 0.25, height: 11 },
     { kind: 'floodlight_tower', x: 27.5, y: 0, z: -21.2, yaw: -Math.PI * 0.25, height: 11 },
     { kind: 'arena_banner', x: -28.8, y: 5.2, z: -15, yaw: Math.PI * 0.5, label: 'WEST', subLabel: 'PENTHOUSE' },
-    { kind: 'arena_banner', x: 28.8, y: 5.2, z: -15, yaw: -Math.PI * 0.5, label: 'OST', subLabel: 'PENTHOUSE' },
+    { kind: 'arena_banner', x: 28.8, y: 5.2, z: -15, yaw: -Math.PI * 0.5, label: 'EAST', subLabel: 'PENTHOUSE' },
   ],
   graphics: [
-    { x: 0, y: 0.03, z: 20.2, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8 },
+    { x: 0, y: 0.03, z: 20.2, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8, color: '#0a5c80' },
     { x: -29.38, y: 5.6, z: 16.5, yaw: Math.PI / 2, text: 'WEST', w: 6, h: 2, color: '#14202b' },
-    { x: 29.38, y: 5.6, z: 16.5, yaw: -Math.PI / 2, text: 'OST', w: 6, h: 2, color: '#14202b' },
+    { x: 29.38, y: 5.6, z: 16.5, yaw: -Math.PI / 2, text: 'EAST', w: 6, h: 2, color: '#14202b' },
+  ],
+  dress: [
+    { k: 'wall', x: -29.4, y: 0, z: 0, yaw: Math.PI / 2, w: 45, h: 7.2, c: 'main', every: 6.4, lamp: true },
+    { k: 'wall', x: 29.4, y: 0, z: 0, yaw: -Math.PI / 2, w: 45, h: 7.2, c: 'main', every: 6.4, lamp: true },
+    { k: 'paint', x: -29.4, y: 2.2, z: 16.5, yaw: Math.PI / 2, w: 9, h: 4, c: 'main', skew: 0.35 },
+    { k: 'paint', x: 29.4, y: 2.2, z: 16.5, yaw: -Math.PI / 2, w: 9, h: 4, c: 'main', skew: 0.35 },
+    { k: 'stripes', x: -29.4, y: 2.2, z: -16, yaw: Math.PI / 2, w: 9, h: 4, c: 'main', n: 6 },
+    { k: 'stripes', x: 29.4, y: 2.2, z: -16, yaw: -Math.PI / 2, w: 9, h: 4, c: 'main', n: 6 },
+    { k: 'paint', x: -17.6, y: 0, z: 0, yaw: Math.PI / 2, w: 12, h: 4, c: 'main', floor: true },
+    { k: 'paint', x: 17.6, y: 0, z: 0, yaw: Math.PI / 2, w: 12, h: 4, c: 'main', floor: true },
+    { k: 'stripes', x: 0, y: 0, z: -11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
+    { k: 'stripes', x: 0, y: 0, z: 11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
+    { k: 'box', x: 0, y: 1.84, z: -22.8, w: 60, h: 0.08, d: 0.42, c: 'white' },
+    { k: 'box', x: 0, y: 1.84, z: 22.8, w: 60, h: 0.08, d: 0.42, c: 'white' },
+    { k: 'screen', x: 0, y: 8.4, z: -26, yaw: 0, w: 12, h: 3.8, text: 'PLUM AIR', sub: 'NEXT STOP: EVERYWHERE', legs: 9 },
+    { k: 'camera', x: -29.4, y: 6.5, z: 13, yaw: Math.PI / 2 },
   ],
   movers: [
     // Building lift between the two balconies

@@ -27,145 +27,159 @@ const REST: Record<Bone, [number, number, number, Bone | null]> = {
 const UPPER = 0.285;
 const FORE = 0.29;
 
-const DARK: Paint = { c: 0x262c33, r: 0.8 };
-const GEAR: Paint = { c: 0x3a434c, r: 0.65 };
-const BOOT: Paint = { c: 0x17191c, r: 0.75 };
-const SKIN: Paint = { c: 0xb98a6c, r: 0.7 };
-const VISOR: Paint = { c: 0x0d1a24, r: 0.06, m: 0.7 };
+const DARK: Paint = { c: 0x26313c, r: 0.7 };
+const GEAR: Paint = { c: 0x46535f, r: 0.55 };
+const WHITE: Paint = { c: 0xf2f5f6, r: 0.5 };
+const SOLE: Paint = { c: 0xf5f7f8, r: 0.6 };
+const SKIN: Paint = { c: 0xc4916f, r: 0.7 };
+const VISOR: Paint = { c: 0x0f1a24, r: 0.05, m: 0.5 };
 
 type Put = (b: Bone, p: Paint, g: THREE.BufferGeometry, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number) => void;
 const B = (w: number, h: number, d: number, b = Math.min(w, h, d) * 0.22) => bevelBox(w, h, d, b);
 const C = (r0: number, r1: number, h: number, s = 12) => new THREE.CylinderGeometry(r1, r0, h, s);
 const S = (r: number, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 16, 12).scale(sx, sy, sz);
 
+/** Athletes of the show. Light, medium and heavy kit, team colour on torso, shoulders and visor. */
 function human(put: Put, look: 'rusher' | 'flanker' | 'anchor', team: number): void {
-  const T: Paint = { c: team, r: 0.62, glow: 0.1, night: 0.32 };
-  const wide = look === 'anchor' ? 1.16 : look === 'flanker' ? 0.94 : 1;
-  const cloth: Paint =
-    look === 'anchor' ? { c: 0x4a525a, r: 0.9 } : look === 'flanker' ? { c: 0x56606a, r: 0.95 } : { c: 0x3f4a55, r: 0.9 };
-  // Trousers, knee pads, boots
+  const T: Paint = { c: team, r: 0.5, glow: 0.12, night: 0.34 };
+  const LIT: Paint = { c: team, r: 0.2, glow: 0.7, night: 0.9 };
+  const heavy = look === 'anchor';
+  const light = look === 'rusher';
+  const k = heavy ? 1.16 : light ? 0.94 : 1.02;
+  const suit: Paint = light ? { c: 0x2b3743, r: 0.8 } : heavy ? { c: 0x3a4652, r: 0.75 } : { c: 0xdfe5e9, r: 0.75 };
+  const shell = light || heavy ? WHITE : DARK;
   for (const s of [-1, 1] as const) {
     const th: Bone = s < 0 ? 'thighL' : 'thighR';
     const sh: Bone = s < 0 ? 'shinL' : 'shinR';
     const x = s * 0.1;
-    put(th, cloth, C(0.066 * wide, 0.092 * wide, 0.43), x, 0.705, 0);
-    put(th, GEAR, B(0.05, 0.15, 0.12), x + s * 0.085 * wide, 0.7, 0.01);
-    put(sh, cloth, C(0.052, 0.068 * wide, 0.34), x, 0.31, 0);
-    put(sh, T, B(0.12 * wide, 0.13, 0.07), x, 0.47, -0.05);
-    put(sh, DARK, C(0.064, 0.07, 0.16), x, 0.17, 0);
-    put(sh, BOOT, B(0.112, 0.1, 0.28, 0.03), x, 0.05, -0.05);
+    put(th, suit, S(0.095 * k, 1, 1, 1.05), x, 0.89, 0);
+    put(th, suit, C(0.062 * k, 0.094 * k, 0.4), x, 0.7, 0);
+    if (!light) put(th, shell, B(0.045, 0.2, 0.13, 0.018), x + s * 0.075 * k, 0.74, 0);
+    if (light) put(th, T, B(0.02, 0.28, 0.05, 0.006), x + s * 0.082, 0.74, 0);
+    put(sh, suit, S(0.066 * k), x, 0.49, 0);
+    put(sh, shell, B(0.115 * k, 0.13, 0.06, 0.024), x, 0.49, -0.055, 0.1);
+    put(sh, suit, C(0.043, 0.064 * k, 0.34), x, 0.31, 0.006);
+    put(sh, heavy ? T : shell, B(0.092 * k, 0.22, 0.05, 0.02), x, 0.3, -0.05, -0.06);
+    // Shoe: upper, coloured heel, thick sole
+    put(sh, DARK, C(0.052, 0.054, 0.1), x, 0.14, 0.008);
+    put(sh, light ? T : DARK, B(0.098, 0.08, 0.23, 0.032), x, 0.082, -0.04, 0.12);
+    put(sh, T, B(0.06, 0.07, 0.03, 0.01), x, 0.09, 0.07);
+    put(sh, SOLE, B(0.112, 0.045, 0.285, 0.018), x, 0.023, -0.04);
+
     const ar: Bone = s < 0 ? 'armL' : 'armR';
     const fo: Bone = s < 0 ? 'foreL' : 'foreR';
     const ax = s * 0.215;
-    put(ar, T, S(0.092 * wide, 1, 1.05, 1.05), ax, 1.42, 0);
-    put(ar, cloth, C(0.05, 0.062 * wide, 0.26), ax, 1.28, 0);
-    if (look === 'anchor') put(ar, GEAR, B(0.13, 0.17, 0.19, 0.03), ax + s * 0.045, 1.41, 0, 0, 0, s * -0.2);
-    put(fo, look === 'flanker' ? SKIN : cloth, C(0.036, 0.05, 0.22), ax, 1.03, 0);
-    put(fo, T, C(0.049, 0.052, 0.035), ax, 0.965, 0);
-    put(fo, DARK, B(0.07, 0.1, 0.085, 0.022), ax, 0.88, 0);
+    put(ar, T, S(0.084 * k, 1, 1.05, 1.05), ax, 1.42, 0);
+    put(ar, T, B(0.09 * k, heavy ? 0.18 : 0.12, 0.17 * k, 0.035), ax + s * 0.04, heavy ? 1.43 : 1.44, 0, 0, 0, s * -0.3);
+    put(ar, light ? SKIN : suit, C(0.045 * k, 0.058 * k, 0.24), ax, 1.27, 0);
+    put(fo, light ? SKIN : suit, S(0.05 * k), ax, 1.145, 0);
+    put(fo, light ? SKIN : suit, C(0.035, 0.047 * k, 0.2), ax, 1.04, 0);
+    put(fo, shell, B(0.085 * k, 0.15, 0.04, 0.014), ax + s * 0.022, 1.05, 0.028, 0, s * 0.9);
+    put(fo, T, C(0.043, 0.044, 0.03), ax, 0.95, 0);
+    put(fo, DARK, B(0.06, 0.085, 0.085, 0.024), ax, 0.89, -0.004);
+    put(fo, DARK, B(0.055, 0.045, 0.075, 0.018), ax, 0.835, -0.02, -0.4);
   }
-  put('hips', DARK, B(0.31 * wide, 0.17, 0.2, 0.05), 0, 0.95, 0);
-  put('hips', GEAR, B(0.34 * wide, 0.05, 0.225, 0.015), 0, 1.02, 0);
-  for (const x of [-0.13, 0.13]) put('hips', GEAR, B(0.075, 0.11, 0.06, 0.015), x * wide, 0.965, -0.115);
-  put('chest', cloth, B(0.36 * wide, 0.42, 0.225, 0.07), 0, 1.265, 0);
-  put('chest', T, B(0.33 * wide, 0.27, 0.05, 0.02), 0, 1.33, -0.115);
-  put('chest', T, B(0.35 * wide, 0.36, 0.05, 0.02), 0, 1.3, 0.112);
-  for (const x of [-0.1, 0, 0.1]) put('chest', GEAR, B(0.08, 0.12, 0.05, 0.012), x * wide, 1.15, -0.13);
-  put('chest', DARK, C(0.055, 0.06, 0.1), 0, 1.5, 0);
-  if (look === 'anchor') {
-    put('chest', GEAR, B(0.42, 0.32, 0.075, 0.03), 0, 1.31, -0.14);
-    put('chest', DARK, B(0.32, 0.42, 0.15, 0.04), 0, 1.28, 0.19);
-    put('chest', T, B(0.2, 0.06, 0.02), 0, 1.37, 0.275);
-    put('chest', GEAR, C(0.13, 0.15, 0.09), 0, 1.49, 0.01);
-    put('head', GEAR, S(0.145, 1, 1.02, 1.12), 0, 1.665, 0.005);
-    put('head', T, B(0.05, 0.03, 0.3, 0.012), 0, 1.808, 0.01);
-    put('head', VISOR, B(0.225, 0.105, 0.09, 0.03), 0, 1.655, -0.11);
-    put('head', DARK, B(0.17, 0.09, 0.1, 0.03), 0, 1.56, -0.085);
-  } else if (look === 'flanker') {
-    put('head', T, S(0.142, 1, 1.08, 1.12), 0, 1.655, 0.02);
-    put('head', DARK, S(0.112, 1, 1.1, 1), 0, 1.645, -0.035);
-    put('head', VISOR, B(0.2, 0.062, 0.05, 0.02), 0, 1.68, -0.128);
-    put('chest', T, C(0.115, 0.095, 0.09), 0, 1.5, 0);
-    put('chest', T, B(0.1, 0.36, 0.022, 0.006), 0.07, 1.31, 0.15, -0.12, 0, 0.06);
-    put('chest', DARK, B(0.2, 0.2, 0.08, 0.03), 0, 1.2, 0.155);
-  } else {
-    put('head', SKIN, S(0.112, 0.96, 1.14, 1), 0, 1.65, -0.008);
-    put('head', T, S(0.126, 1, 0.8, 1.07), 0, 1.7, 0.005);
-    put('head', T, B(0.17, 0.018, 0.12, 0.006), 0, 1.705, -0.155, 0.14);
-    put('head', VISOR, B(0.205, 0.058, 0.055, 0.02), 0, 1.662, -0.105);
-    put('head', DARK, B(0.15, 0.075, 0.07, 0.025), 0, 1.585, -0.078);
-    for (const s of [-1, 1]) put('head', DARK, C(0.042, 0.042, 0.04), s * 0.125, 1.65, 0.005, 0, 0, Math.PI / 2);
-    put('chest', DARK, B(0.24, 0.27, 0.1, 0.04), 0, 1.3, 0.165);
-  }
+  put('hips', suit, B(0.29 * k, 0.17, 0.195, 0.06), 0, 0.95, 0);
+  put('hips', DARK, B(0.31 * k, 0.045, 0.21, 0.014), 0, 1.03, 0);
+  put('hips', GEAR, B(0.07, 0.1, 0.05, 0.015), 0.13 * k, 0.98, 0.07);
+  // Narrow waist, broad chest
+  put('chest', suit, B(0.27 * k, 0.2, 0.18, 0.055), 0, 1.13, 0);
+  put('chest', T, B(0.37 * k, 0.28, 0.225, 0.075), 0, 1.33, 0);
+  put('chest', shell, B(0.24 * k, 0.17, 0.045, 0.02), 0, 1.35, -0.108, 0.06);
+  put('chest', LIT, B(0.09 * k, 0.022, 0.012, 0.004), 0.06, 1.39, -0.137, 0.06);
+  for (const x of [-0.065, 0.065]) put('chest', DARK, B(0.095, 0.1, 0.05, 0.016), x * k, 1.2, -0.098);
+  put('chest', DARK, C(0.053, 0.06, 0.1), 0, 1.5, 0);
+  // Number plate on the back reads as a race bib
+  put('chest', WHITE, B(0.2 * k, 0.15, 0.02, 0.006), 0, 1.35, heavy ? 0.262 : 0.118);
+  if (heavy) {
+    put('chest', DARK, B(0.3, 0.34, 0.13, 0.04), 0, 1.31, 0.17);
+    put('chest', shell, C(0.12, 0.15, 0.08, 18), 0, 1.485, 0.005);
+  } else if (!light) put('chest', shell, B(0.16, 0.2, 0.06, 0.024), 0, 1.17, 0.11);
+
+  // Helmet with a wide visor in the colour of the team
+  put('head', DARK, S(0.106, 0.94, 1.1, 1), 0, 1.635, 0);
+  put('head', heavy ? T : WHITE, S(heavy ? 0.136 : 0.128, 0.98, 0.98, 1.14), 0, 1.685, 0.012);
+  put('head', VISOR, S(0.119, 1.02, 0.52, 1.06), 0, 1.656, -0.036);
+  put('head', LIT, B(0.16, 0.024, 0.02, 0.007), 0, 1.675, -0.156);
+  put('head', heavy ? GEAR : WHITE, B(0.13, 0.075, 0.09, 0.028), 0, 1.572, -0.082, -0.15);
+  for (const s of [-1, 1]) put('head', heavy ? GEAR : T, C(0.036, 0.036, 0.03, 16), s * 0.122, 1.65, 0.015, 0, 0, Math.PI / 2);
+  if (!heavy) put('head', T, B(0.042, 0.03, 0.27, 0.012), 0, 1.808, 0.02);
+  else put('head', WHITE, B(0.09, 0.03, 0.25, 0.012), 0, 1.815, 0.015);
 }
 
-/** The night shift: people from building sites, depots and stations. */
-function undead(put: Put, kind: ZombieKind): void {
-  const flesh: Paint = { c: kind === 'spitter' ? 0x8a9a5e : kind === 'boss' ? 0x6e5a56 : 0x8f9782, r: 0.75 };
-  const wound: Paint = { c: 0x5c1a14, r: 0.35 };
-  const eye: Paint = { c: kind === 'spitter' ? 0xb6ff3a : kind === 'bomber' ? 0xff7a1c : 0xffc21a, glow: 5 };
-  const cloth: Paint = {
-    c: { walker: 0x3a4652, runner: 0x6a2f35, brute: 0x4b4438, spitter: 0x3c4a3a, bomber: 0x54402c, boss: 0x2c3138 }[kind],
-    r: 0.95,
+/** The night shift: show robots gone wrong. Each type has its own shape, colour and eye. */
+function robot(put: Put, kind: ZombieKind): void {
+  const main: Paint = {
+    c: { walker: 0xe9eef0, runner: 0x9b1f3c, brute: 0xffc21a, spitter: 0x6fae3a, bomber: 0x2c3742, boss: 0x3b2d78 }[kind],
+    r: 0.45,
   };
-  const vest: Paint = {
-    c: { walker: 0xf2c21a, runner: 0x8a3b40, brute: 0xe8641c, spitter: 0x4a5a44, bomber: 0xd8541c, boss: 0xffc21a }[kind],
-    r: 0.75,
-    night: kind === 'walker' || kind === 'boss' ? 0.4 : 0.15,
-  };
-  const strip: Paint = { c: 0xe8edf0, r: 0.35, glow: 0.05, night: 0.6 };
+  const glow = { walker: 0xffc21a, runner: 0xff3b5c, brute: 0xff3b3b, spitter: 0xb6ff3a, bomber: 0xff3b3b, boss: 0xb06bff }[kind];
+  const eye: Paint = { c: glow, glow: 5 };
+  const core: Paint = { c: glow, r: 0.25, glow: 1.4, night: 1 };
+  const joint: Paint = { c: 0x28323c, r: 0.6, m: 0.2 };
+  const steel: Paint = { c: 0x7d8b97, r: 0.4, m: 0.5 };
   const big = kind === 'brute' || kind === 'boss';
-  const w = big ? 1.36 : kind === 'runner' ? 0.86 : 1;
+  const thin = kind === 'runner';
+  const w = big ? 1.36 : thin ? 0.82 : 1;
   for (const s of [-1, 1] as const) {
     const th: Bone = s < 0 ? 'thighL' : 'thighR';
     const sh: Bone = s < 0 ? 'shinL' : 'shinR';
     const x = s * 0.1;
-    put(th, cloth, C(0.06 * w, 0.085 * w, 0.43), x, 0.705, 0);
-    put(sh, s < 0 && kind !== 'boss' ? flesh : cloth, C(0.042 * w, 0.058 * w, 0.38), x, 0.29, 0);
-    if (kind === 'walker' || kind === 'boss') put(sh, strip, C(0.056 * w, 0.056 * w, 0.03), x, 0.3, 0);
-    put(sh, BOOT, B(0.105 * (big ? 1.2 : 1), 0.09, 0.25, 0.03), x, 0.045, -0.04);
+    put(th, joint, S(0.07 * w), x, 0.9, 0);
+    put(th, steel, C(0.03 * w, 0.04 * w, 0.4), x, 0.7, 0);
+    put(th, main, B(0.12 * w, 0.27, 0.13 * w, 0.03), x, 0.75, 0);
+    put(sh, joint, C(0.05 * w, 0.05 * w, 0.12 * w, 14), x, 0.49, 0, 0, 0, Math.PI / 2);
+    put(sh, steel, C(0.024 * w, 0.032 * w, 0.38), x, 0.28, 0);
+    // One bare shin tells that something is broken
+    if (s > 0 || big) put(sh, main, B(0.11 * w, 0.26, 0.11 * w, 0.03), x, 0.3, -0.008);
+    put(sh, joint, B(0.1 * w, 0.07, 0.23, 0.025), x, 0.035, -0.035);
     const ar: Bone = s < 0 ? 'armL' : 'armR';
     const fo: Bone = s < 0 ? 'foreL' : 'foreR';
     const ax = s * 0.215;
-    put(ar, cloth, S(0.085 * w, 1.05, 1, 1), ax, 1.42, 0);
-    put(ar, cloth, C(0.046 * w, 0.058 * w, 0.26), ax, 1.28, 0);
-    put(fo, flesh, C(0.03 * w, 0.045 * w, 0.24), ax, 1.03, 0);
-    put(fo, flesh, B(0.06 * w, 0.075, 0.045, 0.016), ax, 0.89, 0);
-    for (let i = -1; i <= 1; i++) put(fo, flesh, C(0.007, 0.012, 0.09, 6), ax + i * 0.022 * w, 0.825, -0.012, -0.3);
-    if (big) put(ar, { c: 0x5d6670, r: 0.5, m: 0.6 }, B(0.2, 0.16, 0.24, 0.03), ax + s * 0.05, 1.47, 0, 0, 0, s * -0.25);
+    put(ar, main, S(0.082 * w, 1.05, 1, 1), ax, 1.42, 0);
+    put(ar, steel, C(0.028 * w, 0.034 * w, 0.28), ax, 1.28, 0);
+    if (big) put(ar, main, B(0.21, 0.18, 0.25, 0.045), ax + s * 0.05, 1.47, 0, 0, 0, s * -0.25);
+    put(fo, joint, S(0.045 * w), ax, 1.145, 0);
+    put(fo, s > 0 ? main : steel, B(0.085 * w, 0.2, 0.085 * w, 0.022), ax, 1.03, 0);
+    put(fo, joint, B(0.07 * w, 0.06, 0.05, 0.014), ax, 0.895, 0);
+    for (let i = -1; i <= 1; i++) put(fo, steel, C(0.006, 0.013, 0.1, 6), ax + i * 0.024 * w, 0.82, -0.012, -0.3);
   }
-  put('hips', cloth, B(0.29 * w, 0.18, 0.2, 0.05), 0, 0.95, 0);
-  put('chest', cloth, B(0.33 * w, 0.44, 0.21 * (big ? 1.4 : 1), 0.07), 0, 1.265, 0);
-  put('chest', vest, B(0.345 * w, 0.36, 0.23 * (big ? 1.4 : 1), 0.05), 0, 1.28, 0);
-  put('chest', flesh, C(0.05, 0.055, 0.12), 0, 1.5, -0.02, 0.3);
-  put('chest', wound, B(0.12, 0.1, 0.03, 0.012), 0.06, 1.2, -0.112 * (big ? 1.4 : 1));
-  if (kind === 'walker' || kind === 'boss' || kind === 'brute') {
-    for (const y of [1.18, 1.36]) put('chest', strip, B(0.35 * w, 0.032, 0.236 * (big ? 1.4 : 1), 0.004), 0, y, 0);
+  const deep = big ? 1.4 : 1;
+  put('hips', joint, B(0.25 * w, 0.14, 0.17, 0.04), 0, 0.96, 0);
+  put('chest', steel, C(0.05 * w, 0.06 * w, 0.18), 0, 1.1, 0);
+  put('chest', main, B(0.36 * w, 0.34, 0.22 * deep, 0.07), 0, 1.31, 0);
+  put('chest', joint, B(0.22 * w, 0.16, 0.03, 0.012), 0, 1.3, -0.108 * deep);
+  put('chest', core, C(0.05 * w, 0.05 * w, 0.03, 18), 0, 1.3, -0.122 * deep, Math.PI / 2);
+  put('chest', joint, C(0.036, 0.045, 0.12), 0, 1.5, -0.01);
+  if (kind === 'runner') {
+    // Low wedge with a single bar of light
+    put('head', main, B(0.17, 0.16, 0.27, 0.05), 0, 1.65, -0.02, 0.12);
+    put('head', eye, B(0.13, 0.02, 0.02, 0.005), 0, 1.662, -0.156);
+    put('head', joint, B(0.04, 0.1, 0.2, 0.012), 0, 1.75, 0.04, 0.2);
+  } else if (kind === 'spitter') {
+    put('head', main, S(0.12, 1, 1.05, 1), 0, 1.65, 0);
+    put('head', eye, C(0.05, 0.05, 0.03, 18), 0, 1.67, -0.115, Math.PI / 2);
+    put('head', joint, C(0.03, 0.05, 0.1, 14), 0, 1.58, -0.13, Math.PI / 2);
+    put('chest', { ...core, glow: 0.8 }, C(0.09, 0.09, 0.34, 18), 0, 1.33, 0.17);
+    for (const y of [1.15, 1.51]) put('chest', joint, C(0.1, 0.1, 0.05, 18), 0, y, 0.17);
+  } else {
+    put('head', main, B(0.21, 0.24, 0.22, 0.06), 0, 1.655, 0);
+    put('head', joint, B(0.17, 0.1, 0.03, 0.02), 0, 1.665, -0.105);
+    for (const s of [-1, 1]) put('head', eye, C(0.02, 0.02, 0.02, 12), s * 0.042, 1.67, -0.12, Math.PI / 2);
+    put('head', joint, B(0.09, 0.02, 0.02, 0.004), 0, 1.585, -0.11);
   }
-  put('head', flesh, S(0.112, 0.94, 1.16, 1.02), 0, 1.65, -0.02);
-  put('head', flesh, B(0.11, 0.06, 0.1, 0.025), 0, 1.555, -0.055, 0.25);
-  put('head', wound, B(0.07, 0.022, 0.02, 0.004), 0, 1.588, -0.118);
-  for (const s of [-1, 1]) put('head', eye, S(0.0135), s * 0.04, 1.668, -0.123);
-  if (kind === 'walker' || kind === 'boss' || kind === 'brute') {
-    const h: Paint = kind === 'walker' ? { c: 0xf5f7f8, r: 0.4 } : { c: 0xffc21a, r: 0.4 };
-    put('head', h, new THREE.SphereGeometry(0.136, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.95, 1.14), 0, 1.695, 0);
-    put('head', h, C(0.158, 0.152, 0.014, 18), 0, 1.697, -0.012);
-  }
-  if (kind === 'runner') put('head', { c: 0x5a262c, r: 0.95 }, S(0.128, 1, 1.05, 1.02), 0, 1.68, 0.03);
-  if (kind === 'spitter') {
-    put('chest', { c: 0xa8d83a, r: 0.2, glow: 0.7, night: 1.2 }, S(0.12, 1.15, 0.9, 1), 0, 1.47, -0.09);
-    put('chest', { c: 0x9ac83a, r: 0.25, glow: 0.45, night: 0.9 }, S(0.15, 1, 1.1, 0.8), 0, 1.2, -0.09);
-  }
+  if (kind === 'walker') put('head', steel, C(0.006, 0.008, 0.16, 6), 0.08, 1.83, 0.03, 0, 0, -0.35);
+  if (kind === 'brute') put('head', joint, B(0.25, 0.05, 0.27, 0.02), 0, 1.775, 0);
   if (kind === 'bomber') {
     for (const x of [-0.1, 0.1]) {
-      put('chest', { c: 0xc23a1c, r: 0.45, m: 0.3 }, C(0.085, 0.085, 0.42, 16), x, 1.28, 0.19);
-      put('chest', { c: 0xff7a1c, glow: 3.5 }, C(0.087, 0.087, 0.03, 16), x, 1.36, 0.19);
+      put('chest', { c: 0xf5f7f8, r: 0.4 }, C(0.085, 0.085, 0.42, 16), x, 1.3, 0.19);
+      for (const y of [1.2, 1.4]) put('chest', eye, C(0.087, 0.087, 0.03, 16), x, y, 0.19);
     }
   }
   if (kind === 'boss') {
-    put('chest', { c: 0xff4b1f, glow: 2.6 }, S(0.075), 0, 1.31, -0.15);
-    put('chest', { c: 0x4a525a, r: 0.4, m: 0.7 }, B(0.3, 0.5, 0.14, 0.03), 0, 1.33, 0.2);
-    for (const s of [-1, 1]) put('chest', { c: 0xffd98a, glow: 5 }, C(0.045, 0.045, 0.06, 14), s * 0.17, 1.6, 0.14, Math.PI / 2);
+    put('chest', joint, B(0.32, 0.5, 0.14, 0.04), 0, 1.33, 0.2);
+    for (const s of [-1, 1]) put('chest', { c: 0xf2f8ff, glow: 5 }, C(0.045, 0.045, 0.06, 14), s * 0.17, 1.6, 0.14, Math.PI / 2);
+    for (const x of [-0.07, 0, 0.07]) put('head', eye, B(0.022, 0.08, 0.02, 0.005), x, 1.81, 0);
   }
 }
 
@@ -181,7 +195,7 @@ function rigGeometry(look: Look, team: number): THREE.BufferGeometry {
     k.geo(p, g, x, y, z, { rx, ry, rz });
   };
   if (look === 'rusher' || look === 'flanker' || look === 'anchor') human(put, look, team);
-  else undead(put, look);
+  else robot(put, look);
   const at: Record<'position' | 'normal' | 'color' | 'surf', number[]> = { position: [], normal: [], color: [], surf: [] };
   const idx: number[] = [];
   const wgt: number[] = [];
@@ -254,6 +268,10 @@ export class Fighter {
   private phase = Math.random() * 6;
   private k = { run: 0, sprint: 0, slide: 0, dive: 0, down: 0, crouch: 0, wall: 0, air: 0, ads: 0, crawl: 0 };
   private hipYaw = 0;
+  private lean = 0;
+  private land = 0;
+  private fallV = 0;
+  private lastYaw = 0;
   private recoil = 0;
   private flinch = 0;
   public dead = -1;
@@ -363,15 +381,29 @@ export class Fighter {
       }
     }
     this.hipYaw = damp(this.hipYaw, clamp(turn, -1.2, 1.2), 10, dt);
+    // Lean into turns and to the side of travel, and sink in after a landing
+    const spin = dt > 0 ? clamp(wrapAngle(a.yaw - this.lastYaw) / dt, -6, 6) : 0;
+    this.lastYaw = a.yaw;
+    const side = a.vx * Math.cos(a.yaw) - a.vz * Math.sin(a.yaw);
+    this.lean = damp(this.lean, clamp(spin * speed * 0.008 - side * 0.022, -0.26, 0.26), 8, dt);
+    if (a.grounded && this.fallV < -3) this.land = clamp(-this.fallV / 12, 0.25, 1);
+    this.fallV = a.grounded ? 0 : a.vy;
+    this.land = damp(this.land, 0, 7, dt);
     const ph = this.phase * back;
     const run = k.run * (1 - k.slide) * (1 - k.dive) * (1 - k.down) * (1 - k.air * 0.7) * (1 - k.crawl);
-    const low = Math.max(k.slide, k.crouch, k.down * 0.9);
-    const amp = Math.min(1, run) * (0.62 + k.sprint * 0.28);
+    const low = Math.max(k.slide, k.crouch, k.down * 0.9, this.land * 0.55);
+    const amp = Math.min(1, run) * (0.62 + k.sprint * 0.34);
     const sl = Math.sin(ph);
     const sr = Math.sin(ph + Math.PI);
     const hop = Math.abs(Math.cos(ph)) * 0.045 * run;
     b.hips.position.set(0, 0.94 - 0.42 * low - 0.03 * run + hop + 0.001, 0);
-    b.hips.rotation.set(-0.06 - 0.16 * k.sprint * run + k.slide * 0.5, this.hipYaw, k.wall * 0.35, 'YXZ');
+    // Hips turn with the leading leg, the shoulders answer the other way
+    b.hips.rotation.set(
+      -0.06 - 0.16 * k.sprint * run + k.slide * 0.5,
+      this.hipYaw + sl * 0.2 * run,
+      k.wall * 0.35 + this.lean + Math.cos(ph) * 0.05 * run,
+      'YXZ'
+    );
     const bend = (s: number, c: number) => Math.max(0, c) * 1.15 * amp + (1 - Math.min(1, run)) * 0.06 + Math.max(0, -s) * 0.15 * amp;
     b.thighL.rotation.x = sl * amp + low * 1.15 + k.air * 0.5 + 0.06;
     b.thighR.rotation.x = sr * amp + low * (1.15 - k.slide * 0.75) + k.air * 0.1 + 0.02;
@@ -430,12 +462,17 @@ export class Fighter {
         this.recoil * 0.05 +
         lie * 0.6 -
         this.k.slide * 0.25 +
-        this.k.down * 0.4,
-      -this.hipYaw + Math.sin(ph) * 0.1 * run,
-      -this.k.wall * 0.25,
+        this.k.down * 0.4 -
+        this.land * 0.3,
+      -this.hipYaw - Math.sin(ph) * (0.32 + this.k.sprint * 0.1) * run,
+      -this.k.wall * 0.25 - this.lean * 0.4 - Math.cos(ph) * 0.05 * run,
       'YXZ'
     );
-    b.head.rotation.set(pitch * 0.4 + lie * 0.55 + this.k.slide * 0.1, 0, 0);
+    b.head.rotation.set(
+      pitch * 0.4 + lie * 0.55 + this.k.slide * 0.1 - (a.reloading ? 0.22 : 0),
+      Math.sin(ph) * 0.12 * run,
+      -this.lean * 0.6
+    );
     const g = this.gun!;
     const p = this.held!.pistol;
     const reload = a.reloading ? Math.sin(performance.now() * 0.006) * 0.05 + 0.1 : 0;
@@ -483,13 +520,18 @@ export class Fighter {
     this.body.quaternion.setFromAxisAngle(axis.normalize(), e * 1.45);
     this.body.position.set(local.x * e * 0.5, Math.sin(t * Math.PI) * 0.16 + e * 0.13, local.z * e * 0.5);
     const b = this.bones;
+    // Knees give way first, then the arms are thrown out
+    const buckle = Math.sin(t * Math.PI);
+    b.hips.position.y = 0.94 - buckle * 0.22;
     b.armL.rotation.set(-0.5 - e * 1.4, 0, -e * 1.1);
     b.armR.rotation.set(-0.2 - e * 1.1, 0, e * 1.2);
     b.foreL.rotation.set(0.5, 0, 0);
     b.foreR.rotation.set(0.4, 0, 0);
-    b.thighL.rotation.x = e * 0.7;
-    b.shinL.rotation.x = -e * 1.1;
-    b.thighR.rotation.x = -e * 0.2;
+    b.thighL.rotation.x = e * 0.7 + buckle * 0.5;
+    b.shinL.rotation.x = -e * 1.1 - buckle * 0.7;
+    b.thighR.rotation.x = -e * 0.2 + buckle * 0.6;
+    b.shinR.rotation.x = -e * 0.35 - buckle * 0.9;
+    b.chest.rotation.x = -buckle * 0.35;
     b.head.rotation.x = e * 0.5;
     if (this.gun) {
       this.gun.rotation.z = e * 1.2;

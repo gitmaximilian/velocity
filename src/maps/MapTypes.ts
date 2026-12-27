@@ -44,11 +44,46 @@ export interface MapBlockDef {
   /** Built from pieces that can be shot out. */
   breakable?: 'glass' | 'panel' | 'crate';
   tint?: number;
+  /** Paints the block in a colour of the map. */
+  tone?: Tone;
+  /** Dark foot and bright coping in the given colour. */
+  trim?: Tone;
+  /** Marks the upper edges as a way up. */
+  ledge?: boolean;
 }
+
+/** Named colours. `main`, `deep` and `light` come from the accent of the map, `route` is always orange. */
+export type Tone = 'main' | 'deep' | 'light' | 'white' | 'grey' | 'dark' | 'steel' | 'route' | 'lamp';
+
+/**
+ * Visual detail without colliders. `yaw` is the direction a thing faces, with x to its right when seen from the front.
+ * `floor` lays it flat, its upper edge pointing away from `yaw`.
+ */
+export type DressDef = { x: number; y: number; z: number } & (
+  | { k: 'paint'; yaw: number; w: number; h: number; c: Tone; skew?: number; floor?: boolean }
+  /** Slanted bars side by side. */
+  | { k: 'stripes'; yaw: number; w: number; h: number; c: Tone; n: number; floor?: boolean }
+  /** Arrow heads that point to the right, or up with `up`. */
+  | { k: 'chevrons'; yaw: number; h: number; c: Tone; n: number; up?: boolean; floor?: boolean }
+  /** Long wall seen from the front, `y` is its foot: skirting, coping and thin uprights. */
+  | { k: 'wall'; yaw: number; w: number; h: number; c: Tone; every?: number; lamp?: boolean }
+  | { k: 'screen'; yaw: number; w: number; h: number; text: string; sub?: string; c?: Tone; legs?: number }
+  | { k: 'box'; w: number; h: number; d: number; c: Tone; bevel?: number }
+  | { k: 'pipe'; axis: 'x' | 'y' | 'z'; length: number; r: number; c: Tone }
+  /** Lattice girder of the lighting rig with spots below. */
+  | { k: 'truss'; axis: 'x' | 'z'; length: number; spots?: number }
+  | { k: 'planter'; axis: 'x' | 'z'; length: number }
+  /** Row of windows with deep reveals. */
+  | { k: 'windows'; yaw: number; w: number; h: number; n: number }
+  | { k: 'camera'; yaw: number }
+);
 
 export interface MapRampDef extends RampCollider {
   material: MaterialTag;
 }
+
+/** What a ramp needs to be drawn. */
+export type RouteRamp = Pick<RampCollider, 'minX' | 'maxX' | 'minZ' | 'maxZ' | 'yStart' | 'yEnd' | 'axis'>;
 
 export type MapPropDef =
   | {
@@ -230,6 +265,8 @@ export interface GraphicDef extends ParcoursNodeDef {
   bg?: string;
   floor?: boolean;
   lit?: boolean;
+  align?: 'left' | 'right';
+  slant?: boolean;
 }
 
 export interface MapDefinition {
@@ -248,6 +285,7 @@ export interface MapDefinition {
   ramps: MapRampDef[];
   props?: MapPropDef[];
   graphics?: GraphicDef[];
+  dress?: DressDef[];
   movers?: MoverDef[];
   jumpPads: JumpPad[];
   playerSpawns: SpawnPoint[];

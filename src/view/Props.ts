@@ -7,7 +7,7 @@ import { buildFuse, buildStations } from './Stations';
 
 const POWER_COLOR: Record<PowerupKind, number> = {
   max_ammo: 0x3fd07a,
-  nuke: 0xff4b1f,
+  nuke: 0xf01f45,
   double: 0xffc21a,
   instakill: 0xf5f7f8,
   repair: 0x4f9bff,
@@ -37,7 +37,7 @@ export class Props {
       color: 0x39434c,
       roughness: 0.45,
       metalness: 0.4,
-      emissive: 0xff4b1f,
+      emissive: 0xffc21a,
       emissiveIntensity: 0.25,
     });
     const goo = new THREE.MeshStandardMaterial({ color: 0xa8d83a, emissive: 0x8cd020, emissiveIntensity: 1.6, roughness: 0.2 });

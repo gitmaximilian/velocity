@@ -3,18 +3,18 @@ import { Baker, bevelBox, type Paint } from '../maps/Baker';
 import type { MapDefinition, ZombieStationKind } from '../maps/MapTypes';
 
 const COLOR: Record<ZombieStationKind, number> = {
-  overclock: 0xff4b1f,
+  overclock: 0xa86bff,
   ammo: 0xffc21a,
   arsenal: 0xf5f7f8,
   perk_plates: 0x4f7bff,
   perk_hands: 0x35c46a,
-  perk_tempo: 0xff8a2a,
+  perk_tempo: 0xffa8d0,
   perk_run: 0x39c5e0,
 };
-const BODY: Paint = { c: 0x323d47, r: 0.45, m: 0.3 };
-const DARK: Paint = { c: 0x161b20, r: 0.6 };
+const BODY: Paint = { c: 0xf1f4f5, r: 0.45 };
+const DARK: Paint = { c: 0x1d2731, r: 0.6 };
 const TRIM: Paint = { c: 0xb9c2c9, r: 0.3, m: 0.8 };
-const CRATE: Paint = { c: 0x4b5a3f, r: 0.75 };
+const CRATE: Paint = { c: 0xe6ebee, r: 0.6 };
 
 type Bar = [x: number, y: number, w: number, h: number, turn?: number];
 /** Signs drawn with bars, readable from across the yard. */
@@ -73,7 +73,7 @@ export function buildStations(def: MapDefinition): THREE.Group {
       if (s.kind === 'ammo' || s.kind === 'arsenal') {
         const w = s.kind === 'ammo' ? 1.3 : 1.9;
         b.box(CRATE, 0, 0.36, 0, w, 0.62, 0.72, { bevel: 0.03 });
-        b.box({ c: 0x3c4933, r: 0.8 }, 0, 0.7, -0.05, w + 0.04, 0.08, 0.78, { bevel: 0.02 });
+        b.box({ c: 0xf5f7f8, r: 0.6 }, 0, 0.7, -0.05, w + 0.04, 0.08, 0.78, { bevel: 0.02 });
         for (const x of [-1, 1]) {
           b.box(DARK, x * w * 0.36, 0.37, 0, 0.09, 0.66, 0.75, { bevel: 0.01 });
           b.box(TRIM, x * w * 0.36, 0.6, 0.38, 0.06, 0.12, 0.03, { bevel: 0.005 });
@@ -114,7 +114,7 @@ export function buildFuse(): THREE.Group {
   b.box(BODY, 0, 0.62, 0, 0.42, 1.16, 0.3, { bevel: 0.03 });
   b.box({ c: 0xffc21a, r: 0.5 }, 0, 1.0, 0.155, 0.32, 0.26, 0.02);
   b.box(DARK, 0, 0.6, 0.165, 0.12, 0.3, 0.05, { bevel: 0.01 });
-  b.box({ c: 0xff4b1f, glow: 2.5 }, 0, 0.7, 0.21, 0.06, 0.18, 0.06);
+  b.box({ c: 0xf01f45, glow: 2.5 }, 0, 0.7, 0.21, 0.06, 0.18, 0.06);
   b.box({ c: 0xffc21a, glow: 3 }, 0, 1.24, 0, 0.12, 0.08, 0.12);
   const g = new THREE.Group();
   b.flush(g, false, () => new THREE.MeshBasicMaterial());

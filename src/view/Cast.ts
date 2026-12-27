@@ -9,7 +9,7 @@ export interface Palette {
   foe: number;
 }
 export const PALETTES: Record<'default' | 'deuter' | 'protan' | 'tritan', Palette> = {
-  default: { ally: 0x2f5bff, foe: 0xff4b1f },
+  default: { ally: 0x2f5bff, foe: 0xf01f45 },
   deuter: { ally: 0x1e6fff, foe: 0xffb000 },
   protan: { ally: 0x2a7bff, foe: 0xffc21a },
   tritan: { ally: 0x00a8a0, foe: 0xff2f5a },

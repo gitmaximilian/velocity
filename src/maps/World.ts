@@ -1,7 +1,9 @@
 import { clamp } from '../core/Rng';
 import { CollisionWorld, type BoxCollider } from '../physics/CollisionWorld';
 import { ArenaKit } from './ArenaKit';
-import { FLARE, NULL_SINK, type GeoSink } from './Baker';
+import { accentOf } from './accents';
+import { NULL_SINK, type GeoSink } from './Baker';
+import { Dress, paintOf } from './Dress';
 import type { BarricadeDef, GateDef, MapDefinition, MoverDef } from './MapTypes';
 import { SURFACE_OF } from './Materials';
 import { UrbanKit } from './UrbanKit';
@@ -55,6 +57,8 @@ export class World {
     this.barricades = [];
     w.bounds = { ...def.bounds };
     w.killPlaneY = def.killPlaneY;
+    const accent = accentOf(def.id);
+    const dress = sink === NULL_SINK ? null : new Dress(sink, accent);
 
     for (const b of def.blocks) {
       if (b.breakable) {
@@ -66,9 +70,10 @@ export class World {
         const soft = b.collidable === false || b.material === 'grass' || b.material === 'snow';
         sink.box(b.material, b.x, b.y, b.z, b.w, b.h, b.d, {
           bevel: soft || thin < 0.16 ? 0 : Math.min(0.045, thin * 0.14),
-          tint: b.tint,
+          tint: b.tone ? paintOf(b.tone, accent).c : b.tint,
           shadow: !(b.collidable === false && b.h < 0.12),
         });
+        dress?.block(b);
       }
       if (b.collidable !== false) {
         w.addBox({
@@ -98,26 +103,16 @@ export class World {
       const c = Math.cos(a) * off;
       const x = r.axis === 'x';
       sink.box(r.material, cx + (x ? s : 0), cy - c, cz + (x ? 0 : s), x ? len : wide, 0.3, x ? wide : len, x ? { rz: a } : { rx: -a });
-      // Tread strips show the slope and give scale
-      const n = Math.floor(len / 0.9);
-      for (let i = 1; i < n; i++) {
-        const t = i / n - 0.5;
-        const px = cx + (x ? t * run : 0);
-        const pz = cz + (x ? 0 : t * run);
-        const py = cy + t * (r.yEnd - r.yStart) + 0.008;
-        sink.box(FLARE, px, py, pz, x ? 0.05 : wide - 0.3, 0.015, x ? wide - 0.3 : 0.05, {
-          ...(x ? { rz: a } : { rx: -a }),
-          shadow: false,
-        });
-      }
+      dress?.ramp(r);
     }
-    const kits = [new ArenaKit(sink, w), new UrbanKit(sink, w)];
+    const kits = [new ArenaKit(sink, w, accent), new UrbanKit(sink, w, accent)];
     for (const p of def.props ?? []) {
       if (p.kind === 'crates') this.crates(p);
       else if (!kits.some((k) => k.build(p))) throw new Error(`Unknown prop ${p.kind}`);
     }
     for (const p of def.jumpPads) w.addJumpPad(p);
     for (const g of def.graphics ?? []) sink.text({ ...g, color: g.color ?? '#f5f7f8' });
+    if (dress) for (const d of def.dress ?? []) dress.draw(d);
 
     for (const m of def.movers ?? []) {
       const box = w.addDynamic({
