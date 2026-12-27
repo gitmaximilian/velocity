@@ -1,13 +1,31 @@
 import * as THREE from 'three';
-import { clamp, damp, lerp } from '../core/Rng';
+import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
 import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
-import { buildArm } from './Arms';
+import { buildArm, buildItem } from './Arms';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 
-const HIP = new THREE.Vector3(0.118, -0.142, -0.33);
+/** The gun has its own, narrower lens, so it looks the same with every field of view. */
+const LENS = Math.tan((54 * Math.PI) / 360);
+const HIP = new THREE.Vector3(0.125, -0.135, -0.36);
+const HIP_PISTOL = new THREE.Vector3(0.1, -0.13, -0.44);
 const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a), 0, 1);
 const ease = (t: number) => t * t * (3 - 2 * t);
+
+/** Damped spring in small steps, so it stays calm at low frame rates. */
+class Spring {
+  x = 0;
+  v = 0;
+  to(target: number, stiff: number, damping: number, dt: number): number {
+    const n = Math.min(8, Math.ceil(dt * 160));
+    const h = Math.min(dt, 0.05) / Math.max(1, n);
+    for (let i = 0; i < n; i++) {
+      this.v += ((target - this.x) * stiff - this.v * damping) * h;
+      this.x += this.v * h;
+    }
+    return this.x;
+  }
+}
 
 /** The weapon in front of the camera: weight, recoil, and a reload you can read step by step. */
 export class ViewModel {
@@ -19,23 +37,35 @@ export class ViewModel {
   private laser: THREE.Mesh;
   private flash: THREE.Mesh;
   private flashT = 0;
+  private time = 0;
   private bob = 0;
-  private lag = new THREE.Vector2();
-  private kickZ = 0;
-  private kickR = 0;
-  private kickY = 0;
-  private kickVel = 0;
+  private lagX = new Spring();
+  private lagY = new Spring();
+  private kick = new Spring();
+  private rise = new Spring();
+  private side = new Spring();
+  private drop = new Spring();
+  private lean = new Spring();
+  private run = new Spring();
+  private tac = new Spring();
+  private aim = new Spring();
   private boltT = 0;
-  private pumpT = 0;
-  private land = 0;
-  private sprint = 0;
-  private slide = 0;
+  /** Seconds since the last shot, for pump and bolt action. */
+  private cycle = 9;
   private inspect = 0;
-  private melee = 0;
+  /** Quick actions of the left hand run from 1 to 0. */
+  private act: 'none' | 'swing' | 'throw' | 'stim' = 'none';
+  private actT = 0;
+  private items = new Map<ThrowId | 'stim', THREE.Group>();
+  private held: THREE.Group | null = null;
+  private seen = new WeakSet<WeaponSlot>();
+  /** First time in the hand: the charging handle is pulled. */
+  private first = 0;
   private tmp = new THREE.Vector3();
+  private inv = new THREE.Matrix4();
   public inertia = 0.4;
 
-  constructor(camera: THREE.Camera) {
+  constructor(private camera: THREE.PerspectiveCamera) {
     camera.add(this.root);
     this.root.add(this.pose);
     this.flash = new THREE.Mesh(
@@ -70,16 +100,29 @@ export class ViewModel {
     for (const a of [this.left, this.right]) if (a) disposeModel(a);
     const m = buildWeapon(slot.id, slot.stats.attachments, camo);
     this.model = m;
-    this.right = buildArm(1, new THREE.Vector3(0.17, -0.34, 0.4));
-    this.left = buildArm(-1, new THREE.Vector3(-0.15, -0.36, 0.42));
+    this.right = buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
+    this.left = m.pistol
+      ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
+      : buildArm(-1, new THREE.Vector3(-0.17, -0.27, 0.3), ...m.hold);
+    this.right.position.copy(m.grip);
     m.group.add(this.right, this.left, this.flash, this.laser);
+    this.held?.removeFromParent();
+    this.held = null;
+    this.act = 'none';
+    this.inspect = 0;
+    this.cycle = 9;
+    this.first = this.seen.has(slot) ? 0 : 1;
+    this.seen.add(slot);
     this.flash.position.copy(m.muzzle);
     this.laser.visible = !!m.laser;
     if (m.laser) this.laser.position.copy(m.laser);
     this.pose.add(m.group);
     this.inertia = slot.stats.base.inertia;
-    // Draw in front of the world without touching the picture's depth order inside the weapon
-    this.root.traverse((o) => {
+    this.inFront(this.root);
+  }
+  /** Draws in front of the world without touching the depth order inside the weapon. */
+  private inFront(root: THREE.Object3D): void {
+    root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.frustumCulled = false;
       o.castShadow = false;
@@ -94,29 +137,48 @@ export class ViewModel {
     this.flashT = 0.045;
     this.flash.rotation.z = Math.random() * 6;
     this.flash.scale.setScalar((big ? 1.5 : 1) * (0.8 + Math.random() * 0.5));
-    this.kickVel += 0.6 + recoilV * 46;
-    this.kickR += recoilV * 2.6;
-    this.kickY += recoilH * 2.4;
+    this.kick.v += 0.55 + Math.min(1.1, recoilV * 34);
+    this.rise.v += 0.5 + Math.min(2.6, recoilV * 90);
+    this.side.v += recoilH * 60;
     this.boltT = 1;
-    if (this.model?.pump) this.pumpT = 1;
+    this.cycle = 0;
+    this.inspect = 0;
+    this.first = 0;
   }
   onLand(k: number): void {
-    this.land = Math.min(0.06, this.land + k * 0.05);
+    this.drop.v = Math.min(0.9, this.drop.v + k * 0.8);
   }
   startInspect(): void {
     if (this.inspect <= 0) this.inspect = 1;
   }
   punch(): void {
-    this.melee = 1;
+    this.begin('swing', null);
   }
   swing(): void {
-    this.punch();
+    this.begin('swing', null);
   }
-  throwItem(_kind: ThrowId): void {
-    this.punch();
+  throwItem(kind: ThrowId): void {
+    this.begin('throw', kind);
   }
   stim(): void {
-    this.punch();
+    this.begin('stim', 'stim');
+  }
+  private begin(act: 'swing' | 'throw' | 'stim', item: ThrowId | 'stim' | null): void {
+    this.act = act;
+    this.actT = 1;
+    this.inspect = 0;
+    this.held?.removeFromParent();
+    this.held = null;
+    if (!item || !this.left) return;
+    let o = this.items.get(item);
+    if (!o) {
+      this.items.set(item, (o = buildItem(item)));
+      this.inFront(o);
+    }
+    this.held = o;
+    this.left.add(o);
+    o.position.set(0, this.model?.pistol ? 0.004 : -0.004, -0.004);
+    o.visible = true;
   }
 
   update(
@@ -127,111 +189,262 @@ export class ViewModel {
     const m = this.model;
     if (!m) return;
     this.root.visible = !p.hidden && !w.scoped;
-    const ads = ease(w.ads);
-    const heavy = 0.5 + this.inertia;
-    const moving = p.grounded ? clamp(p.speed / 8.8, 0, 1.3) : 0;
-    this.bob += dt * (6 + p.speed * 0.95) * (moving > 0.05 ? 1 : 0.15);
-    this.sprint = damp(
-      this.sprint,
-      (p.stance === 'sprint' || p.stance === 'tac_sprint') && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1
-        ? p.stance === 'tac_sprint'
-          ? 1.25
-          : 1
-        : 0,
-      11 - this.inertia * 4,
-      dt
-    );
-    this.slide = damp(this.slide, p.stance === 'slide' || p.stance === 'dive' ? 1 : p.stance === 'wallrun' ? -0.7 : 0, 12, dt);
-    this.land = damp(this.land, 0, 9, dt);
-    this.inspect = Math.max(0, this.inspect - dt / 2.6);
-    this.melee = Math.max(0, this.melee - dt / 0.32);
-    // Heavy guns trail behind the view
-    const k = 0.00034 * heavy * p.calm;
-    this.lag.x = damp(clamp(this.lag.x + p.lookX * k, -0.05, 0.05), 0, 13 - this.inertia * 6, dt);
-    this.lag.y = damp(clamp(this.lag.y + p.lookY * k, -0.05, 0.05), 0, 13 - this.inertia * 6, dt);
-    // Recoil as a damped spring
-    this.kickVel += (-190 * this.kickZ - 19 * this.kickVel) * dt;
-    this.kickZ = Math.max(-0.02, this.kickZ + this.kickVel * dt);
-    this.kickR = damp(this.kickR, 0, 13, dt);
-    this.kickY = damp(this.kickY, 0, 13, dt);
+    const s = Math.tan((this.camera.fov * Math.PI) / 360) / LENS;
+    this.root.scale.set(s, s, 1);
+    this.time += dt;
+    this.cycle += dt;
+    const slow = this.inertia;
+    const goal = ease(w.ads);
+    // A little overshoot when the gun comes up, exact as soon as it rests
+    const ads = this.aim.to(goal, 900 - slow * 350, 44 - slow * 10, dt);
+    const a = clamp(ads, 0, 1);
+    const free = !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none';
+    const running = free && (p.stance === 'sprint' || p.stance === 'tac_sprint');
+    const run = this.run.to(running && p.stance === 'sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
+    const tac = this.tac.to(running && p.stance === 'tac_sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
+    const lean = this.lean.to(p.stance === 'slide' || p.stance === 'dive' ? 1 : p.stance === 'wallrun' ? -0.7 : 0, 130, 17, dt);
+    const drop = this.drop.to(clamp(p.vy * 0.0022, -0.02, 0.02), 170, 17, dt);
+    const push = 0.00036 * (0.5 + slow) * p.calm;
+    const lx = this.lagX.to(clamp(p.lookX * push * 9, -0.055, 0.055), 150 - slow * 70, 17 - slow * 5, dt);
+    const ly = this.lagY.to(clamp(p.lookY * push * 9, -0.055, 0.055), 150 - slow * 70, 17 - slow * 5, dt);
+    const kick = this.kick.to(0, 420, 27, dt);
+    const rise = this.rise.to(0, 330, 25, dt);
+    const side = this.side.to(0, 330, 25, dt);
+    if (!running && this.inspect > 0 && (w.reloading || w.ads > 0.1)) this.inspect = 0;
+    this.inspect = Math.max(0, this.inspect - dt / 2.8);
 
-    const amp = moving * lerp(1, 0.12, ads) * p.calm;
+    const moving = p.grounded ? clamp(p.speed / 8.8, 0, 1.3) : 0;
+    this.bob += dt * (5.6 + p.speed * 0.95) * (moving > 0.05 ? 1 : 0);
+    const amp = moving * lerp(1, 0.1, a) * p.calm * (1 + run * 0.7 + tac * 0.7);
     const bx = Math.sin(this.bob) * 0.0085 * amp;
-    const by = -Math.abs(Math.cos(this.bob)) * 0.0095 * amp;
-    const breathe = Math.sin(performance.now() * 0.0014) * 0.0012 * (1 - ads * 0.7);
-    const rel = Math.max(0.135, 0.182 - (m.sightZ + 0.02) * 0.4);
-    const aim = this.tmp.set(0, -m.sightY, -rel - m.sightZ);
+    const by = -Math.abs(Math.cos(this.bob)) * 0.009 * amp;
+    const breath = Math.sin(this.time * 1.5) * 0.0014 * (1 - a * 0.8) * p.calm;
+    const steady = lerp(1, 0.25, a);
+    const eye = m.pistol ? 0.34 : 0.17;
     const r = this.pose.position;
-    r.lerpVectors(HIP, aim, ads);
-    r.x += bx + this.lag.x * lerp(1, 0.35, ads) - this.sprint * 0.015;
-    r.y += by + breathe - this.lag.y * lerp(1, 0.35, ads) - this.land - this.sprint * 0.035 + clamp(p.vy * -0.0016, -0.02, 0.02);
-    r.z += this.kickZ * lerp(0.075, 0.05, ads) + this.sprint * 0.03;
+    r.lerpVectors(m.pistol ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
     const down = 1 - ease(w.raise);
-    r.y -= down * 0.22;
+    r.x += bx + lx * steady + run * -0.03 + tac * 0.01;
+    r.y += by + breath - ly * steady - drop * lerp(1, 0.4, a) - run * 0.035 - tac * 0.055 - down * 0.24;
+    r.z += kick * lerp(1, 0.6, a) + run * 0.03 + tac * 0.06;
     const e = this.pose.rotation;
     e.order = 'YXZ';
-    e.x = this.kickR * lerp(1, 0.22, ads) - down * 0.9 - this.sprint * 0.3 + this.lag.y * 0.9;
-    e.y = -this.kickY * lerp(1, 0.2, ads) + this.lag.x * 1.8 + this.sprint * 0.62;
-    e.z = this.lag.x * -1.4 + this.slide * 0.34 * (1 - ads) + this.sprint * 0.12 + bx * 3;
+    e.x = rise * lerp(1, 0.16, a) - down * 0.8 - run * 0.24 + tac * 0.95 + ly * 1.2 * steady + breath * 2;
+    e.y = -side * lerp(1, 0.16, a) + lx * 2 * steady + run * 0.68 + tac * 0.22 + 0.035 * (1 - a);
+    e.z = lx * -1.6 * steady + lean * 0.36 * (1 - a) + run * 0.16 - tac * 0.2 + bx * 3;
 
     this.animateParts(dt, w, m);
     if (this.inspect > 0) {
-      const t = Math.sin(this.inspect * Math.PI);
-      e.y += t * 0.9;
-      e.z += Math.sin(this.inspect * Math.PI * 2) * 0.35;
-      r.y += t * 0.03;
-    }
-    if (this.melee > 0) {
-      const t = Math.sin(this.melee * Math.PI);
-      r.z -= t * 0.16;
-      e.z -= t * 0.7;
+      // Left side first, then the right one
+      const t = 1 - this.inspect;
+      const one = ease(seg(t, 0, 0.16)) * (1 - ease(seg(t, 0.42, 0.58)));
+      const two = ease(seg(t, 0.42, 0.58)) * (1 - ease(seg(t, 0.86, 1)));
+      e.y += one * -0.85 + two * 0.95;
+      e.x += one * 0.16 + two * 0.12;
+      e.z += one * -0.4 + two * 0.6;
+      r.x += one * -0.09 - two * 0.03;
+      r.y += (one + two) * 0.045;
+      r.z -= (one + two) * 0.04;
     }
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !w.stats.suppressed;
   }
 
   private animateParts(dt: number, w: WeaponSystem, m: WeaponModel): void {
-    this.boltT = Math.max(0, this.boltT - dt / 0.07);
-    this.pumpT = Math.max(0, this.pumpT - dt / 0.42);
-    m.bolt.position.z = Math.sin(this.boltT * Math.PI) * 0.03;
-    const e = this.pose.rotation;
-    const r = this.pose.position;
     const hand = this.left!;
-    hand.position.copy(m.fore);
-    hand.rotation.set(0, 0, 0);
+    const right = this.right!;
+    this.boltT = Math.max(0, this.boltT - dt / 0.075);
+    this.first = Math.max(0, this.first - dt / 0.75);
     m.mag.position.set(0, 0, 0);
     m.mag.rotation.set(0, 0, 0);
     m.mag.visible = true;
-    if (m.pump) {
-      const t = Math.sin(clamp(this.pumpT * 1.5, 0, 1) * Math.PI) * 0.075;
-      m.pump.position.z = t;
-      hand.position.z += t;
-      e.x += t * 0.9;
+    m.bolt.position.set(0, 0, 0);
+    m.bolt.rotation.set(0, 0, 0);
+    if (m.pump) m.pump.position.z = 0;
+    if (m.swing) turnAt(m.swing, m.hinge, 0, 0);
+    right.position.copy(m.grip);
+    right.rotation.set(0, 0, 0);
+    if (m.pistol) {
+      hand.position.set(-0.004, m.grip.y - 0.034, m.grip.z - 0.006);
+      hand.rotation.set(0.5, -0.25, -0.75);
+    } else {
+      hand.position.copy(m.fore);
+      hand.rotation.set(0, 0, 0);
     }
-    if (!w.reloading) return;
+
+    // The bolt stays open on an empty magazine
+    const open = w.slot.mag === 0 && m.kind !== 'bolt' && m.kind !== 'pump' && m.kind !== 'belt';
+    m.bolt.position.z = m.throw * (open ? 1 : Math.sin(this.boltT * Math.PI));
+    if (!w.reloading) {
+      if (m.kind === 'pump') this.pumpAction(m, hand, seg(this.cycle, 0.13, 0.56));
+      if (m.kind === 'bolt') this.boltAction(m, right, seg(this.cycle, 0.14, 0.82));
+      if (this.first > 0 && w.raise > 0.5 && m.kind !== 'cylinder' && m.kind !== 'break')
+        this.charge(m, hand, right, seg(1 - this.first, 0.35, 0.95));
+    } else this.reload(w, m, hand, right);
+    if (this.act !== 'none') this.action(dt, m, hand);
+  }
+
+  private pumpAction(m: WeaponModel, hand: THREE.Group, t: number): void {
+    if (t <= 0 || t >= 1 || !m.pump) return;
+    const k = Math.sin(t * Math.PI);
+    m.pump.position.z = k * 0.085;
+    m.bolt.position.z = k * m.throw;
+    hand.position.z += k * 0.085;
+    this.pose.rotation.x += k * 0.07;
+    this.pose.rotation.z += k * 0.06;
+  }
+  private boltAction(m: WeaponModel, right: THREE.Group, t: number): void {
+    if (t <= 0 || t >= 1) return;
+    const lift = ease(seg(t, 0.15, 0.3)) * (1 - ease(seg(t, 0.72, 0.86)));
+    const back = ease(seg(t, 0.3, 0.48)) * (1 - ease(seg(t, 0.52, 0.72)));
+    turnAt(m.bolt, this.tmp.set(0, 0.043, 0), 0, lift * 0.95);
+    m.bolt.position.z = back * 0.075;
+    const reach = ease(seg(t, 0, 0.15)) * (1 - ease(seg(t, 0.86, 1)));
+    right.position.x += reach * 0.036;
+    right.position.y += reach * (0.075 + lift * 0.03);
+    right.position.z += reach * (0.03 + back * 0.07);
+    this.pose.rotation.z += reach * 0.14;
+    this.pose.rotation.x += back * 0.05;
+  }
+  /** Hand to the handle, back, let go. */
+  private charge(m: WeaponModel, hand: THREE.Group, right: THREE.Group, t: number): void {
+    if (t <= 0 || t >= 1) return;
+    if (m.kind === 'pump') return this.pumpAction(m, hand, t);
+    if (m.kind === 'bolt') return this.boltAction(m, right, t);
+    const near = ease(seg(t, 0, 0.35)) * (1 - ease(seg(t, 0.72, 1)));
+    const pull = ease(seg(t, 0.38, 0.6)) * (1 - seg(t, 0.62, 0.68));
+    m.bolt.position.z = pull * Math.max(0.03, m.throw);
+    hand.position.lerp(this.tmp.set(-0.035, m.sightY - 0.03, m.pistol ? 0.03 : 0.02), near);
+    hand.position.z += pull * 0.04;
+    this.pose.rotation.z += near * -0.16;
+    this.pose.rotation.x += near * 0.08 - pull * 0.05;
+  }
+
+  /** Same steps as `RELOAD_STAGES`: out .22, in .55, seat .72, bolt .88. */
+  private reload(w: WeaponSystem, m: WeaponModel, hand: THREE.Group, right: THREE.Group): void {
     const t = w.reloadProgress;
-    // Tilt in, swap the magazine, slap it home, run the bolt
-    const tilt = ease(seg(t, 0, 0.14)) * (1 - ease(seg(t, 0.8, 1)));
-    e.z += tilt * 0.42;
-    e.x += tilt * 0.22;
-    r.y += tilt * 0.02;
-    const out = ease(seg(t, 0.12, 0.3));
-    const back = ease(seg(t, 0.42, 0.7));
-    const drop = out * (1 - back);
-    const belt = ease(seg(t, 0.2, 0.36)) * (1 - ease(seg(t, 0.36, 0.56)));
-    m.mag.position.set(-drop * 0.03, -drop * 0.2 - belt * 0.12, drop * 0.05);
-    m.mag.rotation.x = drop * 0.5;
-    m.mag.visible = drop < 0.96;
-    const grab = ease(seg(t, 0.02, 0.13)) * (1 - ease(seg(t, 0.78, 0.94)));
-    hand.position.lerp(this.tmp.copy(m.magAt).add(m.mag.position), grab);
-    hand.rotation.x = grab * 0.9;
-    r.y += Math.sin(seg(t, 0.68, 0.78) * Math.PI) * 0.012;
-    if (w.reloadEmpty) {
-      const b = seg(t, 0.82, 0.93);
-      m.bolt.position.z = Math.sin(b * Math.PI) * 0.04;
-      e.y += Math.sin(b * Math.PI) * -0.1;
-      if (m.pump) m.pump.position.z = Math.sin(b * Math.PI) * 0.075;
+    const e = this.pose.rotation;
+    const r = this.pose.position;
+    const hold = ease(seg(t, 0, 0.13)) * (1 - ease(seg(t, 0.84, 1)));
+    const thump = Math.sin(seg(t, 0.68, 0.79) * Math.PI);
+    if (m.kind === 'pump') {
+      // Four shells, one after the other
+      e.z += hold * -0.5;
+      e.x += hold * 0.2;
+      r.y += hold * 0.03;
+      const n = seg(t, 0.12, 0.78) * 4;
+      const k = n < 4 ? Math.sin((n % 1) * Math.PI) : 1;
+      const near = ease(seg(t, 0.02, 0.12)) * (1 - ease(seg(t, 0.78, 0.86)));
+      hand.position.lerp(this.tmp.set(-0.012, -0.035 - (1 - k) * 0.11, -0.05 + (1 - k) * 0.05), near);
+      hand.rotation.x = near * 0.5;
+      r.z -= k * near * 0.006;
+      if (w.reloadEmpty) this.pumpAction(m, hand, seg(t, 0.86, 0.98));
+      return;
     }
+    if (m.kind === 'break' || m.kind === 'cylinder') {
+      const gap = ease(seg(t, 0.08, 0.2)) * (1 - ease(seg(t, 0.74, 0.86)));
+      const out = ease(seg(t, 0.22, 0.34));
+      const back = ease(seg(t, 0.5, 0.7));
+      const away = out * (1 - back);
+      const tip = m.kind === 'break';
+      e.x += hold * (tip ? 0.3 : 0.45 - away * 0.2);
+      e.z += hold * (tip ? -0.12 : 0.35);
+      r.y += hold * 0.03;
+      if (m.swing) turnAt(m.swing, m.hinge, gap * -0.72, 0);
+      turnAt(m.mag, m.hinge, tip ? gap * -0.72 : 0, tip ? 0 : gap * 1.5);
+      m.mag.position.z += away * 0.14;
+      m.mag.position.y += away * (tip ? 0.05 : 0);
+      if (tip) m.mag.visible = away < 0.95;
+      const near = ease(seg(t, 0.2, 0.34)) * (1 - ease(seg(t, 0.72, 0.86)));
+      hand.position.lerp(this.tmp.set(-0.045, m.magAt.y - away * 0.12, m.magAt.z + 0.05), near);
+      e.x -= Math.sin(seg(t, 0.8, 0.9) * Math.PI) * 0.1;
+      return;
+    }
+    const bull = m.kind === 'bullpup';
+    const belt = m.kind === 'belt';
+    const from = belt ? 0.24 : 0.12;
+    const out = ease(seg(t, from, from + 0.18));
+    const back = ease(seg(t, 0.46, 0.7));
+    const drop = out * (1 - back);
+    e.z += hold * (bull ? 0.62 : m.pistol ? 0.3 : belt ? 0.22 : 0.42);
+    e.x += hold * (m.pistol ? 0.36 : bull ? 0.34 : 0.2);
+    e.y += hold * (bull ? 0.3 : m.pistol ? 0.16 : 0);
+    r.y += hold * (m.pistol ? 0.05 : 0.02) + thump * 0.012;
+    e.x += thump * 0.035;
+    // An empty magazine falls, a half full one goes back to the belt
+    const gone = w.reloadEmpty && !belt && t < 0.46;
+    m.mag.position.set(gone ? 0 : drop * -0.05, drop * (gone ? -0.34 : -0.24), drop * 0.06);
+    m.mag.rotation.x = drop * (gone ? 0.15 : 0.45);
+    m.mag.visible = drop < 0.97;
+    if (m.swing) {
+      const lid = ease(seg(t, 0.1, 0.22)) * (1 - ease(seg(t, 0.76, 0.86)));
+      turnAt(m.swing, m.hinge, lid * -1.1, 0);
+    }
+    const grab = ease(seg(t, 0.02, 0.12)) * (1 - ease(seg(t, 0.76, 0.88)));
+    this.tmp.copy(m.magAt).add(m.mag.position);
+    if (gone) this.tmp.y = m.magAt.y - 0.06 - out * 0.2;
+    if (belt && t < 0.24) this.tmp.set(-0.04, m.sightY - 0.02, m.hinge.z + 0.12);
+    this.tmp.y -= 0.01;
+    hand.position.lerp(this.tmp, grab);
+    if (!m.pistol) hand.rotation.x = grab * 0.7;
+    if (!w.reloadEmpty) return;
+    if (m.kind === 'bolt') {
+      this.boltAction(m, right, 0.3 + seg(t, 0.1, 0.2) * 0.2 + seg(t, 0.86, 0.98) * 0.5);
+      return;
+    }
+    // Slide or bolt snaps forward
+    m.bolt.position.z = m.throw * (1 - seg(t, 0.86, 0.885));
+    const snap = Math.sin(seg(t, 0.8, 0.94) * Math.PI);
+    e.y -= snap * 0.09;
+    e.z -= snap * 0.08;
+  }
+
+  private action(dt: number, m: WeaponModel, hand: THREE.Group): void {
+    this.actT = Math.max(0, this.actT - dt / (this.act === 'swing' ? 0.35 : this.act === 'throw' ? 0.45 : 0.6));
+    const t = 1 - this.actT;
+    const e = this.pose.rotation;
+    const r = this.pose.position;
+    if (this.act === 'swing') {
+      // Short wind up, hard hit, soft way back
+      const wind = Math.sin(seg(t, 0, 0.3) * Math.PI);
+      const hit = ease(seg(t, 0.16, 0.42)) * (1 - ease(seg(t, 0.52, 1)));
+      e.y += hit * 1.05 - wind * 0.25;
+      e.z += hit * 0.75;
+      e.x += wind * 0.16 - hit * 0.12;
+      r.x -= hit * 0.15;
+      r.y += hit * 0.05;
+      r.z += wind * 0.05 - hit * 0.16;
+    } else if (this.act === 'throw') {
+      const low = ease(seg(t, 0, 0.25)) * (1 - ease(seg(t, 0.72, 1)));
+      const go = ease(seg(t, 0.32, 0.56));
+      e.z -= low * 0.3;
+      e.x -= low * 0.18;
+      r.x += low * 0.05;
+      r.y -= low * 0.05;
+      this.place(hand, -0.13 + go * 0.12, 0.01 + Math.sin(go * Math.PI) * 0.07, -0.3 - go * 0.26, low);
+      hand.rotation.x = low * (0.9 - go * 1.7);
+      if (this.held) this.held.visible = t < 0.5;
+    } else {
+      const low = ease(seg(t, 0, 0.25)) * (1 - ease(seg(t, 0.78, 1)));
+      const stab = ease(seg(t, 0.3, 0.42)) * (1 - ease(seg(t, 0.66, 0.78)));
+      e.z -= low * 0.5;
+      e.y += low * 0.35;
+      r.x += low * 0.02;
+      r.y -= low * 0.03;
+      this.place(hand, -0.06 + stab * 0.1, 0.0 - stab * 0.07, -0.32 + stab * 0.05, low);
+      hand.rotation.z = low * -0.5;
+      if (this.held) this.held.visible = t > 0.08 && t < 0.9;
+    }
+    if (this.actT > 0) return;
+    this.act = 'none';
+    this.held?.removeFromParent();
+    this.held = null;
+  }
+  /** Moves the hand towards a point given in front of the eye. */
+  private place(hand: THREE.Group, x: number, y: number, z: number, k: number): void {
+    this.pose.updateMatrix();
+    this.inv.copy(this.pose.matrix).invert();
+    hand.position.lerp(this.tmp.set(x, y, z).applyMatrix4(this.inv), k);
   }
 
   /** World position of the muzzle, for tracers and light. */
@@ -242,6 +455,12 @@ export class ViewModel {
   ejectPort(out: THREE.Vector3): THREE.Vector3 {
     return this.model ? this.model.group.localToWorld(out.copy(this.model.eject)) : this.root.getWorldPosition(out);
   }
+}
+
+/** Turns a part around an axis that is not its origin. */
+function turnAt(o: THREE.Object3D, c: THREE.Vector3, rx: number, rz: number): void {
+  o.rotation.set(rx, 0, rz);
+  o.position.copy(c).negate().applyEuler(o.rotation).add(c);
 }
 
 function flashGeometry(): THREE.BufferGeometry {
