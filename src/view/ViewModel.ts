@@ -254,7 +254,8 @@ export class ViewModel {
     const hand = this.left!;
     const right = this.right!;
     this.boltT = Math.max(0, this.boltT - dt / 0.075);
-    this.first = Math.max(0, this.first - dt / 0.75);
+    // Aiming skips the rest of the first raise, the sight has to be true
+    this.first = w.ads > 0 ? 0 : Math.max(0, this.first - dt / 0.75);
     m.mag.position.set(0, 0, 0);
     m.mag.rotation.set(0, 0, 0);
     m.mag.visible = true;
