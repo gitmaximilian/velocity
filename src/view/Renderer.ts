@@ -1,0 +1,282 @@
+import * as THREE from 'three';
+import type { Quality } from '../core/Storage';
+import type { LightPreset } from './Sky';
+
+interface Tier {
+  scale: number;
+  samples: number;
+  ao: boolean;
+  bloom: boolean;
+  shadow: number;
+  span: number;
+  hiRes: boolean;
+}
+export const TIERS: Record<Exclude<Quality, 'auto'>, Tier> = {
+  low: { scale: 0.75, samples: 0, ao: false, bloom: false, shadow: 1024, span: 24, hiRes: false },
+  medium: { scale: 1, samples: 2, ao: false, bloom: true, shadow: 2048, span: 32, hiRes: true },
+  high: { scale: 1.25, samples: 4, ao: true, bloom: true, shadow: 2048, span: 34, hiRes: true },
+  ultra: { scale: 2, samples: 4, ao: true, bloom: true, shadow: 4096, span: 42, hiRes: true },
+};
+
+const QUAD = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+/** The weapon is drawn into this slice of the depth range. */
+const NEAR_SLICE = '0.0605';
+
+const AO = `
+varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 inv; uniform mat4 proj; uniform vec2 px;
+vec3 at(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = inv * vec4(vec3(uv, d) * 2. - 1., 1.); return p.xyz / p.w; }
+float hash(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+void main(){
+  float d0 = texture2D(tDepth, vUv).x;
+  if (d0 < ${NEAR_SLICE} || d0 > .99995) { gl_FragColor = vec4(1.); return; }
+  vec3 p = at(vUv);
+  vec3 r = at(vUv + vec2(px.x, 0.)) - p, l = p - at(vUv - vec2(px.x, 0.));
+  vec3 u = at(vUv + vec2(0., px.y)) - p, b = p - at(vUv - vec2(0., px.y));
+  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
+  float a0 = hash(gl_FragCoord.xy) * 6.2832, o = 0.;
+  float rad = 1.1;
+  for (int i = 0; i < 12; i++) {
+    float k = (float(i) + .5) / 12.;
+    float a = a0 + float(i) * 2.39996;
+    vec2 off = vec2(cos(a), sin(a)) * rad * k * proj[1][1] / -p.z * .5;
+    off.x *= px.x / px.y;
+    vec2 q = vUv + off;
+    float dq = texture2D(tDepth, q).x;
+    if (dq < ${NEAR_SLICE}) continue;
+    vec3 v = at(q) - p;
+    float vv = dot(v, v);
+    o += max(0., dot(v, n) / sqrt(vv + 1e-4) - .12) * smoothstep(rad * rad, 0., vv);
+  }
+  gl_FragColor = vec4(clamp(1. - o / 12. * 2.6, 0., 1.));
+}`;
+const BLUR = `
+varying vec2 vUv; uniform sampler2D tAo; uniform sampler2D tDepth; uniform vec2 px; uniform vec2 nf;
+float lin(float d){ return nf.x * nf.y / (nf.y - d * (nf.y - nf.x)); }
+void main(){
+  float z = lin(texture2D(tDepth, vUv).x), s = 0., w = 0.;
+  for (int x = -2; x <= 1; x++) for (int y = -2; y <= 1; y++) {
+    vec2 q = vUv + (vec2(float(x), float(y)) + .5) * px;
+    float k = exp(-abs(lin(texture2D(tDepth, q).x) - z) * 3.) + 1e-4;
+    s += texture2D(tAo, q).x * k; w += k;
+  }
+  gl_FragColor = vec4(s / w);
+}`;
+const DOWN = `
+varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first;
+vec3 s(vec2 o){ vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(24.)); if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1., 2.2, l); } return c; }
+void main(){ vec3 c = s(vec2(0.)) * 4. + s(vec2(-1., -1.)) + s(vec2(1., -1.)) + s(vec2(-1., 1.)) + s(vec2(1., 1.)); gl_FragColor = vec4(c / 8., 1.); }`;
+const UP = `
+varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
+void main(){ vec3 c = vec3(0.);
+  c += texture2D(t, vUv + vec2(-2., 0.) * px).rgb + texture2D(t, vUv + vec2(2., 0.) * px).rgb + texture2D(t, vUv + vec2(0., 2.) * px).rgb + texture2D(t, vUv + vec2(0., -2.) * px).rgb;
+  c += 2. * (texture2D(t, vUv + vec2(-1., 1.) * px).rgb + texture2D(t, vUv + vec2(1., 1.) * px).rgb + texture2D(t, vUv + vec2(-1., -1.) * px).rgb + texture2D(t, vUv + vec2(1., -1.) * px).rgb);
+  gl_FragColor = vec4(c / 12., 1.); }`;
+const FINAL = `
+varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tAo; uniform sampler2D tBloom;
+uniform float ao, bloom, exposure, hurt, grey, scope, speed, aspect; uniform vec3 shadowTint, lightTint; uniform vec2 px;
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec2 c = vUv - .5;
+  float r2 = dot(c, c);
+  vec3 col;
+  float ca = (speed * .0035 + hurt * .004) * r2 * 4.;
+  if (ca > .0002) col = vec3(texture2D(tScene, vUv + c * ca).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv - c * ca).b);
+  else col = texture2D(tScene, vUv).rgb;
+  // Light sharpening gives textures bite without halos on bright edges
+  vec3 n = texture2D(tScene, vUv + vec2(px.x, 0.)).rgb + texture2D(tScene, vUv - vec2(px.x, 0.)).rgb + texture2D(tScene, vUv + vec2(0., px.y)).rgb + texture2D(tScene, vUv - vec2(0., px.y)).rgb;
+  vec3 diff = col - n * .25;
+  col = max(vec3(0.), col + clamp(diff, -.06, .06) * .55);
+  if (ao > 0.) col *= mix(1., texture2D(tAo, vUv).x, ao);
+  if (bloom > 0.) col += texture2D(tBloom, vUv).rgb * bloom;
+  col = aces(col * exposure * .82);
+  float l = dot(col, vec3(.2126, .7152, .0722));
+  col *= mix(shadowTint, lightTint, smoothstep(0., .8, l));
+  col = mix(vec3(l), col, 1.1 - grey);
+  col = mix(col, col * col * (3. - 2. * col), .28);
+  col *= 1. - r2 * (.34 + grey * .5);
+  col = mix(col, vec3(.72, .06, .02), hurt * smoothstep(.12, .6, r2) * .55);
+  if (scope > 0.) { float d = length(c * vec2(aspect, 1.)); col *= mix(1., smoothstep(.462, .445, d), scope); }
+  col = clamp(col, 0., 1.);
+  col = mix(col * 12.92, 1.055 * pow(col, vec3(1. / 2.4)) - .055, step(.0031308, col));
+  gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 255., 1.);
+}`;
+
+const LEVELS = 5;
+
+/** Draws the scene once in high range, then occlusion, glow and the final grade. */
+export class Renderer {
+  public readonly gl: THREE.WebGLRenderer;
+  public tier: Tier = TIERS.high;
+  public level: Exclude<Quality, 'auto'> = 'high';
+  public scale = 1;
+  public dynamic = true;
+  public fx = { hurt: 0, grey: 0, scope: 0, speed: 0 };
+  public stats = { calls: 0, tris: 0, fps: 60, ms: 16 };
+  private target!: THREE.WebGLRenderTarget;
+  private ao!: THREE.WebGLRenderTarget;
+  private ao2!: THREE.WebGLRenderTarget;
+  private mips: THREE.WebGLRenderTarget[] = [];
+  private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  private quadScene = new THREE.Scene();
+  private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private mAo = this.mat(AO, { tDepth: null, inv: new THREE.Matrix4(), proj: new THREE.Matrix4(), px: new THREE.Vector2() });
+  private mBlur = this.mat(BLUR, { tAo: null, tDepth: null, px: new THREE.Vector2(), nf: new THREE.Vector2() });
+  private mDown = this.mat(DOWN, { t: null, px: new THREE.Vector2(), first: 0 });
+  private mUp = this.mat(UP, { t: null, px: new THREE.Vector2() }, THREE.AdditiveBlending);
+  private mFinal = this.mat(FINAL, {
+    tScene: null, tAo: null, tBloom: null, ao: 0, bloom: 0, exposure: 1, hurt: 0, grey: 0, scope: 0, speed: 0, aspect: 1,
+    shadowTint: new THREE.Vector3(1, 1, 1), lightTint: new THREE.Vector3(1, 1, 1), px: new THREE.Vector2(),
+  });
+  private slow = 0;
+  private fast = 0;
+  private ceiling = 1;
+  private ceilingT = 0;
+  public onTier?: (t: Tier) => void;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
+    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.gl.toneMapping = THREE.NoToneMapping;
+    this.gl.info.autoReset = false;
+    this.quad.frustumCulled = false;
+    this.quadScene.add(this.quad);
+    this.setQuality('high');
+  }
+  private mat(frag: string, u: Record<string, unknown>, blending: THREE.Blending = THREE.NoBlending): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      vertexShader: QUAD, fragmentShader: frag, depthTest: false, depthWrite: false, blending, transparent: blending !== THREE.NoBlending,
+      uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])),
+    });
+  }
+
+  setQuality(q: Exclude<Quality, 'auto'>): void {
+    this.level = q;
+    this.tier = TIERS[q];
+    this.scale = 1;
+    this.ceiling = 1;
+    this.resize();
+    this.onTier?.(this.tier);
+  }
+  /** A guess from the graphics chip; dynamic resolution corrects the rest. */
+  static guess(gl: THREE.WebGLRenderer): Exclude<Quality, 'auto'> {
+    const c = gl.getContext();
+    const ext = c.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? c.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '').toLowerCase();
+    if (/swiftshader|llvmpipe|software|basic render/.test(name)) return 'low';
+    if (matchMedia('(pointer: coarse)').matches) return 'low';
+    if (/rtx|radeon rx|m\d (pro|max|ultra)/.test(name)) return 'ultra';
+    if (/apple|gtx|radeon|arc/.test(name)) return 'high';
+    return 'medium';
+  }
+
+  resize(): void {
+    const c = this.gl.domElement;
+    const w = c.clientWidth || innerWidth;
+    const h = c.clientHeight || innerHeight;
+    const pr = Math.min(devicePixelRatio || 1, 2);
+    this.gl.setPixelRatio(pr);
+    this.gl.setSize(w, h, false);
+    const k = Math.min(pr, this.tier.scale) * this.scale;
+    const W = Math.max(2, Math.round(w * k));
+    const H = Math.max(2, Math.round(h * k));
+    if (this.target && this.target.width === W && this.target.height === H && this.target.samples === this.tier.samples) return;
+    for (const t of [this.target, this.ao, this.ao2, ...this.mips]) t?.dispose();
+    this.target?.depthTexture?.dispose();
+    this.target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: this.tier.samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+    const half = { type: THREE.UnsignedByteType, format: THREE.RedFormat, depthBuffer: false };
+    this.ao = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half);
+    this.ao2 = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half);
+    this.mips = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false }));
+  }
+
+  private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
+    this.quad.material = m;
+    this.gl.setRenderTarget(to);
+    this.gl.render(this.quadScene, this.quadCam);
+  }
+
+  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, light: LightPreset): void {
+    const gl = this.gl;
+    gl.info.reset();
+    gl.autoClear = true;
+    gl.setRenderTarget(this.target);
+    gl.render(scene, cam);
+    this.stats.calls = gl.info.render.calls;
+    this.stats.tris = gl.info.render.triangles;
+    const { width: W, height: H } = this.target;
+    gl.autoClear = false;
+    if (this.tier.ao) {
+      const u = this.mAo.uniforms;
+      u.tDepth.value = this.target.depthTexture;
+      u.inv.value.copy(cam.projectionMatrixInverse);
+      u.proj.value.copy(cam.projectionMatrix);
+      u.px.value.set(2 / W, 2 / H);
+      this.pass(this.mAo, this.ao);
+      const b = this.mBlur.uniforms;
+      b.tAo.value = this.ao.texture;
+      b.tDepth.value = this.target.depthTexture;
+      b.px.value.set(2 / W, 2 / H);
+      b.nf.value.set(cam.near, cam.far);
+      this.pass(this.mBlur, this.ao2);
+    }
+    if (this.tier.bloom) {
+      let src: THREE.WebGLRenderTarget = this.target;
+      this.mips.forEach((m, i) => {
+        this.mDown.uniforms.t.value = src.texture;
+        this.mDown.uniforms.px.value.set(1 / src.width, 1 / src.height);
+        this.mDown.uniforms.first.value = i === 0 ? 1 : 0;
+        this.pass(this.mDown, m);
+        src = m;
+      });
+      for (let i = LEVELS - 1; i > 0; i--) {
+        this.mUp.uniforms.t.value = this.mips[i].texture;
+        this.mUp.uniforms.px.value.set(0.7 / this.mips[i].width, 0.7 / this.mips[i].height);
+        this.pass(this.mUp, this.mips[i - 1]);
+      }
+    }
+    const f = this.mFinal.uniforms;
+    f.tScene.value = this.target.texture;
+    f.tAo.value = this.ao2.texture;
+    f.tBloom.value = this.mips[0].texture;
+    f.ao.value = this.tier.ao ? 0.85 : 0;
+    f.bloom.value = this.tier.bloom ? 0.16 : 0;
+    f.exposure.value = light.exposure;
+    f.shadowTint.value.fromArray(light.shadowTint);
+    f.lightTint.value.fromArray(light.lightTint);
+    f.hurt.value = this.fx.hurt;
+    f.grey.value = this.fx.grey;
+    f.scope.value = this.fx.scope;
+    f.speed.value = this.fx.speed;
+    f.aspect.value = W / H;
+    f.px.value.set(1 / W, 1 / H);
+    this.pass(this.mFinal, null);
+    gl.autoClear = true;
+  }
+
+  /** Keeps the frame time by giving up sharpness first, in small steps. */
+  adapt(dt: number): void {
+    const ms = dt * 1000;
+    if (ms > 200) return;
+    this.stats.ms += (ms - this.stats.ms) * 0.06;
+    this.stats.fps = 1000 / this.stats.ms;
+    if (!this.dynamic) return;
+    this.ceilingT -= dt;
+    if (this.ceilingT <= 0) this.ceiling = 1;
+    this.slow = this.stats.ms > 18.4 ? this.slow + dt : 0;
+    this.fast = this.stats.ms < 17.2 ? this.fast + dt : 0;
+    if (this.slow > 0.7 && this.scale > 0.55) {
+      this.scale = Math.max(0.55, this.scale - 0.09);
+      // Remember where it got slow, so the picture does not pump
+      this.ceiling = this.scale + 0.02;
+      this.ceilingT = 40;
+      this.slow = 0;
+      this.resize();
+    } else if (this.fast > 5 && this.scale < this.ceiling) {
+      this.scale = Math.min(this.ceiling, this.scale + 0.09);
+      this.fast = 0;
+      this.resize();
+    }
+  }
+}

@@ -1,0 +1,352 @@
+import * as THREE from 'three';
+import type { TimeOfDay } from '../core/types';
+import { Baker, FLARE, type Fill } from '../maps/Baker';
+import type { MapDefinition, MoverDef } from '../maps/MapTypes';
+import { glassMaterial, surfaceMaterial, worldUniforms } from '../maps/Materials';
+import { cardMaterial } from '../maps/UrbanKit';
+import { MAX_PLANKS, type BreakKind, type World } from '../maps/World';
+import { buildBackdrop } from './Backdrop';
+import { LIGHT, Sky, type LightPreset } from './Sky';
+
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Draws a World: merged map geometry, sky, sun, weather and everything that moves or breaks. */
+export class MapView {
+  public readonly group = new THREE.Group();
+  public readonly sun = new THREE.DirectionalLight(0xffffff, 3);
+  public preset: LightPreset = LIGHT.day;
+  public weather: 'rain' | 'snow' | null = null;
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 0.6);
+  private sky: Sky;
+  private sunDir = new THREE.Vector3(0.4, 0.8, 0.3);
+  private pieces: Partial<Record<BreakKind, { mesh: THREE.InstancedMesh; index: Map<number, number> }>> = {};
+  private movers: THREE.Group[] = [];
+  private gates = new Map<string, THREE.Object3D>();
+  private boards: THREE.Object3D[][] = [];
+  private pads: THREE.Mesh[] = [];
+  private lamps: THREE.PointLight[] = [];
+  private fall: THREE.LineSegments | THREE.Points | null = null;
+  private world!: World;
+  public shadowSpan = 34;
+
+  constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+    this.sky = new Sky(renderer);
+    this.sun.castShadow = true;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.035;
+    this.setShadow(2048, 34);
+    scene.add(this.group, this.sky.mesh, this.sun, this.sun.target, this.hemi);
+  }
+
+  setShadow(size: number, span: number): void {
+    this.sun.castShadow = size > 0;
+    this.shadowSpan = span;
+    const s = this.sun.shadow;
+    if (size > 0) s.mapSize.set(size, size);
+    s.map?.dispose();
+    s.map = null;
+    const c = s.camera;
+    c.left = c.bottom = -span;
+    c.right = c.top = span;
+    c.near = 1;
+    c.far = 170;
+    c.updateProjectionMatrix();
+  }
+
+  load(def: MapDefinition, world: World, time: TimeOfDay, hiRes: boolean): void {
+    this.clear();
+    this.world = world;
+    const baker = new Baker();
+    world.load(def, baker);
+    for (const p of def.jumpPads) {
+      baker.geo({ c: 0x20262d, r: 0.5, m: 0.5 }, new THREE.CylinderGeometry(p.radius, p.radius * 1.1, 0.16, 32), p.x, p.y + 0.08, p.z);
+      baker.geo({ c: 0xf5f7f8, r: 0.5 }, new THREE.TorusGeometry(p.radius * 0.94, 0.05, 8, 40), p.x, p.y + 0.17, p.z, { rx: Math.PI / 2 });
+    }
+    baker.flush(this.group, hiRes, cardMaterial);
+    for (const o of buildBackdrop(def)) this.group.add(o);
+    for (const p of def.jumpPads) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(p.radius * 0.55, p.radius * 0.7, 40), new THREE.MeshBasicMaterial({ color: 0xff4b1f, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      ring.material.userData.own = true;
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.x, p.y + 0.18, p.z);
+      this.pads.push(ring);
+      this.group.add(ring);
+    }
+    this.buildPieces(world);
+    for (const m of world.movers) {
+      const g = buildMover(m.def);
+      this.movers.push(g);
+      this.group.add(g);
+    }
+    for (const g of world.gates) {
+      const o = new THREE.Group();
+      const b = new Baker();
+      const d = g.def;
+      b.box('steel', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
+      const x = d.w > d.d;
+      for (const s of [-1, 1]) b.box(FLARE, x ? 0 : (s * d.w) / 2, d.h * 0.62, x ? (s * d.d) / 2 : 0, x ? d.w * 0.9 : 0.04, 0.34, x ? 0.04 : d.d * 0.9);
+      b.flush(o, false, cardMaterial);
+      o.position.set(d.x, d.y, d.z);
+      o.visible = !g.open;
+      this.gates.set(d.id, o);
+      this.group.add(o);
+    }
+    this.boards = world.barricades.map((b) => {
+      const list: THREE.Object3D[] = [];
+      for (let i = 0; i < MAX_PLANKS; i++) {
+        const k = new Baker();
+        k.box('wood', 0, 0, 0, b.def.w + 0.24, 0.17, 0.05, { bevel: 0.01 });
+        const o = new THREE.Group();
+        k.flush(o, false, cardMaterial);
+        o.position.set(b.def.x, b.def.y + 0.16 + i * 0.235, b.def.z);
+        o.rotation.set(0, b.def.axis === 'x' ? 0 : Math.PI / 2, (i % 2 ? 1 : -1) * 0.03, 'YXZ');
+        o.visible = i < b.planks;
+        list.push(o);
+        this.group.add(o);
+      }
+      return list;
+    });
+    // A few real lights near lamps after dark; the rest is glow
+    for (const [x, y, z] of lampSpots(def)) {
+      const l = new THREE.PointLight(0xffc98a, 0, 22, 1.7);
+      l.position.set(x, y, z);
+      this.lamps.push(l);
+      this.group.add(l);
+    }
+    this.setTime(time);
+  }
+
+  setTime(time: TimeOfDay): void {
+    const def = this.world.def;
+    const p = LIGHT[time];
+    this.preset = p;
+    this.weather = def.weather?.[time] ?? null;
+    const overcast = this.weather !== null;
+    const s = def.sun ?? [26, 46, 22];
+    this.sunDir.set(s[0], s[1] * p.low, s[2]).normalize();
+    this.scene.environment = this.sky.apply(p, this.sunDir, overcast, !!def.indoor);
+    this.scene.environmentIntensity = def.indoor ? 0.85 : p.env;
+    this.sky.mesh.visible = !def.indoor;
+    this.scene.background = def.indoor ? new THREE.Color(0x0c1116) : null;
+    this.sun.color.setHex(p.sun);
+    this.sun.intensity = def.indoor ? 0.001 : p.sunPower * (overcast ? 0.42 : 1);
+    this.hemi.color.setHex(def.indoor ? 0xd6e4ee : p.hemiSky);
+    this.hemi.groundColor.setHex(def.indoor ? 0x5a5f63 : p.hemiGround);
+    this.hemi.intensity = def.indoor ? (p.night >= 1 ? 0.5 : 0.95) : p.hemi * (overcast ? 1.5 : 1);
+    const fogColor = new THREE.Color(def.indoor ? 0x1a2127 : p.fog);
+    if (overcast) fogColor.lerp(new THREE.Color(0x8b95a0).multiplyScalar(p.night >= 1 ? 0.2 : 0.7), 0.7);
+    this.scene.fog = new THREE.Fog(fogColor, def.indoor ? 30 : p.fogNear * (overcast ? 0.55 : 1), def.indoor ? 130 : p.fogFar * (overcast ? 0.7 : 1));
+    worldUniforms.uNight.value = p.night;
+    worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
+    for (const l of this.lamps) l.intensity = def.indoor ? 26 : p.night * 34;
+    this.buildWeather();
+    this.scene.updateMatrixWorld();
+  }
+
+  private buildPieces(world: World): void {
+    const mat = { glass: glassMaterial(), panel: surfaceMaterial('wood'), crate: surfaceMaterial('wood') };
+    for (const kind of ['glass', 'panel', 'crate'] as const) {
+      const list = world.breakables.filter((b) => b.kind === kind);
+      if (!list.length) continue;
+      const g = kind === 'crate' ? crateGeometry() : new THREE.BoxGeometry(1, 1, 1);
+      if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      const mesh = new THREE.InstancedMesh(g, mat[kind], list.length);
+      const index = new Map<number, number>();
+      const m = new THREE.Matrix4();
+      list.forEach((b, i) => {
+        const o = b.box;
+        const gap = kind === 'glass' ? 0.02 : 0;
+        m.makeScale(o.maxX - o.minX - gap, o.maxY - o.minY - gap, o.maxZ - o.minZ - gap);
+        m.setPosition((o.minX + o.maxX) / 2, (o.minY + o.maxY) / 2, (o.minZ + o.maxZ) / 2);
+        mesh.setMatrixAt(i, o.disabled ? ZERO : m);
+        index.set(b.id, i);
+      });
+      mesh.castShadow = kind !== 'glass';
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      if (kind === 'glass') mesh.renderOrder = 2;
+      this.pieces[kind] = { mesh, index };
+      this.group.add(mesh);
+    }
+  }
+  hidePiece(id: number): void {
+    const p = this.pieces[this.world.breakables[id].kind];
+    if (!p) return;
+    p.mesh.setMatrixAt(p.index.get(id)!, ZERO);
+    p.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private buildWeather(): void {
+    if (this.fall) {
+      this.scene.remove(this.fall);
+      this.fall.geometry.dispose();
+      (this.fall.material as THREE.Material).dispose();
+      this.fall = null;
+    }
+    if (!this.weather) return;
+    const rain = this.weather === 'rain';
+    const n = rain ? 2600 : 2200;
+    const pos: number[] = [];
+    const seed: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = [Math.random() * 40, Math.random() * 20, Math.random() * 40];
+      for (let k = 0; k < (rain ? 2 : 1); k++) {
+        pos.push(...p);
+        seed.push(k);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('tail', new THREE.Float32BufferAttribute(seed, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { t: worldUniforms.uTime, eye: { value: new THREE.Vector3() }, c: { value: new THREE.Color(rain ? 0xb4c6d6 : 0xffffff) } },
+      vertexShader: `attribute float tail; uniform float t; uniform vec3 eye; varying float a;
+void main(){ vec3 p = position; float sp = ${rain ? '19.' : '1.7'};
+p.y -= t * sp * (.85 + fract(p.x * 7.3) * .3); p.x += ${rain ? '0.' : 'sin(t * .7 + p.z) * .7'};
+p = mod(p - eye, vec3(40., 20., 40.)) - vec3(20., 8., 20.) + eye; p.y += tail * .5; p.x += tail * .04;
+vec4 mv = viewMatrix * vec4(p, 1.); a = ${rain ? '.34 * (1. - tail * .7)' : '.8'} * smoothstep(20., 6., -mv.z); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(46. / -mv.z, 1.5, 9.); a *= smoothstep(.8, 2.4, -mv.z); }`,
+      fragmentShader: `varying float a; uniform vec3 c; void main(){ ${rain ? '' : 'if (length(gl_PointCoord - .5) > .5) discard;'} gl_FragColor = vec4(c, a); }`,
+    });
+    this.fall = rain ? new THREE.LineSegments(g, mat) : new THREE.Points(g, mat);
+    this.fall.frustumCulled = false;
+    this.fall.renderOrder = 5;
+    this.scene.add(this.fall);
+  }
+
+  private snap = new THREE.Vector3();
+  update(t: number, eye: THREE.Vector3): void {
+    worldUniforms.uTime.value = t;
+    this.sky.mesh.material.uniforms.time.value = t;
+    this.sky.mesh.position.copy(eye);
+    // Shadow window follows the player in whole texels, otherwise edges crawl
+    const texel = (this.shadowSpan * 2) / this.sun.shadow.mapSize.x;
+    const cam = this.sun.shadow.camera;
+    this.snap.copy(eye).applyQuaternion(cam.quaternion.clone().invert());
+    this.snap.x = Math.round(this.snap.x / texel) * texel;
+    this.snap.y = Math.round(this.snap.y / texel) * texel;
+    this.snap.applyQuaternion(cam.quaternion);
+    this.sun.target.position.copy(this.snap);
+    this.sun.position.copy(this.snap).addScaledVector(this.sunDir, 80);
+    this.world.movers.forEach((m, i) => this.movers[i].position.set(m.x, m.y, m.z));
+    this.world.barricades.forEach((b, i) => this.boards[i].forEach((o, k) => (o.visible = k < b.planks)));
+    for (const g of this.world.gates) this.gates.get(g.def.id)!.visible = !g.open;
+    this.pads.forEach((p, i) => {
+      const k = (t * 0.9 + i * 0.3) % 1;
+      p.scale.setScalar(0.5 + k);
+      (p.material as THREE.MeshBasicMaterial).opacity = 1 - k;
+    });
+    if (this.fall) (this.fall.material as THREE.ShaderMaterial).uniforms.eye.value.copy(eye);
+  }
+
+  clear(): void {
+    const drop = [...this.group.children];
+    for (const c of drop) {
+      this.group.remove(c);
+      c.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          const m = o.material as THREE.MeshBasicMaterial;
+          if (m.userData.own) {
+            m.map?.dispose();
+            m.dispose();
+          }
+        }
+      });
+    }
+    this.pieces = {};
+    this.movers = [];
+    this.gates.clear();
+    this.boards = [];
+    this.pads = [];
+    this.lamps = [];
+  }
+}
+
+function crateGeometry(): THREE.BufferGeometry {
+  const parts: [number, number, number, number, number, number][] = [[0, 0, 0, 0.92, 0.92, 0.92]];
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    parts.push([a * 0.45, b * 0.45, 0, 0.1, 0.1, 1], [a * 0.45, 0, b * 0.45, 0.1, 1, 0.1], [0, a * 0.45, b * 0.45, 1, 0.1, 0.1]);
+  }
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  parts.forEach(([x, y, z, w, h, d], k) => {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    g.translate(x, y, z);
+    pos.push(...g.attributes.position.array);
+    nor.push(...g.attributes.normal.array);
+    uv.push(...g.attributes.uv.array);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(...(k ? [0.82, 0.78, 0.7] : [0.6, 0.56, 0.5]));
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+function buildMover(d: MoverDef): THREE.Group {
+  const g = new THREE.Group();
+  const b = new Baker();
+  const DARK: Fill = { c: 0x2c3239, r: 0.5, m: 0.5 };
+  const WHITE: Fill = { c: 0xe9ebea, r: 0.35, m: 0.1 };
+  const GLASS: Fill = { c: 0x16222c, r: 0.06, m: 0.5 };
+  const LIT: Fill = { c: 0xffe9c0, glow: 0.7, night: 2 };
+  if (d.kind === 'train') {
+    const z = d.d > d.w;
+    const L = z ? d.d : d.w;
+    const W = z ? d.w : d.d;
+    b.at(0, 0, 0, z ? 0 : Math.PI / 2, () => {
+      b.box(WHITE, 0, d.h / 2 + 0.2, 0, W, d.h - 0.5, L, { bevel: 0.18 });
+      b.box(DARK, 0, 0.24, 0, W - 0.3, 0.48, L - 0.6);
+      const n = Math.round(L / 3);
+      for (const s of [-1, 1]) {
+        b.box(FLARE, (s * W) / 2, 0.86, 0, 0.03, 0.34, L - 0.5);
+        for (let i = 0; i < n; i++) b.box(i % 3 === 1 ? DARK : LIT, (s * W) / 2, d.h * 0.62, -L / 2 + ((i + 0.5) * L) / n, 0.04, d.h * 0.32, (L / n) * 0.74);
+      }
+      for (const s of [-1, 1]) {
+        b.box(GLASS, 0, d.h * 0.62, (s * L) / 2, W * 0.78, d.h * 0.36, 0.04);
+        for (const x of [-1, 1]) b.box({ c: 0xffffff, glow: 4 }, x * W * 0.34, 0.92, (s * L) / 2 + s * 0.01, 0.3, 0.14, 0.04);
+      }
+    });
+  } else if (d.kind === 'gondola') {
+    b.box('steel', 0, d.h - 0.08, 0, d.w, 0.16, d.d, { bevel: 0.03 });
+    b.box(FLARE, 0, d.h - 0.35, 0, d.w - 0.3, 0.3, d.d - 0.3, { bevel: 0.05 });
+    for (const x of [-1, 1]) {
+      b.box(DARK, x * (d.w / 2 - 0.08), d.h + 1.2, 0, 0.1, 2.4, 0.1);
+      for (const y of [0.55, 1.05]) b.box(DARK, 0, d.h + y, x * (d.d / 2 - 0.06), d.w, 0.05, 0.05);
+    }
+    b.box(DARK, 0, d.h + 2.4, 0, d.w, 0.14, 0.24);
+    b.box(DARK, 0, d.h + 3.2, 0, 0.12, 1.6, 0.12);
+    b.geo(DARK, new THREE.CylinderGeometry(0.26, 0.26, 0.16, 16), 0, d.h + 4, 0, { rz: Math.PI / 2 });
+  } else if (d.kind === 'load') {
+    b.box('corrugated', 0, d.h / 2, 0, d.w - 0.1, d.h - 0.1, d.d - 0.1, { tint: 0xe8501f });
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      b.box(DARK, x * (d.w / 2 - 0.08), d.h / 2, z * (d.d / 2 - 0.08), 0.16, d.h, 0.16);
+      b.box(DARK, (x * d.w) / 4, d.h + 1.1, (z * d.d) / 4, 0.04, 2.3, 0.04, { rx: z * 0.35, rz: x * -0.4 });
+    }
+    b.box(DARK, 0, d.h + 7, 0, 0.08, 10, 0.08);
+  } else {
+    b.box('steel', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
+    for (const x of [-1, 1]) b.box(FLARE, x * (d.w / 2 - 0.05), d.h + 0.01, 0, 0.1, 0.03, d.d - 0.1);
+  }
+  b.flush(g, false, cardMaterial);
+  g.traverse((o) => (o.matrixAutoUpdate = true));
+  return g;
+}
+
+function lampSpots(def: MapDefinition): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const p of def.props ?? []) {
+    if (p.kind === 'street_lamp') out.push([p.x + Math.sin(p.yaw) * 2.4, 7.2, p.z + Math.cos(p.yaw) * 2.4]);
+    if (p.kind === 'floodlight_tower') out.push([p.x + Math.sin(p.yaw) * 4, 7, p.z + Math.cos(p.yaw) * 4]);
+    if (p.kind === 'light_strip') out.push([p.x, p.y - 0.8, p.z]);
+  }
+  // Four is plenty: every light costs time in every pixel
+  const step = Math.max(1, out.length / 4);
+  return Array.from({ length: Math.min(4, out.length) }, (_, i) => out[Math.floor(i * step)]);
+}
