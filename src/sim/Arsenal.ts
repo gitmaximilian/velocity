@@ -115,8 +115,8 @@ export class Arsenal {
       const o = this.m.actors.get(u.by);
       const a = clock * 0.9 + u.slot * Math.PI;
       const from = o?.alive ? o : { x: u.p[0], y: u.p[1], z: u.p[2] };
-      out[0] = from.x + Math.cos(a) * 0.9;
-      out[2] = from.z + Math.sin(a) * 0.9;
+      out[0] = from.x + Math.cos(a) * 1.3;
+      out[2] = from.z + Math.sin(a) * 1.3;
       const roof = world.col.raycast(from.x, from.y + 1.7, from.z, 0, 1, 0, 1.9);
       out[1] = from.y + 1.7 + Math.max(0.3, Math.min(1.7, (roof?.t ?? 9) - 0.35)) + Math.sin(clock * 2.1 + u.slot) * 0.06;
     } else {

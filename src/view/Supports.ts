@@ -78,7 +78,7 @@ export class Supports {
     const list = m.arsenal.clouds;
     if (!list.length || dt <= 0) return;
     this.spawnT += dt;
-    const step = 1 / 30;
+    const step = 1 / 90;
     const r = () => Math.random() - 0.5;
     while (this.spawnT > step) {
       this.spawnT -= step;
@@ -88,15 +88,28 @@ export class Supports {
         const x = c.p[0] + Math.cos(a) * q;
         const z = c.p[2] + Math.sin(a) * q;
         if (c.kind === 'smoke') {
-          if (c.t < 1.2) continue;
+          if (c.t < 1.2 || Math.random() > 0.42) continue;
           const h = 0.4 + Math.random() * 2.3;
           fx.sprite('smoke', x, c.p[1] + h, z, r() * 0.5, 0.12, r() * 0.5, 2.3, 1.7, 3, h > 1.5 ? 0xe6ebee : 0xc3ccd3, 0.95);
         } else {
           if (c.t < 0.35) continue;
-          fx.sprite('glow', x, c.p[1] + 0.08, z, r() * 0.5, 1.7 + Math.random() * 1.3, r() * 0.5, 0.5, 0.55, 0.1, 0xff6a1c, 2.6);
-          if (Math.random() < 0.4)
+          fx.sprite(
+            'glow',
+            x,
+            c.p[1] + 0.08,
+            z,
+            r() * 0.5,
+            1.7 + Math.random() * 1.3,
+            r() * 0.5,
+            0.55,
+            0.75,
+            0.12,
+            Math.random() < 0.35 ? 0xffa53a : 0xff5a14,
+            3
+          );
+          if (Math.random() < 0.2)
             fx.sprite('spark', x, c.p[1] + 0.3, z, r() * 1.4, 2.5 + Math.random() * 2, r() * 1.4, 0.7, 0.014, 0.004, 0xffb050, 4, -1);
-          if (Math.random() < 0.22) fx.sprite('smoke', x, c.p[1] + 1, z, r(), 1.6, r(), 1.5, 0.4, 1.5, 0x2f2c2a, 0.34);
+          if (Math.random() < 0.1) fx.sprite('smoke', x, c.p[1] + 1, z, r(), 1.6, r(), 1.5, 0.4, 1.5, 0x2f2c2a, 0.34);
         }
       }
     }
