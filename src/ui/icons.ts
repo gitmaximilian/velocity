@@ -81,7 +81,8 @@ export const sign = (id: SignId): SVGSVGElement => draw(SIGN[id]);
 export const isGun = (id: string): id is WeaponId => id in WEAPON_DEFS;
 /** "KR-5 Kestrel" is Kestrel everywhere in the interface. */
 export const gunName = (id: WeaponId): string => WEAPON_DEFS[id].name.split(' ')[1];
-const gunUrl = (id: WeaponId): string => `${import.meta.env.BASE_URL}guns/${id}.webp`;
+/** Full address: inside a style variable a relative one would start at the style sheet. */
+const gunUrl = (id: WeaponId): string => new URL(`guns/${id}.webp`, document.baseURI).href;
 /** Silhouette in the colour of the text. */
 export const gunShape = (id: WeaponId): HTMLElement => h('i', { class: 'gunshape', style: `--gun:url("${gunUrl(id)}")` });
 export function setGunShape(e: HTMLElement, id: WeaponId | null): void {
