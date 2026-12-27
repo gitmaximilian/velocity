@@ -1,5 +1,5 @@
 import type { LethalId, PickPerk, StreakId, TacticalId, WeaponAttachments, WeaponId } from '../core/types';
-import { PRIMARY_IDS, SECONDARY_IDS } from './WeaponDefs';
+import { FIRST_IDS, SECONDARY_IDS } from './WeaponDefs';
 
 /** Everything a class brings into a match. Travels to the host as it is. */
 export interface Kit {
@@ -76,4 +76,7 @@ export function cleanPicks(raw: unknown, d: Pick<ClassSlot, 'lethal' | 'tactical
   };
 }
 export const cleanGun = (raw: unknown, slot: 'primary' | 'secondary', fallback: WeaponId): WeaponId =>
-  one(raw, slot === 'primary' ? PRIMARY_IDS : SECONDARY_IDS, fallback);
+  one(raw, slot === 'primary' ? FIRST_IDS : SECONDARY_IDS, fallback);
+/** Two different guns: the second one gives way. */
+export const otherGun = (first: WeaponId, second: WeaponId): WeaponId =>
+  first === second ? SECONDARY_IDS[(SECONDARY_IDS.indexOf(second) + 1) % SECONDARY_IDS.length] : second;

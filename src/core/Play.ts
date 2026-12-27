@@ -8,6 +8,8 @@ import { STREAK_COST } from '../weapons/Kit';
 import { overclockCost, STATION_COST, USE_RANGE } from '../modes/night';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { MAX_PLANKS } from '../maps/World';
+import { heat } from '../maps/Materials';
+import { MAGNIFIED } from '../weapons/AttachmentDefs';
 import { COURSE } from '../maps/mapAcademy';
 import type { Session } from '../net/Session';
 import { CameraRig, vertical } from '../player/CameraRig';
@@ -359,7 +361,7 @@ export class Play {
   private look(dt: number): void {
     const { input, settings: s } = this.d;
     const m = input.consumeLook();
-    const scoped = ['mid', 'scope'].includes(this.guns.stats.attachments.optic);
+    const scoped = MAGNIFIED.has(this.guns.stats.attachments.optic);
     const k = lerp(1, s.adsZoom ? (scoped ? s.scopeSensitivity : s.adsSensitivity) : s.adsSensitivity, this.guns.ads);
     const inv = s.invertY ? -1 : 1;
     let yaw = -m.dx * RAD_PER_COUNT * s.sensitivity * k;
@@ -1137,6 +1139,9 @@ export class Play {
     fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
     fx.grey = damp(fx.grey, !me.alive && !this.replay.playing ? 0.85 : low * 0.5, 5, dt);
     fx.scope = hands && this.guns.scoped ? 1 : 0;
+    fx.thermal = fx.scope && this.guns.stats.attachments.optic === 'thermal' ? 1 : 0;
+    heat.uHeat.value = fx.thermal;
+    stage.fx.smoke(!fx.thermal);
     this.blur = damp(this.blur, s.reducedMotion || !me.alive ? 0 : clamp((this.player.currentSpeedKmh - 38) / 34, 0, 1), 5, dt);
     fx.speed = this.blur;
     if (m.state.mutator === 'fog' && stage.scene.fog instanceof THREE.Fog) stage.scene.fog.far = damp(stage.scene.fog.far, 34, 1.5, dt);
@@ -1282,6 +1287,8 @@ export class Play {
         crossOn,
         foe: crossOn && this.aimedAt(),
         scoped: me.alive && g.scoped,
+        thermal: g.stats.attachments.optic === 'thermal',
+        strafe: this.player.strafeGain,
         points: this.d.cfg.mode === 'zombies' ? me.points : null,
         fps: s.showFps ? this.stage.renderer.stats.fps : null,
       },
@@ -1695,7 +1702,7 @@ export class Play {
     this.stage.hands.root.visible = false;
     this.stage.audio.motion(0, false, 'concrete');
     this.stage.audio.onCaption = undefined;
-    Object.assign(this.stage.renderer.fx, { hurt: 0, grey: 0, scope: 0, speed: 0 });
+    Object.assign(this.stage.renderer.fx, { hurt: 0, grey: 0, scope: 0, thermal: 0, speed: 0 });
   }
 }
 

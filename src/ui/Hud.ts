@@ -40,6 +40,9 @@ export interface HudFrame {
   crossOn: boolean;
   foe: boolean;
   scoped: boolean;
+  thermal: boolean;
+  /** Speed won by strafing, metres per second each second. */
+  strafe: number;
   points: number | null;
   fps: number | null;
 }
@@ -392,6 +395,8 @@ export class Hud {
     if (this.cross.hidden === f.crossOn) this.cross.hidden = !f.crossOn;
     toggle(this.cross, 'foe', f.foe);
     if (this.scope.hidden === f.scoped) this.scope.hidden = !f.scoped;
+    toggle(this.scope, 'thermal', f.thermal);
+    toggle(this.spdBox, 'gain', f.strafe > 1.5);
     this.vBlind.set(f.blind);
     this.radar.jammed = f.jammed;
     if (f.fps !== null && (this.fpsT -= dt) <= 0) {

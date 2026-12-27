@@ -2,7 +2,11 @@
 
 Fast 3D shooter in the browser. Slide, run along walls, dive, break the cover. Alone against bots or with up to four people by link. No game server, no purchases, no data collection.
 
-Play: https://velocity.maximilianauer.at
+**Play: https://velocity.maximilianauer.at**
+
+![A team match in the Vienna Court](docs/game.jpg)
+
+A project for fun by [Maximilian Auer](https://maximilianauer.at/projects/velocity/).
 
 ## Play with friends
 
@@ -36,11 +40,28 @@ npm run dev
 
 Everything can be changed in the settings. Controller and touch work too.
 
+## Movement
+
+Speed is something you build up, not something you switch on. The training course has a station for every move.
+
+| Move        | How                                                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Slide       | C while sprinting. Pressed in the air it starts on touchdown. Held at walking pace it crouches                          |
+| Slide hop   | Jump out of a slide and keep its speed                                                                                  |
+| Bunny hop   | Hold Space. In the air let go of W, hold A and turn left, then D and right. Every clean turn adds speed, up to 120 km/h |
+| Wall run    | Hold Space along a wall at sprint speed                                                                                 |
+| Wall kick   | Press Space again. A kick to another wall starts a new run                                                              |
+| Climb       | Run at an edge with Space held, your speed stays                                                                        |
+| Dive, dodge | Alt and E, in any direction                                                                                             |
+
+Jump can be put on the mouse wheel in the settings.
+
 ## What is inside
 
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
 - Six maps and a training course, each by day, at dusk and at night, plus a map editor
-- 21 guns with parts, five classes with sidearm, throwables, perks and three scorestreaks each
+- 21 guns with six part slots, seven sights for every one of them (from a dot without zoom to thermal), and sidearms that can carry a whole match
+- Five classes with two guns, throwables, perks and three scorestreaks each
 - Eight scorestreaks: radar, jammer, resupply, sentry, airstrike, wingman, overdrive, gunship
 - English and German, colour modes, subtitles, less motion, FPS counter, target frame rate
 - Can be installed and works offline against bots

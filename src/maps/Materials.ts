@@ -292,6 +292,8 @@ export const TINT_OF: Record<MaterialTag, number> = {
   signal_glut: 0xff4b1f,
 };
 
+/** 1 while somebody looks through a thermal sight: bodies are written as magenta light, the last pass colours them. */
+export const heat = { uHeat: { value: 0 } };
 export const worldUniforms = { uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 } };
 
 /** Colour with roughness in the alpha channel, and a normal map. */

@@ -1,5 +1,5 @@
 import type { WeaponAttachments, WeaponId } from '../core/types';
-import { ATTACHMENTS, SLOTS, type AttachmentSpec } from './AttachmentDefs';
+import { ATTACHMENTS, partFor, SLOTS, type AttachmentSpec } from './AttachmentDefs';
 import { WEAPON_DEFS, type WeaponDef } from './WeaponDefs';
 
 export interface WeaponStats {
@@ -25,22 +25,24 @@ export interface WeaponStats {
 
 export function computeStats(id: WeaponId, att: WeaponAttachments): WeaponStats {
   const base = WEAPON_DEFS[id];
-  const specs = SLOTS.map((s) => (ATTACHMENTS[s] as Record<string, AttachmentSpec>)[att[s]] ?? { id: 'none' });
-  const mul = (k: 'recoilV' | 'recoilH' | 'hip' | 'range' | 'move' | 'reload' | 'mag' | 'head') =>
+  const specs = SLOTS.map((s) =>
+    partFor((ATTACHMENTS[s] as Record<string, AttachmentSpec>)[att[s]] ?? { id: 'none' }, base.slot === 'secondary')
+  );
+  const mul = (k: 'recoilV' | 'recoilH' | 'hip' | 'range' | 'move' | 'reload' | 'mag' | 'head' | 'rpm' | 'aim') =>
     specs.reduce((v, s) => v * (s[k] ?? 1), 1);
   return {
     base,
     attachments: att,
     damage: base.damage,
     headDamage: Math.round(base.damage * base.headMult * mul('head')),
-    rpm: base.rpm,
-    adsMs: Math.max(90, base.adsMs + specs.reduce((v, s) => v + (s.adsMs ?? 0), 0)),
+    rpm: Math.round(base.rpm * mul('rpm')),
+    adsMs: Math.max(75, base.adsMs + specs.reduce((v, s) => v + (s.adsMs ?? 0), 0)),
     reloadSec: base.reloadSec * mul('reload'),
     magSize: Math.max(1, Math.round(base.magSize * mul('mag'))),
     recoilV: base.recoilV * mul('recoilV'),
     recoilH: base.recoilH * mul('recoilH'),
     hipDeg: base.hipDeg * mul('hip'),
-    adsDeg: base.adsDeg,
+    adsDeg: base.adsDeg * mul('aim'),
     moveMult: base.moveMult * mul('move'),
     range: base.range * mul('range'),
     zoom: specs[0].zoom ?? 1.1,

@@ -29,7 +29,8 @@ export type Stance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'dow
 export type Surface = 'concrete' | 'metal' | 'wood' | 'glass' | 'grass' | 'tile' | 'snow' | 'flesh';
 export type Vec3 = [number, number, number];
 
-export type OpticId = 'iron' | 'reflex' | 'holo' | 'mid' | 'scope';
+export type OpticId = 'iron' | 'lv' | 'reflex' | 'holo' | 'mid' | 'thermal' | 'scope';
+export type TriggerId = 'standard' | 'light' | 'steady';
 export type MuzzleId = 'none' | 'suppressor' | 'compensator' | 'brake';
 export type BarrelId = 'standard' | 'short' | 'heavy';
 export type UnderbarrelId = 'none' | 'laser' | 'angled' | 'vertical';
@@ -41,6 +42,7 @@ export interface WeaponAttachments {
   barrel: BarrelId;
   underbarrel: UnderbarrelId;
   magazine: MagazineId;
+  trigger: TriggerId;
 }
 
 export type LethalId = 'frag' | 'sticky' | 'fire';

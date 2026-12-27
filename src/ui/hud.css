@@ -302,6 +302,12 @@
   font-weight: calc(480 + var(--k) * 380);
   font-stretch: calc(66% + var(--k) * 59%);
 }
+.speed.gain :is(b, i) {
+  color: var(--sodium);
+}
+.speed.gain i {
+  background: var(--sodium);
+}
 .speed small {
   margin-left: 0.35em;
 }
@@ -777,6 +783,12 @@
   background:
     linear-gradient(#05080a, #05080a) center / 1.5px 90% no-repeat,
     linear-gradient(#05080a, #05080a) center / 52% 1.5px no-repeat;
+}
+.scope.thermal {
+  --c: rgb(255 194 26 / 0.9);
+  background:
+    linear-gradient(var(--c), var(--c)) center / 2px 2.6em no-repeat,
+    linear-gradient(var(--c), var(--c)) center / 2.6em 2px no-repeat;
 }
 .board {
   top: calc(var(--m) + 7em);

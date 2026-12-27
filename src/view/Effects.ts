@@ -55,7 +55,7 @@ export class Effects {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTime, star: { value: flashTexture() } },
+      uniforms: { uTime, clear: { value: 0 }, star: { value: flashTexture() } },
       // p0.w birth, v0.w life, sz: start size, end size, gravity, kind
       vertexShader: `attribute vec4 p0, v0, sz, col; uniform float uTime; varying vec2 vUv; varying vec4 vC; varying float vK, vT;
 void main(){
@@ -79,10 +79,10 @@ void main(){
   }
   gl_Position = projectionMatrix * mv;
 }`,
-      fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vK, vT; uniform sampler2D star;
+      fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vK, vT; uniform sampler2D star; uniform float clear;
 void main(){
   float r = length(vUv), a; vec3 c = vC.rgb;
-  if (vK < .5) { a = smoothstep(1., .1, r); a *= a * vC.a * (1. - vT) * min(1., vT * 14.); gl_FragColor = vec4(c * a, a); return; }
+  if (vK < .5) { if (clear > .5) discard; a = smoothstep(1., .1, r); a *= a * vC.a * (1. - vT) * min(1., vT * 14.); gl_FragColor = vec4(c * a, a); return; }
   if (vK < 1.5) { a = (1. - abs(vUv.x)) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   if (vK < 2.5) { a = pow(max(0., 1. - r), 2.) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   if (vK < 3.5) { a = texture2D(star, vUv * .5 + .5).a * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
@@ -153,6 +153,10 @@ void main(){
     this.decals.instanceMatrix.needsUpdate = this.chips.instanceMatrix.needsUpdate = true;
   }
 
+  /** A thermal sight looks through smoke. */
+  smoke(on: boolean): void {
+    this.sprites.material.uniforms.clear.value = on ? 0 : 1;
+  }
   sprite(
     kind: SpriteKind,
     x: number,

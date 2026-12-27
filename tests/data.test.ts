@@ -1,7 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMatch, levelOf, refreshGoals, type MatchResult } from '../src/core/Progression';
 import { decodeRun, encodeRun } from '../src/core/runLink';
-import { classOf, cleanName, emptyProgress, loadLoadout, loadProgress, loadSettings, sanitizeAttachments } from '../src/core/Storage';
+import {
+  classOf,
+  cleanLoadout,
+  cleanName,
+  emptyProgress,
+  loadLoadout,
+  loadProgress,
+  loadSettings,
+  sanitizeAttachments,
+} from '../src/core/Storage';
+import type { WeaponAttachments, WeaponId } from '../src/core/types';
 import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
 import { computeStats, damageAt, timeToKill } from '../src/weapons/Gunsmith';
@@ -119,5 +129,38 @@ describe('shared runs', () => {
       code.replace(/^1/, '2'),
     ])
       expect(await decodeRun(bad)).toBeNull();
+  });
+});
+
+describe('parts', () => {
+  const build = (id: WeaponId, p: Partial<WeaponAttachments>) => computeStats(id, { ...defaultAttachments(id), ...p });
+  it('offers every sight on every gun, one of them without zoom', () => {
+    for (const id of WEAPON_ORDER)
+      for (const optic of ['iron', 'lv', 'reflex', 'holo', 'mid', 'thermal', 'scope'] as const) {
+        expect(sanitizeAttachments(id, { optic }).optic).toBe(optic);
+        expect(build(id, { optic }).zoom).toBe({ iron: 1.1, lv: 1, reflex: 1.2, holo: 1.4, mid: 2.6, thermal: 3, scope: 5.5 }[optic]);
+      }
+  });
+  it('makes a sniper rifle quicker with a small sight', () => {
+    expect(build('condor', { optic: 'lv' }).adsMs).toBeLessThan(build('condor', { optic: 'scope' }).adsMs - 50);
+  });
+  it('lets a built sidearm keep up with a rifle in the open and move faster', () => {
+    const gun = build('finch', { optic: 'lv', barrel: 'heavy', trigger: 'light', magazine: 'extended', muzzle: 'compensator' });
+    const rifle = build('kestrel', {});
+    expect(timeToKill(gun, 35)).toBeLessThan(timeToKill(rifle, 35) * 1.05);
+    expect(gun.moveMult).toBeGreaterThan(rifle.moveMult);
+    expect(gun.magSize).toBeGreaterThan(24);
+  });
+  it('allows a class of two different sidearms and never the same one twice', () => {
+    const l = cleanLoadout({
+      active: 0,
+      classes: [
+        { primary: 'finch', secondary: 'finch' },
+        { primary: 'raven', secondary: 'jay' },
+      ],
+    });
+    expect(l.classes[0].primary).toBe('finch');
+    expect(l.classes[0].secondary).not.toBe('finch');
+    expect([l.classes[1].primary, l.classes[1].secondary]).toEqual(['raven', 'jay']);
   });
 });

@@ -318,21 +318,21 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     weaponClass: 'pistol',
     slot: 'secondary',
     fireMode: 'semi',
-    rpm: 420,
+    rpm: 430,
     magSize: 15,
     reserveMags: 6,
-    damage: 28,
+    damage: 34,
     headMult: 1.5,
     pellets: 1,
-    adsMs: 115,
+    adsMs: 105,
     reloadSec: 1.45,
-    recoilV: 0.0084,
+    recoilV: 0.0078,
     recoilH: 0.003,
     pattern: FLAT,
     hipDeg: 1.7,
     adsDeg: 0.22,
-    moveMult: 1.1,
-    range: 16,
+    moveMult: 1.12,
+    range: 20,
     minMult: 0.6,
     penetration: 1,
     muzzleVelocity: 360,
@@ -345,21 +345,21 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     weaponClass: 'pistol',
     slot: 'secondary',
     fireMode: 'semi',
-    rpm: 170,
-    magSize: 6,
+    rpm: 185,
+    magSize: 7,
     reserveMags: 6,
-    damage: 58,
+    damage: 62,
     headMult: 1.75,
     pellets: 1,
-    adsMs: 160,
-    reloadSec: 2.3,
+    adsMs: 145,
+    reloadSec: 2.0,
     recoilV: 0.026,
     recoilH: 0.0048,
     pattern: FLAT,
     hipDeg: 2.4,
     adsDeg: 0.12,
-    moveMult: 1.08,
-    range: 28,
+    moveMult: 1.1,
+    range: 30,
     minMult: 0.65,
     penetration: 2,
     muzzleVelocity: 430,
@@ -537,18 +537,18 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     rpm: 980,
     magSize: 20,
     reserveMags: 6,
-    damage: 18,
+    damage: 20,
     headMult: 1.35,
     pellets: 1,
-    adsMs: 120,
+    adsMs: 110,
     reloadSec: 1.55,
     recoilV: 0.0072,
     recoilH: 0.0048,
     pattern: SMG,
     hipDeg: 2.2,
     adsDeg: 0.32,
-    moveMult: 1.08,
-    range: 12,
+    moveMult: 1.12,
+    range: 14,
     minMult: 0.55,
     penetration: 0,
     muzzleVelocity: 400,
@@ -564,18 +564,18 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     rpm: 1000,
     magSize: 18,
     reserveMags: 6,
-    damage: 24,
+    damage: 26,
     headMult: 1.4,
     pellets: 1,
-    adsMs: 120,
+    adsMs: 110,
     reloadSec: 1.5,
     recoilV: 0.0066,
     recoilH: 0.0024,
     pattern: [0, 0.3, -0.3],
     hipDeg: 1.8,
     adsDeg: 0.2,
-    moveMult: 1.08,
-    range: 18,
+    moveMult: 1.11,
+    range: 20,
     minMult: 0.6,
     penetration: 0,
     muzzleVelocity: 430,
@@ -635,6 +635,8 @@ export const WEAPON_ORDER: WeaponId[] = [
   'stub',
 ];
 export const PRIMARY_IDS = WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'primary');
+/** Whoever wants to may carry a sidearm in the first place as well. */
+export const FIRST_IDS = [...PRIMARY_IDS, ...WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'secondary')];
 export const SECONDARY_IDS = WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'secondary');
 /** Order for the gun ladder: easy to demanding, sidearms last. */
 export const LADDER: WeaponId[] = [
@@ -656,10 +658,18 @@ export type PresetKey = 'rush' | 'precision' | 'quiet';
 export function buildPreset(key: PresetKey, id: WeaponId): WeaponAttachments {
   const c = WEAPON_DEFS[id].weaponClass;
   const far = c === 'sniper' ? 'scope' : c === 'dmr' ? 'mid' : null;
-  if (key === 'rush') return { optic: far ?? 'reflex', muzzle: 'brake', barrel: 'short', underbarrel: 'laser', magazine: 'fast' };
+  if (key === 'rush')
+    return { optic: far ?? 'reflex', muzzle: 'brake', barrel: 'short', underbarrel: 'laser', magazine: 'fast', trigger: 'light' };
   if (key === 'precision')
-    return { optic: far ?? 'holo', muzzle: 'compensator', barrel: 'heavy', underbarrel: 'angled', magazine: 'velocity' };
-  return { optic: far ?? 'reflex', muzzle: 'suppressor', barrel: 'standard', underbarrel: 'vertical', magazine: 'extended' };
+    return { optic: far ?? 'holo', muzzle: 'compensator', barrel: 'heavy', underbarrel: 'angled', magazine: 'velocity', trigger: 'steady' };
+  return {
+    optic: far ?? 'reflex',
+    muzzle: 'suppressor',
+    barrel: 'standard',
+    underbarrel: 'vertical',
+    magazine: 'extended',
+    trigger: 'standard',
+  };
 }
 export function defaultAttachments(id: WeaponId): WeaponAttachments {
   const c = WEAPON_DEFS[id].weaponClass;
@@ -669,5 +679,6 @@ export function defaultAttachments(id: WeaponId): WeaponAttachments {
     barrel: 'standard',
     underbarrel: 'none',
     magazine: 'standard',
+    trigger: 'standard',
   };
 }

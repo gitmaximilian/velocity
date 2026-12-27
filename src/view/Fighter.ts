@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/Rng';
 import type { WeaponId } from '../core/types';
 import { Baker, bevelBox, type Paint } from '../maps/Baker';
-import { paintMaterial } from '../maps/Materials';
+import { heat, paintMaterial } from '../maps/Materials';
 import type { Actor, ZombieKind } from '../sim/Actor';
 import { defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { buildWeapon } from './WeaponModel';
@@ -248,6 +248,21 @@ export function heldWeapon(id: WeaponId): HeldWeapon {
 }
 
 let mat: THREE.MeshStandardMaterial | null = null;
+function warmMaterial(): THREE.MeshStandardMaterial {
+  const m = paintMaterial();
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    base.call(m, s, r);
+    s.uniforms.uHeat = heat.uHeat;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHeat;').replace(
+      '#include <dithering_fragment>',
+      `#include <dithering_fragment>
+        if (uHeat > .5) { float f = 8. + 8. * abs(dot(normalize(vNormal), normalize(vViewPosition))); gl_FragColor.rgb = vec3(f, 0., f); }`
+    );
+  };
+  m.customProgramCacheKey = () => 'warm';
+  return m;
+}
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const v3 = new THREE.Vector3();
@@ -283,7 +298,7 @@ export class Fighter {
     public look: Look,
     public team: number
   ) {
-    mat ??= paintMaterial();
+    mat ??= warmMaterial();
     const list: THREE.Bone[] = [];
     for (const n of BONES) {
       const b = new THREE.Bone();

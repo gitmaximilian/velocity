@@ -2,10 +2,10 @@ import { camoTier, CAMO_STEPS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
 import type { WeaponAttachments, WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
-import { ATTACHMENTS, SLOTS, type AttachmentSpec } from '../weapons/AttachmentDefs';
+import { ATTACHMENTS, partFor, SLOTS, type AttachmentSpec } from '../weapons/AttachmentDefs';
 import { computeStats, ratings, timeToKill } from '../weapons/Gunsmith';
-import { LETHALS, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS } from '../weapons/Kit';
-import { PRIMARY_IDS, SECONDARY_IDS, WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
+import { LETHALS, otherGun, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS } from '../weapons/Kit';
+import { FIRST_IDS, SECONDARY_IDS, WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
 import { fill, h } from './dom';
 import { equipmentIcon, gunName, gunPicture, perkIcon, sign, streakIcon } from './icons';
 import type { MenuHost } from './Menu';
@@ -25,6 +25,8 @@ const EFFECTS: { k: keyof AttachmentSpec; label: string; less?: boolean }[] = [
   { k: 'reload', label: 'reload_time', less: true },
   { k: 'mag', label: 'magazine' },
   { k: 'head', label: 'e_head' },
+  { k: 'rpm', label: 'r_fireRate' },
+  { k: 'aim', label: 'e_aim', less: true },
 ];
 function effects(s: AttachmentSpec): HTMLElement {
   const good: string[] = [];
@@ -35,6 +37,7 @@ function effects(s: AttachmentSpec): HTMLElement {
     if (v === undefined || v === 1) continue;
     (v > 1 !== !!less ? good : bad).push(`${tx(label)} ${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)} %`);
   }
+  if (s.id === 'thermal') good.unshift(t('e_heat'));
   if (s.suppressed) good.unshift(t('e_quiet'));
   if (s.flatDamage) good.unshift(t('e_flat'));
   return h(
@@ -241,7 +244,7 @@ export class ClassEditor {
     let title: string;
     let kids: (Node | false)[];
     if (p === 'primary' || p === 'secondary') {
-      const ids = p === 'primary' ? PRIMARY_IDS : SECONDARY_IDS;
+      const ids = p === 'primary' ? FIRST_IDS : SECONDARY_IDS;
       title = t(p);
       kids = GUN_CLASSES.flatMap((k) => {
         const list = ids.filter((id) => WEAPON_DEFS[id].weaponClass === k);
@@ -249,7 +252,16 @@ export class ClassEditor {
           ? [
               h('h3', null, tx(`w_${k}`)),
               ...list.map((id) =>
-                this.option(id, c[p] === id, () => (c[p] = id), [h('span', null, gunName(id)), gunPicture(id)], { hover: { id } })
+                this.option(
+                  id,
+                  c[p] === id,
+                  () => {
+                    c[p] = id;
+                    c.secondary = otherGun(c.primary, c.secondary);
+                  },
+                  [h('span', null, gunName(id)), gunPicture(id)],
+                  { hover: { id }, disabled: p === 'secondary' && c.primary === id }
+                )
               ),
             ]
           : [];
@@ -313,7 +325,7 @@ export class ClassEditor {
             v,
             att[p] === v,
             () => (c.book[this.gun] = { ...att, [p]: v } as WeaponAttachments),
-            [h('span', null, tx(`a_${v}`), effects(all[v]))],
+            [h('span', null, tx(`a_${v}`), effects(partFor(all[v], WEAPON_DEFS[this.gun].slot === 'secondary')))],
             { hover: { part: { [p]: v } } }
           )
         );

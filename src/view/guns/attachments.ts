@@ -155,6 +155,69 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
   if (kind === 'iron') return irons(g, s, pistol);
   if (!s.rail) g.box(POLY, 0, s.top + 0.002, f, 0.0215, 0.006, pistol ? 0.044 : 0.07, { bevel: 0.0015 });
   const seat = s.rail ? base : s.top + 0.004;
+  if (kind === 'lv') {
+    // A base as flat as possible and a thin open frame
+    const y = seat + 0.0195;
+    g.box(POLY, 0, seat + 0.0022, f + 0.002, 0.026, 0.0045, 0.036, { bevel: 0.0014 });
+    g.box(g.skin, 0, seat + 0.0052, f + 0.012, 0.02, 0.0024, 0.012, { bevel: 0.0008 });
+    g.slab(
+      METAL,
+      [
+        [-0.0182, seat + 0.003],
+        [0.0182, seat + 0.003],
+        [0.0182, y + 0.009, 0.006],
+        [0.0118, y + 0.0142, 0.006],
+        [-0.0118, y + 0.0142, 0.006],
+        [-0.0182, y + 0.009, 0.006],
+      ],
+      f - 0.006,
+      f + 0.001,
+      {
+        bevel: 0.0008,
+        holes: [
+          [
+            [-0.0166, y - 0.0125, 0.002],
+            [0.0166, y - 0.0125, 0.002],
+            [0.0166, y + 0.0084, 0.005],
+            [0.011, y + 0.0126, 0.005],
+            [-0.011, y + 0.0126, 0.005],
+            [-0.0166, y + 0.0084, 0.005],
+          ],
+        ],
+      }
+    );
+    return { y, f: f - 0.002, glass: [0.0166, 0.0124] };
+  }
+  if (kind === 'thermal') {
+    // A closed box with a wide lens in front and a small screen behind
+    const y = seat + 0.033;
+    g.loft(
+      POLY,
+      [
+        [f - 0.062, y, 0.05, 0.046],
+        [f + 0.03, y, 0.054, 0.05],
+        [f + 0.058, y, 0.05, 0.046],
+      ],
+      0.009,
+      3
+    );
+    g.box(METAL, 0, seat + 0.005, f - 0.002, 0.032, 0.01, 0.07, { bevel: 0.002 });
+    g.box(LENS, 0, y, f - 0.0622, 0.036, 0.028, 0.003, { bevel: 0.001 });
+    g.turn(
+      LENS,
+      0,
+      y,
+      [
+        [f + 0.0575, 0.0175],
+        [f + 0.0595, 0.0175],
+        [f + 0.061, 0],
+      ],
+      24
+    );
+    g.box(g.skin, 0, y + 0.0255, f - 0.004, 0.03, 0.003, 0.05, { bevel: 0.001 });
+    for (const x of [-1, 1]) g.box(STEEL, x * 0.0275, y + 0.004, f - 0.03, 0.005, 0.014, 0.02, { bevel: 0.0016 });
+    return { y, f: f - 0.062, glass: null };
+  }
   if (kind === 'reflex') {
     const y = seat + 0.0265;
     // Low body with a rounded window

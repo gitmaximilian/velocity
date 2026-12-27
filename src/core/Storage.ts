@@ -1,6 +1,6 @@
 import { WEAPON_ORDER, defaultAttachments } from '../weapons/WeaponDefs';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
-import { cleanGun, cleanPicks, defaultClasses, type ClassSlot, type Kit } from '../weapons/Kit';
+import { cleanGun, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit } from '../weapons/Kit';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
 import type { MapId, ModeId, WeaponAttachments, WeaponId } from './types';
@@ -273,10 +273,11 @@ export function cleanLoadout(raw: unknown): Loadout {
     const c = (list[i] && typeof list[i] === 'object' ? list[i] : {}) as Partial<ClassSlot>;
     const book: ClassSlot['book'] = {};
     for (const id of WEAPON_ORDER) if (c.book?.[id]) book[id] = sanitizeAttachments(id, c.book[id]);
+    const primary = cleanGun(c.primary, 'primary', d.primary);
     return {
       name: cleanName(c.name, d.name),
-      primary: cleanGun(c.primary, 'primary', d.primary),
-      secondary: cleanGun(c.secondary, 'secondary', d.secondary),
+      primary,
+      secondary: otherGun(primary, cleanGun(c.secondary, 'secondary', d.secondary)),
       book,
       ...cleanPicks(c, d),
     };

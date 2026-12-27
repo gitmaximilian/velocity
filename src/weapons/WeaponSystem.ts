@@ -1,3 +1,4 @@
+import { MAGNIFIED } from './AttachmentDefs';
 import { clamp, lerp } from '../core/Rng';
 import type { Action } from '../core/InputManager';
 import type { Stance, WeaponAttachments, WeaponId } from '../core/types';
@@ -82,7 +83,7 @@ export class WeaponSystem {
     return this.reloading ? clamp(this.reloadT / this.reloadDur, 0, 1) : 0;
   }
   get scoped(): boolean {
-    return (this.stats.attachments.optic === 'scope' || this.stats.attachments.optic === 'mid') && this.ads > 0.88;
+    return MAGNIFIED.has(this.stats.attachments.optic) && this.ads > 0.88;
   }
 
   equip(ids: WeaponId[], book: AttachmentBook): void {

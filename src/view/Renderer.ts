@@ -74,7 +74,7 @@ void main(){ vec3 c = vec3(0.);
   gl_FragColor = vec4(c / 12., 1.); }`;
 const FINAL = `
 varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tAo; uniform sampler2D tBloom;
-uniform float fxaa, ao, bloom, exposure, hurt, grey, scope, speed, aspect; uniform vec3 shadowTint, lightTint; uniform vec2 px;
+uniform float fxaa, ao, bloom, exposure, hurt, grey, scope, thermal, speed, aspect; uniform vec3 shadowTint, lightTint; uniform vec2 px;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float luma(vec3 c){ c = c / (1. + c); return dot(c, vec3(.299, .587, .114)); }
@@ -114,7 +114,16 @@ void main(){
   col = mix(col, col * col * (3. - 2. * col), .28);
   col *= 1. - r2 * (.34 + grey * .5);
   col = mix(col, vec3(.72, .06, .02), hurt * smoothstep(.12, .6, r2) * .55);
-  if (scope > 0.) { float d = length(c * vec2(aspect, 1.)); col *= mix(1., smoothstep(.462, .445, d), scope); }
+  if (thermal > .5) {
+    vec3 raw = texture2D(tScene, vUv).rgb;
+    float hot = min(raw.r, raw.b) - raw.g * 4.;
+    float cold = pow(clamp(l, 0., 1.), .8);
+    col = mix(vec3(.004, .009, .014), vec3(.12, .17, .2), cold) * (.93 + .07 * sin(gl_FragCoord.y * 1.6));
+    if (hot > 4.) col = mix(vec3(.95, .16, .02), vec3(1., .9, .62), smoothstep(9.5, 15., hot));
+    // Rounded screen instead of a tube
+    vec2 b = abs(c * vec2(aspect, 1.)) - vec2(.6, .37);
+    col *= smoothstep(.034, .028, length(max(b, 0.)));
+  } else if (scope > 0.) { float d = length(c * vec2(aspect, 1.)); col *= mix(1., smoothstep(.462, .445, d), scope); }
   col = clamp(col, 0., 1.);
   col = mix(col * 12.92, 1.055 * pow(col, vec3(1. / 2.4)) - .055, step(.0031308, col));
   gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - .5) / 255., 1.);
@@ -129,7 +138,7 @@ export class Renderer {
   public level: Exclude<Quality, 'auto'> = 'high';
   public scale = 1;
   public dynamic = true;
-  public fx = { hurt: 0, grey: 0, scope: 0, speed: 0 };
+  public fx = { hurt: 0, grey: 0, scope: 0, thermal: 0, speed: 0 };
   public stats = { calls: 0, tris: 0, fps: 60, ms: 16 };
   private target!: THREE.WebGLRenderTarget;
   private ao!: THREE.WebGLRenderTarget;
@@ -153,6 +162,7 @@ export class Renderer {
     hurt: 0,
     grey: 0,
     scope: 0,
+    thermal: 0,
     speed: 0,
     aspect: 1,
     shadowTint: new THREE.Vector3(1, 1, 1),
@@ -299,13 +309,14 @@ export class Renderer {
     f.tBloom.value = this.mips[0].texture;
     f.fxaa.value = this.tier.samples ? 0 : 1;
     f.ao.value = this.tier.ao ? 0.85 : 0;
-    f.bloom.value = this.tier.bloom ? 0.16 : 0;
+    f.bloom.value = this.tier.bloom && !this.fx.thermal ? 0.16 : 0;
     f.exposure.value = light.exposure;
     f.shadowTint.value.fromArray(light.shadowTint);
     f.lightTint.value.fromArray(light.lightTint);
     f.hurt.value = this.fx.hurt;
     f.grey.value = this.fx.grey;
     f.scope.value = this.fx.scope;
+    f.thermal.value = this.fx.thermal;
     f.speed.value = this.fx.speed;
     f.aspect.value = W / H;
     f.px.value.set(1 / W, 1 / H);
