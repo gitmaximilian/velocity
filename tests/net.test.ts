@@ -197,3 +197,37 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(e.error).toBe('full');
   });
 });
+
+it('keeps four players together for ten minutes at 100 ms and 2 % loss', () => {
+  const rig = new Rig(0.1, 0.02, config('ffa', 'yard', { bots: 4 }));
+  const host = rig.add('a', true);
+  const guests = ['b', 'c', 'd'].map((id) => rig.add(id));
+  rig.run(3);
+  const m = rig.launch(host);
+  let far = 0;
+  let all = 0;
+  let i = 0;
+  rig.run(600, () => {
+    if (m.over) {
+      // Next round on the same map
+      m.over = false;
+      m.state.phase = 'live';
+      m.state.timeLeft = 600;
+      for (const a of m.actors.values()) a.score = 0;
+    }
+    if (++i % 30 || i < 600) return;
+    for (const g of guests)
+      for (const a of m.actors.values()) {
+        const o = g.match!.actors.get(a.id);
+        expect(o, a.id).toBeDefined();
+        if (!m.bots.has(a.id) || !a.alive || !o!.alive) continue;
+        all++;
+        if (Math.hypot(a.x - o!.x, a.z - o!.z) > 3.5) far++;
+      }
+  });
+  rig.run(1);
+  expect(host.members.filter((x) => !x.away)).toHaveLength(4);
+  expect(far / all).toBeLessThan(0.02);
+  for (const g of guests)
+    for (const a of m.actors.values()) expect(Math.abs(g.match!.actors.get(a.id)!.kills - a.kills)).toBeLessThanOrEqual(1);
+}, 60_000);

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMatch, levelOf, refreshGoals, type MatchResult } from '../src/core/Progression';
+import { decodeRun, encodeRun } from '../src/core/runLink';
 import { cleanName, emptyProgress, loadLoadout, loadProgress, loadSettings, sanitizeAttachments } from '../src/core/Storage';
 import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
@@ -96,5 +97,27 @@ describe('progress', () => {
       last = l;
     }
     expect(last).toBeGreaterThan(8);
+  });
+});
+
+describe('shared runs', () => {
+  const path = Array.from({ length: 450 }, (_, i) => [Math.round(Math.sin(i / 20) * 2000) / 100, 0.05, Math.round(i * 8) / 100]).flat();
+  const run = { map: 'yard' as const, name: 'Max. 1', time: 45.2, path };
+  it('come back the same from a short link', async () => {
+    const code = await encodeRun(run);
+    expect(code.length).toBeLessThan(2500);
+    expect(await decodeRun(code)).toEqual(run);
+  });
+  it('refuse damaged or hostile links', async () => {
+    const code = await encodeRun(run);
+    for (const bad of [
+      '',
+      '1.yard.4520',
+      code.replace('yard', 'custom'),
+      code.replace('4520', '-1'),
+      code.slice(0, -40),
+      code.replace(/^1/, '2'),
+    ])
+      expect(await decodeRun(bad)).toBeNull();
   });
 });

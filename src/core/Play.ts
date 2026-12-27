@@ -25,6 +25,7 @@ import { WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSyste
 import type { Action, InputManager } from './InputManager';
 import type { MatchResult } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
+import type { Rival } from './runLink';
 import type { Loadout, Progress, Settings } from './Storage';
 import { TEAM_MODES, type MatchConfig, type Surface, type Vec3, type WeaponId } from './types';
 
@@ -43,6 +44,8 @@ export interface PlayDeps {
   session: Session | null;
   /** Seed of the course of the day, otherwise the normal course. */
   daily: number | null;
+  /** Run from a link, shown as the ghost. */
+  rival: Rival | null;
   onOver: (r: PlayResult) => void;
 }
 export interface PlayResult extends MatchResult {
@@ -52,6 +55,8 @@ export interface PlayResult extends MatchResult {
   time: number | null;
   best: boolean;
   ghost: number[] | null;
+  /** Path of this run, best or not. */
+  run: number[] | null;
 }
 interface Dmg {
   id: string;
@@ -153,16 +158,16 @@ export class Play {
     this.match.begin();
   }
   private startCourse(): void {
-    const { cfg, daily, progress, stage } = this.d;
+    const { cfg, daily, progress, stage, rival } = this.d;
     const m = progress.maps[cfg.mapId];
     const best = daily !== null ? (progress.dailyRun.day === daily ? progress.dailyRun.time : null) : (m?.parcours ?? null);
-    const path = daily === null ? (m?.ghost ?? null) : null;
+    const path = rival?.path ?? (daily === null ? (m?.ghost ?? null) : null);
     this.course = new Course(stage.world.def, daily, best, path);
     this.setGhost(path);
   }
   private setGhost(path: number[] | null): void {
     if (!path?.length) return;
-    const a = new Actor('ghost', 'player', t('run_ghost'));
+    const a = new Actor('ghost', 'player', this.d.rival?.name ?? t('run_ghost'));
     a.team = 0;
     a.alive = false;
     this.ghost = { a, path };
@@ -319,7 +324,7 @@ export class Play {
     const s = this.stage.world.def.playerSpawns[0];
     this.player.spawn(s.x, s.y, s.z, s.yaw);
     this.guns.refill();
-    this.setGhost(this.course.ghost);
+    if (!this.d.rival) this.setGhost(this.course.ghost);
     this.done = false;
     this.overT = -1;
     this.finished = null;
@@ -1488,6 +1493,7 @@ export class Play {
       time: this.finished?.time ?? null,
       best: this.finished?.best ?? false,
       ghost: this.finished?.best ? (this.course?.record ?? null) : null,
+      run: this.finished ? (this.course?.record ?? null) : null,
     });
   }
   /** Saves the best run of a normal course or the course of the day. */

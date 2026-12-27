@@ -14,6 +14,7 @@ import { InputManager } from './InputManager';
 import type { Play, PlayResult } from './Play';
 import { applyMatch, goalDef, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
+import { decodeRun, encodeRun, type Rival } from './runLink';
 import { gearOf, saveRun } from './runs';
 import { loadLoadout, loadProgress, loadSettings, saveLoadout, saveProgress, saveSettings } from './Storage';
 import type { MatchConfig } from './types';
@@ -45,6 +46,7 @@ export class App implements MenuHost {
   private gunSpin = 0;
   private gunDrag = 0;
   private daily: number | null = null;
+  private rival: Rival | null = null;
   private busy = false;
   private editing: { frame(dt: number): void } | null = null;
 
@@ -118,6 +120,17 @@ export class App implements MenuHost {
       url.searchParams.delete('room');
       history.replaceState(null, '', url);
       this.joinRoom(room);
+    }
+    if (url.hash.startsWith('#run=')) {
+      const run = await decodeRun(url.hash.slice(5));
+      history.replaceState(null, '', url.pathname + url.search);
+      if (run) {
+        this.rival = run;
+        Object.assign(this.pick, { mode: 'parcours', mapId: run.map });
+        this.menu.render();
+        this.preview(true);
+        this.over.toast(t('rival_toast', { name: run.name, time: lap(run.time) }), { label: t('play'), run: () => this.play() }, 0);
+      } else this.over.toast(t('rival_bad'));
     }
     const { restoreCustom } = await import('../maps/custom');
     this.hasCustom = restoreCustom();
@@ -357,6 +370,7 @@ export class App implements MenuHost {
       cfg,
       session: this.session,
       daily: this.daily,
+      rival: this.rivalFor(cfg),
       onOver: (r) => this.finished(r),
     });
     await this.stage.warm();
@@ -475,18 +489,21 @@ export class App implements MenuHost {
     const [a, b] = p.match.state.teams;
     const us = p.me.team === 1 ? 1 : 0;
     const where = `${this.daily !== null ? t('daily_run') : tx(`m_${cfg.mode}`)}, ${tx(`map_${cfg.mapId}`)}`;
+    const rival = this.rivalFor(cfg);
     const extra =
-      r.time !== null
-        ? r.best
-          ? t('new_best')
-          : `${t('best')}: ${lap(this.bestTime(cfg))}`
-        : cfg.mode === 'zombies'
-          ? t('b_round', { n: r.round })
-          : a + b > 0
-            ? `${us ? b : a} : ${us ? a : b}`
-            : by && !r.won
-              ? `${t('leader')}: ${by}`
-              : '';
+      r.time !== null && rival
+        ? t(r.time < rival.time ? 'rival_ahead' : 'rival_behind', { name: rival.name, d: lap(Math.abs(rival.time - r.time)) })
+        : r.time !== null
+          ? r.best
+            ? t('new_best')
+            : `${t('best')}: ${lap(this.bestTime(cfg))}`
+          : cfg.mode === 'zombies'
+            ? t('b_round', { n: r.round })
+            : a + b > 0
+              ? `${us ? b : a} : ${us ? a : b}`
+              : by && !r.won
+                ? `${t('leader')}: ${by}`
+                : '';
     const guest = !!ses && !ses.isHost;
     const next = PLAYABLE[(PLAYABLE.indexOf(cfg.mapId as 'yard') + 1) % PLAYABLE.length];
     this.over.result({
@@ -520,9 +537,23 @@ export class App implements MenuHost {
                   },
                 ]
               : []),
+            ...(r.run && this.daily === null && cfg.mapId !== 'custom'
+              ? [{ label: t('run_share'), run: () => void this.shareRun(r) }]
+              : []),
             { label: t(ses ? 'to_room' : 'to_menu'), run: () => this.quit() },
           ],
     });
+  }
+  private rivalFor(cfg: MatchConfig): Rival | null {
+    return this.daily === null && cfg.mode === 'parcours' && this.rival?.map === cfg.mapId ? this.rival : null;
+  }
+  private async shareRun(r: PlayResult): Promise<void> {
+    const code = await encodeRun({ map: r.map as Rival['map'], name: this.settings.playerName, time: r.time!, path: r.run! });
+    const url = `${location.origin}${location.pathname}#run=${code}`;
+    await navigator.clipboard.writeText(url).then(
+      () => this.over.toast(t('copied')),
+      () => this.over.toast(t('copy_fail'))
+    );
   }
   private bestTime(cfg: MatchConfig): number {
     return (this.daily !== null ? this.progress.dailyRun.time : this.progress.maps[cfg.mapId]?.parcours) ?? 0;
