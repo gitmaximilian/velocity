@@ -76,6 +76,8 @@ export interface Progress {
   xp: number;
   mastery: Partial<Record<WeaponId, number>>;
   camo: Partial<Record<WeaponId, number>>;
+  /** Which knife, and its finish. */
+  knife: { kind: number; skin: number };
   day: number;
   week: number;
   daily: Goal[];
@@ -236,6 +238,9 @@ export function loadSettings(): Settings {
       const b = saved.bindings?.[a];
       if (Array.isArray(b) && b.every((c) => typeof c === 'string')) s.bindings[a] = b.slice(0, 4);
     }
+    // The knife took 3, the streaks moved up by one
+    if (saved.bindings && !saved.bindings.slot3 && s.bindings.streak1.includes('Digit3'))
+      for (const k of ['streak1', 'streak2', 'streak3'] as const) s.bindings[k] = [...DEFAULT_BINDINGS[k]];
     // The pulse moved to X, marking keeps the middle mouse button and gets H
     if (s.bindings.ping.includes('KeyX') && (!saved.bindings?.pulse || s.bindings.pulse.join() === 'KeyH')) {
       s.bindings.pulse = ['KeyX'];
@@ -305,6 +310,7 @@ export function emptyProgress(): Progress {
     xp: 0,
     mastery: {},
     camo: {},
+    knife: { kind: 0, skin: 0 },
     day: 0,
     week: 0,
     daily: [],

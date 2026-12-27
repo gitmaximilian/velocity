@@ -19,6 +19,7 @@ export type Action =
   | 'grenade'
   | 'tactical'
   | 'melee'
+  | 'slot3'
   | 'streak1'
   | 'streak2'
   | 'streak3'
@@ -57,9 +58,10 @@ export const DEFAULT_BINDINGS: Bindings = {
   grenade: ['KeyG', 'Pad5'],
   tactical: ['KeyT'],
   melee: ['KeyV', 'Pad11'],
-  streak1: ['Digit3'],
-  streak2: ['Digit4'],
-  streak3: ['Digit5'],
+  slot3: ['Digit3'],
+  streak1: ['Digit4'],
+  streak2: ['Digit5'],
+  streak3: ['Digit6'],
   ping: ['Mouse1', 'KeyH', 'Pad12'],
   chat1: ['F1'],
   chat2: ['F2'],

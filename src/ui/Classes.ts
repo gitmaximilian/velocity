@@ -1,3 +1,4 @@
+import { KNIFE_SKINS, KNIVES } from '../view/Knife';
 import { camoTier, CAMO_STEPS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
 import type { WeaponAttachments, WeaponId } from '../core/types';
@@ -7,11 +8,11 @@ import { computeStats, ratings, timeToKill } from '../weapons/Gunsmith';
 import { LETHALS, otherGun, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS } from '../weapons/Kit';
 import { FIRST_IDS, SECONDARY_IDS, WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
 import { fill, h } from './dom';
-import { equipmentIcon, gunName, gunPicture, perkIcon, sign, streakIcon } from './icons';
+import { causeMark, equipmentIcon, gunName, gunPicture, perkIcon, sign, streakIcon } from './icons';
 import type { MenuHost } from './Menu';
 
 type Slot = keyof WeaponAttachments;
-type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'perks' | 'streaks' | 'camo' | Slot;
+type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'perks' | 'streaks' | 'camo' | Slot;
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
 const CAMO_COLOR = ['#8a939b', '#5a7382', '#2a2d31', '#ff4b1f', '#d9a83a'];
 
@@ -149,6 +150,7 @@ export class ClassEditor {
       row('secondary', t('secondary'), gunName(c.secondary), gunPicture(c.secondary)),
       row('lethal', t('lethal'), tx(`t_${c.lethal}`), equipmentIcon(c.lethal)),
       row('tactical', t('tactical'), tx(`t_${c.tactical}`), equipmentIcon(c.tactical)),
+      row('knife', t('knife'), KNIVES[this.g.progress.knife.kind], causeMark('melee')),
       row('perks', t('perks'), c.perks.map((p) => tx(`perk_${p}`)).join(', '), ...c.perks.map(perkIcon)),
       row('streaks', t('streaks'), c.streaks.map((s) => tx(`st_${s}`)).join(', '), ...c.streaks.map(streakIcon))
     );
@@ -298,6 +300,18 @@ export class ClassEditor {
           { many: true }
         )
       );
+    } else if (p === 'knife') {
+      const k = this.g.progress.knife;
+      title = t('knife');
+      kids = [
+        ...KNIVES.map((name, i) => this.option(`knife${i}`, k.kind === i, () => (k.kind = i), [text(name, t('knife_all'))])),
+        ...KNIFE_SKINS.map((f, i) =>
+          this.option(`skin${i}`, k.skin === i, () => (k.skin = i), [
+            h('i', { class: 'swatch', style: `background:linear-gradient(90deg,${f.stops.join(',')})` }),
+            text(tx(`skin_${i}`), t('camo')),
+          ])
+        ),
+      ];
     } else if (p === 'camo') {
       const P = this.g.progress;
       const kills = P.mastery[this.gun] ?? 0;

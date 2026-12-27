@@ -52,6 +52,10 @@ export const RELOAD_STAGES: Record<ReloadStage, number> = { out: 0.22, in: 0.55,
 export class WeaponSystem {
   public slots: WeaponSlot[] = [];
   public active = 0;
+  /** The knife is out instead of the gun in the active slot. */
+  public knife = false;
+  /** Slot used before this one, 2 is the knife. */
+  private last = 1;
   public ads = 0;
   public reloading = false;
   public reloadT = 0;
@@ -89,6 +93,8 @@ export class WeaponSystem {
   equip(ids: WeaponId[], book: AttachmentBook): void {
     this.slots = ids.map((id) => makeSlot(id, book[id]));
     this.active = 0;
+    this.knife = false;
+    this.last = ids.length > 1 ? 1 : 2;
     this.interrupt();
     this.raise = 0;
     this.onChange?.(this.slot);
@@ -101,12 +107,27 @@ export class WeaponSystem {
     this.onChange?.(this.slot);
   }
   select(i: number): void {
-    if (i === this.active || !this.slots[i]) return;
+    if ((i === this.active && !this.knife) || !this.slots[i]) return;
+    this.last = this.knife ? 2 : this.active;
+    this.knife = false;
     this.active = i;
     this.interrupt();
     this.raise = 0;
     this.ads = 0;
     this.onChange?.(this.slot);
+  }
+  drawKnife(): void {
+    if (this.knife || !this.slots.length) return;
+    this.last = this.active;
+    this.knife = true;
+    this.interrupt();
+    this.raise = 0;
+    this.ads = 0;
+  }
+  /** Back to whatever was in the hands before. */
+  swapLast(): void {
+    if (this.last === 2) this.drawKnife();
+    else this.select(this.last);
   }
   magCap(s: WeaponSlot): number {
     return s.tier > 0 ? Math.round(s.stats.magSize * (1 + 0.5 * s.tier)) : s.stats.magSize;
@@ -144,13 +165,18 @@ export class WeaponSystem {
 
     if (input.framePressed('slot1')) this.select(0);
     if (input.framePressed('slot2')) this.select(1);
-    if (input.framePressed('swap') && this.slots.length > 1) this.select((this.active + 1) % this.slots.length);
+    if (input.framePressed('slot3')) this.drawKnife();
+    if (input.framePressed('swap')) this.swapLast();
 
     const s = this.slot;
     const st = s.stats;
     const handling = (ctx.fastHands ? 1.35 : 1) * (ctx.overdrive ? 1.2 : 1);
     this.raise = Math.min(1, this.raise + (dt * handling) / (0.2 + st.base.inertia * 0.28));
 
+    if (this.knife) {
+      this.pendingSemi = 0;
+      return null;
+    }
     if (input.framePressed('reload')) this.startReload(ctx);
     if (this.reloading) this.tickReload(dt * handling, ctx);
 

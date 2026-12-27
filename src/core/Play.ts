@@ -1,4 +1,5 @@
 import { PULSE } from '../view/Pulse';
+import { KNIVES } from '../view/Knife';
 import * as THREE from 'three';
 import type { CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
@@ -432,7 +433,7 @@ export class Play {
     const vaults = p.lastVaultCount;
     const vy = p.velocity.y;
     p.stepPhysics(dt, wait ? STILL : input, this.stage.world.col, {
-      weaponSpeedMult: this.guns.stats.moveMult,
+      weaponSpeedMult: this.guns.knife ? 1.2 : this.guns.stats.moveMult,
       isAds: this.guns.ads > 0.4,
       endurance: this.me.perks.has('run'),
       overdrive: this.me.over > 0 || this.me.haste > 0,
@@ -489,9 +490,11 @@ export class Play {
       !this.me.downed &&
       !m.over &&
       !['tac_sprint'].includes(this.player.stance);
+    if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing();
+    this.stage.hands.pick = this.d.progress.knife;
     const once = this.onceFrame;
     once.clear();
-    for (const a of ['fire', 'reload', 'swap', 'slot1', 'slot2'] as const) if (!this.paused && input.framePressed(a)) once.add(a);
+    for (const a of ['fire', 'reload', 'swap', 'slot1', 'slot2', 'slot3'] as const) if (!this.paused && input.framePressed(a)) once.add(a);
     // A shot out of a full sprint first lowers the pace, then fires
     if (this.player.stance === 'tac_sprint' && input.isDown('fire')) this.preShot += dt;
     else this.preShot = 0;
@@ -1296,7 +1299,8 @@ export class Play {
         mag: slot.mag,
         cap: g.magCap(slot),
         reserve: this.course || this.d.cfg.mode === 'gunladder' ? Infinity : slot.reserve,
-        gun: st2.base.name.split(' ')[1],
+        gun: g.knife ? KNIVES[this.d.progress.knife.kind] : st2.base.name.split(' ')[1],
+        knife: g.knife,
         tier: slot.tier,
         kmh: me.alive ? this.player.currentSpeedKmh : 0,
         gap: s.crosshair === 'static' ? 7 : clamp(4 + px(st2.hipDeg + g.bloom) * 0.62 + move * 4 + (this.player.grounded ? 0 : 6), 5, 90),

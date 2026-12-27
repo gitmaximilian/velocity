@@ -29,6 +29,7 @@ export interface HudFrame {
   jammed: boolean;
   evade: number;
   pulse: number;
+  knife: boolean;
   mag: number;
   cap: number;
   reserve: number;
@@ -399,6 +400,8 @@ export class Hud {
     if (f.weapon !== this.weapon) setGunShape(this.gunEl, (this.weapon = f.weapon));
     if (f.other !== this.other) setGunShape(this.otherEl, (this.other = f.other));
     this.gun.set(f.gun);
+    toggle(this.ammo, 'gone', f.knife);
+    toggle(this.gunEl, 'gone', f.knife);
     this.tier.set(f.tier || NaN);
 
     this.spd.set(Math.round(f.kmh));

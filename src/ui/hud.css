@@ -813,3 +813,7 @@ body:has(.touch:not([hidden])) .br {
 body:has(.touch:not([hidden])) :is(.speed, .streaks, .guns2, .hud .gun, .ticks, .feed > :nth-child(n + 3)) {
   display: none;
 }
+
+.hud .gone {
+  visibility: hidden;
+}

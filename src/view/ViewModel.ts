@@ -3,6 +3,7 @@ import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
 import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
 import { buildArm, buildItem } from './Arms';
+import { buildKnife } from './Knife';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 
 /** The gun has its own, narrower lens, so it looks the same with every field of view. */
@@ -32,6 +33,11 @@ export class ViewModel {
   public readonly root = new THREE.Group();
   private pose = new THREE.Group();
   private model: WeaponModel | null = null;
+  /** Chosen knife and finish; the model follows by itself. */
+  public pick = { kind: 0, skin: 0 };
+  private blade: THREE.Group | null = null;
+  private bladeKey = '';
+  private steel = new THREE.Group();
   private left: THREE.Group | null = null;
   private right: THREE.Group | null = null;
   private laser: THREE.Mesh;
@@ -222,7 +228,7 @@ export class ViewModel {
     const steady = lerp(1, 0.25, a);
     const eye = m.pistol ? 0.34 : 0.17;
     const r = this.pose.position;
-    r.lerpVectors(m.pistol ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
+    r.lerpVectors(m.pistol || w.knife ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
     const down = 1 - ease(w.raise);
     r.x += bx + lx * steady + run * -0.03 + tac * 0.01;
     r.y += by + breath - ly * steady - drop * lerp(1, 0.4, a) - run * 0.035 - tac * 0.055 - down * 0.24;
@@ -246,8 +252,34 @@ export class ViewModel {
       r.y += (one + two) * 0.045;
       r.z -= (one + two) * 0.04;
     }
+    this.knife(w, m);
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !w.stats.suppressed;
+  }
+
+  /** The knife takes the place of the gun, with a turn around the finger when it is drawn or looked at. */
+  private knife(w: WeaponSystem, m: WeaponModel): void {
+    m.group.visible = !w.knife;
+    const key = `${this.pick.kind}.${this.pick.skin}`;
+    if (w.knife && key !== this.bladeKey) {
+      if (this.blade) {
+        disposeModel(this.blade);
+        this.blade.removeFromParent();
+      }
+      this.bladeKey = key;
+      this.blade = new THREE.Group();
+      this.steel = buildKnife(this.pick.kind, this.pick.skin);
+      this.blade.add(this.steel, buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34)));
+      this.blade.position.set(-0.01, 0.01, -0.03);
+      this.pose.add(this.blade);
+      this.inFront(this.blade);
+    }
+    if (!this.blade) return;
+    this.blade.visible = w.knife;
+    const turn = (1 - ease(w.raise)) * 5 + (this.inspect > 0 ? ease(1 - this.inspect) * Math.PI * 4 : 0);
+    this.steel.rotation.set(0.85 - turn, 0.1, -1.2);
+    this.steel.position.set(0, -0.026, 0.02);
+    this.steel.scale.setScalar(1.15);
   }
 
   private animateParts(dt: number, w: WeaponSystem, m: WeaponModel): void {
