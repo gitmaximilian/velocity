@@ -1,0 +1,13 @@
+import type { MapId } from '../core/EventBus';
+import { MAP_CARGO_DOCKS } from './mapCargoDocks';
+import { MAP_HIGHRISE } from './mapHighrise';
+import { MAP_SHOOT_HOUSE } from './mapShootHouse';
+import type { MapDefinition } from './MapTypes';
+
+export const MAP_ORDER: MapId[] = ['shoot_house', 'highrise', 'cargo_docks'];
+
+export const MAP_DEFS: Record<MapId, MapDefinition> = {
+  shoot_house: MAP_SHOOT_HOUSE,
+  highrise: MAP_HIGHRISE,
+  cargo_docks: MAP_CARGO_DOCKS,
+};

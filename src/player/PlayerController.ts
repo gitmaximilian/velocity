@@ -1,0 +1,465 @@
+import * as THREE from 'three';
+import type { PlayerStance } from '../core/EventBus';
+import { InputManager } from '../core/InputManager';
+import { CollisionWorld } from '../physics/CollisionWorld';
+
+const GRAVITY = 24.5;
+const PLAYER_RADIUS = 0.38;
+const STAND_HEIGHT = 1.8;
+const CROUCH_HEIGHT = 1.05;
+const DIVE_HEIGHT = 0.78;
+
+const STAND_EYE = 1.62;
+const CROUCH_EYE = 0.9;
+const DIVE_EYE = 0.58;
+
+const WALK_SPEED = 6.4;
+const SPRINT_SPEED = 8.8;
+const TAC_SPRINT_SPEED = 10.6;
+const SLIDE_IMPULSE_SPEED = 13.2;
+const DIVE_HORIZ_SPEED = 12.4;
+const DIVE_UP_SPEED = 4.8;
+const JUMP_SPEED = 8.4;
+const EVADE_SPEED = 15.0;
+
+export interface MovementModState {
+  weaponSpeedMult: number;
+  isAds: boolean;
+  hasStaminUp: boolean;
+  hasSpecialist: boolean;
+  autoTacSprint: boolean;
+  isDowned: boolean;
+}
+
+export class PlayerController {
+  public position = new THREE.Vector3(0, 1, 0);
+  public prevPosition = new THREE.Vector3(0, 1, 0);
+  public velocity = new THREE.Vector3();
+
+  public yaw = 0;
+  public pitch = 0;
+
+  public grounded = false;
+  public stance: PlayerStance = 'stand';
+  public eyeHeight = STAND_EYE;
+  public currentHeight = STAND_HEIGHT;
+
+  // Timers & state
+  private coyoteTimer = 0;
+  public tacSprintStamina = 4.0;
+  private tacSprintActive = false;
+
+  private slideTimer = 0;
+  private slideCooldown = 0;
+  private slideDir = new THREE.Vector3();
+
+  private diveTimer = 0;
+  private diveRecoverTimer = 0;
+  private diveDir = new THREE.Vector3();
+
+  private wallKicksUsed = 0;
+  private wallKickRoll = 0;
+
+  private vaultActive = false;
+  private vaultTimer = 0;
+  private vaultStartY = 0;
+  private vaultTargetY = 0;
+
+  public evadeCooldown = 0;
+  public evadeMaxCooldown = 3.0;
+  private evadeActiveTimer = 0;
+  private evadeDir = new THREE.Vector3();
+
+  public stepSpringOffset = 0;
+  public landingImpulse = 0;
+  public topSpeedKmh = 0;
+  public currentSpeedKmh = 0;
+  public lateralBankInput = 0;
+
+  // Audio cue callbacks
+  public onJump?: () => void;
+  public onSlideStart?: () => void;
+  public onDiveStart?: () => void;
+  public onEvade?: () => void;
+  public onLand?: (intensity: number) => void;
+  public onFallOutOfWorld?: () => void;
+
+  // Scratch vectors (no per-tick allocation)
+  private wishDir = new THREE.Vector3();
+  private forwardVec = new THREE.Vector3();
+  private rightVec = new THREE.Vector3();
+
+  spawn(x: number, y: number, z: number, yaw = 0): void {
+    this.position.set(x, y, z);
+    this.prevPosition.copy(this.position);
+    this.velocity.set(0, 0, 0);
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.grounded = false;
+    this.stance = 'stand';
+    this.eyeHeight = STAND_EYE;
+    this.currentHeight = STAND_HEIGHT;
+    this.slideTimer = 0;
+    this.diveTimer = 0;
+    this.diveRecoverTimer = 0;
+    this.vaultActive = false;
+    this.wallKicksUsed = 0;
+    this.tacSprintStamina = 4.0;
+    this.evadeCooldown = 0;
+    this.stepSpringOffset = 0;
+  }
+
+  applyLookDelta(dx: number, dy: number, sensitivity: number, adsMult: number, isAds: boolean): void {
+    const mult = 0.0022 * sensitivity * (isAds ? adsMult : 1.0);
+    this.yaw -= dx * mult;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * mult, -Math.PI * 0.485, Math.PI * 0.485);
+  }
+
+  stepPhysics(dt: number, input: InputManager, world: CollisionWorld, mods: MovementModState): void {
+    this.prevPosition.copy(this.position);
+    input.tickBuffer(dt);
+
+    this.evadeMaxCooldown = mods.hasStaminUp ? 2.0 : 3.0;
+    if (this.evadeCooldown > 0) this.evadeCooldown = Math.max(0, this.evadeCooldown - dt);
+    if (this.slideCooldown > 0) this.slideCooldown = Math.max(0, this.slideCooldown - dt);
+    if (this.wallKickRoll !== 0) {
+      this.wallKickRoll = THREE.MathUtils.lerp(this.wallKickRoll, 0, Math.min(1, dt * 10));
+    }
+
+    // Smooth step spring decay
+    this.stepSpringOffset = THREE.MathUtils.lerp(this.stepSpringOffset, 0, Math.min(1, dt * 18));
+    this.landingImpulse = THREE.MathUtils.lerp(this.landingImpulse, 0, Math.min(1, dt * 14));
+
+    // Downed state (Co-op Zombies Last Stand)
+    if (mods.isDowned) {
+      this.stance = 'downed';
+      this.currentHeight = DIVE_HEIGHT;
+      this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, 0.56, Math.min(1, dt * 12));
+      this.computeWishDir(input);
+      const crawlSpeed = 2.1;
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, this.wishDir.x * crawlSpeed, Math.min(1, dt * 10));
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, this.wishDir.z * crawlSpeed, Math.min(1, dt * 10));
+      this.velocity.y -= GRAVITY * dt;
+      const res = world.resolveMovement(this.position, this.velocity, PLAYER_RADIUS, this.currentHeight, dt);
+      this.grounded = res.grounded;
+      this.updateSpeedMetrics();
+      return;
+    }
+
+    // Active Ledge Vault / Mantle
+    if (this.vaultActive) {
+      this.vaultTimer += dt;
+      const t = Math.min(1, this.vaultTimer / 0.21);
+      const eased = 1 - (1 - t) * (1 - t);
+      this.position.y = THREE.MathUtils.lerp(this.vaultStartY, this.vaultTargetY + 0.04, eased);
+      this.position.x += this.forwardVec.x * 3.8 * dt;
+      this.position.z += this.forwardVec.z * 3.8 * dt;
+      this.velocity.y = 0;
+      if (t >= 1) {
+        this.vaultActive = false;
+        this.grounded = true;
+      }
+      this.updateSpeedMetrics();
+      return;
+    }
+
+    const wasGrounded = this.grounded;
+    const prevVelY = this.velocity.y;
+    const speedBonus = mods.weaponSpeedMult * (mods.hasSpecialist ? 1.16 : 1.0) * (mods.hasStaminUp ? 1.1 : 1.0);
+
+    this.computeWishDir(input);
+    const hasMoveInput = this.wishDir.lengthSq() > 0.001;
+
+    // 1. Quick-Evade (E) - 360 degree directional micro-dash
+    if (input.wasPressed('KeyE') && this.evadeCooldown <= 0) {
+      this.evadeDir.copy(hasMoveInput ? this.wishDir : this.forwardVec);
+      this.evadeActiveTimer = 0.16;
+      this.evadeCooldown = this.evadeMaxCooldown;
+      this.velocity.x = this.evadeDir.x * EVADE_SPEED;
+      this.velocity.z = this.evadeDir.z * EVADE_SPEED;
+      this.velocity.y = Math.max(this.velocity.y, 1.5);
+      this.slideTimer = 0;
+      this.onEvade?.();
+    }
+
+    // 2. 360-Degree Combat Dive (AltLeft or KeyV)
+    if (
+      (input.wasPressed('AltLeft') || input.wasPressed('KeyV')) &&
+      this.grounded &&
+      this.diveTimer <= 0 &&
+      this.diveRecoverTimer <= 0
+    ) {
+      this.diveDir.copy(hasMoveInput ? this.wishDir : this.forwardVec);
+      this.diveTimer = 0.65;
+      this.slideTimer = 0;
+      this.grounded = false;
+      this.coyoteTimer = 0;
+      this.velocity.x = this.diveDir.x * DIVE_HORIZ_SPEED * speedBonus;
+      this.velocity.z = this.diveDir.z * DIVE_HORIZ_SPEED * speedBonus;
+      this.velocity.y = DIVE_UP_SPEED;
+      this.stance = 'dive';
+      this.onDiveStart?.();
+    }
+
+    // 3. 360-Degree Omni-Slide & Slide-Cancel (KeyC or ControlLeft)
+    const wantsSlide = input.wasPressed('KeyC') || input.wasPressed('ControlLeft');
+    const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    if (wantsSlide && this.grounded && this.slideTimer <= 0 && this.diveTimer <= 0) {
+      if (horizSpeed > 6.2 && this.slideCooldown <= 0) {
+        this.slideDir.copy(hasMoveInput ? this.wishDir : this.velocity.clone().setY(0).normalize());
+        const boostSpeed = Math.max(horizSpeed * 1.12, SLIDE_IMPULSE_SPEED * speedBonus);
+        this.velocity.x = this.slideDir.x * boostSpeed;
+        this.velocity.z = this.slideDir.z * boostSpeed;
+        this.slideTimer = 0.72;
+        this.slideCooldown = 1.0;
+        this.stance = 'slide';
+        this.onSlideStart?.();
+      }
+    }
+
+    // 4. Jump / Slide-Cancel / Wall-Kick
+    if (this.grounded) {
+      this.coyoteTimer = 0.1;
+      this.wallKicksUsed = 0;
+    } else if (this.coyoteTimer > 0) {
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    }
+
+    if (input.hasBufferedJump()) {
+      if (this.slideTimer > 0) {
+        // Authentic CoD Slide-Cancel: clear slide friction, restore Tac-Sprint stamina, chain into hop!
+        this.slideTimer = 0;
+        this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + 1.5);
+        this.velocity.y = JUMP_SPEED;
+        this.grounded = false;
+        this.coyoteTimer = 0;
+        input.consumeBufferedJump();
+        this.onJump?.();
+      } else if (this.coyoteTimer > 0) {
+        this.velocity.y = JUMP_SPEED;
+        this.grounded = false;
+        this.coyoteTimer = 0;
+        this.diveTimer = 0;
+        this.diveRecoverTimer = 0;
+        input.consumeBufferedJump();
+        this.onJump?.();
+      } else if (this.wallKicksUsed < 2 && this.diveTimer <= 0) {
+        // Tactical Wall-Kick off vertical wall
+        const wallNormal = world.probeNearbyWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65);
+        if (wallNormal) {
+          this.wallKicksUsed++;
+          const tangentSpeed = Math.max(11.5 * speedBonus, Math.hypot(this.velocity.x, this.velocity.z));
+          const kickDirX = this.wishDir.lengthSq() > 0.01 ? this.wishDir.x : this.forwardVec.x;
+          const kickDirZ = this.wishDir.lengthSq() > 0.01 ? this.wishDir.z : this.forwardVec.z;
+          this.velocity.x = kickDirX * tangentSpeed * 0.8 + wallNormal.x * 5.8;
+          this.velocity.z = kickDirZ * tangentSpeed * 0.8 + wallNormal.z * 5.8;
+          this.velocity.y = 7.8;
+          const rightDot = wallNormal.x * this.rightVec.x + wallNormal.z * this.rightVec.z;
+          this.wallKickRoll = rightDot * 0.16;
+          input.consumeBufferedJump();
+          this.onJump?.();
+        }
+      }
+    }
+
+    // 5. Horizontal velocity integration by movement state
+    if (this.evadeActiveTimer > 0) {
+      this.evadeActiveTimer -= dt;
+      this.velocity.x = this.evadeDir.x * EVADE_SPEED;
+      this.velocity.z = this.evadeDir.z * EVADE_SPEED;
+    } else if (this.diveTimer > 0) {
+      this.diveTimer -= dt;
+      this.stance = 'dive';
+      // Allow subtle air steering while rotating freely 360° & shooting mid-air
+      this.velocity.x += this.wishDir.x * 4.0 * dt;
+      this.velocity.z += this.wishDir.z * 4.0 * dt;
+      if (this.grounded && this.velocity.y <= 0 && this.diveTimer < 0.5) {
+        this.diveTimer = 0;
+        this.diveRecoverTimer = 0.32;
+      }
+    } else if (this.diveRecoverTimer > 0) {
+      this.diveRecoverTimer -= dt;
+      this.stance = 'dive';
+      const drag = Math.exp(-5.5 * dt);
+      this.velocity.x *= drag;
+      this.velocity.z *= drag;
+    } else if (this.slideTimer > 0) {
+      this.slideTimer -= dt;
+      this.stance = 'slide';
+      // Gentle steering during 360° slide + smooth deceleration
+      this.velocity.x += this.wishDir.x * 5.2 * dt;
+      this.velocity.z += this.wishDir.z * 5.2 * dt;
+      const slideDrag = Math.exp(-1.85 * dt);
+      this.velocity.x *= slideDrag;
+      this.velocity.z *= slideDrag;
+      if (Math.hypot(this.velocity.x, this.velocity.z) < 4.5 || !this.grounded) {
+        if (!this.grounded) {
+          // Keep momentum cleanly into slide-hop!
+          this.slideTimer = 0;
+        }
+      }
+    } else if (this.grounded) {
+      // Omnidirectional 360° Sprint & Tactical Sprint (including sideways and backwards!)
+      const shiftHeld = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+      const wantsSprint = hasMoveInput && !mods.isAds && (shiftHeld || mods.autoTacSprint);
+
+      if (wantsSprint && (input.doubleTapShiftFlag || mods.autoTacSprint) && (this.tacSprintStamina > 0.25 || mods.hasStaminUp)) {
+        this.tacSprintActive = true;
+      } else if (!wantsSprint) {
+        this.tacSprintActive = false;
+      }
+
+      if (this.tacSprintActive) {
+        if (!mods.hasStaminUp) {
+          this.tacSprintStamina = Math.max(0, this.tacSprintStamina - dt);
+          if (this.tacSprintStamina <= 0) this.tacSprintActive = false;
+        }
+      } else {
+        this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + dt * 2.0);
+      }
+
+      let targetSpeed = WALK_SPEED * speedBonus;
+      if (mods.isAds) {
+        targetSpeed = WALK_SPEED * 0.62 * speedBonus;
+        this.stance = 'stand';
+      } else if (this.tacSprintActive && wantsSprint) {
+        targetSpeed = TAC_SPRINT_SPEED * speedBonus;
+        this.stance = 'tac_sprint';
+      } else if (wantsSprint) {
+        targetSpeed = SPRINT_SPEED * speedBonus;
+        this.stance = 'sprint';
+      } else {
+        this.stance = 'stand';
+      }
+
+      // Ground friction + crisp acceleration
+      const friction = 9.5;
+      const drop = Math.exp(-friction * dt);
+      this.velocity.x *= drop;
+      this.velocity.z *= drop;
+
+      if (hasMoveInput) {
+        const accel = 14.5;
+        this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, this.wishDir.x * targetSpeed, Math.min(1, accel * dt));
+        this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, this.wishDir.z * targetSpeed, Math.min(1, accel * dt));
+      }
+    } else {
+      // Source/Quake-inspired Air-Strafing preserving bunny-hop momentum up to 18.5 m/s
+      if (hasMoveInput) {
+        const wishSpeed = 3.5;
+        const currentProj = this.velocity.x * this.wishDir.x + this.velocity.z * this.wishDir.z;
+        const addSpeed = wishSpeed - currentProj;
+        if (addSpeed > 0) {
+          const accelSpeed = Math.min(34 * dt * wishSpeed, addSpeed);
+          this.velocity.x += this.wishDir.x * accelSpeed;
+          this.velocity.z += this.wishDir.z * accelSpeed;
+        }
+      }
+      const airSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+      if (airSpeed > 18.5) {
+        const scale = 18.5 / airSpeed;
+        this.velocity.x *= scale;
+        this.velocity.z *= scale;
+      }
+    }
+
+    // 6. Gravity & Collision Resolution
+    this.velocity.y -= GRAVITY * dt;
+
+    const targetHeight =
+      this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' ? CROUCH_HEIGHT : STAND_HEIGHT;
+    if (targetHeight > this.currentHeight) {
+      if (world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS * 0.9, targetHeight)) {
+        this.currentHeight = targetHeight;
+      }
+    } else {
+      this.currentHeight = targetHeight;
+    }
+
+    const res = world.resolveMovement(this.position, this.velocity, PLAYER_RADIUS, this.currentHeight, dt);
+    this.grounded = res.grounded;
+
+    if (res.steppedUp > 0.01) {
+      this.stepSpringOffset -= res.steppedUp;
+    }
+
+    // Ledge Vault trigger when pressing Space against a vaultable edge
+    if (res.vaultTargetY !== null && (input.isDown('Space') || input.hasBufferedJump()) && !this.grounded) {
+      this.vaultActive = true;
+      this.vaultTimer = 0;
+      this.vaultStartY = this.position.y;
+      this.vaultTargetY = res.vaultTargetY;
+      this.slideTimer = 0;
+      this.diveTimer = 0;
+      input.consumeBufferedJump();
+      this.onJump?.();
+    }
+
+    // Jump Pad trigger
+    if (res.jumpPad) {
+      this.velocity.y = res.jumpPad.boostY;
+      this.velocity.x += res.jumpPad.boostX;
+      this.velocity.z += res.jumpPad.boostZ;
+      this.grounded = false;
+      this.coyoteTimer = 0;
+      this.onJump?.();
+    }
+
+    // Landing feel
+    if (!wasGrounded && this.grounded && prevVelY < -4.5) {
+      const intensity = Math.min(1, Math.abs(prevVelY) / 16);
+      this.landingImpulse = -intensity * 0.14;
+      this.onLand?.(intensity);
+    }
+
+    // Kill-plane safeguard
+    if (this.position.y < world.killPlaneY) {
+      this.onFallOutOfWorld?.();
+    }
+
+    // Smooth eye height transition
+    const targetEye =
+      this.stance === 'dive' ? DIVE_EYE : this.stance === 'slide' ? CROUCH_EYE : STAND_EYE;
+    this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 15));
+
+    // Lateral velocity projection for subtle Omnimovement camera banking
+    const latVel = this.velocity.x * this.rightVec.x + this.velocity.z * this.rightVec.z;
+    this.lateralBankInput = THREE.MathUtils.clamp(-latVel / 11, -1, 1);
+
+    this.updateSpeedMetrics();
+  }
+
+  getCameraRoll(tiltMultiplier: number): number {
+    const stanceBoost = this.stance === 'dive' ? 0.11 : this.stance === 'slide' ? 0.085 : 0.042;
+    return (this.lateralBankInput * stanceBoost + this.wallKickRoll) * tiltMultiplier;
+  }
+
+  private computeWishDir(input: InputManager): void {
+    this.forwardVec.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    this.rightVec.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+
+    let f = 0;
+    let r = 0;
+    if (input.isDown('KeyW')) f += 1;
+    if (input.isDown('KeyS')) f -= 1;
+    if (input.isDown('KeyD')) r += 1;
+    if (input.isDown('KeyA')) r -= 1;
+
+    this.wishDir.set(
+      this.forwardVec.x * f + this.rightVec.x * r,
+      0,
+      this.forwardVec.z * f + this.rightVec.z * r
+    );
+    if (this.wishDir.lengthSq() > 0.001) {
+      this.wishDir.normalize();
+    }
+  }
+
+  private updateSpeedMetrics(): void {
+    const kmh = Math.hypot(this.velocity.x, this.velocity.z) * 3.6;
+    this.currentSpeedKmh = kmh;
+    if (kmh > this.topSpeedKmh) {
+      this.topSpeedKmh = kmh;
+    }
+  }
+}
