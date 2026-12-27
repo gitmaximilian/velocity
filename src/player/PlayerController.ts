@@ -27,11 +27,15 @@ const EVADE_SPEED = 15.0;
 const CROUCH_SPEED = 2.7;
 /** Slides push up to here, faster players keep what they have. */
 const SLIDE_PUSH_MAX = 17;
-/** Air strafing as on the old bunny hop servers: only this much speed towards the keys, so all gain comes from turning. */
-const AIR_WISH = 2.1;
-const AIR_ACCEL = 60;
-/** Strafing gains in full up to the first value and nothing beyond the second. */
-const AIR_SOFT = 20;
+/**
+ * Air movement of Counter-Strike in metres (1 unit = 1.905 cm). The keys only ever add speed until 30 units per second
+ * point their way, so running straight wins nothing and turning into the strafe key wins 30 units for every radian.
+ */
+const CS_UNIT = 0.01905;
+const AIR_WISH = 30 * CS_UNIT;
+/** sv_airaccelerate 100 as on bunny hop servers, times the 250 units of a running player. */
+const AIR_ACCEL = 100 * 250 * CS_UNIT;
+/** Takes the place of sv_maxvelocity. Below it nothing slows a hop down. */
 const AIR_MAX = 34;
 const WALL_RUN = 1.15;
 const WALL_KICKS = 3;
@@ -427,25 +431,22 @@ export class PlayerController {
         this.velocity.z *= drop;
       }
     } else {
-      // Classic Counter-Strike PM_AirAccelerate:
-      // Low wishSpeed cap + high air acceleration lets A/D + synchronized mouse turns build smooth bhop speed!
+      // PM_AirAccelerate
       if (hasMoveInput) {
         const before = Math.hypot(this.velocity.x, this.velocity.z);
-        const currentProj = this.velocity.x * this.wishDir.x + this.velocity.z * this.wishDir.z;
-        const addSpeed = AIR_WISH - currentProj;
-        if (addSpeed > 0) {
-          const accelSpeed = Math.min(AIR_ACCEL * dt * AIR_WISH, addSpeed);
-          this.velocity.x += this.wishDir.x * accelSpeed;
-          this.velocity.z += this.wishDir.z * accelSpeed;
+        const add = AIR_WISH - (this.velocity.x * this.wishDir.x + this.velocity.z * this.wishDir.z);
+        if (add > 0) {
+          const a = Math.min(AIR_ACCEL * dt, add);
+          this.velocity.x += this.wishDir.x * a;
+          this.velocity.z += this.wishDir.z * a;
         }
         const after = Math.hypot(this.velocity.x, this.velocity.z);
-        const won = after - before;
-        if (won > 0 && before > AIR_SOFT) {
-          const keep = (before + won * Math.max(0, 1 - (before - AIR_SOFT) / (AIR_MAX - AIR_SOFT))) / after;
-          this.velocity.x *= keep;
-          this.velocity.z *= keep;
+        if (after > AIR_MAX && after > before) {
+          const k = Math.max(before, AIR_MAX) / after;
+          this.velocity.x *= k;
+          this.velocity.z *= k;
         }
-        gain = Math.max(0, won) / dt;
+        gain = Math.max(0, after - before) / dt;
       }
       if (this.stance === 'crouch' && !input.isDown('slide')) this.stance = 'stand';
     }

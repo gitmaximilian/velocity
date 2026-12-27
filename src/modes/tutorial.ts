@@ -29,7 +29,7 @@ interface Step {
   done: (s: TutorialState, t: TutorialState) => boolean;
 }
 /** Sprinting ends at 30 km/h and a slide at 48: only strafing in the air gets there. */
-const HOP_GOAL = 55;
+const HOP_GOAL = 36;
 const STEPS: Step[] = [
   { tip: 'tut_look', keys: [], done: (s) => s.turned > 1.6 },
   { tip: 'tut_move', keys: ['forward', 'left', 'back', 'right'], at: COURSE.gate, done: (s) => s.x > COURSE.gate },

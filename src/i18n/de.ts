@@ -413,7 +413,7 @@ export const de: Record<Key, string> = {
   tut_dive: 'Zu niedrig zum Rutschen: ab der Markierung hechten',
   tut_crouch: 'Halten zum Ducken',
   tut_kick: 'Lauf an der linken Wand und drück noch einmal Springen, um zur rechten zu kommen',
-  tut_hop: 'Springen halten. In der Luft Vorwärts loslassen, links halten und nach links drehen, dann dasselbe nach rechts. Schaff 55 km/h',
+  tut_hop: 'Springen halten. In der Luft Vorwärts loslassen, links halten und nach links drehen, dann dasselbe nach rechts. Schaff 36 km/h',
   tut_shoot: 'Triff drei Ziele',
   tut_ads: 'Ziele und triff die anderen zwei',
   tut_reload: 'Lade nach',

@@ -130,10 +130,30 @@ describe('movement', () => {
     const plain = strafe(0, 3);
     const slow = strafe(60, 3);
     const good = strafe(180, 3);
-    expect(plain).toBeLessThan(8.5);
-    expect(slow).toBeGreaterThan(plain + 1.5);
-    expect(good).toBeGreaterThan(slow + 3);
-    expect(strafe(240, 12)).toBeLessThan(34.5);
+    expect(strafe(0, 8)).toBeCloseTo(plain, 1);
+    // As in Counter-Strike: 30 units (0.57 m/s) for every radian turned
+    expect(slow - plain).toBeGreaterThan(1.3);
+    expect(slow - plain).toBeLessThan(2.3);
+    expect(good - plain).toBeGreaterThan(3.4);
+    expect(good - plain).toBeLessThan(6.2);
+    // No soft limit on the way up, only the hard one
+    expect(strafe(180, 10)).toBeGreaterThan(plain + 10);
+    expect(strafe(240, 20)).toBeLessThan(34.5);
+  });
+  it('wins nothing in the air with forward and brakes with back', () => {
+    const s = sim();
+    s.p.position.z = 25;
+    s.forward();
+    s.q.press('sprint');
+    s.go(0.8);
+    s.q.press('jump');
+    s.go(0.1);
+    const v = speed(s.p);
+    s.go(0.2);
+    expect(speed(s.p)).toBeCloseTo(v, 2);
+    s.input.moveY = -1;
+    s.go(0.05);
+    expect(speed(s.p)).toBeLessThan(1);
   });
   it('crouches while the slide key is held and gets up again', () => {
     const { p, q, forward, go } = sim();

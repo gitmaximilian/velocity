@@ -410,7 +410,7 @@ export const en = {
   tut_dive: 'Too low to slide: dive from the marker',
   tut_crouch: 'Hold to crouch',
   tut_kick: 'Run along the left wall, press jump again to kick over to the right one',
-  tut_hop: 'Hold jump. In the air let go of forward, hold left and turn left, then the same to the right. Reach 55 km/h',
+  tut_hop: 'Hold jump. In the air let go of forward, hold left and turn left, then the same to the right. Reach 36 km/h',
   tut_shoot: 'Hit three targets',
   tut_ads: 'Aim and hit the other two',
   tut_reload: 'Reload',

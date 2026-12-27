@@ -44,15 +44,15 @@ Everything can be changed in the settings. Controller and touch work too.
 
 Speed is something you build up, not something you switch on. The training course has a station for every move.
 
-| Move        | How                                                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Slide       | C while sprinting. Pressed in the air it starts on touchdown. Held at walking pace it crouches                          |
-| Slide hop   | Jump out of a slide and keep its speed                                                                                  |
-| Bunny hop   | Hold Space. In the air let go of W, hold A and turn left, then D and right. Every clean turn adds speed, up to 120 km/h |
-| Wall run    | Hold Space along a wall at sprint speed                                                                                 |
-| Wall kick   | Press Space again. A kick to another wall starts a new run                                                              |
-| Climb       | Run at an edge with Space held, your speed stays                                                                        |
-| Dive, dodge | Alt and E, in any direction                                                                                             |
+| Move        | How                                                                                                                                                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Slide       | C while sprinting. Pressed in the air it starts on touchdown. Held at walking pace it crouches                                                                                                                                     |
+| Slide hop   | Jump out of a slide and keep its speed                                                                                                                                                                                             |
+| Bunny hop   | Works like Counter-Strike with `sv_airaccelerate 100`, only that holding Space is enough. In the air let go of W, hold A and turn left, then D and right. The faster and smoother you turn, the more speed you win, up to 120 km/h |
+| Wall run    | Hold Space along a wall at sprint speed                                                                                                                                                                                            |
+| Wall kick   | Press Space again. A kick to another wall starts a new run                                                                                                                                                                         |
+| Climb       | Run at an edge with Space held, your speed stays                                                                                                                                                                                   |
+| Dive, dodge | Alt and E, in any direction                                                                                                                                                                                                        |
 
 Jump can be put on the mouse wheel in the settings.
 

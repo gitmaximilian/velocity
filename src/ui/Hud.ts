@@ -408,7 +408,7 @@ export class Hud {
     toggle(this.cross, 'foe', f.foe);
     if (this.scope.hidden === f.scoped) this.scope.hidden = !f.scoped;
     toggle(this.scope, 'thermal', f.thermal);
-    toggle(this.spdBox, 'gain', f.strafe > 1.5);
+    toggle(this.spdBox, 'gain', f.strafe > 0.6);
     this.vBlind.set(f.blind);
     this.radar.jammed = f.jammed;
     if (f.fps !== null && (this.fpsT -= dt) <= 0) {
