@@ -44,6 +44,38 @@ for (const [id, s] of Object.entries(SHOTS)) {
   writeFileSync(`public/maps/${id}.webp`, Buffer.from(url.split(',')[1], 'base64'));
   console.log(id);
 }
+// Picture for shared links: a real match, the menu type on top
+await page.setViewportSize({ width: 1200, height: 630 });
+await page.goto('http://127.0.0.1:5199/');
+await page.waitForFunction(() => 'velocity' in window);
+await page.waitForTimeout(1000);
+await page.evaluate(async () => {
+  const app = (window as unknown as { velocity: any }).velocity;
+  app.input.free = true;
+  await app.start({ mapId: 'yard', mode: 'tdm', difficulty: 'veteran', bots: 7, time: 'day', seed: 5 });
+  const { wordmark } = await import(/* @vite-ignore */ '/src/ui/Menu.ts' as string);
+  const st = app.stage;
+  const draw = st.draw.bind(st);
+  st.draw = (dt: number) => {
+    st.hands.root.visible = false;
+    st.camera.fov = 50;
+    st.camera.updateProjectionMatrix();
+    st.camera.position.set(17, 4.6, 15);
+    st.camera.lookAt(-2, 1.6, -3);
+    draw(dt);
+  };
+  document.getElementById('ui')!.style.opacity = '0';
+  const m = document.createElement('div');
+  m.style.cssText =
+    'position:fixed;inset:0;display:flex;align-items:flex-end;padding:44px 56px;background:linear-gradient(0deg,rgb(20 32 43/.85),transparent 55%);zoom:1';
+  const w = wordmark();
+  w.style.fontSize = '128px';
+  m.append(w);
+  document.body.append(m);
+  await new Promise((r) => setTimeout(r, 7000));
+});
+await page.screenshot({ path: 'public/preview.jpg', type: 'jpeg', quality: 84 });
+await page.goto('about:blank');
 for (const n of [192, 512]) {
   await page.setViewportSize({ width: n, height: n });
   await page.setContent(`<body style="margin:0">${readFileSync('public/icon.svg', 'utf8')}`);
