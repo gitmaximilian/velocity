@@ -1,9 +1,11 @@
 import type { Reward } from '../core/Progression';
+import type { Loadout } from '../core/Storage';
 import type { MapId } from '../core/types';
 import { t, tx } from '../i18n';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { fill, h } from './dom';
 import { table, type BoardRow } from './Hud';
+import { gunPicture } from './icons';
 import { thumb } from './Menu';
 
 export interface ResultView {
@@ -22,7 +24,7 @@ export class Overlays {
   private box = h('div', { hidden: true });
   private loadBox = h('div', { class: 'load', hidden: true });
   private toastEl: HTMLElement | null = null;
-  public kind: 'pause' | 'result' | 'settings' | 'resume' | null = null;
+  public kind: 'pause' | 'result' | 'settings' | 'classes' | null = null;
 
   constructor(private root: HTMLElement) {
     root.append(this.box, this.loadBox);
@@ -71,8 +73,32 @@ export class Overlays {
       )
     );
   }
-  resume(run: () => void): void {
-    this.open('resume', h('button', { class: 'cta', style: 'width:auto;padding-inline:44px', onclick: run }, t('click_to_play')));
+  /** Quick choice during a match. Keys 1 to 5 work as well. */
+  classes(l: Loadout, pick: (i: number) => void, edit: () => void, back: () => void): void {
+    this.open(
+      'classes',
+      h(
+        'div',
+        { class: 'panel wide' },
+        h('h1', null, t('class_pick')),
+        h(
+          'div',
+          { class: 'classlist' },
+          ...l.classes.map((c, i) =>
+            h(
+              'button',
+              { class: `btn${i === l.active ? ' lead' : ''}`, 'aria-current': i === l.active ? 'true' : undefined, onclick: () => pick(i) },
+              h('span', { class: 'keycap' }, String(i + 1)),
+              c.name,
+              gunPicture(c.primary),
+              gunPicture(c.secondary)
+            )
+          )
+        ),
+        h('button', { class: 'btn', onclick: edit }, t('class_edit')),
+        h('button', { class: 'btn', onclick: back }, t('back'))
+      )
+    );
   }
   settings(body: HTMLElement, back: () => void): void {
     this.open(

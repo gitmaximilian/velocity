@@ -1,17 +1,16 @@
 import type { Action } from '../core/InputManager';
 import { DEFAULT_BINDINGS } from '../core/InputManager';
-import { camoTier, CAMO_STEPS, goalDef, levelOf } from '../core/Progression';
-import { classOf, cleanName, partsOf, type Goal, type Loadout, type Progress, type Settings } from '../core/Storage';
-import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponAttachments, WeaponId } from '../core/types';
+import { goalDef, levelOf } from '../core/Progression';
+import { classOf, cleanName, type Goal, type Loadout, type Progress, type Settings } from '../core/Storage';
+import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponId } from '../core/types';
 import { fmt, lap, setLang, t, tx } from '../i18n';
 import { PLAYABLE } from '../maps';
 import type { Session } from '../net/Session';
 import { cleanCode } from '../net/Transport';
-import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
-import { computeStats, ratings, timeToKill } from '../weapons/Gunsmith';
-import { buildPreset, WEAPON_DEFS, WEAPON_ORDER, type PresetKey, type WeaponClass } from '../weapons/WeaponDefs';
+import { ClassEditor } from './Classes';
 import { fill, h } from './dom';
 import { table } from './Hud';
+import { gunName, gunPicture } from './icons';
 import { keyName } from './keys';
 
 export type Screen = 'home' | 'loadout' | 'profile' | 'settings' | 'room';
@@ -36,8 +35,6 @@ export interface MenuHost {
   screen(s: Screen): void;
 }
 export const MODES: ModeId[] = ['ffa', 'tdm', 'domination', 'elimination', 'gunladder', 'duel', 'zombies', 'parcours'];
-const CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
-const CAMO_COLOR = ['#8a939b', '#5a7382', '#2a2d31', '#ff4b1f', '#d9a83a'];
 export const thumb = (m: MapId): string => `${import.meta.env.BASE_URL}maps/${m}.webp`;
 
 /** The name of the game gets wider letter by letter, like something picking up speed. */
@@ -58,15 +55,14 @@ export class Menu {
   private body = h('main', { style: 'display:contents' });
   private nav = h('nav', null);
   private who = h('div', { class: 'who' });
-  public gun: WeaponId;
+  private editor: ClassEditor;
   private tab: 'controls' | 'video' | 'audio' | 'game' | 'access' = 'controls';
-  private hoverPart: Partial<WeaponAttachments> | null = null;
 
   constructor(
     root: HTMLElement,
     private g: MenuHost
   ) {
-    this.gun = classOf(g.loadout).primary;
+    this.editor = new ClassEditor(g);
     this.el = h(
       'div',
       { class: 'menu' },
@@ -85,6 +81,10 @@ export class Menu {
       if (b && !b.contains(e.relatedTarget as Node | null)) g.sound('hover');
     });
   }
+  /** The gun that lies on the bench of the class editor. */
+  get gun(): WeaponId {
+    return this.editor.gun;
+  }
   show(on: boolean): void {
     this.el.hidden = !on;
     if (on) this.render();
@@ -100,7 +100,7 @@ export class Menu {
     const tabs: [Screen, string][] = [
       ['home', t('play')],
       ['room', t('together')],
-      ['loadout', t('loadout')],
+      ['loadout', t('classes')],
       ['profile', t('profile')],
       ['settings', t('settings')],
     ];
@@ -118,7 +118,7 @@ export class Menu {
     this.el.classList.toggle('gear', this.screen === 'loadout');
     const make = {
       home: () => this.home(),
-      loadout: () => this.armoury(),
+      loadout: () => this.editor.view(),
       profile: () => this.profile(),
       settings: () => this.settings_(),
       room: () => this.room(),
@@ -183,6 +183,7 @@ export class Menu {
     const g = this.g;
     const p = g.pick;
     const guest = !!g.session && !g.session.isHost;
+    const kit = classOf(g.loadout);
     const about = h('p', { class: 'about' });
     const extra = h('div', { class: 'stack', style: 'gap:8px' });
     const maps: MapId[] = g.hasCustom ? [...PLAYABLE, 'custom'] : [...PLAYABLE];
@@ -258,6 +259,18 @@ export class Menu {
         { class: 'go' },
         about,
         extra,
+        h(
+          'button',
+          { class: 'kit-now', onclick: () => this.go('loadout') },
+          h(
+            'span',
+            null,
+            h('small', null, t('class_now')),
+            kit.name,
+            h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`)
+          ),
+          gunPicture(kit.primary)
+        ),
         guest
           ? h('button', { class: 'cta', onclick: () => this.go('room') }, t('waiting'))
           : h('button', { class: 'cta', onclick: () => g.play() }, t('play')),
@@ -269,177 +282,6 @@ export class Menu {
         )
       )
     );
-  }
-
-  // ---- loadout ----------------------------------------------------------------
-
-  private armoury(): HTMLElement {
-    const { progress: P } = this.g;
-    const L = classOf(this.g.loadout);
-    const id = this.gun;
-    const def = WEAPON_DEFS[id];
-    const att = partsOf(L, id);
-    const list = h(
-      'div',
-      { class: 'guns scroll' },
-      ...CLASSES.map((c) =>
-        h(
-          'section',
-          null,
-          h('h2', null, tx(`w_${c}`)),
-          ...WEAPON_ORDER.filter((w) => WEAPON_DEFS[w].weaponClass === c).map((w) =>
-            h(
-              'button',
-              {
-                'aria-checked': String(w === id),
-                role: 'radio',
-                onclick: () => {
-                  this.gun = w;
-                  this.g.sound('click');
-                  if (WEAPON_DEFS[w].slot === 'primary') L.primary = w;
-                  else L.secondary = w;
-                  this.g.changed('loadout');
-                  this.keepScroll('.guns', () => this.render());
-                },
-              },
-              h('span', null, WEAPON_DEFS[w].name.split(' ')[1]),
-              w === L.primary ? h('small', null, '1') : w === L.secondary ? h('small', null, '2') : null
-            )
-          )
-        )
-      )
-    );
-    const kills = P.mastery[id] ?? 0;
-    const camo = P.camo[id] ?? 0;
-    const max = camoTier(kills);
-    const finish = h(
-      'div',
-      null,
-      h(
-        'p',
-        { class: 'muted', style: 'font-weight:600;margin-bottom:6px' },
-        `${tx(`camo_${camo}`)}, ${t('kills_with', { n: fmt(kills) })}`
-      ),
-      h(
-        'div',
-        { class: 'finish', role: 'radiogroup', 'aria-label': t('camo') },
-        ...CAMO_COLOR.map((c, i) =>
-          h('button', {
-            role: 'radio',
-            'aria-checked': String(i === camo),
-            disabled: i > max,
-            style: `--c:${c}`,
-            title: i > max ? `${tx(`camo_${i}`)}, ${t('camo_need', { n: CAMO_STEPS[i - 1] })}` : tx(`camo_${i}`),
-            'aria-label': tx(`camo_${i}`),
-            onclick: () => {
-              P.camo[id] = i;
-              this.g.changed('loadout');
-              this.render();
-            },
-          })
-        )
-      )
-    );
-    const bars = h('div', { class: 'bars' });
-    const facts = h('div', { class: 'facts num' });
-    const draw = () => {
-      const a = ratings(computeStats(id, att));
-      const s = computeStats(id, { ...att, ...this.hoverPart });
-      const b = ratings(s);
-      fill(
-        bars,
-        ...(Object.keys(a) as (keyof typeof a)[]).flatMap((k) => [
-          h('span', null, tx(`r_${k}`)),
-          h('i', { class: b[k] > a[k] ? 'up' : '', style: `--v:${b[k] / 100};--o:${a[k] / 100}` }),
-        ])
-      );
-      const ttk = timeToKill(s, 15) * 1000;
-      fill(
-        facts,
-        ...[
-          [t('ttk'), `${fmt(ttk)} ms`],
-          [t('magazine'), String(s.magSize)],
-          [t('ads_time'), `${fmt(s.adsMs)} ms`],
-          [t('reload_time'), `${fmt(s.reloadSec, 1)} s`],
-        ].flatMap(([x, y]) => [h('span', null, x), h('b', null, y)])
-      );
-    };
-    draw();
-    const set = (a: WeaponAttachments) => {
-      L.book[id] = a;
-      this.hoverPart = null;
-      this.g.sound('click');
-      this.g.changed('loadout');
-      this.keepScroll('.parts', () => this.render());
-    };
-    const parts = h(
-      'div',
-      { class: 'parts scroll' },
-      h('h1', null, def.name.split(' ')[1]),
-      bars,
-      facts,
-      ...SLOTS.map((slot) =>
-        h(
-          'div',
-          { class: 'part' },
-          h('h3', null, tx(`slot_${slot}`)),
-          h(
-            'div',
-            { role: 'radiogroup', 'aria-label': tx(`slot_${slot}`) },
-            ...Object.keys(ATTACHMENTS[slot])
-              .filter((v) => def.slot === 'primary' || slot !== 'underbarrel' || v === 'none' || v === 'laser')
-              .map((v) =>
-                h(
-                  'button',
-                  {
-                    role: 'radio',
-                    'aria-checked': String(att[slot] === v),
-                    onpointerenter: () => {
-                      this.hoverPart = { [slot]: v };
-                      draw();
-                    },
-                    onpointerleave: () => {
-                      this.hoverPart = null;
-                      draw();
-                    },
-                    onclick: () => set({ ...att, [slot]: v } as WeaponAttachments),
-                  },
-                  tx(`a_${v}`)
-                )
-              )
-          )
-        )
-      ),
-      h(
-        'div',
-        { class: 'part' },
-        h('h3', null, t('presets')),
-        h(
-          'div',
-          null,
-          ...(['rush', 'precision', 'quiet'] as PresetKey[]).map((k) =>
-            h(
-              'button',
-              {
-                onclick: () => {
-                  const a = buildPreset(k, id);
-                  if (def.slot === 'secondary' && a.underbarrel !== 'laser') a.underbarrel = 'none';
-                  set(a);
-                },
-              },
-              tx(`p_${k}`)
-            )
-          )
-        )
-      )
-    );
-    return h('div', { class: 'armoury' }, list, h('div', { class: 'bench' }, h('span', null), finish), parts);
-  }
-  private keepScroll(sel: string, fn: () => void): void {
-    const y = this.el.querySelector(sel)?.scrollTop ?? 0;
-    fn();
-    const e = this.el.querySelector(sel);
-    if (e) e.scrollTop = y;
   }
 
   // ---- profile ----------------------------------------------------------------
@@ -602,18 +444,27 @@ export class Menu {
         this.keys(),
       ],
       video: () => [
+        h('h2', null, t('set_perf')),
         choice(
           t('set_quality'),
           ['auto', 'low', 'medium', 'high', 'ultra'] as const,
           () => S.quality,
-          (v) => (v === 'auto' ? 'Auto' : tx(`q_${v}`)),
+          (v) => (v === 'auto' ? t('q_auto') : tx(`q_${v}`)),
           (v) => (S.quality = v)
         ),
         flip('dynamicRes', t('set_dynamic')),
+        choice(
+          t('set_target'),
+          ['0', '60', '120', '144', '240'] as const,
+          () => String(S.targetFps) as '0',
+          (v) => (v === '0' ? t('target_screen') : v),
+          (v) => (S.targetFps = Number(v))
+        ),
+        flip('showFps', t('set_fps')),
+        h('h2', null, t('set_view')),
         slider('fov', t('set_fov'), 70, 120, 1, (v) => `${v}°`),
         flip('speedFov', t('set_speedfov')),
         flip('adsZoom', t('set_zoom')),
-        flip('showFps', t('set_fps')),
       ],
       audio: () => [
         slider('volMaster', t('vol_master'), 0, 1, 0.01, pct),

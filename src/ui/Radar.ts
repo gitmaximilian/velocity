@@ -13,6 +13,8 @@ const S = 8;
 
 /** Turning map around the player. The plan is drawn once per map. */
 export class Radar {
+  /** An opponent's jammer: noise instead of the map. */
+  public jammed = false;
   public readonly canvas = document.createElement('canvas');
   private g = this.canvas.getContext('2d')!;
   private plan: HTMLCanvasElement | null = null;
@@ -32,7 +34,7 @@ export class Radar {
     this.minX = b.minX;
     this.minZ = b.minZ;
     const g = c.getContext('2d')!;
-    g.fillStyle = 'rgba(163,179,191,.16)';
+    g.fillStyle = 'rgba(163,179,191,.2)';
     g.fillRect(0, 0, c.width, c.height);
     const boxes = world.col.boxes
       .filter(
@@ -46,11 +48,11 @@ export class Radar {
       .sort((p, q) => p.maxY - q.maxY);
     for (const k of boxes) {
       const h = Math.min(1, k.maxY / 8);
-      const l = 96 + h * 118;
-      g.fillStyle = `rgba(${l * 0.82},${l * 0.92},${l},${k.maxY > 1 ? 0.95 : 0.5})`;
+      const l = 128 + h * 112;
+      g.fillStyle = `rgba(${l * 0.86},${l * 0.94},${l},${k.maxY > 1 ? 0.9 : 0.4})`;
       g.fillRect((k.minX - b.minX) * S, (k.minZ - b.minZ) * S, Math.max(2, (k.maxX - k.minX) * S), Math.max(2, (k.maxZ - k.minZ) * S));
     }
-    g.fillStyle = 'rgba(255,194,26,.4)';
+    g.fillStyle = 'rgba(255,194,26,.5)';
     for (const r of d.ramps) g.fillRect((r.minX - b.minX) * S, (r.minZ - b.minZ) * S, (r.maxX - r.minX) * S, (r.maxZ - r.minZ) * S);
     this.plan = c;
   }
@@ -60,46 +62,52 @@ export class Radar {
     const k = 5.6;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.size, this.size);
+    g.fillStyle = 'rgba(20,32,43,.58)';
+    g.fillRect(0, 0, this.size, this.size);
+    if (this.jammed) return this.noise();
     g.save();
-    g.beginPath();
-    g.arc(R, R, R - 2, 0, 7);
-    g.fillStyle = 'rgba(20,32,43,.66)';
-    g.fill();
-    g.clip();
     g.translate(R, R);
     g.rotate(yaw);
     if (this.plan) {
-      g.save();
       g.scale(k / S, k / S);
       g.drawImage(this.plan, (this.minX - x) * S, (this.minZ - z) * S);
-      g.restore();
     }
     g.restore();
     g.save();
     g.translate(R, R);
+    // What lies in view
+    g.fillStyle = 'rgba(245,247,248,.13)';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(-R * 1.1, -R * 1.2);
+    g.lineTo(R * 1.1, -R * 1.2);
+    g.fill();
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     for (const b of blips) {
       let px = ((b.x - x) * c - (b.z - z) * s) * k;
       let py = ((b.x - x) * s + (b.z - z) * c) * k;
-      const d = Math.hypot(px, py);
-      const max = R - 18;
-      if (d > max) {
+      const over = Math.max(Math.abs(px), Math.abs(py)) / (R - 17);
+      if (over > 1) {
         if (b.kind === 'station') continue;
-        px *= max / d;
-        py *= max / d;
+        px /= over;
+        py /= over;
       }
       g.fillStyle =
         b.color ?? (b.kind === 'ally' ? colors.ally : b.kind === 'foe' ? colors.foe : b.kind === 'station' ? '#a3b3bf' : '#ffc21a');
-      g.strokeStyle = 'rgba(12,20,28,.9)';
+      g.strokeStyle = 'rgba(20,32,43,.9)';
       g.lineWidth = 3;
       g.beginPath();
       if (b.kind === 'zone') {
-        g.rect(px - 13, py - 13, 26, 26);
+        g.moveTo(px - 11, py - 14);
+        g.lineTo(px + 17, py - 14);
+        g.lineTo(px + 11, py + 14);
+        g.lineTo(px - 17, py + 14);
+        g.closePath();
         g.stroke();
         g.fill();
         g.fillStyle = '#f5f7f8';
-        g.font = '900 20px "Archivo Variable"';
+        g.font = '700 21px "Archivo Variable"';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(b.label ?? '', px, py + 1);
@@ -121,21 +129,27 @@ export class Radar {
       } else g.arc(px, py, 7.5, 0, 7);
       g.stroke();
       g.fill();
-      if (Math.abs(b.dy) > 2.2 && b.kind !== 'ping') {
-        // Small bar above or below: other floor
-        g.fillRect(px - 6, py + (b.dy > 0 ? -16 : 12), 12, 3);
-      }
+      // Small bar above or below: other floor
+      if (Math.abs(b.dy) > 2.2 && b.kind !== 'ping') g.fillRect(px - 6, py + (b.dy > 0 ? -16 : 12), 12, 3);
     }
     g.fillStyle = '#f5f7f8';
-    g.strokeStyle = 'rgba(12,20,28,.9)';
+    g.strokeStyle = 'rgba(20,32,43,.9)';
     g.beginPath();
     g.moveTo(0, -14);
-    g.lineTo(9, 10);
+    g.lineTo(10, 11);
     g.lineTo(0, 5);
-    g.lineTo(-9, 10);
+    g.lineTo(-10, 11);
     g.closePath();
     g.stroke();
     g.fill();
     g.restore();
+  }
+  private noise(): void {
+    const g = this.g;
+    for (let y = 0; y < this.size; y += 8) {
+      const w = Math.random() * this.size * 0.7;
+      g.fillStyle = `rgba(245,247,248,${(Math.random() * 0.4).toFixed(2)})`;
+      g.fillRect(Math.random() * this.size - w / 2, y, w, 4);
+    }
   }
 }

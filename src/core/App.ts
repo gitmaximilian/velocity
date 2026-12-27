@@ -48,6 +48,7 @@ export class App implements MenuHost {
   private daily: number | null = null;
   private rival: Rival | null = null;
   private busy = false;
+  private offering = false;
   private editing: { frame(dt: number): void } | null = null;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
@@ -56,7 +57,7 @@ export class App implements MenuHost {
     this.stage = new Stage(canvas);
     this.input = new InputManager(canvas, this.settings.bindings);
     this.hud = new Hud(ui);
-    this.touch = new Touch(ui, this.input);
+    this.touch = new Touch(ui, this.input, this.hud);
     this.menu = new Menu(ui, this);
     this.over = new Overlays(ui);
     this.apply();
@@ -72,6 +73,13 @@ export class App implements MenuHost {
     };
     addEventListener('pointerdown', wake);
     addEventListener('keydown', wake);
+    addEventListener('keydown', (e) => {
+      const n = Number(/^Digit([1-5])$/.exec(e.code)?.[1]);
+      const p = this.play_;
+      if (!n || !p || !this.canGear()) return;
+      if (this.over.kind === 'classes') this.takeClass(n - 1, true);
+      else if (!p.me.alive && !p.paused && !p.done) this.takeClass(n - 1, false);
+    });
     addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') this.input.device = 'touch';
       this.touch.el.hidden = !(this.play_ && !this.play_.paused && this.input.device === 'touch');
@@ -81,12 +89,12 @@ export class App implements MenuHost {
     };
     this.input.onAction = (a) => {
       if (!this.play_ || this.play_.done || this.busy) return;
-      if (a === 'pause' || (a === 'loadout' && !this.play_.paused)) {
+      if (a === 'pause' || (a === 'loadout' && (!this.play_.paused || this.over.kind === 'classes'))) {
         if (this.play_.paused) {
-          if (this.over.kind === 'pause') this.resume();
+          if (this.over.kind === 'pause' || this.over.kind === 'classes') this.resume();
         } else {
           this.pause();
-          if (a === 'loadout' && this.canGear()) this.gear();
+          if (a === 'loadout' && this.canGear()) this.chooseClass();
         }
       }
     };
@@ -153,8 +161,15 @@ export class App implements MenuHost {
       return;
     }
     this.stage.renderer.adapt(dt);
-    if (this.play_) this.play_.frame(dt);
-    else {
+    if (this.play_) {
+      this.play_.frame(dt);
+      // The class can be changed with the number keys until the next life starts
+      const offer = !this.play_.me.alive && !this.play_.done && this.play_.match.state.phase === 'live' && this.canGear();
+      if (offer !== this.offering) {
+        this.offering = offer;
+        this.offerClasses();
+      }
+    } else {
       this.input.poll();
       this.session?.update(dt, false);
       if (this.editing) this.editing.frame(dt);
@@ -308,10 +323,10 @@ export class App implements MenuHost {
     const c = this.stage.camera;
     // Fill the space between the two lists, whatever the window looks like
     const w = Math.max(0.3, (this.gun.userData.size as number) * 1.06);
-    const free = 0.5;
+    const free = 0.44;
     const z = w / (2 * Math.tan((c.fov * Math.PI) / 360) * c.aspect * free);
     const drift = this.settings.reducedMotion ? 0 : Math.sin(this.stage.time * 0.5) * 0.09;
-    this.gun.position.set(-0.03 * z, 0.02 * z, -z);
+    this.gun.position.set(-0.015 * z, 0.07 * z, -z);
     this.gun.rotation.set(0.1, Math.PI / 2 - 0.3 + drift + this.gunSpin, 0);
   }
 
@@ -426,11 +441,34 @@ export class App implements MenuHost {
               this.resume();
             }
           : () => void this.start({ ...p.match.cfg }),
-      loadout: this.canGear() ? () => this.gear() : null,
+      loadout: this.canGear() ? () => this.chooseClass() : null,
       quit: () => this.quit(),
     });
   }
-  /** Loadout on top of the running match. */
+  private offerClasses(): void {
+    this.hud.classes(this.offering ? { names: this.loadout.classes.map((c) => c.name), active: this.loadout.active } : null);
+  }
+  private chooseClass(): void {
+    this.over.classes(
+      this.loadout,
+      (i) => this.takeClass(i, true),
+      () => this.gear(),
+      () => this.pause()
+    );
+  }
+  private takeClass(i: number, close: boolean): void {
+    const p = this.play_!;
+    if (i !== this.loadout.active) {
+      this.loadout.active = i;
+      this.changed('loadout');
+      this.sound('click');
+      if (p.me.alive && p.match.state.phase === 'live')
+        this.over.toast(t('class_next', { name: classOf(this.loadout).name }), undefined, 2500);
+    }
+    this.offerClasses();
+    if (close) this.resume();
+  }
+  /** Class editor on top of the running match. */
   private gear(): void {
     this.over.close();
     this.menu.inGame = true;

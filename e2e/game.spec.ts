@@ -11,7 +11,7 @@ async function open(page: Page, query = '?debug'): Promise<string[]> {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/WebSocket|peerjs|net::/.test(m.text()) && errors.push(m.text()));
   await page.goto(`/${query}`);
-  await expect(page.getByRole('radio', { name: 'Teamgefecht' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Team match' })).toBeVisible();
   return errors;
 }
 const live = (page: Page) => page.waitForFunction(() => window.velocity.play_?.match.state.phase === 'live', null, { timeout: 40_000 });
@@ -24,7 +24,7 @@ const key = async (page: Page, code: string, ms: number) => {
 test('plays a team match: run, shoot, pause, leave', async ({ page }) => {
   const errors = await open(page);
   await page.getByRole('radio', { name: 'Yard' }).click();
-  await page.getByRole('button', { name: 'Spielen' }).last().click();
+  await page.getByRole('button', { name: 'Play' }).last().click();
   await live(page);
   await page.waitForFunction(() => window.velocity.input.pointerLocked || window.velocity.input.free, null, { timeout: 8000 });
   const pos = () => page.evaluate(() => window.velocity.play_.player.position.toArray() as number[]);
@@ -37,9 +37,9 @@ test('plays a team match: run, shoot, pause, leave', async ({ page }) => {
   await page.mouse.up();
   expect(await page.evaluate(() => window.velocity.play_.guns.slot.mag)).toBeLessThan(30);
   await page.evaluate(() => window.velocity.pause());
-  await expect(page.getByRole('button', { name: 'Weiterspielen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Runde verlassen' }).click();
-  await expect(page.getByRole('radio', { name: 'Teamgefecht' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep playing' })).toBeVisible();
+  await page.getByRole('button', { name: 'Leave match' }).click();
+  await expect(page.getByRole('radio', { name: 'Team match' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -66,16 +66,16 @@ for (const [mode, map, time] of [
   });
 }
 
-test('menu works with the keyboard and in English', async ({ page }) => {
+test('menu works with the keyboard', async ({ page }) => {
   const errors = await open(page);
   await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).toBeVisible();
   for (const [tab, seen] of [
-    ['Ausrüstung', 'Reflexvisier'],
-    ['Profil', 'Gesamt'],
-    ['Einstellungen', 'Mausempfindlichkeit'],
+    ['Classes', 'Assault rifles'],
+    ['Profile', 'All time'],
+    ['Settings', 'Mouse sensitivity'],
   ]) {
-    await page.getByRole('button', { name: tab }).focus();
+    await page.getByRole('button', { name: tab, exact: true }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText(seen).first()).toBeVisible();
   }
@@ -83,18 +83,31 @@ test('menu works with the keyboard and in English', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('class editor keeps a changed gun and the FPS counter can be switched on', async ({ page }) => {
+  const errors = await open(page);
+  await page.getByRole('button', { name: 'Classes', exact: true }).click();
+  await page.getByRole('radio', { name: 'Runner' }).click();
+  await page.getByRole('radio', { name: 'Lynx' }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('velocity.classes.v1')!).classes[1].primary)).toBe('lynx');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Video' }).click();
+  await page.getByRole('switch', { name: 'FPS counter' }).click();
+  await expect(page.locator('.fps')).not.toHaveAttribute('hidden');
+  expect(errors).toEqual([]);
+});
+
 test('editor builds a map that can be played', async ({ page }) => {
   const errors = await open(page);
-  await page.getByRole('button', { name: 'Map-Editor' }).click();
-  await expect(page.getByText('Spielbereit')).toBeVisible();
+  await page.getByRole('button', { name: 'Map editor' }).click();
+  await expect(page.getByText('Ready to play')).toBeVisible();
   await page.getByRole('radio', { name: 'Block' }).click();
   const box = (await page.locator('.ed-plan canvas').boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.34, box.y + box.height * 0.6, { steps: 5 });
   await page.mouse.up();
-  await expect(page.getByRole('button', { name: 'Löschen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Testen' }).click();
+  await expect(page.getByRole('button', { name: 'Delete' })).toBeVisible();
+  await page.getByRole('button', { name: 'Test' }).click();
   await live(page);
   expect(await page.evaluate(() => window.velocity.play_.match.cfg.mapId)).toBe('custom');
   expect(errors).toEqual([]);
@@ -109,7 +122,7 @@ test('starts without a connection after the first visit', async ({ page, context
   await page.reload();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('radio', { name: 'Teamgefecht' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Team match' })).toBeVisible();
   await page.evaluate(() => window.velocity.start({ mode: 'tdm', mapId: 'pier', time: 'day', difficulty: 'recruit', bots: 3, seed: 1 }));
   await live(page);
 });

@@ -41,6 +41,17 @@ export class Txt {
     return true;
   }
 }
+/** Whole number with the same rule. Compares before it builds a string, so an unchanged value costs nothing. */
+export class Int {
+  private last = -Infinity;
+  constructor(private e: Element) {}
+  set(v: number): boolean {
+    if (Object.is(v, this.last)) return false;
+    this.last = v;
+    this.e.textContent = Number.isFinite(v) ? String(v) : '';
+    return true;
+  }
+}
 /** Style variable with the same rule. */
 export class Var {
   private last = NaN;

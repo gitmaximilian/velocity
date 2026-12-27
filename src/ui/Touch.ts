@@ -1,22 +1,13 @@
 import type { Action, InputManager } from '../core/InputManager';
-import { h, svg } from './dom';
+import { t, tx } from '../i18n';
+import { h } from './dom';
+import type { Hud } from './Hud';
+import { equipmentIcon, sign, streakIcon, causeMark } from './icons';
 
-const ICON: Partial<Record<Action, string>> = {
-  fire: '<circle cx="12" cy="12" r="4"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/>',
-  ads: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
-  jump: '<path d="M12 20V5M5 12l7-7 7 7"/>',
-  slide: '<path d="M4 8l7 8h9M15 11l5 5-5 5"/>',
-  reload: '<path d="M19 12a7 7 0 1 1-2-5M17 2v5h-5"/>',
-  swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>',
-  grenade: '<circle cx="12" cy="14" r="6"/><path d="M10 8V4h5l3 3"/>',
-  use: '<path d="M7 12V6a2 2 0 0 1 4 0v5V4a2 2 0 0 1 4 0v8l2-1a2 2 0 0 1 2 3l-4 7H9l-4-6z"/>',
-  evade: '<path d="M3 12h13M11 6l6 6-6 6M21 5v14"/>',
-  pause: '<path d="M8 5v14M16 5v14"/>',
-};
 /** Thumb controls: stick on the left, look on the right, one button per action. */
 export class Touch {
   public readonly el: HTMLElement;
-  constructor(root: HTMLElement, input: InputManager) {
+  constructor(root: HTMLElement, input: InputManager, hud: Hud) {
     const nub = h('i', null);
     const stick = h('div', { class: 'stick', hidden: true }, nub);
     const pad = h('div', { class: 'pad' });
@@ -83,31 +74,45 @@ export class Touch {
       e.addEventListener('pointercancel', end);
     };
     drag(look);
-    const at: [Action, number, number, boolean?][] = [
-      ['fire', 34, 74, true],
-      ['ads', 128, 44],
-      ['jump', 26, 176],
-      ['slide', 104, 132],
-      ['reload', 208, 26],
-      ['evade', 178, 104],
-      ['grenade', 98, 212],
-      ['swap', 26, 256],
-      ['use', 246, 96],
+    const at: [Action, number, number, Element, boolean?][] = [
+      ['fire', 34, 74, sign('fire'), true],
+      ['ads', 128, 44, sign('ads')],
+      ['jump', 26, 176, sign('jump')],
+      ['slide', 104, 132, sign('slide')],
+      ['reload', 208, 26, sign('reload')],
+      ['evade', 178, 104, sign('evade')],
+      ['grenade', 98, 212, equipmentIcon('frag')],
+      ['tactical', 168, 178, equipmentIcon('flash')],
+      ['melee', 238, 166, causeMark('melee')],
+      ['swap', 26, 256, sign('swap')],
+      ['use', 246, 96, sign('use')],
     ];
-    for (const [a, r, b, big] of at) {
+    for (const [a, r, b, icon, big] of at) {
       const k = h(
         'button',
-        { class: big ? 'big' : '', 'aria-label': a, style: `right:calc(${r}px + env(safe-area-inset-right));bottom:${b}px` },
-        svg('0 0 24 24', ICON[a]!)
+        { class: big ? 'big' : '', 'aria-label': tx(`k_${a}`), style: `right:calc(${r}px + env(safe-area-inset-right));bottom:${b}px` },
+        icon
       );
       // Firing and aiming still turn the view, so one thumb is enough
       drag(k, a);
       this.el.append(k);
     }
+    // One button per waiting scorestreak, below the kill feed
+    const streaks = ([0, 1, 2] as const).map((i) => {
+      const k = h('button', { hidden: true, style: `right:calc(${26 + i * 62}px + env(safe-area-inset-right));top:86px` });
+      drag(k, `streak${i + 1}` as Action);
+      this.el.append(k);
+      return k;
+    });
+    hud.onStreak = (i, id, ready) => {
+      streaks[i].hidden = !ready;
+      streaks[i].setAttribute('aria-label', tx(`st_${id}`));
+      streaks[i].replaceChildren(streakIcon(id));
+    };
     const p = h(
       'button',
-      { 'aria-label': 'Pause', style: 'left:50%;top:64px;width:46px;height:46px;margin-left:120px' },
-      svg('0 0 24 24', ICON.pause!)
+      { 'aria-label': t('k_pause'), style: 'left:50%;top:64px;width:46px;height:46px;margin-left:120px' },
+      sign('pause')
     );
     p.addEventListener('click', () => input.press('pause'));
     p.addEventListener('pointerup', () => input.release('pause'));

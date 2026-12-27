@@ -2,16 +2,24 @@ import type { Settings } from '../core/Storage';
 import type { LethalId, StreakId, TacticalId, WeaponId } from '../core/types';
 import { clock, fmt, lap, t, tx } from '../i18n';
 import type { ModeState } from '../sim/events';
-import { fill, h, toggle, Txt, Var } from './dom';
+import { STREAK_COST } from '../weapons/Kit';
+import { fill, h, Int, toggle, Txt, Var } from './dom';
+import { causeMark, equipmentIcon, gunName, isGun, setGunShape, sign, streakIcon } from './icons';
 import { Radar, type Blip } from './Radar';
 
+export interface HudStreak {
+  id: StreakId;
+  k: number;
+  n: number;
+  key: string;
+}
 export interface HudFrame {
   hp: number;
   maxHp: number;
   lethal: { id: LethalId; n: number };
   tactical: { id: TacticalId; n: number };
   /** `k` is the way to the next one in 0..1, `n` how many wait. */
-  streaks: { id: StreakId; k: number; n: number; key: string }[];
+  streaks: HudStreak[];
   /** Points since the last death. */
   run: number;
   weapon: WeaponId;
@@ -23,6 +31,8 @@ export interface HudFrame {
   mag: number;
   cap: number;
   reserve: number;
+  /** Way through the reload in 0..1, left out while the gun is ready. */
+  reload?: number;
   gun: string;
   tier: number;
   kmh: number;
@@ -71,236 +81,369 @@ export interface BoardRow {
   side?: 'a' | 'b';
 }
 
+const EVENT_TIME = 1.9;
+const CALL_TIME = 2.6;
+const FPS_EVERY = 0.25;
+const b = (cls = 'num') => h('b', { class: cls });
+const div = (cls: string) => h('div', { class: cls });
+const span = (cls?: string) => h('span', { class: cls });
+const blades = (cls: string, n: number) => h('div', { class: cls }, ...Array.from({ length: n }, () => h('i', null)));
+
+/** One scorestreak: symbol that fills up, then name and key once it waits. */
+class StreakRow {
+  public readonly el = h('div', { class: 'streak' });
+  private id: StreakId | null = null;
+  private n = -1;
+  private key = '';
+  private name = span('name');
+  private cap = span('keycap');
+  private count = b();
+  private icon = div('fillicon');
+  private costEl = h('small', { class: 'num' });
+  private cost = new Int(this.costEl);
+  private vk = new Var(this.icon, '--k', '', 0.005);
+
+  constructor() {
+    this.el.append(this.name, this.costEl, this.cap, this.count, this.icon);
+  }
+  /** True when a new one has just been earned. */
+  set(s: HudStreak, left: number): boolean {
+    if (s.id !== this.id) {
+      this.id = s.id;
+      this.n = -1;
+      this.name.textContent = tx(`st_${s.id}`);
+      fill(this.icon, streakIcon(s.id), streakIcon(s.id));
+    }
+    if (s.key !== this.key) this.cap.textContent = this.key = s.key;
+    this.vk.set(s.n > 0 ? 1 : s.k);
+    this.cost.set(left);
+    if (s.n === this.n) return false;
+    const won = this.n >= 0 && s.n > this.n;
+    this.n = s.n;
+    this.count.textContent = s.n > 1 ? `×${s.n}` : '';
+    toggle(this.el, 'ready', s.n > 0);
+    return won;
+  }
+}
+
 /** In-match display. Values change the page only when they really changed. */
 export class Hud {
   public readonly el: HTMLElement;
   public readonly radar = new Radar();
-  private hp: Txt;
+  /** Told when a scorestreak slot changes, for the buttons on touch screens. */
+  public onStreak: ((slot: number, id: StreakId, ready: boolean) => void) | null = null;
+
+  private hp: Int;
   private vHp: Var;
-  private vit: HTMLElement;
-  private nade: HTMLElement;
-  private evade: HTMLElement;
-  private ammoBox: HTMLElement;
-  private mag: Txt;
-  private res: Txt;
+  private vital = div('vital');
+  private hpBar = h('div', { class: 'ticks hpbar' }, h('i', { class: 'lost' }), h('i', null));
+  private hpMax = 0;
+  private evade = h('div', { class: 'kit evade' }, sign('evade'), h('i', null));
+  private vEvade = new Var(this.evade, '--v', '', 0.02);
+  private lethal = div('kit');
+  private tactical = div('kit');
+  private lethalId = '';
+  private tacticalId = '';
+  private lethalN = b();
+  private tacticalN = b();
+  private nLethal = new Int(this.lethalN);
+  private nTactical = new Int(this.tacticalN);
+  private pts = div('points num');
+  private vPts = NaN;
+
+  private rows = [new StreakRow(), new StreakRow(), new StreakRow()];
+  private streakBox = div('streaks');
+  private ready = [false, false, false];
+  private callEl = h('div', { class: 'call', role: 'status' });
+  private callT = 0;
+
+  private ammo = div('ammo');
+  private mag: Int;
+  private res: Int;
+  private magBar = h('div', { class: 'ticks magbar' }, h('i', null));
+  private vMag = new Var(this.magBar, '--v');
+  private cap = 0;
+  private gunEl = h('i', { class: 'gunshape held' });
+  private otherEl = h('i', { class: 'gunshape other' });
+  private weapon: WeaponId | '' = '';
+  private other: WeaponId | null | '' = '';
   private gun: Txt;
-  private tier: Txt;
-  private spd: Txt;
-  private vSpd: Var;
-  private cross: HTMLElement;
-  private vGap: Var;
-  private hitm: HTMLElement;
-  private score: HTMLElement;
+  private tier: Int;
+
+  private spdBox = div('speed');
+  private spd: Int;
+  private vSpd = new Var(this.spdBox, '--k', '', 0.012);
+  private cross = blades('cross', 5);
+  private vGap = new Var(this.cross, '--gap', 'px', 0.4);
+  private hitm = blades('hitm', 4);
+  private hitAnim: Animation | null = null;
+  private dirs = blades('hurtdir', 6);
+  private dirN = 0;
+  private dirT = [0, 0, 0, 0, 0, 0];
+  private dirA = [0, 0, 0, 0, 0, 0];
+  private blind = div('blind');
+  private vBlind = new Var(this.blind, 'opacity', '', 0.01);
+  private scope = h('div', { class: 'scope', hidden: true });
+
+  private score = div('score');
   private sa: Txt;
   private sb: Txt;
   private st: Txt;
   private vga: Var;
   private vgb: Var;
-  private sub: HTMLElement;
-  private subKey = '';
-  private feedEl: HTMLElement;
-  private medal: HTMLElement;
-  private medalT = 0;
-  private bannerEl: HTMLElement;
+  private sub = div('sub');
+  private zoneEls: { el: HTMLElement; v: Var; color: string; fill: string }[] = [];
+  private subText: Txt;
+  private lastPoint = h('div', { class: 'last', hidden: true });
+
+  private feedEl = div('feed');
+  private fpsEl = h('div', { class: 'fps num', hidden: true });
+  private fps = new Int(this.fpsEl);
+  private fpsT = 0;
+
+  private events = div('events');
+  private sumEl = b('sum num');
+  private lines = div('lines');
+  private sum = 0;
+  private eventT = 0;
+  private bannerEl = h('div', { class: 'banner', role: 'status' });
   private bannerT = 0;
   private bannerQ: { text: string; tone: string; sub?: string }[] = [];
-  private count: Txt;
-  private promptEl: HTMLElement;
+  private countEl = div('count');
+  private promptEl = h('div', { class: 'prompt', hidden: true });
+  private promptFill = h('i', { class: 'fill' });
   private promptKey = '';
-  private vPrompt: Var;
-  private deadEl: HTMLElement;
-  private dirs: HTMLElement;
-  private dirN = 0;
-  private dirT = [0, 0, 0, 0, 0, 0];
-  private dirA = [0, 0, 0, 0, 0, 0];
-  private caps: HTMLElement;
-  private marksEl: HTMLElement;
-  private marks = new Map<string, HTMLElement>();
-  private scope: HTMLElement;
-  private fps: Txt;
-  private chat: HTMLElement;
-  private boardEl: HTMLElement;
-  private runEl: HTMLElement;
+  private vPrompt = new Var(this.promptFill, '--v');
+
+  private deadEl = h('div', { class: 'dead', hidden: true });
+  private deadTitle = h('b', null);
+  private deadGun = div('how');
+  private deadLine = h('p', { class: 'num' });
+  private classEl = h('ol', { class: 'pickclass', hidden: true });
+  private classKey = '';
+  private killer: { name: string; how: FeedHow } | null = null;
+  private deadKey = '';
+
+  private caps = div('caps');
+  private chat = div('chat');
+  private marksEl = div('marks');
+  private marks = new Map<string, { el: HTMLElement; text: Txt; seen: number }>();
+  private markRound = 0;
+  private boardEl = h('div', { class: 'board', hidden: true });
+  private runEl = h('div', { class: 'run', hidden: true });
   private runT: Txt;
   private runS: Txt;
-  private runD: HTMLElement;
+  private runD = span();
   private runDT = 0;
-  private tipEl: HTMLElement;
+  private tipEl = h('div', { class: 'tip', hidden: true });
   private tipKey = '';
-  private job: HTMLElement;
+  private job = h('div', { class: 'job', hidden: true });
   private jobT: Txt;
   private vJob: Var;
-  private pts: Txt;
-  private hitAnim: Animation | null = null;
 
   constructor(root: HTMLElement) {
-    const b = () => h('b', { class: 'num' });
-    const span = () => h('span', null);
-    const [hp, mag, sa, sb] = [b(), b(), h('div', { class: 's a' }), h('div', { class: 's b' })];
-    const [res, gun, tier, spd, time, count, fps] = [
-      span(),
-      span(),
-      h('em', null),
-      b(),
-      h('div', { class: 't' }),
-      h('div', { class: 'count' }),
-      h('div', { class: 'fps num' }),
-    ];
-    const bar = h('div', { class: 'bar' }, h('i', null));
-    this.nade = span();
-    this.evade = span();
-    const pts = h('span', { class: 'on num' });
-    this.vit = h('div', { class: 'vit' }, hp, bar, h('div', { class: 'extra' }, pts, this.evade, this.nade));
-    this.ammoBox = h('div', { class: 'ammo' }, h('div', { class: 'n' }, mag, res), h('div', { class: 'gun' }, gun, tier));
-    const spdBox = h('div', { class: 'spd' }, spd, h('small', null, 'km/h'));
-    this.cross = h('div', { class: 'cross' }, ...Array.from({ length: 5 }, () => h('i', null)));
-    this.hitm = h('div', { class: 'hitm' }, ...Array.from({ length: 4 }, () => h('i', null)));
-    const ga = h('div', { class: 'g a' }, h('i', null));
-    const gb = h('div', { class: 'g b' }, h('i', null));
-    this.sub = h('div', { class: 'sub' });
-    this.score = h('div', { class: 'score' }, sa, time, sb, ga, h('span', null), gb, this.sub);
-    this.feedEl = h('div', { class: 'feed' });
-    this.medal = h('div', { class: 'medal' });
-    this.bannerEl = h('div', { class: 'banner', role: 'status' });
-    const pfill = h('i', { class: 'fill' });
-    this.promptEl = h('div', { class: 'prompt', hidden: true });
-    this.promptEl.append(pfill);
-    this.vPrompt = new Var(pfill, '--v');
-    this.deadEl = h('div', { class: 'dead', hidden: true });
-    this.dirs = h('div', { class: 'hurtdir' }, ...Array.from({ length: 6 }, () => h('i', null)));
-    this.caps = h('div', { class: 'caps' });
-    this.marksEl = h('div', { class: 'marks' });
-    this.scope = h('div', { class: 'scope', hidden: true });
-    this.chat = h('div', { class: 'chat' });
-    this.boardEl = h('div', { class: 'board', hidden: true });
-    const rt = b();
-    const rs = span();
-    this.runD = h('span', null);
-    this.runEl = h('div', { class: 'run', hidden: true }, rt, rs, h('br', null), this.runD);
-    this.tipEl = h('div', { class: 'tip', hidden: true });
-    const jt = h('div', null);
-    const jm = h('div', { class: 'meter' });
-    this.job = h('div', { class: 'job', hidden: true }, jt, jm);
+    const [hp, mag, res, gun, tier, spd] = [b('big num'), b('big num'), span('num'), span(), h('em', null), b()];
+    const [sa, sb, time] = [div('s a num'), div('s b num'), div('t num')];
+    const [ga, gb] = [h('div', { class: 'g a' }, h('i', null)), h('div', { class: 'g b' }, h('i', null))];
+    const subText = span();
+    this.vital.append(hp, this.hpBar);
+    this.ammo.append(this.magBar, mag, res);
+    this.streakBox.append(...[...this.rows].reverse().map((r) => r.el));
+    this.spdBox.append(h('i', null), h('div', null, spd, h('small', null, 'km/h')), h('i', null));
+    this.sub.append(subText);
+    this.score.append(sa, time, sb, ga, span(), gb, this.sub, this.lastPoint);
+    this.events.append(this.sumEl, this.lines);
+    this.deadEl.append(this.deadTitle, this.deadGun, this.deadLine, this.classEl);
+    const [rt, rs, jt, jm] = [b(), span(), h('div', null), div('meter')];
+    this.runEl.append(rt, rs, this.runD);
+    this.job.append(jt, jm);
+
     this.el = h(
       'div',
       { class: 'hud', hidden: true },
+      div('pain'),
       this.scope,
       this.marksEl,
+      this.blind,
       this.dirs,
       this.cross,
       this.hitm,
-      this.vit,
-      this.ammoBox,
-      spdBox,
-      this.score,
-      h('div', { class: 'radar' }, this.radar.canvas, this.job),
-      this.feedEl,
-      this.medal,
+      h('div', { class: 'tl' }, this.radar.canvas, this.job),
+      h('div', { class: 'tc' }, this.score, this.runEl),
+      h('div', { class: 'tr' }, this.fpsEl, this.feedEl),
+      h('div', { class: 'bl' }, this.chat, this.pts, h('div', { class: 'kits' }, this.evade, this.lethal, this.tactical), this.vital),
+      h('div', { class: 'bc' }, this.caps, this.spdBox),
+      h(
+        'div',
+        { class: 'br' },
+        this.streakBox,
+        h('div', { class: 'guns2' }, this.otherEl, this.gunEl),
+        h('div', { class: 'gun' }, gun, tier),
+        this.ammo
+      ),
+      this.events,
       this.bannerEl,
-      count,
+      this.countEl,
       this.promptEl,
+      this.callEl,
       this.deadEl,
-      this.caps,
-      this.chat,
-      this.runEl,
       this.tipEl,
-      this.boardEl,
-      fps
+      this.boardEl
     );
     root.append(this.el);
-    this.hp = new Txt(hp);
-    this.vHp = new Var(bar, '--v');
-    this.mag = new Txt(mag);
-    this.res = new Txt(res);
+    this.hp = new Int(hp);
+    this.vHp = new Var(this.hpBar, '--v');
+    this.mag = new Int(mag);
+    this.res = new Int(res);
     this.gun = new Txt(gun);
-    this.tier = new Txt(tier);
-    this.spd = new Txt(spd);
-    this.vSpd = new Var(spdBox, '--k', '', 0.01);
-    this.vGap = new Var(this.cross, '--gap', 'px', 0.4);
+    this.tier = new Int(tier);
+    this.spd = new Int(spd);
     this.sa = new Txt(sa);
     this.sb = new Txt(sb);
     this.st = new Txt(time);
+    this.subText = new Txt(subText);
     this.vga = new Var(ga, '--v');
     this.vgb = new Var(gb, '--v');
-    this.count = new Txt(count);
-    this.fps = new Txt(fps);
     this.runT = new Txt(rt);
     this.runS = new Txt(rs);
     this.jobT = new Txt(jt);
     this.vJob = new Var(jm, '--v');
-    this.pts = new Txt(pts);
   }
 
   apply(s: Settings): void {
     this.cross.className = `cross ${s.crosshair}`;
+    this.fpsEl.hidden = !s.showFps;
+    this.fpsT = 0;
   }
   show(on: boolean): void {
     this.el.hidden = !on;
   }
   reset(): void {
-    for (const e of [this.feedEl, this.medal, this.bannerEl, this.caps, this.chat, this.marksEl]) e.replaceChildren();
+    for (const e of [this.feedEl, this.lines, this.bannerEl, this.caps, this.chat, this.marksEl, this.callEl]) e.replaceChildren();
     this.marks.clear();
     this.bannerQ = [];
-    this.bannerT = this.medalT = 0;
+    this.bannerT = this.eventT = this.callT = 0;
+    this.endEvents();
+    this.killer = null;
     this.dead(null);
+    this.classes(null);
     this.prompt(null);
     this.board(null);
     this.tip(null);
     this.runEl.hidden = true;
     this.score.hidden = false;
     this.score.classList.remove('solo');
-    this.subKey = '';
-    this.sub.replaceChildren();
+    this.subText.set('');
+    this.zones([]);
+    this.lastPoint.hidden = true;
     this.job.hidden = true;
-    this.count.set('');
+    this.countdown('');
     this.dirT.fill(0);
   }
 
   frame(f: HudFrame, yaw: number, dt: number): void {
     const hp = Math.max(0, Math.ceil(f.hp));
-    this.hp.set(String(hp));
+    this.hp.set(hp);
     this.vHp.set(hp / f.maxHp);
+    if (f.maxHp !== this.hpMax) {
+      this.hpMax = f.maxHp;
+      this.hpBar.style.setProperty('--n', String(Math.round(f.maxHp / 12.5)));
+    }
     toggle(this.el, 'out', hp === 0);
-    toggle(this.vit, 'low', hp <= f.maxHp * 0.35);
-    if (this.nade.textContent !== `${tx(`t_${f.lethal.id}`)} ${f.lethal.n}`)
-      this.nade.textContent = `${tx(`t_${f.lethal.id}`)} ${f.lethal.n}`;
-    toggle(this.nade, 'on', f.lethal.n > 0);
-    if (!this.evade.textContent) this.evade.textContent = t('k_evade');
-    toggle(this.evade, 'on', f.evade >= 1);
-    this.pts.set(f.points === null ? '' : t('cost', { n: fmt(f.points) }));
-    this.mag.set(String(f.mag));
-    this.res.set(Number.isFinite(f.reserve) ? String(f.reserve) : '');
-    toggle(this.ammoBox, 'low', f.mag <= f.cap * 0.25);
+    toggle(this.el, 'low', hp > 0 && hp <= f.maxHp * 0.35);
+    this.vEvade.set(f.evade);
+    toggle(this.evade, 'off', f.evade < 1);
+    if (f.lethal.id !== this.lethalId) {
+      this.lethalId = f.lethal.id;
+      fill(this.lethal, equipmentIcon(f.lethal.id), this.lethalN);
+    }
+    if (f.tactical.id !== this.tacticalId) {
+      this.tacticalId = f.tactical.id;
+      fill(this.tactical, equipmentIcon(f.tactical.id), this.tacticalN);
+    }
+    if (this.nLethal.set(f.lethal.n)) toggle(this.lethal, 'off', f.lethal.n < 1);
+    if (this.nTactical.set(f.tactical.n)) toggle(this.tactical, 'off', f.tactical.n < 1);
+    const pts = f.points ?? -1;
+    if (pts !== this.vPts) {
+      this.vPts = pts;
+      this.pts.textContent = pts < 0 ? '' : t('cost', { n: fmt(pts) });
+    }
+    this.streaks(f);
+
+    this.mag.set(f.mag);
+    this.res.set(f.reserve);
+    if (f.cap !== this.cap) {
+      this.cap = f.cap;
+      // A belt would be a solid line, so one tick stands for five rounds there
+      this.magBar.style.setProperty('--n', String(Math.max(1, Math.ceil(f.cap / (f.cap > 40 ? 5 : 1)))));
+    }
+    const loading = f.reload !== undefined;
+    this.vMag.set(loading ? f.reload! : Math.min(1, f.mag / f.cap));
+    toggle(this.ammo, 'loading', loading);
+    toggle(this.ammo, 'low', !loading && f.mag <= f.cap * 0.25);
+    if (f.weapon !== this.weapon) setGunShape(this.gunEl, (this.weapon = f.weapon));
+    if (f.other !== this.other) setGunShape(this.otherEl, (this.other = f.other));
     this.gun.set(f.gun);
-    this.tier.set(f.tier ? ` +${f.tier}` : '');
-    this.spd.set(String(Math.round(f.kmh)));
+    this.tier.set(f.tier || NaN);
+
+    this.spd.set(Math.round(f.kmh));
     this.vSpd.set(Math.min(1, f.kmh / 55));
     this.vGap.set(f.gap);
-    this.cross.hidden = !f.crossOn;
+    if (this.cross.hidden === f.crossOn) this.cross.hidden = !f.crossOn;
     toggle(this.cross, 'foe', f.foe);
-    this.scope.hidden = !f.scoped;
-    this.fps.set(f.fps === null ? '' : `${Math.round(f.fps)}`);
-
-    this.medalT -= dt;
-    if (this.medalT < 0 && this.medal.firstChild) this.medal.replaceChildren();
-    this.bannerT -= dt;
-    if (this.bannerT < 0) {
-      const n = this.bannerQ.shift();
-      if (n) {
-        this.bannerEl.className = `banner ${n.tone}`;
-        fill(this.bannerEl, h('b', null, n.text), n.sub && h('span', null, n.sub));
-        this.bannerT = this.bannerQ.length ? 1.2 : 2.2;
-      } else if (this.bannerEl.firstChild) this.bannerEl.replaceChildren();
+    if (this.scope.hidden === f.scoped) this.scope.hidden = !f.scoped;
+    this.vBlind.set(f.blind);
+    this.radar.jammed = f.jammed;
+    if (f.fps !== null && (this.fpsT -= dt) <= 0) {
+      this.fpsT = FPS_EVERY;
+      this.fps.set(Math.round(f.fps));
     }
-    this.runDT -= dt;
-    if (this.runDT < 0 && this.runD.textContent) this.runD.textContent = '';
+
+    if (this.eventT > 0 && (this.eventT -= dt) <= 0) this.endEvents();
+    if (this.callT > 0 && (this.callT -= dt) <= 0) this.callEl.replaceChildren();
+    this.bannerT -= dt;
+    if (this.bannerT < 0) this.nextBanner();
+    if (this.runDT > 0 && (this.runDT -= dt) <= 0) this.runD.textContent = '';
     for (let i = 0; i < 6; i++) {
       if (this.dirT[i] <= 0) continue;
       this.dirT[i] -= dt;
       const e = this.dirs.children[i] as HTMLElement;
-      e.style.opacity = String(Math.max(0, Math.min(1, this.dirT[i])));
+      e.style.opacity = String(Math.max(0, Math.min(1, this.dirT[i] * 1.6)));
       e.style.transform = `rotate(${yaw - this.dirA[i]}rad)`;
     }
+  }
+  private streaks(f: HudFrame): void {
+    let next = true;
+    for (let i = 0; i < 3; i++) {
+      const s = f.streaks[i];
+      if (this.rows[i].el.hidden === !!s) this.rows[i].el.hidden = !s;
+      if (!s) continue;
+      // Only the closest one says how much is missing
+      const waits = s.n === 0 && next;
+      if (waits) next = false;
+      const won = this.rows[i].set(s, waits ? Math.max(0, STREAK_COST[s.id] - f.run) : NaN);
+      if (won) {
+        fill(
+          this.callEl,
+          streakIcon(s.id),
+          h('b', null, t('streak_ready', { name: tx(`st_${s.id}`) })),
+          h('span', { class: 'keycap' }, s.key)
+        );
+        this.callT = CALL_TIME;
+      }
+      if (s.n > 0 !== this.ready[i]) {
+        this.ready[i] = s.n > 0;
+        this.onStreak?.(i, s.id, s.n > 0);
+      }
+    }
+  }
+  private nextBanner(): void {
+    const n = this.bannerQ.shift();
+    if (n) {
+      this.bannerEl.className = `banner ${n.tone}`;
+      fill(this.bannerEl, h('b', null, n.text), n.sub && h('span', null, n.sub));
+      this.bannerT = this.bannerQ.length ? 1.2 : 2.2;
+    } else if (this.bannerEl.firstChild) this.bannerEl.replaceChildren();
   }
 
   hit(kind: 'body' | 'head' | 'kill'): void {
@@ -308,11 +451,11 @@ export class Hud {
     this.hitAnim?.cancel();
     this.hitAnim = this.hitm.animate(
       [
-        { opacity: 1, transform: `scale(${kind === 'kill' ? 1.5 : 1.15})` },
+        { opacity: 1, transform: `scale(${kind === 'kill' ? 1.55 : 1.2})` },
         { opacity: 1, transform: 'scale(1)', offset: 0.35 },
-        { opacity: 0 },
+        { opacity: 0, transform: 'scale(1)' },
       ],
-      { duration: kind === 'kill' ? 420 : 210 }
+      { duration: kind === 'kill' ? 440 : 210, easing: 'cubic-bezier(.2,.8,.2,1)' }
     );
   }
   /** `angle` is the world direction the damage came from. */
@@ -321,23 +464,60 @@ export class Hud {
     this.dirA[i] = angle;
     this.dirT[i] = 1.2;
   }
+  /** Points next to the crosshair. Events that follow quickly add up to one number. */
   kill(title: string, points: string, medals: string[]): void {
-    fill(this.medal, h('p', null, title), h('p', { class: 'pts' }, points), ...medals.map((m) => h('p', null, m)));
-    this.medalT = 1.7;
+    this.sum += parseInt(points.replace(/[^\d-]/g, ''), 10) || 0;
+    this.eventT = EVENT_TIME;
+    this.sumEl.textContent = `+${this.sum}`;
+    this.sumEl.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    this.lines.prepend(h('p', null, title), ...medals.map((m) => h('p', { class: 'extra' }, m)));
+    while (this.lines.children.length > 5) this.lines.lastChild!.remove();
+    toggle(this.events, 'on', true);
+  }
+  private endEvents(): void {
+    this.sum = 0;
+    toggle(this.events, 'on', false);
+    this.lines.replaceChildren();
+    this.sumEl.textContent = '';
   }
   /** `how.w` is a weapon id or a cause such as `melee`, `airstrike`, `frag`. */
   feed(a: { name: string; cls: string } | null, how: FeedHow, b: { name: string; cls: string }): void {
-    const p = h('p', null, a && h('span', { class: a.cls }, a.name), h('i', null, how.label), h('span', { class: b.cls }, b.name));
+    if (b.cls === 'me') this.killer = { name: a?.name ?? '', how };
+    const p = h(
+      'p',
+      { class: a?.cls === 'me' || b.cls === 'me' ? 'mine' : undefined },
+      a && h('span', { class: a.cls }, a.name),
+      this.mark(how),
+      h('span', { class: b.cls }, b.name)
+    );
     this.feedEl.append(p);
     while (this.feedEl.children.length > 5) this.feedEl.firstChild!.remove();
     setTimeout(() => p.remove(), 5200);
+  }
+  private mark(how: FeedHow): HTMLElement {
+    return h(
+      'span',
+      { class: 'mark2', role: 'img', 'aria-label': how.label },
+      causeMark(how.w),
+      how.wall && sign('wall'),
+      how.head && sign('head')
+    );
   }
   banner(text: string, tone: 'good' | 'bad' | '' = '', sub?: string): void {
     if (this.bannerQ.length < 3) this.bannerQ.push({ text, tone, sub });
     if (this.bannerT > 1) this.bannerT = 0.9;
   }
   countdown(v: string): void {
-    this.count.set(v);
+    this.countEl.textContent = v;
+    if (v)
+      this.countEl.animate(
+        [
+          { fontStretch: '62%', opacity: 0 },
+          { opacity: 1, offset: 0.15 },
+          { fontStretch: '125%', opacity: 1 },
+        ],
+        { duration: 620, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }
+      );
   }
   prompt(p: Prompt | null): void {
     const key = p ? `${p.key}|${p.label}|${p.cost}|${p.poor}` : '';
@@ -345,14 +525,13 @@ export class Hud {
       this.promptKey = key;
       this.promptEl.hidden = !p;
       if (p) {
-        const f = this.promptEl.querySelector('.fill')!;
         fill(
           this.promptEl,
           h('span', { class: 'keycap' }, p.key),
-          p.hold && h('span', { class: 'muted' }, t('hold_key')),
           h('span', null, p.label),
+          p.hold && h('small', null, t('hold_key')),
           p.cost ? h('em', null, t('cost', { n: fmt(p.cost) })) : null,
-          f
+          this.promptFill
         );
         toggle(this.promptEl, 'poor', !!p.poor);
       }
@@ -360,8 +539,28 @@ export class Hud {
     this.vPrompt.set(p?.k ?? 0);
   }
   dead(v: { title: string; line: string } | null): void {
+    const key = v ? v.title + v.line : '';
+    if (key === this.deadKey) return;
+    this.deadKey = key;
     this.deadEl.hidden = !v;
-    if (v && this.deadEl.textContent !== v.title + v.line) fill(this.deadEl, h('b', null, v.title), h('span', null, v.line));
+    if (!v) return;
+    this.deadTitle.textContent = v.title;
+    this.deadLine.textContent = v.line;
+    // While watching someone else the gun that did it no longer matters
+    const k = this.killer && v.title === t('killed_by', { name: this.killer.name }) ? this.killer.how : null;
+    fill(this.deadGun, k && this.mark(k), k && h('span', null, isGun(k.w) ? gunName(k.w) : k.label));
+  }
+  /** Classes to choose from with the number keys while waiting for the next life. */
+  classes(v: { names: string[]; active: number } | null): void {
+    const key = v ? v.names.join('|') + v.active : '';
+    if (key === this.classKey) return;
+    this.classKey = key;
+    this.classEl.hidden = !v;
+    if (v)
+      fill(
+        this.classEl,
+        ...v.names.map((n, i) => h('li', { class: i === v.active ? 'on' : undefined }, h('span', { class: 'keycap' }, String(i + 1)), n))
+      );
   }
   caption(text: string): void {
     const p = h('p', null, text);
@@ -377,35 +576,46 @@ export class Hud {
   }
 
   scoreLine(s: ScoreLine | null, st: ModeState): void {
-    this.score.hidden = !s;
+    if (this.score.hidden !== !s) this.score.hidden = !s;
     this.st.set(st.timeLeft > 0 ? clock(st.timeLeft) : '');
     if (!s) return;
     this.sa.set(String(s.a));
     this.sb.set(String(s.b));
-    this.vga.set(s.ka);
-    this.vgb.set(s.kb);
-    const key = (s.sub ?? '') + (s.zones?.map((z) => z.label + z.v.toFixed(2) + z.color + z.fill).join() ?? '');
-    if (key === this.subKey) return;
-    this.subKey = key;
-    fill(
-      this.sub,
-      s.sub ?? null,
-      ...(s.zones ?? []).map((z) =>
-        h('span', { class: 'zone', style: `--v:${z.v};--zc:${z.color};--fill:${z.fill}` }, h('b', null, z.label))
-      )
-    );
+    this.vga.set(Math.min(1, s.ka));
+    this.vgb.set(Math.min(1, s.kb));
+    this.subText.set(s.sub ?? '');
+    this.zones(s.zones ?? []);
+    const [a, b2] = [Number(s.a), Number(s.b)];
+    const last = st.phase === 'live' && st.limit > 1 && Math.max(a, b2) === st.limit - 1;
+    if (last === this.lastPoint.hidden) {
+      this.lastPoint.hidden = !last;
+      this.lastPoint.textContent = t('match_point');
+      if (last) this.banner(t('match_point'), a === b2 ? '' : a > b2 ? 'good' : 'bad');
+    }
+  }
+  private zones(list: NonNullable<ScoreLine['zones']>): void {
+    while (this.zoneEls.length > list.length) this.zoneEls.pop()!.el.remove();
+    list.forEach((z, i) => {
+      let e = this.zoneEls[i];
+      if (!e) {
+        const el = h('span', { class: 'zone' }, h('b', null, z.label));
+        this.zoneEls.push((e = { el, v: new Var(el, '--v', '', 0.01), color: '', fill: '' }));
+        this.sub.append(el);
+      }
+      e.v.set(z.v);
+      if (e.color !== z.color) e.el.style.setProperty('--zc', (e.color = z.color));
+      if (e.fill !== z.fill) e.el.style.setProperty('--fill', (e.fill = z.fill));
+    });
   }
   /** Night shift: the round in the middle, everything else below. */
   night(round: string, sub: string): void {
     this.score.hidden = false;
-    this.score.classList.add('solo');
+    toggle(this.score, 'solo', true);
     this.st.set(round);
-    if (sub === this.subKey) return;
-    this.subKey = sub;
-    fill(this.sub, sub);
+    this.subText.set(sub);
   }
   objective(text: string | null, k: number): void {
-    this.job.hidden = !text;
+    if (this.job.hidden === !!text) this.job.hidden = !text;
     if (text) this.jobT.set(text);
     this.vJob.set(k);
     toggle(this.job, 'bare', k <= 0);
@@ -417,7 +627,7 @@ export class Hud {
     this.runS.set(line);
   }
   split(d: number): void {
-    this.runD.className = d > 0 ? 'plus' : 'minus';
+    this.runD.className = `split num ${d > 0 ? 'plus' : 'minus'}`;
     this.runD.textContent = `${d > 0 ? '+' : '−'}${fmt(Math.abs(d), 2)}`;
     this.runDT = 1.8;
   }
@@ -426,43 +636,36 @@ export class Hud {
     if (key === this.tipKey) return;
     this.tipKey = key;
     this.tipEl.hidden = !v;
-    if (v)
-      fill(
-        this.tipEl,
-        h('b', null, v.text),
-        h(
-          'p',
-          { style: 'margin-top:.6em;display:flex;gap:.4em;justify-content:center' },
-          ...v.keys.map((k) => h('span', { class: 'keycap' }, k))
-        )
-      );
+    if (v) fill(this.tipEl, h('b', null, v.text), h('p', null, ...v.keys.map((k) => h('span', { class: 'keycap' }, k))));
   }
   board(v: { title: string; head: string[]; rows: BoardRow[] } | null): void {
+    if (!v && this.boardEl.hidden) return;
     this.boardEl.hidden = !v;
     if (v) fill(this.boardEl, h('h2', null, v.title), table(v.head, v.rows));
   }
 
   /** Labels pinned to places in the world. */
   setMarks(list: Mark[]): void {
-    const keep = new Set<string>();
+    this.markRound++;
     for (const m of list) {
-      keep.add(m.id);
       let e = this.marks.get(m.id);
       if (!e) {
-        e = h('div', null, h('span', null));
+        const s = span();
+        const el = h('div', null, s);
+        e = { el, text: new Txt(s), seen: 0 };
         this.marks.set(m.id, e);
-        this.marksEl.append(e);
+        this.marksEl.append(el);
       }
-      if (e.className !== m.cls) e.className = m.cls;
-      const s = e.firstChild as HTMLElement;
-      if (s.textContent !== m.text) s.textContent = m.text;
-      e.style.transform = `translate3d(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px,0) translate(-50%,-50%)`;
-      e.style.opacity = String(m.alpha ?? 1);
-      if (m.color) e.style.setProperty('--c', m.color);
+      e.seen = this.markRound;
+      if (e.el.className !== m.cls) e.el.className = m.cls;
+      e.text.set(m.text);
+      e.el.style.transform = `translate3d(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px,0) translate(-50%,-50%)`;
+      e.el.style.opacity = String(m.alpha ?? 1);
+      if (m.color) e.el.style.setProperty('--c', m.color);
     }
     for (const [id, e] of this.marks)
-      if (!keep.has(id)) {
-        e.remove();
+      if (e.seen !== this.markRound) {
+        e.el.remove();
         this.marks.delete(id);
       }
   }

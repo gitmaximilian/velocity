@@ -1,0 +1,803 @@
+/* Measured in em throughout: one size drives type, symbols and the margin, which is equal on all four sides. */
+.hud {
+  --m: max(2.25em, env(safe-area-inset-left), env(safe-area-inset-right));
+  --rim: rgb(20 32 43 / 0.62);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none !important;
+  font-size: calc(clamp(13.5px, min(1.98vh, 1.24vw), 24px) * var(--hud));
+  line-height: 1.2;
+  font-weight: 600;
+  text-shadow:
+    0 0 1px rgb(20 32 43 / 0.75),
+    0 1px 3px rgb(20 32 43 / 0.7),
+    0 0 14px rgb(20 32 43 / 0.45);
+}
+.hud > div {
+  position: absolute;
+}
+/* Blue shade in the corners keeps thin type readable on white walls */
+.hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(30em 17em at 0 100%, rgb(20 32 43 / 0.62), transparent),
+    radial-gradient(30em 17em at 100% 100%, rgb(20 32 43 / 0.62), transparent),
+    radial-gradient(30em 14em at 100% 0, rgb(20 32 43 / 0.42), transparent),
+    radial-gradient(24em 10em at 50% 0, rgb(20 32 43 / 0.46), transparent),
+    radial-gradient(20em 9em at 50% 100%, rgb(20 32 43 / 0.42), transparent);
+}
+.hud .ic {
+  width: 1.75em;
+  height: 1.75em;
+  flex: none;
+  filter: drop-shadow(0 0 1px rgb(20 32 43 / 0.9)) drop-shadow(0 1px 2px rgb(20 32 43 / 0.55));
+}
+.hud b {
+  font-weight: inherit;
+}
+.hud .keycap,
+.board,
+.caps p {
+  text-shadow: none;
+}
+/* Line height equal to the height of a digit: boxes end where the ink ends */
+.hud .big {
+  font-style: italic;
+  font-stretch: 92%;
+  font-size: 3.4em;
+  line-height: 0.7;
+}
+.tl,
+.tc,
+.tr {
+  top: var(--m);
+}
+.bl,
+.bc,
+.br {
+  bottom: var(--m);
+}
+.tl,
+.bl {
+  left: var(--m);
+}
+.tr,
+.br {
+  right: var(--m);
+}
+.tr,
+.br,
+.bl {
+  display: flex;
+  flex-direction: column;
+}
+.tr,
+.br {
+  align-items: flex-end;
+}
+.tc,
+.bc,
+.prompt,
+.tip,
+.board {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.hud.out :is(.kits, .vital, .points, .br, .speed, .call, .events) {
+  visibility: hidden;
+}
+
+/* Slanted ticks for health and rounds */
+.ticks {
+  --step: calc(100% / var(--n, 8));
+  position: relative;
+  width: 12.5em;
+  height: 0.62em;
+  transform: skewX(-12deg);
+  background: var(--rim);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(var(--step) - 0.14em), transparent 0 var(--step));
+}
+.ticks i {
+  position: absolute;
+  inset: 0;
+  background: var(--chalk);
+  transform: scaleX(var(--v));
+  transform-origin: left;
+}
+.vital,
+.ammo {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.95em;
+}
+.vital .big {
+  min-width: 1.66em;
+}
+.hpbar .lost {
+  background: var(--alarm);
+  transition: transform 0.45s 0.25s var(--ease);
+}
+.hud.low .hpbar i,
+.ammo.low .ticks i {
+  background: var(--alarm);
+}
+.pain,
+.blind,
+.scope {
+  inset: 0;
+}
+.pain {
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 58%, rgb(242 51 79 / 0.5) 118%);
+}
+.hud.low .pain {
+  opacity: 1;
+  animation: pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  from {
+    opacity: 0.45;
+  }
+}
+.kits {
+  display: flex;
+  gap: 1.15em;
+  margin-bottom: 1.3em;
+}
+.kit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-style: italic;
+}
+.kit.off {
+  opacity: 0.5;
+}
+.kit i {
+  position: absolute;
+  left: 0;
+  bottom: -0.4em;
+  width: 1.75em;
+  height: 0.18em;
+  background: var(--chalk);
+  transform: scaleX(var(--v));
+  transform-origin: left;
+}
+.kit:not(.off) i {
+  opacity: 0;
+}
+.points {
+  color: var(--sodium);
+  font-size: 1.25em;
+  margin-bottom: 0.8em;
+}
+.chat {
+  display: grid;
+  gap: 0.25em;
+  margin-bottom: 1.4em;
+}
+
+/* Gun and scorestreaks */
+.magbar i {
+  transform-origin: right;
+}
+.ammo > .num:last-child {
+  font-size: 1.3em;
+  line-height: 0.7;
+  margin-left: -0.25em;
+}
+.hud .num:empty,
+.points:empty,
+.dead .how:empty {
+  display: none;
+}
+.ammo.low .big {
+  color: #ff9aa9;
+}
+.ammo.loading .big {
+  opacity: 0.45;
+}
+.ammo.loading .ticks i {
+  background: var(--sodium);
+}
+.gunshape {
+  display: block;
+  width: 7.5em;
+  aspect-ratio: 8 / 3;
+  background: currentColor;
+  mask: var(--gun) right center / contain no-repeat;
+}
+.guns2 {
+  display: flex;
+  align-items: flex-end;
+  gap: 1em;
+}
+.guns2,
+.mark2 {
+  filter: drop-shadow(0 0 1px rgb(20 32 43 / 0.8)) drop-shadow(0 1px 3px rgb(20 32 43 / 0.5));
+}
+.guns2 .other {
+  width: 4em;
+  opacity: 0.6;
+}
+.hud .gun {
+  margin: 0.35em 0 1.1em;
+  line-height: 1;
+}
+.hud .gun em {
+  font-style: normal;
+  color: var(--sodium);
+}
+.hud .gun em:not(:empty)::before {
+  content: ' +';
+}
+.streaks {
+  display: grid;
+  gap: 0.75em;
+  margin-bottom: 1.7em;
+  justify-items: end;
+}
+.streak {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+.streak:not(.ready) :is(.name, .keycap) {
+  display: none;
+}
+.fillicon,
+.fillicon .ic {
+  position: relative;
+  width: 2em;
+  height: 2em;
+}
+.fillicon .ic:first-child {
+  opacity: 0.45;
+}
+.fillicon .ic:last-child {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc((1 - var(--k)) * 100%) 0 0 0);
+}
+.streak.ready {
+  animation: pop 0.35s var(--ease);
+}
+.streak.ready .fillicon,
+.call .ic {
+  color: var(--sodium);
+}
+.call {
+  inset: auto 0 23%;
+  display: flex;
+  gap: 0.7em;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25em;
+}
+.call > *,
+.lines p {
+  animation: rise 0.3s var(--ease);
+}
+
+/* The digits get wider the faster you are, the blades open with them */
+.speed {
+  display: grid;
+  grid-template-columns: 7em 7.2em 7em;
+  align-items: center;
+  contain: layout;
+}
+.speed > div {
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1;
+}
+.speed b {
+  font-style: italic;
+  font-size: 2.1em;
+  line-height: 0.7;
+  font-weight: calc(480 + var(--k) * 380);
+  font-stretch: calc(66% + var(--k) * 59%);
+}
+.speed small {
+  margin-left: 0.35em;
+}
+.speed i {
+  height: 0.18em;
+  background: var(--chalk);
+  opacity: var(--k);
+  transform: skewX(-12deg) scaleX(var(--k));
+  transform-origin: right;
+}
+.speed i:last-child {
+  transform-origin: left;
+}
+.caps {
+  display: grid;
+  gap: 0.3em;
+  justify-items: center;
+  margin-bottom: 1.6em;
+}
+.caps p {
+  background: var(--tarmac);
+  padding: 0.2em 0.8em;
+}
+
+/* Score, course clock, radar, feed */
+.score {
+  display: grid;
+  grid-template-columns: 11em 5.6em 11em;
+  align-items: end;
+  row-gap: 0.7em;
+  text-align: center;
+}
+.score .s,
+.score .t {
+  line-height: 0.7;
+}
+.score .s {
+  font-style: italic;
+  font-size: 2.5em;
+  text-align: left;
+}
+.score .s.a {
+  text-align: right;
+}
+.score .t {
+  font-size: 1.4em;
+}
+.score .g {
+  height: 0.32em;
+  background: var(--rim);
+  transform: skewX(-12deg);
+}
+.score .g i {
+  display: block;
+  height: 100%;
+  transform: scaleX(var(--v));
+  transform-origin: left;
+  background: var(--foe);
+}
+.score .g.a i {
+  background: var(--ally);
+  transform-origin: right;
+}
+.score .sub {
+  display: flex;
+  justify-content: center;
+  gap: 0.7em;
+  white-space: pre;
+}
+.score .sub,
+.score .last {
+  grid-column: 1 / -1;
+}
+.score .last {
+  color: var(--sodium);
+}
+.score .sub span:empty,
+.score.solo :is(.s, .g, .g + span) {
+  display: none;
+}
+.score.solo {
+  grid-template-columns: 1fr;
+}
+.score.solo .t {
+  font-size: 2.1em;
+  font-style: italic;
+}
+.zone {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 1.7em;
+  background: linear-gradient(0deg, var(--zc) calc(var(--v) * 100%), rgb(20 32 43 / 0.7) 0);
+  transform: skewX(-12deg);
+}
+.zone b {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 0.36em);
+  height: calc(100% - 0.36em);
+  background: var(--fill);
+}
+.run {
+  text-align: center;
+  white-space: pre;
+}
+.run b {
+  display: block;
+  font-style: italic;
+  font-size: 2.6em;
+  line-height: 0.7;
+  margin-bottom: 0.32em;
+}
+.run .split {
+  display: block;
+  font-size: 1.3em;
+}
+.run .minus,
+.hud .me,
+.lines .extra {
+  color: var(--sodium);
+}
+.tl canvas {
+  display: block;
+  width: 11em;
+  height: 11em;
+}
+.job {
+  margin-top: 0.8em;
+  width: max-content;
+  max-width: 19em;
+}
+.job .meter {
+  margin-top: 0.45em;
+  height: 0.32em;
+}
+.job.bare .meter {
+  display: none;
+}
+.fps {
+  line-height: 0.7;
+  margin-bottom: 1.15em;
+}
+.fps::after {
+  content: ' fps';
+}
+.feed {
+  display: grid;
+  justify-items: end;
+  gap: 0.55em;
+}
+.feed p {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  line-height: 1;
+  height: 1.3em;
+  animation: inr 0.22s var(--ease);
+}
+.feed .mine {
+  font-weight: 700;
+}
+.feed .a,
+.chat b {
+  color: #c3d0ff;
+}
+.feed .b {
+  color: #ffc9ba;
+}
+.mark2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.mark2 .gunshape {
+  width: 3.75em;
+  mask-position: center;
+}
+.mark2 .ic {
+  width: 1.45em;
+  height: 1.45em;
+  filter: none;
+}
+@keyframes inr {
+  from {
+    transform: translateX(1.5em);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(0.9em);
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+
+/* Around the crosshair */
+.cross,
+.hitm,
+.hurtdir {
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+.cross i,
+.hitm i {
+  position: absolute;
+  background: var(--chalk);
+  box-shadow: 0 0 2px rgb(20 32 43 / 0.95);
+}
+.cross i:nth-child(-n + 2) {
+  width: 2px;
+  height: 8px;
+  left: -1px;
+  top: -4px;
+  transform: translateY(calc(4px + var(--gap)));
+}
+.cross i:nth-child(1) {
+  transform: translateY(calc(-4px - var(--gap)));
+}
+.cross i:nth-child(n + 3) {
+  width: 8px;
+  height: 2px;
+  left: -4px;
+  top: -1px;
+  transform: translateX(calc(4px + var(--gap)));
+}
+.cross i:nth-child(3) {
+  transform: translateX(calc(-4px - var(--gap)));
+}
+.cross i:nth-child(5) {
+  width: 2px;
+  left: -1px;
+  transform: none;
+}
+.cross.dot i:nth-child(-n + 4) {
+  display: none;
+}
+.cross.dot i:nth-child(5) {
+  transform: scale(2);
+}
+.cross.foe i {
+  background: #ff5d73;
+}
+.hitm {
+  opacity: 0;
+}
+.hitm i {
+  width: 2px;
+  height: 12px;
+  left: -1px;
+  top: -6px;
+  transform: rotate(45deg) translateY(-14px);
+}
+.hitm i:nth-child(2) {
+  transform: rotate(135deg) translateY(-14px);
+}
+.hitm i:nth-child(3) {
+  transform: rotate(225deg) translateY(-14px);
+}
+.hitm i:nth-child(4) {
+  transform: rotate(315deg) translateY(-14px);
+}
+.hitm.head i {
+  background: var(--sodium);
+}
+.hitm.kill i {
+  background: var(--alarm);
+  height: 17px;
+}
+.hurtdir i {
+  position: absolute;
+  left: -9.5em;
+  top: -9.5em;
+  width: 19em;
+  height: 19em;
+  border-radius: 50%;
+  border: 0.34em solid var(--alarm);
+  mask: conic-gradient(from -17deg, #000 34deg, transparent 0);
+  opacity: 0;
+}
+.events {
+  left: calc(50% + 4.5em);
+  top: calc(50% - 0.75em);
+  white-space: nowrap;
+  opacity: 0;
+}
+.events.on {
+  opacity: 1;
+}
+.sum {
+  display: block;
+  width: max-content;
+  font-style: italic;
+  font-size: 2em;
+  line-height: 0.75;
+  color: var(--sodium);
+  transform-origin: left;
+}
+.lines {
+  margin-top: 0.6em;
+}
+.prompt {
+  top: 59%;
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+  font-size: 1.1em;
+  white-space: nowrap;
+}
+.prompt .fill {
+  position: absolute;
+  inset: auto 0 -0.55em;
+  height: 0.18em;
+  background: var(--sodium);
+  transform-origin: left;
+  transform: scaleX(var(--v));
+}
+.prompt em {
+  font-style: normal;
+  color: var(--sodium);
+}
+.prompt.poor em,
+.run .plus,
+.marks .down,
+.banner.bad b {
+  color: #ff9aa9;
+}
+
+/* Moments */
+.banner,
+.count,
+.dead {
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.banner {
+  top: 20%;
+}
+.banner b {
+  display: inline-block;
+  font-style: italic;
+  font-weight: 750;
+  font-stretch: 116%;
+  font-size: 3.4em;
+  line-height: 1;
+  animation: open 0.5s var(--ease) both;
+}
+.banner.good b {
+  color: var(--sodium);
+}
+.banner span {
+  display: block;
+  font-size: 1.15em;
+  margin-top: 0.5em;
+}
+@keyframes open {
+  from {
+    font-stretch: 62%;
+    opacity: 0;
+  }
+}
+.count {
+  top: 32%;
+  font-style: italic;
+  font-weight: 700;
+  font-stretch: 125%;
+  font-size: 10em;
+  line-height: 1;
+}
+.dead {
+  bottom: 13%;
+  display: grid;
+  justify-items: center;
+  gap: 0.7em;
+}
+.dead > b {
+  font-style: italic;
+  font-size: 2.2em;
+  line-height: 1;
+}
+.dead .how,
+.pickclass,
+.pickclass li {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.dead .how .gunshape {
+  width: 7em;
+}
+.pickclass {
+  list-style: none;
+  padding: 0;
+  margin-top: 0.9em;
+  gap: 1.5em;
+}
+.pickclass .on {
+  color: var(--sodium);
+}
+.pickclass .on .keycap {
+  background: var(--sodium);
+}
+.tip {
+  top: 18%;
+  text-align: center;
+}
+.tip b {
+  font-size: 1.9em;
+  font-weight: 700;
+}
+.tip p {
+  margin-top: 0.7em;
+  display: flex;
+  gap: 0.4em;
+  justify-content: center;
+}
+
+/* Labels in the world */
+.marks div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  white-space: nowrap;
+  text-align: center;
+}
+.marks .z span {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 1.7em;
+  background: rgb(20 32 43 / 0.7);
+  box-shadow: inset 0 0 0 2px var(--c);
+  transform: skewX(-12deg);
+}
+.marks :is(.mate, .foe, .ping)::before {
+  content: '';
+  display: block;
+  width: 0.75em;
+  height: 0.5em;
+  margin: auto;
+  background: var(--ally);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.marks .foe::before {
+  background: var(--foe);
+}
+.marks .ping::before {
+  height: 0.75em;
+  background: var(--sodium);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.marks .dmg {
+  font-style: italic;
+}
+.marks .dmg.head {
+  color: var(--sodium);
+}
+.blind {
+  background: #fff;
+  opacity: 0;
+}
+.scope {
+  background:
+    linear-gradient(#05080a, #05080a) center / 1.5px 90% no-repeat,
+    linear-gradient(#05080a, #05080a) center / 52% 1.5px no-repeat;
+}
+.board {
+  top: calc(var(--m) + 7em);
+  width: min(100% - 2 * var(--m), 50em);
+  padding: 1.5em 1.75em;
+  background: rgb(20 32 43 / 0.92);
+}
+.contrast .hud {
+  --rim: rgb(0 0 0 / 0.85);
+  text-shadow:
+    0 0 2px #000,
+    0 0 5px #000;
+}
+/* Thumbs need the right edge */
+body:has(.touch:not([hidden])) :is(.br, .bl) {
+  left: calc(50% - 11em);
+  right: auto;
+}
+body:has(.touch:not([hidden])) .br {
+  left: calc(50% + 1em);
+}
+body:has(.touch:not([hidden])) :is(.speed, .streaks, .guns2, .hud .gun, .ticks, .feed > :nth-child(n + 3)) {
+  display: none;
+}
