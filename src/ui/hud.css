@@ -86,7 +86,7 @@
   left: 50%;
   transform: translateX(-50%);
 }
-.hud.out :is(.kits, .vital, .points, .br, .speed) {
+.hud.out :is(.kits, .vital, .points, .br, .speed, .call, .events) {
   visibility: hidden;
 }
 

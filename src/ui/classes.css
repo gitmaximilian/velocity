@@ -72,7 +72,6 @@
 .slot {
   justify-content: space-between;
   flex: 1 0 auto;
-  max-height: 84px;
 }
 .slot > span:first-child,
 .option > span {
@@ -257,9 +256,6 @@
   }
   .bench {
     gap: 180px;
-  }
-  .slot {
-    max-height: none;
   }
   .values {
     grid-template-columns: 1fr;
