@@ -1256,6 +1256,7 @@ export class Play {
         blind: me.alive ? clamp(me.blind / 1.4, 0, 1) : 0,
         jammed: m.arsenal.jammed(me),
         evade: 1 - this.player.evadeCooldown / this.player.evadeMaxCooldown,
+        reload: g.reloading ? g.reloadProgress : undefined,
         mag: slot.mag,
         cap: g.magCap(slot),
         reserve: this.course || this.d.cfg.mode === 'gunladder' ? Infinity : slot.reserve,
