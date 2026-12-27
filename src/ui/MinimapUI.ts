@@ -46,13 +46,41 @@ export class MinimapUI {
     const toX = (wx: number) => ox + (wx - b.minX) * scale;
     const toY = (wz: number) => oz + (wz - b.minZ) * scale;
 
-    // Draw structural map geometry
-    ctx.fillStyle = isNight ? 'rgba(200, 218, 240, 0.22)' : 'rgba(18, 20, 23, 0.18)';
+    // Draw structural map geometry (blocks, ramps & 3D tactical props)
+    ctx.fillStyle = isNight ? 'rgba(200, 218, 240, 0.24)' : 'rgba(18, 20, 23, 0.2)';
     for (const blk of map.blocks) {
       if (blk.minimap === false || blk.collidable === false) continue;
       const rx = toX(blk.x - blk.w * 0.5);
       const ry = toY(blk.z - blk.d * 0.5);
       ctx.fillRect(rx, ry, Math.max(1.5, blk.w * scale), Math.max(1.5, blk.d * scale));
+    }
+    for (const r of map.ramps) {
+      const rw = r.maxX - r.minX;
+      const rd = r.maxZ - r.minZ;
+      ctx.fillRect(toX(r.minX), toY(r.minZ), Math.max(1.5, rw * scale), Math.max(1.5, rd * scale));
+    }
+    if (map.props) {
+      for (const p of map.props) {
+        if (p.kind === 'iso_container') {
+          const pw = p.axis === 'x' ? 8.6 : 3.0;
+          const pd = p.axis === 'x' ? 3.0 : 8.6;
+          ctx.fillStyle = p.theme === 'glut'
+            ? 'rgba(255, 82, 38, 0.45)'
+            : isNight
+              ? 'rgba(200, 218, 240, 0.34)'
+              : 'rgba(18, 20, 23, 0.32)';
+          ctx.fillRect(toX(p.x - pw * 0.5), toY(p.z - pd * 0.5), pw * scale, pd * scale);
+        } else if (p.kind === 'jersey_barrier') {
+          const len = p.length ?? 3.8;
+          const pw = p.axis === 'x' ? len : 0.8;
+          const pd = p.axis === 'x' ? 0.8 : len;
+          ctx.fillStyle = isNight ? 'rgba(200, 218, 240, 0.28)' : 'rgba(18, 20, 23, 0.25)';
+          ctx.fillRect(toX(p.x - pw * 0.5), toY(p.z - pd * 0.5), Math.max(1.5, pw * scale), Math.max(1.5, pd * scale));
+        } else if (p.kind === 'hvac_cluster') {
+          ctx.fillStyle = isNight ? 'rgba(200, 218, 240, 0.28)' : 'rgba(18, 20, 23, 0.25)';
+          ctx.fillRect(toX(p.x - 1.6), toY(p.z - 1.1), 3.2 * scale, 2.2 * scale);
+        }
+      }
     }
 
     // Zombies Station markers

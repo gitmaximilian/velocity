@@ -95,15 +95,32 @@ export class GunsmithUI {
       this.turntable.remove(this.turntable.children[0]);
     }
     const built = buildWeaponMesh(this.selectedWeapon, this.loadouts[this.selectedWeapon], 0, false);
-    // Center bounding box cleanly so long AX-50 Sniper + Suppressor never clips the viewport edges!
+    // Detach the 22m ADS laser ray before measuring physical weapon bounds so Tac-Laser never zooms out framing!
+    let laserOrigin: THREE.Vector3 | null = null;
+    if (built.laserBeam) {
+      laserOrigin = new THREE.Vector3(
+        built.laserBeam.position.x,
+        built.laserBeam.position.y,
+        built.laserBeam.position.z + 11
+      );
+      built.group.remove(built.laserBeam);
+    }
     const bbox = new THREE.Box3().setFromObject(built.group);
     const center = bbox.getCenter(new THREE.Vector3());
     const size = bbox.getSize(new THREE.Vector3());
     const maxSpan = Math.max(0.55, size.z, size.x);
     const fitScale = Math.min(1.26, 0.92 / maxSpan);
+    if (laserOrigin) {
+      const shortPreviewBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0016, 0.0016, 0.36, 6),
+        new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.65 })
+      );
+      shortPreviewBeam.rotation.x = Math.PI * 0.5;
+      shortPreviewBeam.position.set(laserOrigin.x, laserOrigin.y, laserOrigin.z - 0.18);
+      built.group.add(shortPreviewBeam);
+    }
     built.group.scale.setScalar(fitScale);
     built.group.position.set(-center.x * fitScale, -center.y * fitScale, -center.z * fitScale);
-    if (built.laserBeam) built.laserBeam.visible = false;
     this.turntable.add(built.group);
   }
 
