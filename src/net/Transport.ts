@@ -25,7 +25,11 @@ export function roomCode(): string {
   const r = crypto.getRandomValues(new Uint8Array(8));
   return [...r].map((v) => CHARS[v & 31]).join('');
 }
-export const cleanCode = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+export const cleanCode = (s: string): string =>
+  s
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8);
 
 const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
@@ -52,7 +56,11 @@ export class WebTransport implements Transport {
   private seq = Math.floor(Math.random() * 1e6) * 1000;
   private closed = false;
 
-  constructor(public readonly id: string, private code: string, private host: boolean) {
+  constructor(
+    public readonly id: string,
+    private code: string,
+    private host: boolean
+  ) {
     void this.start();
   }
   private async start(): Promise<void> {
@@ -64,7 +72,11 @@ export class WebTransport implements Transport {
     if (this.closed) return;
     this.key = key;
     this.local(topic);
-    this.mqtt = new Mqtt(`velocity/2/${topic}`, (d) => void this.decrypt(d), (up) => up && this.onStatus?.('relay'));
+    this.mqtt = new Mqtt(
+      `velocity/2/${topic}`,
+      (d) => void this.decrypt(d),
+      (up) => up && this.onStatus?.('relay')
+    );
     await this.direct(topic);
   }
   private local(topic: string): void {
@@ -87,10 +99,11 @@ export class WebTransport implements Transport {
           this.take(e, 'direct');
         });
         c.on('close', () => {
-          for (const [k, v] of this.conns) if (v === c) {
-            this.conns.delete(k);
-            if (this.links.get(k) === 'direct') this.links.set(k, 'relay');
-          }
+          for (const [k, v] of this.conns)
+            if (v === c) {
+              this.conns.delete(k);
+              if (this.links.get(k) === 'direct') this.links.set(k, 'relay');
+            }
         });
       };
       peer.on('connection', wire);
@@ -104,7 +117,10 @@ export class WebTransport implements Transport {
         wire(c);
       });
       peer.on('error', () => {});
-      peer.on('disconnected', () => !this.closed && !peer.destroyed && window.setTimeout(() => !this.closed && !peer.destroyed && peer.reconnect(), 2000));
+      peer.on(
+        'disconnected',
+        () => !this.closed && !peer.destroyed && window.setTimeout(() => !this.closed && !peer.destroyed && peer.reconnect(), 2000)
+      );
     } catch {
       // The relay still works without a direct connection
     }
@@ -120,7 +136,8 @@ export class WebTransport implements Transport {
     if (!kinds.size) return this.post(e, null, '', reliable);
     if (kinds.has('local')) this.bc?.postMessage(e);
     if (kinds.has('direct')) for (const c of new Set(this.conns.values())) this.push(c, e, reliable);
-    if (kinds.has('relay') || [...this.links].some(([k, v]) => v === 'direct' && !(this.conns.get(k) ?? this.conns.get('*'))?.open)) void this.encrypt(e);
+    if (kinds.has('relay') || [...this.links].some(([k, v]) => v === 'direct' && !(this.conns.get(k) ?? this.conns.get('*'))?.open))
+      void this.encrypt(e);
   }
   private post(e: Envelope, kind: LinkKind | null, to: string, reliable: boolean): void {
     if (kind === 'local') return void this.bc?.postMessage(e);
@@ -164,7 +181,12 @@ export class WebTransport implements Transport {
     if (!e || typeof e.f !== 'string' || typeof e.n !== 'number' || !e.m || e.f === this.id || (e.t && e.t !== this.id)) return;
     const rank: Record<LinkKind, number> = { local: 2, direct: 1, relay: 0 };
     const now = this.links.get(e.f);
-    if (now === undefined || rank[kind] > rank[now] || (now === 'direct' && kind === 'relay' && !(this.conns.get(e.f) ?? this.conns.get('*'))?.open)) this.links.set(e.f, kind);
+    if (
+      now === undefined ||
+      rank[kind] > rank[now] ||
+      (now === 'direct' && kind === 'relay' && !(this.conns.get(e.f) ?? this.conns.get('*'))?.open)
+    )
+      this.links.set(e.f, kind);
     let s = this.seen.get(e.f);
     if (!s) this.seen.set(e.f, (s = new Set()));
     if (s.has(e.n)) return;
@@ -188,7 +210,11 @@ export class LoopHub {
   private ends = new Map<string, LoopTransport>();
   private queue: { at: number; to: string; from: string; m: string }[] = [];
   private now = 0;
-  constructor(public delay = 0, public loss = 0, private rnd: () => number = Math.random) {}
+  constructor(
+    public delay = 0,
+    public loss = 0,
+    private rnd: () => number = Math.random
+  ) {}
   join(id: string): LoopTransport {
     const t = new LoopTransport(id, this);
     this.ends.set(id, t);
@@ -215,7 +241,10 @@ export class LoopHub {
 }
 export class LoopTransport implements Transport {
   public onMessage: (from: string, m: Msg) => void = () => {};
-  constructor(public readonly id: string, private hub: LoopHub) {}
+  constructor(
+    public readonly id: string,
+    private hub: LoopHub
+  ) {}
   send(to: string | null, m: Msg, reliable: boolean): void {
     this.hub.post(this.id, to, m, reliable);
   }

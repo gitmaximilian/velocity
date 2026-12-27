@@ -38,9 +38,28 @@ export class ViewModel {
   constructor(camera: THREE.Camera) {
     camera.add(this.root);
     this.root.add(this.pose);
-    this.flash = new THREE.Mesh(flashGeometry(), new THREE.MeshBasicMaterial({ map: flashTexture(), color: new THREE.Color(5, 3.1, 1.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.flash = new THREE.Mesh(
+      flashGeometry(),
+      new THREE.MeshBasicMaterial({
+        map: flashTexture(),
+        color: new THREE.Color(5, 3.1, 1.5),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
     this.flash.visible = false;
-    this.laser = new THREE.Mesh(new THREE.CylinderGeometry(0.0007, 0.0007, 12, 5).rotateX(Math.PI / 2).translate(0, 0, -6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.35, 0.12), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.laser = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0007, 0.0007, 12, 5).rotateX(Math.PI / 2).translate(0, 0, -6),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(3, 0.35, 0.12),
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
   }
 
   equip(slot: WeaponSlot, camo: number): void {
@@ -91,7 +110,11 @@ export class ViewModel {
     this.melee = 1;
   }
 
-  update(dt: number, w: WeaponSystem, p: { stance: Stance; speed: number; grounded: boolean; lookX: number; lookY: number; vy: number; calm: number; hidden: boolean }): void {
+  update(
+    dt: number,
+    w: WeaponSystem,
+    p: { stance: Stance; speed: number; grounded: boolean; lookX: number; lookY: number; vy: number; calm: number; hidden: boolean }
+  ): void {
     const m = this.model;
     if (!m) return;
     this.root.visible = !p.hidden && !w.scoped;
@@ -99,7 +122,16 @@ export class ViewModel {
     const heavy = 0.5 + this.inertia;
     const moving = p.grounded ? clamp(p.speed / 8.8, 0, 1.3) : 0;
     this.bob += dt * (6 + p.speed * 0.95) * (moving > 0.05 ? 1 : 0.15);
-    this.sprint = damp(this.sprint, (p.stance === 'sprint' || p.stance === 'tac_sprint') && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 ? (p.stance === 'tac_sprint' ? 1.25 : 1) : 0, 11 - this.inertia * 4, dt);
+    this.sprint = damp(
+      this.sprint,
+      (p.stance === 'sprint' || p.stance === 'tac_sprint') && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1
+        ? p.stance === 'tac_sprint'
+          ? 1.25
+          : 1
+        : 0,
+      11 - this.inertia * 4,
+      dt
+    );
     this.slide = damp(this.slide, p.stance === 'slide' || p.stance === 'dive' ? 1 : p.stance === 'wallrun' ? -0.7 : 0, 12, dt);
     this.land = damp(this.land, 0, 9, dt);
     this.inspect = Math.max(0, this.inspect - dt / 2.6);

@@ -9,7 +9,13 @@ import { MAP_SUMMIT } from './mapSummit';
 import { MAP_YARD } from './mapYard';
 
 export const MAPS: Record<Exclude<MapId, 'custom'>, MapDefinition> = {
-  yard: MAP_YARD, skydeck: MAP_SKYDECK, pier: MAP_PIER, gemeindebau: MAP_GEMEINDEBAU, metro: MAP_METRO, summit: MAP_SUMMIT, academy: MAP_ACADEMY,
+  yard: MAP_YARD,
+  skydeck: MAP_SKYDECK,
+  pier: MAP_PIER,
+  gemeindebau: MAP_GEMEINDEBAU,
+  metro: MAP_METRO,
+  summit: MAP_SUMMIT,
+  academy: MAP_ACADEMY,
 };
 export const PLAYABLE: readonly PlayableMapId[] = ['gemeindebau', 'metro', 'summit', 'yard', 'skydeck', 'pier'];
 

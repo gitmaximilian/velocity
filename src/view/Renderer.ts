@@ -125,8 +125,20 @@ export class Renderer {
   private mDown = this.mat(DOWN, { t: null, px: new THREE.Vector2(), first: 0 });
   private mUp = this.mat(UP, { t: null, px: new THREE.Vector2() }, THREE.AdditiveBlending);
   private mFinal = this.mat(FINAL, {
-    tScene: null, tAo: null, tBloom: null, ao: 0, bloom: 0, exposure: 1, hurt: 0, grey: 0, scope: 0, speed: 0, aspect: 1,
-    shadowTint: new THREE.Vector3(1, 1, 1), lightTint: new THREE.Vector3(1, 1, 1), px: new THREE.Vector2(),
+    tScene: null,
+    tAo: null,
+    tBloom: null,
+    ao: 0,
+    bloom: 0,
+    exposure: 1,
+    hurt: 0,
+    grey: 0,
+    scope: 0,
+    speed: 0,
+    aspect: 1,
+    shadowTint: new THREE.Vector3(1, 1, 1),
+    lightTint: new THREE.Vector3(1, 1, 1),
+    px: new THREE.Vector2(),
   });
   private slow = 0;
   private fast = 0;
@@ -146,7 +158,12 @@ export class Renderer {
   }
   private mat(frag: string, u: Record<string, unknown>, blending: THREE.Blending = THREE.NoBlending): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      vertexShader: QUAD, fragmentShader: frag, depthTest: false, depthWrite: false, blending, transparent: blending !== THREE.NoBlending,
+      vertexShader: QUAD,
+      fragmentShader: frag,
+      depthTest: false,
+      depthWrite: false,
+      blending,
+      transparent: blending !== THREE.NoBlending,
       uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])),
     });
   }
@@ -184,11 +201,19 @@ export class Renderer {
     if (this.target && this.target.width === W && this.target.height === H && this.target.samples === this.tier.samples) return;
     for (const t of [this.target, this.ao, this.ao2, ...this.mips]) t?.dispose();
     this.target?.depthTexture?.dispose();
-    this.target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: this.tier.samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+    this.target = new THREE.WebGLRenderTarget(W, H, {
+      type: THREE.HalfFloatType,
+      samples: this.tier.samples,
+      depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType),
+    });
     const half = { type: THREE.UnsignedByteType, format: THREE.RedFormat, depthBuffer: false };
     this.ao = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half);
     this.ao2 = new THREE.WebGLRenderTarget(W >> 1, H >> 1, half);
-    this.mips = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false }));
+    this.mips = Array.from(
+      { length: LEVELS },
+      (_, i) =>
+        new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 1)), Math.max(2, H >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false })
+    );
   }
 
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {

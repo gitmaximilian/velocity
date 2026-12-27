@@ -7,8 +7,22 @@ import type { Match } from '../sim/Match';
 import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import {
-  FLAG, isVec, MAX_PLAYERS, num, PROTOCOL, STANCES, weaponAt, weaponIndex,
-  type Gear, type InputRow, type Member, type Meta, type Msg, type Row, type Score, type Sync,
+  FLAG,
+  isVec,
+  MAX_PLAYERS,
+  num,
+  PROTOCOL,
+  STANCES,
+  weaponAt,
+  weaponIndex,
+  type Gear,
+  type InputRow,
+  type Member,
+  type Meta,
+  type Msg,
+  type Row,
+  type Score,
+  type Sync,
 } from './protocol';
 import type { Transport } from './Transport';
 
@@ -25,6 +39,8 @@ interface Guest {
   fired: number;
   reloadT: number;
   lastIn: number;
+  /** Last sign of life of any kind. */
+  seen: number;
   awayT: number;
   use: boolean;
   strikes: number;
@@ -72,7 +88,13 @@ export class Session {
   /** Messages that arrive while the map is being built. */
   private held: [string, Msg][] | null = null;
 
-  constructor(public transport: Transport, isHost: boolean, private name: string, private gear: Gear, cfg: MatchConfig) {
+  constructor(
+    public transport: Transport,
+    isHost: boolean,
+    private name: string,
+    private gear: Gear,
+    cfg: MatchConfig
+  ) {
     this.cfg = { ...cfg };
     transport.onMessage = (from, m) => {
       try {
@@ -126,6 +148,8 @@ export class Session {
     this.match = match;
     this.live = true;
     this.metaSent.clear();
+    // Building the map takes a moment on slow computers
+    for (const g of this.guests.values()) g.seen = this.time + 6;
     for (const m of this.people) if (m.id !== this.id) this.transport.send(m.id, { t: 'start', sync: this.sync() }, true);
     this.roster();
   }
@@ -162,7 +186,13 @@ export class Session {
 
   fire(o: Vec3, d: Vec3[], w: WeaponId): void {
     const r = (v: number) => Math.round(v * 1e4) / 1e4;
-    this.toHost({ t: 'fire', o: o.map((v) => Math.round(v * 100) / 100) as Vec3, d: d.map((x) => x.map(r) as Vec3), w, when: this.renderClock });
+    this.toHost({
+      t: 'fire',
+      o: o.map((v) => Math.round(v * 100) / 100) as Vec3,
+      d: d.map((x) => x.map(r) as Vec3),
+      w,
+      when: this.renderClock,
+    });
   }
   grenade(p: Vec3, v: Vec3): void {
     this.toHost({ t: 'nade', p, v });
@@ -206,6 +236,8 @@ export class Session {
       if (m.t !== 'snap') this.held.push([from, m]);
       return;
     }
+    const guest = this.isHost ? this.guests.get(from) : undefined;
+    if (guest) guest.seen = this.time;
     if (m.t === 'ping') return this.transport.send(from, { t: 'pong', at: m.at }, false);
     if (m.t === 'pong') {
       const who = this.members.find((x) => x.id === from);
@@ -233,14 +265,15 @@ export class Session {
       who.away = false;
       who.name = this.freeName(cleanName(m.name), from);
       const g = this.guests.get(from);
-      this.guests.set(from, { ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, tiers: new Map() }), ...readGear(m.gear), lastIn: this.time, awayT: 0 } as Guest);
+      this.guests.set(from, {
+        ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, tiers: new Map() }),
+        ...readGear(m.gear),
+        lastIn: this.time,
+        seen: this.time,
+        awayT: 0,
+      } as Guest);
       if (this.live && this.match) {
-        const fresh = !this.match.actors.has(from);
-        const a = this.match.addPlayer(from, who.name);
-        if (fresh || back) {
-          this.match.balanceBots();
-          if (this.match.mode.respawn(this.match, a) !== null || this.match.cfg.mode === 'zombies') this.match.respawnNow(a);
-        }
+        this.enter(who, back);
         this.transport.send(from, { t: 'start', sync: this.sync() }, true);
       }
       return this.roster();
@@ -265,6 +298,13 @@ export class Session {
       if (this.match) this.transport.send(from, { t: 'start', sync: this.sync() }, true);
       return;
     }
+    if (who.away && m.t === 'in') {
+      // The tab slept and woke up again
+      who.away = false;
+      g.awayT = 0;
+      this.enter(who, true);
+      this.roster();
+    }
     const match = this.match;
     const a = match?.actors.get(from);
     if (m.t === 'say' && num(m.n)) return this.event({ t: 'chat', id: from, n: clamp(Math.floor(m.n), 0, 7) }, true);
@@ -275,6 +315,17 @@ export class Session {
       if (!isVec(m.p) || !isVec(m.v) || Math.hypot(m.p[0] - a.x, m.p[2] - a.z) > 2.5 || Math.hypot(...m.v) > 40) return;
       match.throwGrenade(a, m.p, m.v);
     } else if (m.t === 'fire') this.shot(g, a, m, match);
+  }
+
+  /** Puts a player into the running match. */
+  private enter(who: Member, back: boolean): void {
+    const m = this.match;
+    if (!m) return;
+    const fresh = !m.actors.has(who.id);
+    const a = m.addPlayer(who.id, who.name);
+    if (!fresh && !back) return;
+    m.balanceBots();
+    if (m.mode.respawn(m, a) !== null || m.cfg.mode === 'zombies') m.respawnNow(a);
   }
 
   private input(id: string, g: Guest, a: Actor, i: InputRow): void {
@@ -357,7 +408,10 @@ export class Session {
       this.hostId = from;
       this.heard = this.time;
       this.members = m.members.slice(0, MAX_PLAYERS).map((x) => ({
-        ...x, name: cleanName(x.name), link: x.id === from ? this.transport.linkOf(from) : null, ping: x.id === from ? (this.members.find((o) => o.id === from)?.ping ?? 0) : x.ping,
+        ...x,
+        name: cleanName(x.name),
+        link: x.id === from ? this.transport.linkOf(from) : null,
+        ping: x.id === from ? (this.members.find((o) => o.id === from)?.ping ?? 0) : x.ping,
       }));
       this.cfg = m.cfg;
       this.roomLive = !!m.live;
@@ -490,8 +544,13 @@ export class Session {
   private sync(): Sync {
     const m = this.match!;
     return {
-      cfg: m.cfg, clock: m.clock, broken: m.world.brokenIds(), gates: m.world.gates.filter((g) => g.open).map((g) => g.def.id),
-      planks: m.world.barricades.map((b) => b.planks), meta: [...m.actors.values()].map(metaOf), state: m.state,
+      cfg: m.cfg,
+      clock: m.clock,
+      broken: m.world.brokenIds(),
+      gates: m.world.gates.filter((g) => g.open).map((g) => g.def.id),
+      planks: m.world.barricades.map((b) => b.planks),
+      meta: [...m.actors.values()].map(metaOf),
+      state: m.state,
       powers: m.powers.map((p) => ({ id: p.id, kind: p.kind, p: p.p })),
     };
   }
@@ -544,7 +603,7 @@ export class Session {
       g.budget = Math.min(3.5, g.budget + rate * dt);
       if (m && a) {
         m.use(a, g.use, dt);
-        if (!who.away && this.time - g.lastIn > 6) {
+        if (!who.away && this.time - g.seen > 6) {
           who.away = true;
           g.use = false;
           a.alive = false;
@@ -584,10 +643,17 @@ export class Session {
       this.snapT = this.people.some((x) => this.transport.linkOf(x.id) === 'relay') ? 0.085 : 0.05;
       const sc = this.scoreT <= 0;
       if (sc) this.scoreT = 0.4;
-      this.transport.send(null, {
-        t: 'snap', c: Math.round(m.clock * 1000) / 1000, rows: [...m.actors.values()].map(rowOf), state: m.state,
-        sc: sc ? [...m.actors.values()].filter((a) => a.kind !== 'zombie').map(scoreOf) : undefined,
-      }, false);
+      this.transport.send(
+        null,
+        {
+          t: 'snap',
+          c: Math.round(m.clock * 1000) / 1000,
+          rows: [...m.actors.values()].map(rowOf),
+          state: m.state,
+          sc: sc ? [...m.actors.values()].filter((a) => a.kind !== 'zombie').map(scoreOf) : undefined,
+        },
+        false
+      );
     }
   }
 
@@ -609,7 +675,10 @@ export class Session {
     if (a && this.inT <= 0) {
       this.inT = 0.033;
       const r = rowOf(a);
-      this.toHost({ t: 'in', i: { p: [r[1], r[2], r[3]], v: [r[4], r[5], r[6]], y: r[7], x: r[8], f: r[9], s: r[10], w: r[11], h: r[13], use } }, false);
+      this.toHost(
+        { t: 'in', i: { p: [r[1], r[2], r[3]], v: [r[4], r[5], r[6]], y: r[7], x: r[8], f: r[9], s: r[10], w: r[11], h: r[13], use } },
+        false
+      );
     }
   }
 
@@ -626,10 +695,23 @@ export class Session {
     }
     this.hostId = next.id;
     if (next.id === this.id) {
-      for (const m of this.members) if (m.id !== this.id) {
-        this.guests.set(m.id, { gear: [], stats: new Map(), budget: 3, fired: 0, reloadT: 0, lastIn: this.time, awayT: 0, use: false, strikes: 0, tiers: new Map() });
-        this.transport.send(m.id, { t: 'ping', at: this.time }, true);
-      }
+      for (const m of this.members)
+        if (m.id !== this.id) {
+          this.guests.set(m.id, {
+            gear: [],
+            stats: new Map(),
+            budget: 3,
+            fired: 0,
+            reloadT: 0,
+            lastIn: this.time,
+            seen: this.time,
+            awayT: 0,
+            use: false,
+            strikes: 0,
+            tiers: new Map(),
+          });
+          this.transport.send(m.id, { t: 'ping', at: this.time }, true);
+        }
       if (this.match) {
         this.match.clock = Math.max(this.match.clock, this.frames[this.frames.length - 1]?.c ?? 0);
         if (old) this.match.removeActor(old);
@@ -677,9 +759,34 @@ function readGear(raw: unknown): { gear: Gear; stats: Map<WeaponId, WeaponStats>
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 function rowOf(a: Actor): Row {
-  const f = (a.grounded ? FLAG.grounded : 0) | (a.ads ? FLAG.ads : 0) | (a.reloading ? FLAG.reloading : 0) | (a.alive ? FLAG.alive : 0) | (a.downed ? FLAG.downed : 0) |
-    (a.armLost ? FLAG.arm : 0) | (a.crawl ? FLAG.crawl : 0) | (a.shield > 0 ? FLAG.shield : 0) | (a.marked > 0 ? FLAG.marked : 0) | (a.suppressed ? FLAG.quiet : 0);
-  return [a.id, r2(a.x), r2(a.y), r2(a.z), r2(a.vx), r2(a.vy), r2(a.vz), r3(a.yaw), r3(a.pitch), f, STANCES.indexOf(a.stance), weaponIndex(a.weapon), Math.ceil(a.hp), r2(a.height), r2(a.attackT)];
+  const f =
+    (a.grounded ? FLAG.grounded : 0) |
+    (a.ads ? FLAG.ads : 0) |
+    (a.reloading ? FLAG.reloading : 0) |
+    (a.alive ? FLAG.alive : 0) |
+    (a.downed ? FLAG.downed : 0) |
+    (a.armLost ? FLAG.arm : 0) |
+    (a.crawl ? FLAG.crawl : 0) |
+    (a.shield > 0 ? FLAG.shield : 0) |
+    (a.marked > 0 ? FLAG.marked : 0) |
+    (a.suppressed ? FLAG.quiet : 0);
+  return [
+    a.id,
+    r2(a.x),
+    r2(a.y),
+    r2(a.z),
+    r2(a.vx),
+    r2(a.vy),
+    r2(a.vz),
+    r3(a.yaw),
+    r3(a.pitch),
+    f,
+    STANCES.indexOf(a.stance),
+    weaponIndex(a.weapon),
+    Math.ceil(a.hp),
+    r2(a.height),
+    r2(a.attackT),
+  ];
 }
 const metaOf = (a: Actor): Meta => ({ id: a.id, kind: a.kind, name: a.name, team: a.team, zombie: a.zombie, size: a.size, maxHp: a.maxHp });
 const scoreOf = (a: Actor): Score => [a.id, a.kills, a.deaths, a.assists, a.score, a.level, a.points, a.grenades, a.tier, a.streak];

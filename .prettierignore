@@ -1,0 +1,8 @@
+dist
+docs
+package-lock.json
+public
+scripts/pictures.json
+test-results
+playwright-report
+.claude

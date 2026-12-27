@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { MatchConfig, WeaponId } from '../src/core/types';
+import { createMode } from '../src/modes';
+import { Session } from '../src/net/Session';
+import { LoopHub } from '../src/net/Transport';
+import { Match } from '../src/sim/Match';
+import { defaultAttachments } from '../src/weapons/WeaponDefs';
+import { config, world } from './helpers';
+
+const gear = (['kestrel', 'finch'] as WeaponId[]).map((id) => ({ id, att: defaultAttachments(id) }));
+
+class Rig {
+  hub: LoopHub;
+  all: Session[] = [];
+  constructor(
+    delay: number,
+    loss: number,
+    private cfg: MatchConfig = config('tdm', 'yard', { bots: 7 })
+  ) {
+    let s = 1;
+    this.hub = new LoopHub(delay, loss, () => (s = (s * 16807) % 2147483647) / 2147483647);
+  }
+  add(id: string, host = false): Session {
+    const s = new Session(this.hub.join(id), host, id, gear, this.cfg);
+    s.onStart = (sync) => s.follow(new Match(sync.cfg, world(sync.cfg.mapId), createMode(sync.cfg.mode), false, () => {}));
+    this.all.push(s);
+    return s;
+  }
+  launch(host: Session): Match {
+    const m = new Match(this.cfg, world(this.cfg.mapId), createMode(this.cfg.mode), true, (e) => host.event(e));
+    for (const p of host.people) m.addPlayer(p.id, p.name);
+    m.begin();
+    host.launch(m);
+    return m;
+  }
+  run(seconds: number, each?: () => void): void {
+    for (let i = 0; i < seconds * 60; i++) {
+      for (const s of this.all) {
+        if (s.isHost && s.match) {
+          s.match.tick(1 / 120);
+          s.match.tick(1 / 120);
+        }
+        s.update(1 / 60, false);
+      }
+      this.hub.advance(1 / 60);
+      each?.();
+    }
+  }
+}
+
+describe('rooms at 80 ms and 5 % loss', () => {
+  let rig: Rig;
+  let host: Session;
+  let guest: Session;
+  beforeEach(() => {
+    rig = new Rig(0.08, 0.05);
+    host = rig.add('host', true);
+    guest = rig.add('guest');
+    rig.run(3);
+  });
+
+  it('joins and shares the list', () => {
+    expect(host.members.map((m) => m.id)).toEqual(['host', 'guest']);
+    expect(guest.members).toHaveLength(2);
+    expect(guest.hostId).toBe('host');
+  });
+  it('shows everybody close to where they are', () => {
+    const m = rig.launch(host);
+    rig.run(6);
+    expect(guest.match!.actors.size).toBe(m.actors.size);
+    let far = 0;
+    let all = 0;
+    rig.run(4, () => {
+      for (const a of m.actors.values()) {
+        const g = guest.match!.actors.get(a.id);
+        if (g && a.alive && g.alive && a.id !== 'guest') {
+          all++;
+          // 80 ms on the way plus the buffer, at a sprint
+          if (Math.hypot(a.x - g.x, a.z - g.z) > 3) far++;
+        }
+      }
+    });
+    // Only a fresh spawn may be further off, for a moment
+    expect(far / all).toBeLessThan(0.02);
+  });
+  it('lets a guest hit what the guest sees', () => {
+    const m = rig.launch(host);
+    rig.run(5);
+    const me = m.actors.get('guest')!;
+    const foe = [...m.actors.values()].find((a) => a.team !== me.team && m.bots.has(a.id))!;
+    let t = 0;
+    let shots = 0;
+    const hold = () => {
+      t += 1 / 60;
+      me.alive = true;
+      me.x = 0;
+      me.z = 0;
+      me.y = 30;
+      me.hp = me.maxHp;
+      me.shield = 0;
+      foe.alive = true;
+      foe.shield = 0;
+      // Runs sideways at 6 m/s, high above the map with nothing in between
+      foe.x = Math.sin(t * 1.5) * 4;
+      foe.y = 30;
+      foe.z = -10;
+      foe.vx = foe.vy = foe.vz = 0;
+    };
+    rig.run(1, hold);
+    const before = me.hits;
+    rig.run(3, () => {
+      hold();
+      const own = guest.match!.actors.get('guest')!;
+      const f = guest.match!.actors.get(foe.id)!;
+      Object.assign(own, { x: 0, y: 30, z: 0, weapon: 'kestrel', alive: true });
+      if (Math.floor(t * 8) <= shots) return;
+      shots = Math.floor(t * 8);
+      foe.hp = foe.maxHp;
+      const o: [number, number, number] = [0, 31.6, 0];
+      const d = [f.x, f.y + 1.1 - 31.6, f.z];
+      const l = Math.hypot(...d);
+      own.yaw = Math.atan2(-d[0], -d[2]);
+      own.pitch = Math.asin(d[1] / l);
+      guest.fire(o, [[d[0] / l, d[1] / l, d[2] / l]], 'kestrel');
+    });
+    expect(me.hits - before).toBeGreaterThan(12);
+  });
+  it('ignores impossible jumps and shots from elsewhere', () => {
+    const m = rig.launch(host);
+    rig.run(5);
+    const a = m.actors.get('guest')!;
+    a.alive = true;
+    const at = { x: a.x, z: a.z };
+    guest.transport.send(
+      'host',
+      { t: 'in', i: { p: [at.x + 25, a.y, at.z], v: [0, 0, 0], y: 0, x: 0, f: 1, s: 0, w: 0, h: 1.78, use: false } } as never,
+      true
+    );
+    rig.hub.advance(0.3);
+    expect(Math.hypot(a.x - at.x, a.z - at.z)).toBeLessThan(3);
+    const fired = a.shots;
+    guest.transport.send('host', { t: 'fire', o: [a.x + 20, a.y, a.z], d: [[0, 0, -1]], w: 'kestrel', when: m.clock } as never, true);
+    rig.hub.advance(0.3);
+    expect(a.shots).toBe(fired);
+  });
+  it('survives rubbish', () => {
+    rig.launch(host);
+    rig.run(4);
+    for (const bad of [null, 5, {}, { t: 'in' }, { t: 'fire', o: 'x', d: 4 }, { t: 'join' }, { t: 'nade', p: [NaN, 0, 0], v: [] }])
+      guest.transport.send('host', bad as never, true);
+    rig.run(1);
+    expect(host.live).toBe(true);
+    expect(host.match!.actors.size).toBeGreaterThan(5);
+  });
+  it('hands the match to a guest when the host disappears', () => {
+    const third = rig.add('third');
+    rig.run(3);
+    rig.launch(host);
+    rig.run(5);
+    const score = [...guest.match!.state.teams];
+    rig.all = rig.all.filter((s) => s !== host);
+    rig.hub.leave('host');
+    rig.run(12);
+    expect(guest.isHost).toBe(true);
+    expect(third.hostId).toBe('guest');
+    expect(guest.match!.state.teams[0]).toBeGreaterThanOrEqual(score[0]);
+    const clock = guest.match!.clock;
+    rig.run(2);
+    expect(guest.match!.clock).toBeGreaterThan(clock + 1.5);
+    expect(third.match!.actors.size).toBe(guest.match!.actors.size);
+  }, 20_000);
+  it('lets a player come back into the running match', () => {
+    const m = rig.launch(host);
+    rig.run(4);
+    m.actors.get('guest')!.kills = 5;
+    rig.all = [host];
+    rig.hub.leave('guest');
+    rig.run(9);
+    expect(host.members.find((x) => x.id === 'guest')?.away).toBe(true);
+    const again = rig.add('guest');
+    rig.run(4);
+    expect(again.live).toBe(true);
+    expect(m.actors.get('guest')!.kills).toBe(5);
+  }, 20_000);
+  it('waits for people who sat in the room for a while', () => {
+    rig.run(20);
+    rig.launch(host);
+    rig.run(3);
+    expect(host.members.some((x) => x.away)).toBe(false);
+  });
+  it('refuses a fifth player', () => {
+    rig.add('c');
+    rig.add('d');
+    rig.run(3);
+    const e = rig.add('e');
+    rig.run(3);
+    expect(e.error).toBe('full');
+  });
+});

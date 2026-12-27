@@ -1,7 +1,31 @@
 export type Action =
-  | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'slide' | 'dive' | 'evade' | 'sprint'
-  | 'fire' | 'ads' | 'reload' | 'swap' | 'slot1' | 'slot2' | 'use' | 'grenade' | 'ping'
-  | 'chat1' | 'chat2' | 'chat3' | 'chat4' | 'scores' | 'pause' | 'loadout' | 'skip' | 'inspect';
+  | 'forward'
+  | 'back'
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'slide'
+  | 'dive'
+  | 'evade'
+  | 'sprint'
+  | 'fire'
+  | 'ads'
+  | 'reload'
+  | 'swap'
+  | 'slot1'
+  | 'slot2'
+  | 'use'
+  | 'grenade'
+  | 'ping'
+  | 'chat1'
+  | 'chat2'
+  | 'chat3'
+  | 'chat4'
+  | 'scores'
+  | 'pause'
+  | 'loadout'
+  | 'skip'
+  | 'inspect';
 
 export type Bindings = Record<Action, string[]>;
 

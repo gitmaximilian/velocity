@@ -3,8 +3,12 @@ import { clamp } from '../core/Rng';
 import type { Surface } from '../core/types';
 
 export interface Box {
-  minX: number; minY: number; minZ: number;
-  maxX: number; maxY: number; maxZ: number;
+  minX: number;
+  minY: number;
+  minZ: number;
+  maxX: number;
+  maxY: number;
+  maxZ: number;
 }
 export interface BoxCollider extends Box {
   vaultable?: boolean;
@@ -15,18 +19,28 @@ export interface BoxCollider extends Box {
   breakId?: number;
   disabled?: boolean;
   /** Displacement of a moving collider during the last tick. */
-  moveX?: number; moveY?: number; moveZ?: number;
+  moveX?: number;
+  moveY?: number;
+  moveZ?: number;
 }
 export interface RampCollider {
-  minX: number; maxX: number; minZ: number; maxZ: number;
-  yStart: number; yEnd: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  yStart: number;
+  yEnd: number;
   axis: 'x' | 'z';
   surface?: Surface;
 }
 export interface JumpPad {
-  x: number; y: number; z: number;
+  x: number;
+  y: number;
+  z: number;
   radius: number;
-  boostY: number; boostX: number; boostZ: number;
+  boostY: number;
+  boostX: number;
+  boostZ: number;
 }
 export interface MoveResult {
   grounded: boolean;
@@ -42,7 +56,9 @@ export interface MoveResult {
 }
 export interface RayHit {
   t: number;
-  nx: number; ny: number; nz: number;
+  nx: number;
+  ny: number;
+  nz: number;
   box: BoxCollider | null;
   surface: Surface;
 }
@@ -68,8 +84,16 @@ export class CollisionWorld {
   private mark = 0;
   private near: BoxCollider[] = [];
   private result: MoveResult = {
-    grounded: false, steppedUp: 0, wall: false, wallX: 0, wallZ: 0, vaultY: null, jumpPad: null,
-    surface: 'concrete', ground: null, ceiling: false,
+    grounded: false,
+    steppedUp: 0,
+    wall: false,
+    wallX: 0,
+    wallZ: 0,
+    vaultY: null,
+    jumpPad: null,
+    surface: 'concrete',
+    ground: null,
+    ceiling: false,
   };
 
   clear(): void {
@@ -167,10 +191,14 @@ export class CollisionWorld {
     const y1 = y + height;
     for (const b of this.query(x - radius, x + radius, z - radius, z + radius)) {
       if (
-        x + radius > b.minX + EPS && x - radius < b.maxX - EPS &&
-        y1 > b.minY + EPS && y0 < b.maxY - EPS &&
-        z + radius > b.minZ + EPS && z - radius < b.maxZ - EPS
-      ) return false;
+        x + radius > b.minX + EPS &&
+        x - radius < b.maxX - EPS &&
+        y1 > b.minY + EPS &&
+        y0 < b.maxY - EPS &&
+        z + radius > b.minZ + EPS &&
+        z - radius < b.maxZ - EPS
+      )
+        return false;
     }
     const c = this.rampCeiling(x, z, y);
     return c === null || y1 <= c;
@@ -226,8 +254,10 @@ export class CollisionWorld {
     if (!res.grounded && vel.y <= 0.05) {
       for (const b of this.query(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius)) {
         if (
-          pos.x + radius > b.minX + EPS && pos.x - radius < b.maxX - EPS &&
-          pos.z + radius > b.minZ + EPS && pos.z - radius < b.maxZ - EPS &&
+          pos.x + radius > b.minX + EPS &&
+          pos.x - radius < b.maxX - EPS &&
+          pos.z + radius > b.minZ + EPS &&
+          pos.z - radius < b.maxZ - EPS &&
           Math.abs(pos.y - b.maxY) < 0.035
         ) {
           pos.y = b.maxY;
@@ -389,9 +419,12 @@ export class CollisionWorld {
     const hy = oy + dy * t;
     const hz = oz + dz * t;
     const faces: [number, number, number, number][] = [
-      [Math.abs(hx - b.minX), -1, 0, 0], [Math.abs(hx - b.maxX), 1, 0, 0],
-      [Math.abs(hy - b.minY), 0, -1, 0], [Math.abs(hy - b.maxY), 0, 1, 0],
-      [Math.abs(hz - b.minZ), 0, 0, -1], [Math.abs(hz - b.maxZ), 0, 0, 1],
+      [Math.abs(hx - b.minX), -1, 0, 0],
+      [Math.abs(hx - b.maxX), 1, 0, 0],
+      [Math.abs(hy - b.minY), 0, -1, 0],
+      [Math.abs(hy - b.maxY), 0, 1, 0],
+      [Math.abs(hz - b.minZ), 0, 0, -1],
+      [Math.abs(hz - b.maxZ), 0, 0, 1],
     ];
     faces.sort((p, q) => p[0] - q[0]);
     return { t, nx: faces[0][1], ny: faces[0][2], nz: faces[0][3], box: b, surface: b.surface ?? 'concrete' };
@@ -419,9 +452,7 @@ function key(x: number, z: number): number {
 
 function overlaps(x: number, y: number, z: number, r: number, h: number, b: Box): boolean {
   return (
-    x + r > b.minX + EPS && x - r < b.maxX - EPS &&
-    y + h > b.minY + EPS && y < b.maxY - EPS &&
-    z + r > b.minZ + EPS && z - r < b.maxZ - EPS
+    x + r > b.minX + EPS && x - r < b.maxX - EPS && y + h > b.minY + EPS && y < b.maxY - EPS && z + r > b.minZ + EPS && z - r < b.maxZ - EPS
   );
 }
 

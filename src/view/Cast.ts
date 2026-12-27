@@ -9,7 +9,10 @@ export interface Palette {
   foe: number;
 }
 export const PALETTES: Record<'default' | 'deuter' | 'protan' | 'tritan', Palette> = {
-  default: { ally: 0x2f5bff, foe: 0xff4b1f }, deuter: { ally: 0x1e6fff, foe: 0xffb000 }, protan: { ally: 0x2a7bff, foe: 0xffc21a }, tritan: { ally: 0x00a8a0, foe: 0xff2f5a },
+  default: { ally: 0x2f5bff, foe: 0xff4b1f },
+  deuter: { ally: 0x1e6fff, foe: 0xffb000 },
+  protan: { ally: 0x2a7bff, foe: 0xffc21a },
+  tritan: { ally: 0x00a8a0, foe: 0xff2f5a },
 };
 const LOOKS: Look[] = ['rusher', 'flanker', 'anchor'];
 const hash = (s: string): number => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -22,7 +25,10 @@ export class Cast {
   private m = new THREE.Matrix4();
   public palette = PALETTES.default;
 
-  constructor(private scene: THREE.Scene, private fx: Effects) {
+  constructor(
+    private scene: THREE.Scene,
+    private fx: Effects
+  ) {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d')!;
@@ -32,7 +38,17 @@ export class Cast {
     g.fillStyle = r;
     g.fillRect(0, 0, 64, 64);
     // Soft contact shadow: grounds figures even where the sun does not reach
-    this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 48);
+    this.blobs = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(c),
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+      48
+    );
     this.blobs.frustumCulled = false;
     this.blobs.renderOrder = 1;
     this.blobs.count = 0;

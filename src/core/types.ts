@@ -1,11 +1,8 @@
 export type WeaponId =
-  | 'kestrel' | 'wasp' | 'hammer' | 'breaker' | 'pike' | 'condor'
-  | 'triton' | 'vesper' | 'mule' | 'rook' | 'finch' | 'raven';
+  'kestrel' | 'wasp' | 'hammer' | 'breaker' | 'pike' | 'condor' | 'triton' | 'vesper' | 'mule' | 'rook' | 'finch' | 'raven';
 export type PlayableMapId = 'yard' | 'skydeck' | 'pier' | 'gemeindebau' | 'metro' | 'summit';
 export type MapId = PlayableMapId | 'academy' | 'custom';
-export type ModeId =
-  | 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination'
-  | 'zombies' | 'parcours' | 'tutorial';
+export type ModeId = 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination' | 'zombies' | 'parcours' | 'tutorial';
 export type Difficulty = 'recruit' | 'mercenary' | 'veteran';
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 export type Stance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'downed' | 'wallrun';

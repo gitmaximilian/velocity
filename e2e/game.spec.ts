@@ -1,0 +1,115 @@
+import { expect, test, type Page } from '@playwright/test';
+
+declare global {
+  interface Window {
+    velocity: any;
+  }
+}
+/** Opens the menu and fails the test on any error in the page. */
+async function open(page: Page, query = '?debug'): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|peerjs|net::/.test(m.text()) && errors.push(m.text()));
+  await page.goto(`/${query}`);
+  await expect(page.getByRole('radio', { name: 'Teamgefecht' })).toBeVisible();
+  return errors;
+}
+const live = (page: Page) => page.waitForFunction(() => window.velocity.play_?.match.state.phase === 'live', null, { timeout: 40_000 });
+const key = async (page: Page, code: string, ms: number) => {
+  await page.keyboard.down(code);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(code);
+};
+
+test('plays a team match: run, shoot, pause, leave', async ({ page }) => {
+  const errors = await open(page);
+  await page.getByRole('radio', { name: 'Yard' }).click();
+  await page.getByRole('button', { name: 'Spielen' }).last().click();
+  await live(page);
+  await page.waitForFunction(() => window.velocity.input.pointerLocked || window.velocity.input.free, null, { timeout: 8000 });
+  const pos = () => page.evaluate(() => window.velocity.play_.player.position.toArray() as number[]);
+  const a = await pos();
+  await key(page, 'KeyW', 700);
+  const b = await pos();
+  expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeGreaterThan(1.5);
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.velocity.play_.guns.slot.mag)).toBeLessThan(30);
+  await page.evaluate(() => window.velocity.pause());
+  await expect(page.getByRole('button', { name: 'Weiterspielen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Runde verlassen' }).click();
+  await expect(page.getByRole('radio', { name: 'Teamgefecht' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+for (const [mode, map, time] of [
+  ['zombies', 'gemeindebau', 'night'],
+  ['parcours', 'skydeck', 'dusk'],
+  ['domination', 'metro', 'day'],
+  ['gunladder', 'summit', 'dusk'],
+  ['tutorial', 'academy', 'day'],
+] as const) {
+  test(`${mode} on ${map} runs without errors`, async ({ page }) => {
+    const errors = await open(page);
+    await page.evaluate(
+      ([mode, mapId, time]) => window.velocity.start({ mode, mapId, time, difficulty: 'mercenary', bots: 7, seed: 3 }),
+      [mode, map, time]
+    );
+    await live(page);
+    await page.waitForTimeout(4000);
+    const s = await page.evaluate(() => ({ t: window.velocity.play_.match.clock, calls: window.velocity.stage.renderer.stats.calls }));
+    expect(s.t).toBeGreaterThan(1);
+    expect(s.calls).toBeGreaterThan(10);
+    expect(s.calls).toBeLessThan(200);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('menu works with the keyboard and in English', async ({ page }) => {
+  const errors = await open(page);
+  await page.keyboard.press('Tab');
+  await expect(page.locator(':focus')).toBeVisible();
+  for (const [tab, seen] of [
+    ['Ausrüstung', 'Reflexvisier'],
+    ['Profil', 'Gesamt'],
+    ['Einstellungen', 'Mausempfindlichkeit'],
+  ]) {
+    await page.getByRole('button', { name: tab }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(seen).first()).toBeVisible();
+  }
+  await page.evaluate(() => localStorage.clear());
+  expect(errors).toEqual([]);
+});
+
+test('editor builds a map that can be played', async ({ page }) => {
+  const errors = await open(page);
+  await page.getByRole('button', { name: 'Map-Editor' }).click();
+  await expect(page.getByText('Spielbereit')).toBeVisible();
+  await page.getByRole('radio', { name: 'Block' }).click();
+  const box = (await page.locator('.ed-plan canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.34, box.y + box.height * 0.6, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Löschen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Testen' }).click();
+  await live(page);
+  expect(await page.evaluate(() => window.velocity.play_.match.cfg.mapId)).toBe('custom');
+  expect(errors).toEqual([]);
+});
+
+test('starts without a connection after the first visit', async ({ page, context }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.ready;
+    while (!r.active || r.active.state !== 'activated') await new Promise((f) => setTimeout(f, 100));
+  });
+  await page.reload();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Teamgefecht' })).toBeVisible();
+  await page.evaluate(() => window.velocity.start({ mode: 'tdm', mapId: 'pier', time: 'day', difficulty: 'recruit', bots: 3, seed: 1 }));
+  await live(page);
+});

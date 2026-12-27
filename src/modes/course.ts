@@ -6,7 +6,11 @@ export const MISS_PENALTY = 3;
 const RING_R = 1.75;
 export const TARGET_R = 0.55;
 
-export type CourseEvent = { t: 'start' } | { t: 'ring'; i: number; split: number | null } | { t: 'target'; i: number } | { t: 'finish'; time: number; best: boolean };
+export type CourseEvent =
+  | { t: 'start' }
+  | { t: 'ring'; i: number; split: number | null }
+  | { t: 'target'; i: number }
+  | { t: 'finish'; time: number; best: boolean };
 
 /** Rings in a fixed order and targets anywhere. The clock runs from the first ring to the last. */
 export class Course {
@@ -21,7 +25,12 @@ export class Course {
   private marks: number[] = [];
   private bestMarks: number[] = [];
 
-  constructor(def: MapDefinition, seed: number | null, private best: number | null, public ghost: number[] | null) {
+  constructor(
+    def: MapDefinition,
+    seed: number | null,
+    private best: number | null,
+    public ghost: number[] | null
+  ) {
     let r = def.parcoursRings.map((p) => [p.x, p.y, p.z] as Vec3);
     this.targets = def.parcoursTargets.map((p) => ({ p: [p.x, p.y, p.z], hit: false }));
     if (seed !== null) {
@@ -30,14 +39,19 @@ export class Course {
       const k = g.int(r.length);
       r = [...r.slice(k), ...r.slice(0, k)];
       if (g.next() < 0.5) r.reverse();
-      this.targets = this.targets.map((t) => ({ t, k: g.next() })).sort((a, b) => a.k - b.k).slice(0, Math.ceil(this.targets.length / 2)).map((x) => x.t);
+      this.targets = this.targets
+        .map((t) => ({ t, k: g.next() }))
+        .sort((a, b) => a.k - b.k)
+        .slice(0, Math.ceil(this.targets.length / 2))
+        .map((x) => x.t);
     }
     this.rings = r;
     if (ghost) {
       // Split times come from the ghost itself
       let i = 0;
       for (let f = 0; f * 3 + 2 < ghost.length && i < r.length; f++) {
-        if (Math.hypot(ghost[f * 3] - r[i][0], ghost[f * 3 + 1] + 0.9 - r[i][1], ghost[f * 3 + 2] - r[i][2]) < RING_R + 0.9) this.bestMarks[i++] = f / 10;
+        if (Math.hypot(ghost[f * 3] - r[i][0], ghost[f * 3 + 1] + 0.9 - r[i][1], ghost[f * 3 + 2] - r[i][2]) < RING_R + 0.9)
+          this.bestMarks[i++] = f / 10;
       }
     }
   }
@@ -68,7 +82,8 @@ export class Course {
       this.pathT -= dt;
       if (this.pathT <= 0) {
         this.pathT += 0.1;
-        if (this.path.length < 3 * 10 * 240) this.path.push(Math.round(x * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100);
+        if (this.path.length < 3 * 10 * 240)
+          this.path.push(Math.round(x * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100);
       }
     }
     const r = this.rings[this.next];

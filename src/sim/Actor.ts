@@ -67,7 +67,11 @@ export class Actor {
   private hist = new Float64Array(HIST * 5);
   private histN = 0;
 
-  constructor(public id: string, public kind: ActorKind, name = id) {
+  constructor(
+    public id: string,
+    public kind: ActorKind,
+    name = id
+  ) {
     this.name = name;
   }
   get eyeY(): number {

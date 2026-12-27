@@ -34,10 +34,12 @@ for (const id of only ? [only] : PLAYABLE) {
       m.state.timeLeft = 600;
       for (const a of m.actors.values()) a.score = a.level = 0;
     }
-    if (i % 12 === 0) for (const a of m.actors.values()) if (a.alive) {
-      const k = `${Math.round(a.x)},${Math.round(a.z)}`;
-      visits.set(k, (visits.get(k) ?? 0) + 1);
-    }
+    if (i % 12 === 0)
+      for (const a of m.actors.values())
+        if (a.alive) {
+          const k = `${Math.round(a.x)},${Math.round(a.z)}`;
+          visits.set(k, (visits.get(k) ?? 0) + 1);
+        }
   }
   const ms = performance.now() - t0;
   let idle = 0;
@@ -60,7 +62,9 @@ for (const id of only ? [only] : PLAYABLE) {
     shots += b.a.shots;
     hits += b.a.hits;
   }
-  console.log(`${id.padEnd(12)} still ${((idle / alive) * 100).toFixed(2)} %  deaths ${m.deathsAt.length}  hottest 8 m cell ${(top * 100).toFixed(1)} %  hit rate ${((hits / shots) * 100).toFixed(0)} %  kills r/f/a ${by.rusher}/${by.flanker}/${by.anchor}  train ${trains} fall ${falls}  ${(ms / N).toFixed(3)} ms/tick`);
+  console.log(
+    `${id.padEnd(12)} still ${((idle / alive) * 100).toFixed(2)} %  deaths ${m.deathsAt.length}  hottest 8 m cell ${(top * 100).toFixed(1)} %  hit rate ${((hits / shots) * 100).toFixed(0)} %  kills r/f/a ${by.rusher}/${by.flanker}/${by.anchor}  train ${trains} fall ${falls}  ${(ms / N).toFixed(3)} ms/tick`
+  );
   writeFileSync(`docs/heatmaps/${id}.svg`, svg(def, visits, m.deathsAt));
 }
 
@@ -70,11 +74,19 @@ function svg(def: ReturnType<typeof getMap>, visits: Map<string, number>, deaths
   const X = (x: number) => ((x - b.minX) * S).toFixed(1);
   const Z = (z: number) => ((z - b.minZ) * S).toFixed(1);
   const max = Math.max(...visits.values());
-  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${(b.maxX - b.minX) * S} ${(b.maxZ - b.minZ) * S}"><rect width="100%" height="100%" fill="#14202b"/>`];
-  for (const k of def.blocks) if (k.minimap !== false && k.collidable !== false) out.push(`<rect x="${X(k.x - k.w / 2)}" y="${Z(k.z - k.d / 2)}" width="${k.w * S}" height="${k.d * S}" fill="#8fa1ae" opacity=".35"/>`);
+  const out = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${(b.maxX - b.minX) * S} ${(b.maxZ - b.minZ) * S}"><rect width="100%" height="100%" fill="#14202b"/>`,
+  ];
+  for (const k of def.blocks)
+    if (k.minimap !== false && k.collidable !== false)
+      out.push(
+        `<rect x="${X(k.x - k.w / 2)}" y="${Z(k.z - k.d / 2)}" width="${k.w * S}" height="${k.d * S}" fill="#8fa1ae" opacity=".35"/>`
+      );
   for (const [k, n] of visits) {
     const [x, z] = k.split(',').map(Number);
-    out.push(`<rect x="${X(x - 0.5)}" y="${Z(z - 0.5)}" width="${S}" height="${S}" fill="#2f5bff" opacity="${(Math.sqrt(n / max) * 0.7).toFixed(2)}"/>`);
+    out.push(
+      `<rect x="${X(x - 0.5)}" y="${Z(z - 0.5)}" width="${S}" height="${S}" fill="#2f5bff" opacity="${(Math.sqrt(n / max) * 0.7).toFixed(2)}"/>`
+    );
   }
   for (const d of deaths) out.push(`<circle cx="${X(d[0])}" cy="${Z(d[2])}" r="5" fill="#ff4b1f" opacity=".5"/>`);
   return out.join('') + '</svg>\n';

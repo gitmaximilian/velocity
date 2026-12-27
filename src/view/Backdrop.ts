@@ -4,7 +4,13 @@ import type { MapDefinition } from '../maps/MapTypes';
 import { worldUniforms } from '../maps/Materials';
 
 interface Block {
-  x: number; z: number; w: number; d: number; y0: number; y1: number; c: number;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  y0: number;
+  y1: number;
+  c: number;
 }
 
 /** Distant buildings in one mesh. Windows are drawn in the shader and light up after dark. */
@@ -23,11 +29,51 @@ function buildings(list: Block[]): THREE.Mesh {
         col.push(c.r, c.g, c.b);
       }
     };
-    f([[x1, b.y0, z1], [x1, b.y0, z0], [x1, b.y1, z0], [x1, b.y1, z1]], [1, 0, 0]);
-    f([[x0, b.y0, z0], [x0, b.y0, z1], [x0, b.y1, z1], [x0, b.y1, z0]], [-1, 0, 0]);
-    f([[x0, b.y0, z1], [x1, b.y0, z1], [x1, b.y1, z1], [x0, b.y1, z1]], [0, 0, 1]);
-    f([[x1, b.y0, z0], [x0, b.y0, z0], [x0, b.y1, z0], [x1, b.y1, z0]], [0, 0, -1]);
-    f([[x0, b.y1, z1], [x1, b.y1, z1], [x1, b.y1, z0], [x0, b.y1, z0]], [0, 1, 0]);
+    f(
+      [
+        [x1, b.y0, z1],
+        [x1, b.y0, z0],
+        [x1, b.y1, z0],
+        [x1, b.y1, z1],
+      ],
+      [1, 0, 0]
+    );
+    f(
+      [
+        [x0, b.y0, z0],
+        [x0, b.y0, z1],
+        [x0, b.y1, z1],
+        [x0, b.y1, z0],
+      ],
+      [-1, 0, 0]
+    );
+    f(
+      [
+        [x0, b.y0, z1],
+        [x1, b.y0, z1],
+        [x1, b.y1, z1],
+        [x0, b.y1, z1],
+      ],
+      [0, 0, 1]
+    );
+    f(
+      [
+        [x1, b.y0, z0],
+        [x0, b.y0, z0],
+        [x0, b.y1, z0],
+        [x1, b.y1, z0],
+      ],
+      [0, 0, -1]
+    );
+    f(
+      [
+        [x0, b.y1, z1],
+        [x1, b.y1, z1],
+        [x1, b.y1, z0],
+        [x0, b.y1, z0],
+      ],
+      [0, 1, 0]
+    );
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -42,20 +88,29 @@ function buildings(list: Block[]): THREE.Mesh {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vN2 = normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vN2; uniform float uNight; float win; float rnd;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
 float along = abs(vN2.x) > .5 ? vP.z : vP.x;
 vec2 cell = vec2(along / 2.6, vP.y / 3.3); vec2 f = fract(cell); vec2 id = floor(cell);
 rnd = fract(sin(dot(id + floor(vP.xz * abs(vN2.zx) * .1), vec2(12.98, 78.23))) * 43758.5);
 win = abs(vN2.y) > .5 ? 0. : step(.16, f.x) * step(f.x, .84) * step(.26, f.y) * step(f.y, .84);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .18, .23), win * .82);`)
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .18, .23), win * .82);`
+      )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .1, win);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += win * step(.62, rnd) * uNight * mix(vec3(1., .72, .4), vec3(.75, .88, 1.), step(.9, rnd)) * 1.3;');
+      .replace(
+        '#include <emissivemap_fragment>',
+        'totalEmissiveRadiance += win * step(.62, rnd) * uNight * mix(vec3(1., .72, .4), vec3(.75, .88, 1.), step(.9, rnd)) * 1.3;'
+      );
   };
   return new THREE.Mesh(g, m);
 }
 
 function ground(color: number, y: number, rough = 1, metal = 0): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(320, 40), new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(320, 40),
+    new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })
+  );
   m.material.userData.own = true;
   m.rotation.x = -Math.PI / 2;
   m.position.y = y;
@@ -83,7 +138,10 @@ function mountains(snow: boolean): THREE.Mesh {
       pos.push(Math.cos(a) * rad, h, Math.sin(a) * rad);
       const line = snow ? 0 : 0.42;
       const k = THREE.MathUtils.smoothstep(h / 92 + Math.sin(a * 61 + r * 3) * 0.06, line, line + 0.22);
-      const c = rock.clone().lerp(wood, snow ? 0.25 : Math.max(0, 0.9 - t * 1.8)).lerp(white, k * 0.92);
+      const c = rock
+        .clone()
+        .lerp(wood, snow ? 0.25 : Math.max(0, 0.9 - t * 1.8))
+        .lerp(white, k * 0.92);
       col.push(c.r, c.g, c.b);
     }
   }
@@ -130,13 +188,18 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       if (def.id === 'skydeck') {
         // High above the streets: most roofs are below us
         out.push(ground(0x4a4e52, -62));
-        out.push(buildings([
-          { x: 0, z: 0, w: b.maxX - b.minX + 0.4, d: b.maxZ - b.minZ + 0.4, y0: -62, y1: -3.6, c: 0xa4adb4 },
-          ...ring(26, 60, 30, () => r.range(22, 58), -62), ...ring(60, 150, 64, () => r.range(20, 96), -62),
-        ]));
+        out.push(
+          buildings([
+            { x: 0, z: 0, w: b.maxX - b.minX + 0.4, d: b.maxZ - b.minZ + 0.4, y0: -62, y1: -3.6, c: 0xa4adb4 },
+            ...ring(26, 60, 30, () => r.range(22, 58), -62),
+            ...ring(60, 150, 64, () => r.range(20, 96), -62),
+          ])
+        );
       } else {
         out.push(ground(0x74767a, -0.62));
-        out.push(buildings([...ring(16, 30, 22, () => r.range(9, 20), -0.6), ...ring(42, 130, 56, (d) => r.range(12, 26 + d * 0.32), -0.6)]));
+        out.push(
+          buildings([...ring(16, 30, 22, () => r.range(9, 20), -0.6), ...ring(42, 130, 56, (d) => r.range(12, 26 + d * 0.32), -0.6)])
+        );
       }
       break;
     }
@@ -150,7 +213,11 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       const list = ring(100, 170, 36, () => r.range(10, 44), -2).filter((x) => x.z < 10);
       const steel = 0xc84a22;
       // Quay cranes: two legs, a girder and a jib
-      for (const [x, z] of [[-46, -44], [6, -52], [50, -40]]) {
+      for (const [x, z] of [
+        [-46, -44],
+        [6, -52],
+        [50, -40],
+      ]) {
         for (const dx of [-7, 7]) for (const dz of [-5, 5]) list.push({ x: x + dx, z: z + dz, w: 1.2, d: 1.2, y0: -2, y1: 26, c: steel });
         list.push({ x, z, w: 16, d: 1.4, y0: 25, y1: 27, c: steel });
         list.push({ x, z: z + 4, w: 1.6, d: 46, y0: 27, y1: 29, c: steel });
@@ -160,9 +227,10 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       list.push({ x: 0, z: 62, w: 104, d: 17, y0: -2.4, y1: 6, c: 0x243746 });
       list.push({ x: 40, z: 62, w: 12, d: 13, y0: 6, y1: 24, c: 0xe8e8e4 });
       const cargo = [0x2b5480, 0xe8501f, 0xd9dbd8, 0x3d7a5c, 0xcaa765];
-      for (let i = 0; i < 11; i++) for (let k = 0; k < 4; k++) {
-        list.push({ x: -44 + i * 7, z: 56 + k * 4, w: 6.2, d: 3.4, y0: 6, y1: 6 + 3 * (1 + r.int(4)), c: r.pick(cargo) });
-      }
+      for (let i = 0; i < 11; i++)
+        for (let k = 0; k < 4; k++) {
+          list.push({ x: -44 + i * 7, z: 56 + k * 4, w: 6.2, d: 3.4, y0: 6, y1: 6 + 3 * (1 + r.int(4)), c: r.pick(cargo) });
+        }
       const mesh = buildings(list);
       out.push(mesh);
       break;
@@ -180,6 +248,6 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
     m.position.y = -8;
     out.push(m);
   }
-  for (const o of out) o.matrixAutoUpdate = false, o.updateMatrix();
+  for (const o of out) ((o.matrixAutoUpdate = false), o.updateMatrix());
   return out;
 }

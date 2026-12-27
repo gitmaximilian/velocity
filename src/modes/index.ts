@@ -6,13 +6,21 @@ import { Solo } from './solo';
 
 export function createMode(id: ModeId): Mode {
   switch (id) {
-    case 'ffa': return new Ffa();
-    case 'tdm': return new Tdm();
-    case 'domination': return new Domination();
-    case 'gunladder': return new GunLadder();
-    case 'duel': return new Duel();
-    case 'elimination': return new Elimination();
-    case 'zombies': return new Night();
-    default: return new Solo(id);
+    case 'ffa':
+      return new Ffa();
+    case 'tdm':
+      return new Tdm();
+    case 'domination':
+      return new Domination();
+    case 'gunladder':
+      return new GunLadder();
+    case 'duel':
+      return new Duel();
+    case 'elimination':
+      return new Elimination();
+    case 'zombies':
+      return new Night();
+    default:
+      return new Solo(id);
   }
 }

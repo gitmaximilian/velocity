@@ -32,7 +32,11 @@ export class Mqtt {
   private buf = new Uint8Array(0);
   public ready = false;
 
-  constructor(private topic: string, private onData: (d: Uint8Array<ArrayBuffer>) => void, private onReady: (up: boolean) => void) {
+  constructor(
+    private topic: string,
+    private onData: (d: Uint8Array<ArrayBuffer>) => void,
+    private onReady: (up: boolean) => void
+  ) {
     this.open(0);
   }
   private open(i: number): void {
@@ -53,7 +57,8 @@ export class Mqtt {
     };
   }
   send(d: Uint8Array): void {
-    if (this.ready && this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 200_000) this.ws.send(packet(0x30, str(this.topic), d));
+    if (this.ready && this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 200_000)
+      this.ws.send(packet(0x30, str(this.topic), d));
   }
   close(): void {
     this.closed = true;

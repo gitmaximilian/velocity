@@ -3,8 +3,19 @@ import type { Stance, WeaponId } from '../core/types';
 import { Actor } from '../sim/Actor';
 
 interface Pose {
-  x: number; y: number; z: number; vx: number; vz: number; yaw: number; pitch: number; h: number;
-  stance: Stance; ads: boolean; ground: boolean; w: WeaponId; alive: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  h: number;
+  stance: Stance;
+  ads: boolean;
+  ground: boolean;
+  w: WeaponId;
+  alive: boolean;
 }
 interface Frame {
   t: number;
@@ -34,7 +45,21 @@ export class Replay {
     const poses = new Map<string, Pose>();
     for (const a of actors) {
       if (a.kind === 'zombie') continue;
-      poses.set(a.id, { x: a.x, y: a.y, z: a.z, vx: a.vx, vz: a.vz, yaw: a.yaw, pitch: a.pitch, h: a.height, stance: a.stance, ads: a.ads, ground: a.grounded, w: a.weapon, alive: a.alive });
+      poses.set(a.id, {
+        x: a.x,
+        y: a.y,
+        z: a.z,
+        vx: a.vx,
+        vz: a.vz,
+        yaw: a.yaw,
+        pitch: a.pitch,
+        h: a.height,
+        stance: a.stance,
+        ads: a.ads,
+        ground: a.grounded,
+        w: a.weapon,
+        alive: a.alive,
+      });
     }
     this.frames.push({ t, poses });
     while (this.frames[0].t < t - KEEP) this.frames.shift();

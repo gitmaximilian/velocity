@@ -1,10 +1,27 @@
 import type { Action, Bindings } from '../core/InputManager';
 import { lang } from '../i18n';
 
-const MOUSE: Record<string, [string, string]> = { Mouse0: ['LMT', 'LMB'], Mouse1: ['MMT', 'MMB'], Mouse2: ['RMT', 'RMB'], WheelUp: ['Rad auf', 'Wheel up'], WheelDown: ['Rad ab', 'Wheel down'] };
+const MOUSE: Record<string, [string, string]> = {
+  Mouse0: ['LMT', 'LMB'],
+  Mouse1: ['MMT', 'MMB'],
+  Mouse2: ['RMT', 'RMB'],
+  WheelUp: ['Rad auf', 'Wheel up'],
+  WheelDown: ['Rad ab', 'Wheel down'],
+};
 const NAMES: Record<string, [string, string]> = {
-  Space: ['Leertaste', 'Space'], ShiftLeft: ['Shift', 'Shift'], ShiftRight: ['Shift rechts', 'Right Shift'], ControlLeft: ['Strg', 'Ctrl'], AltLeft: ['Alt', 'Alt'], Tab: ['Tab', 'Tab'], Enter: ['Enter', 'Enter'], Escape: ['Esc', 'Esc'],
-  ArrowUp: ['↑', '↑'], ArrowDown: ['↓', '↓'], ArrowLeft: ['←', '←'], ArrowRight: ['→', '→'], ...MOUSE,
+  Space: ['Leertaste', 'Space'],
+  ShiftLeft: ['Shift', 'Shift'],
+  ShiftRight: ['Shift rechts', 'Right Shift'],
+  ControlLeft: ['Strg', 'Ctrl'],
+  AltLeft: ['Alt', 'Alt'],
+  Tab: ['Tab', 'Tab'],
+  Enter: ['Enter', 'Enter'],
+  Escape: ['Esc', 'Esc'],
+  ArrowUp: ['↑', '↑'],
+  ArrowDown: ['↓', '↓'],
+  ArrowLeft: ['←', '←'],
+  ArrowRight: ['→', '→'],
+  ...MOUSE,
 };
 const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'];
 let layout: Map<string, string> | null = null;

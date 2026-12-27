@@ -8,7 +8,13 @@ import type { ZombieStationKind } from '../maps/MapTypes';
 import { freshState, type Mode } from './Mode';
 
 export const STATION_COST: Record<ZombieStationKind, number> = {
-  overclock: 2500, ammo: 500, arsenal: 1250, perk_plates: 2000, perk_hands: 1500, perk_tempo: 2000, perk_run: 1500,
+  overclock: 2500,
+  ammo: 500,
+  arsenal: 1250,
+  perk_plates: 2000,
+  perk_hands: 1500,
+  perk_tempo: 2000,
+  perk_run: 1500,
 };
 export const overclockCost = (tier: number): number => 2500 * Math.pow(2, tier);
 export const MUTATORS = ['fog', 'sprint', 'headhunter', 'volatile', 'bounty', 'fragile'] as const;
@@ -64,7 +70,15 @@ export class Night implements Mode {
     for (let i = 0; i < count; i++) {
       const r = m.rng.next();
       this.queue.push(
-        n >= 7 && r < 0.05 + n * 0.004 ? 'brute' : n >= 4 && r < 0.17 ? 'spitter' : n >= 6 && r < 0.27 ? 'bomber' : r < clamp((n - 1) * 0.09, 0, 0.75) + 0.2 ? 'runner' : 'walker'
+        n >= 7 && r < 0.05 + n * 0.004
+          ? 'brute'
+          : n >= 4 && r < 0.17
+            ? 'spitter'
+            : n >= 6 && r < 0.27
+              ? 'bomber'
+              : r < clamp((n - 1) * 0.09, 0, 0.75) + 0.2
+                ? 'runner'
+                : 'walker'
       );
     }
     if (n % 5 === 0) this.queue.splice(3, 0, 'boss');

@@ -6,9 +6,17 @@ const hz = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
 /** F minor, two bars per chord: root, then the three upper voices. */
 const CHORDS = [
-  [29, 56, 60, 63], [25, 56, 61, 65], [32, 55, 60, 63], [27, 55, 58, 62],
+  [29, 56, 60, 63],
+  [25, 56, 61, 65],
+  [32, 55, 60, 63],
+  [27, 55, 58, 62],
 ];
-const NIGHT = [[29, 53, 56, 60], [30, 54, 57, 61], [29, 53, 56, 60], [28, 52, 55, 59]];
+const NIGHT = [
+  [29, 53, 56, 60],
+  [30, 54, 57, 61],
+  [29, 53, 56, 60],
+  [28, 52, 55, 59],
+];
 const KICK = 'x...x...x...x..x';
 const SNARE = '....x.......x...';
 const HAT = '..x...x...x...xx';
@@ -30,7 +38,11 @@ export class Music {
   private target = 0;
   private level = 0;
 
-  constructor(private c: AudioContext, bus: AudioNode, private noise: AudioBuffer) {
+  constructor(
+    private c: AudioContext,
+    bus: AudioNode,
+    private noise: AudioBuffer
+  ) {
     this.out = c.createGain();
     this.out.gain.value = 0;
     this.out.connect(bus);

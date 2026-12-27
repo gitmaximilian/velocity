@@ -55,6 +55,10 @@ export const MAP_ACADEMY: MapDefinition = {
   zombieStations: [],
   parcoursRings: [],
   parcoursTargets: [
-    { x: 33, y: 1.3, z: -3 }, { x: 36, y: 1.3, z: 0 }, { x: 39, y: 1.3, z: 3 }, { x: 40, y: 1.65, z: -4 }, { x: 42, y: 1.65, z: 1.5 },
+    { x: 33, y: 1.3, z: -3 },
+    { x: 36, y: 1.3, z: 0 },
+    { x: 39, y: 1.3, z: 3 },
+    { x: 40, y: 1.65, z: -4 },
+    { x: 42, y: 1.65, z: 1.5 },
   ],
 };

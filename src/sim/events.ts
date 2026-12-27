@@ -8,15 +8,45 @@ export const ZOMBIE_TEAM = 9;
 export type PowerupKind = 'max_ammo' | 'nuke' | 'double' | 'instakill' | 'repair';
 export type StreakKind = 'radar' | 'supply' | 'overdrive';
 export type BannerKey =
-  | 'go' | 'lead' | 'lost_lead' | 'one_minute' | 'zone_taken' | 'zone_lost' | 'round' | 'round_won' | 'round_lost' | 'boss' | 'quest' | 'quest_done'
-  | 'gate' | 'train' | 'mutator' | 'last_alive' | 'promoted' | 'demoted' | 'downed' | 'revived' | 'extract' | 'power';
+  | 'go'
+  | 'lead'
+  | 'lost_lead'
+  | 'one_minute'
+  | 'zone_taken'
+  | 'zone_lost'
+  | 'round'
+  | 'round_won'
+  | 'round_lost'
+  | 'boss'
+  | 'quest'
+  | 'quest_done'
+  | 'gate'
+  | 'train'
+  | 'mutator'
+  | 'last_alive'
+  | 'promoted'
+  | 'demoted'
+  | 'downed'
+  | 'revived'
+  | 'extract'
+  | 'power';
 
 /** Everything others have to see or hear. Plain data, so it travels over the network as it is. */
 export type SimEvent =
   | { t: 'spawn'; id: string; p: Vec3; yaw: number }
   | { t: 'shot'; id: string; w: WeaponId; o: Vec3; ends: ShotEnd[]; quiet: boolean; tier: number }
   | { t: 'hurt'; id: string; by: string; dmg: number; hp: number; from: Vec3; head: boolean; at: Vec3 }
-  | { t: 'kill'; id: string; by: string; w: WeaponId | 'grenade' | 'train' | 'zombie' | 'blast' | 'fall'; head: boolean; dir: Vec3; pts: number; assists: string[]; wall?: boolean }
+  | {
+      t: 'kill';
+      id: string;
+      by: string;
+      w: WeaponId | 'grenade' | 'train' | 'zombie' | 'blast' | 'fall';
+      head: boolean;
+      dir: Vec3;
+      pts: number;
+      assists: string[];
+      wall?: boolean;
+    }
   | { t: 'grenade'; id: number; by: string; p: Vec3; v: Vec3 }
   | { t: 'boom'; id: number; p: Vec3; r: number; kind: 'grenade' | 'bomber' | 'spit' | 'nuke' }
   | { t: 'spit'; id: number; by: string; p: Vec3; v: Vec3 }

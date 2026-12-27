@@ -34,7 +34,16 @@ export class Radar {
     const g = c.getContext('2d')!;
     g.fillStyle = 'rgba(163,179,191,.16)';
     g.fillRect(0, 0, c.width, c.height);
-    const boxes = world.col.boxes.filter((k) => k.breakId === undefined && k.maxY > 0.35 && k.maxX - k.minX < 90 && k.maxZ - k.minZ < 90 && !(k.minY > 2.2 && (k.maxX - k.minX) * (k.maxZ - k.minZ) > 40)).sort((p, q) => p.maxY - q.maxY);
+    const boxes = world.col.boxes
+      .filter(
+        (k) =>
+          k.breakId === undefined &&
+          k.maxY > 0.35 &&
+          k.maxX - k.minX < 90 &&
+          k.maxZ - k.minZ < 90 &&
+          !(k.minY > 2.2 && (k.maxX - k.minX) * (k.maxZ - k.minZ) > 40)
+      )
+      .sort((p, q) => p.maxY - q.maxY);
     for (const k of boxes) {
       const h = Math.min(1, k.maxY / 8);
       const l = 96 + h * 118;
@@ -80,7 +89,8 @@ export class Radar {
         px *= max / d;
         py *= max / d;
       }
-      g.fillStyle = b.color ?? (b.kind === 'ally' ? colors.ally : b.kind === 'foe' ? colors.foe : b.kind === 'station' ? '#a3b3bf' : '#ffc21a');
+      g.fillStyle =
+        b.color ?? (b.kind === 'ally' ? colors.ally : b.kind === 'foe' ? colors.foe : b.kind === 'station' ? '#a3b3bf' : '#ffc21a');
       g.strokeStyle = 'rgba(12,20,28,.9)';
       g.lineWidth = 3;
       g.beginPath();

@@ -33,7 +33,9 @@ export interface GeoSink {
   at(x: number, y: number, z: number, yaw: number, fn: () => void, roll?: number): void;
 }
 export interface TextDecal {
-  x: number; y: number; z: number;
+  x: number;
+  y: number;
+  z: number;
   /** Direction the graphic faces. `floor` lays it flat. */
   yaw: number;
   floor?: boolean;
@@ -48,7 +50,15 @@ export interface TextDecal {
 }
 
 export const NULL_SINK: GeoSink = {
-  box() {}, geo(_f, g) { g.dispose(); }, cards() {}, text() {}, at(_x, _y, _z, _yaw, fn) { fn(); },
+  box() {},
+  geo(_f, g) {
+    g.dispose();
+  },
+  cards() {},
+  text() {},
+  at(_x, _y, _z, _yaw, fn) {
+    fn();
+  },
 };
 
 /** Box with cut edges, so light catches every corner. */
@@ -65,8 +75,12 @@ export function bevelBox(w: number, h: number, d: number, b: number): THREE.Buff
   const quad = (p: number[][], n: number[]) => {
     // Keep the winding consistent with the wanted normal
     const [a, q, c, e] = p;
-    const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2];
-    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const ux = q[0] - a[0],
+      uy = q[1] - a[1],
+      uz = q[2] - a[2];
+    const vx = c[0] - a[0],
+      vy = c[1] - a[1],
+      vz = c[2] - a[2];
     const dot = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2];
     const tri = e ? [a, q, c, a, c, e] : [a, q, c];
     if (dot < 0) tri.reverse();
@@ -75,15 +89,70 @@ export function bevelBox(w: number, h: number, d: number, b: number): THREE.Buff
     for (let i = 0; i < tri.length; i++) nor.push(n[0] / l, n[1] / l, n[2] / l);
   };
   for (const s of [-1, 1]) {
-    quad([[s * X, -y, -z], [s * X, y, -z], [s * X, y, z], [s * X, -y, z]], [s, 0, 0]);
-    quad([[-x, s * Y, -z], [x, s * Y, -z], [x, s * Y, z], [-x, s * Y, z]], [0, s, 0]);
-    quad([[-x, -y, s * Z], [x, -y, s * Z], [x, y, s * Z], [-x, y, s * Z]], [0, 0, s]);
+    quad(
+      [
+        [s * X, -y, -z],
+        [s * X, y, -z],
+        [s * X, y, z],
+        [s * X, -y, z],
+      ],
+      [s, 0, 0]
+    );
+    quad(
+      [
+        [-x, s * Y, -z],
+        [x, s * Y, -z],
+        [x, s * Y, z],
+        [-x, s * Y, z],
+      ],
+      [0, s, 0]
+    );
+    quad(
+      [
+        [-x, -y, s * Z],
+        [x, -y, s * Z],
+        [x, y, s * Z],
+        [-x, y, s * Z],
+      ],
+      [0, 0, s]
+    );
     for (const t of [-1, 1]) {
-      quad([[s * X, t * y, -z], [s * X, t * y, z], [s * x, t * Y, z], [s * x, t * Y, -z]], [s, t, 0]);
-      quad([[s * X, -y, t * z], [s * X, y, t * z], [s * x, y, t * Z], [s * x, -y, t * Z]], [s, 0, t]);
-      quad([[-x, s * Y, t * z], [x, s * Y, t * z], [x, s * y, t * Z], [-x, s * y, t * Z]], [0, s, t]);
+      quad(
+        [
+          [s * X, t * y, -z],
+          [s * X, t * y, z],
+          [s * x, t * Y, z],
+          [s * x, t * Y, -z],
+        ],
+        [s, t, 0]
+      );
+      quad(
+        [
+          [s * X, -y, t * z],
+          [s * X, y, t * z],
+          [s * x, y, t * Z],
+          [s * x, -y, t * Z],
+        ],
+        [s, 0, t]
+      );
+      quad(
+        [
+          [-x, s * Y, t * z],
+          [x, s * Y, t * z],
+          [x, s * y, t * Z],
+          [-x, s * y, t * Z],
+        ],
+        [0, s, t]
+      );
       for (const q of [-1, 1]) {
-        quad([[s * X, t * y, q * z], [s * x, t * Y, q * z], [s * x, t * y, q * Z]], [s, t, q]);
+        quad(
+          [
+            [s * X, t * y, q * z],
+            [s * x, t * Y, q * z],
+            [s * x, t * y, q * Z],
+          ],
+          [s, t, q]
+        );
       }
     }
   }
@@ -140,11 +209,7 @@ export class Baker implements GeoSink {
     const key = (isTag(f) ? f : 'paint') + (shadow ? '' : '~');
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, (b = { pos: [], nor: [], uv: [], col: [], surf: [], shadow }));
-    this.m.compose(
-      this.v.set(x, y, z),
-      this.q.setFromEuler(this.e.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0, 'YXZ')),
-      Baker.ONE
-    );
+    this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0, 'YXZ')), Baker.ONE);
     this.m.premultiply(this.base);
     this.nm.getNormalMatrix(this.m);
     const pos = g.attributes.position;
@@ -251,7 +316,8 @@ export class Baker implements GeoSink {
     canvas.height = H;
     const ctx = canvas.getContext('2d')!;
     const parts: Record<'flat' | 'lit', { pos: number[]; nor: number[]; uv: number[] }> = {
-      flat: { pos: [], nor: [], uv: [] }, lit: { pos: [], nor: [], uv: [] },
+      flat: { pos: [], nor: [], uv: [] },
+      lit: { pos: [], nor: [], uv: [] },
     };
     for (const { t, x, y, w, h } of rows) {
       ctx.save();
@@ -276,8 +342,18 @@ export class Baker implements GeoSink {
         Baker.ONE
       );
       const n = new THREE.Vector3(0, 0, 1).transformDirection(m);
-      const u0 = x / W, u1 = (x + w) / W, v1 = 1 - y / H, v0 = 1 - (y + h) / H;
-      for (const [qx, qy] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+      const u0 = x / W,
+        u1 = (x + w) / W,
+        v1 = 1 - y / H,
+        v0 = 1 - (y + h) / H;
+      for (const [qx, qy] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
         const p = new THREE.Vector3((qx * t.w) / 2, (qy * t.h) / 2, 0).applyMatrix4(m);
         g.pos.push(p.x, p.y, p.z);
         g.nor.push(n.x, n.y, n.z);

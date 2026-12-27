@@ -75,7 +75,18 @@ export type Msg =
   | { t: 'pong'; at: number }
   | { t: 'bye' };
 
-export const FLAG = { grounded: 1, ads: 2, reloading: 4, alive: 8, downed: 16, arm: 32, crawl: 64, shield: 128, marked: 256, quiet: 512 } as const;
+export const FLAG = {
+  grounded: 1,
+  ads: 2,
+  reloading: 4,
+  alive: 8,
+  downed: 16,
+  arm: 32,
+  crawl: 64,
+  shield: 128,
+  marked: 256,
+  quiet: 512,
+} as const;
 export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
 export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'kestrel';
 export const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

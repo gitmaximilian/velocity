@@ -24,5 +24,10 @@ export interface Mode {
 }
 
 export const freshState = (limit: number, time: number): ModeState => ({
-  phase: 'countdown', countdown: 3, timeLeft: time, limit, teams: [0, 0], round: 1,
+  phase: 'countdown',
+  countdown: 3,
+  timeLeft: time,
+  limit,
+  teams: [0, 0],
+  round: 1,
 });

@@ -18,8 +18,25 @@ function rng(seed: number): () => number {
 }
 
 type BatchKey =
-  | 'frame' | 'glass' | 'glassLit' | 'recess' | 'slab' | 'parapetWhite' | 'parapetGreen' | 'parapetBrick'
-  | 'cloth' | 'steel' | 'darkSteel' | 'rawBlock' | 'wood' | 'bark' | 'binBody' | 'lamp' | 'blue' | 'red' | 'white';
+  | 'frame'
+  | 'glass'
+  | 'glassLit'
+  | 'recess'
+  | 'slab'
+  | 'parapetWhite'
+  | 'parapetGreen'
+  | 'parapetBrick'
+  | 'cloth'
+  | 'steel'
+  | 'darkSteel'
+  | 'rawBlock'
+  | 'wood'
+  | 'bark'
+  | 'binBody'
+  | 'lamp'
+  | 'blue'
+  | 'red'
+  | 'white';
 
 const PAINT: Record<BatchKey, Fill> = {
   frame: { c: 0xf7f7f4, r: 0.6 },
@@ -42,7 +59,9 @@ const PAINT: Record<BatchKey, Fill> = {
   red: { c: 0xc3261c, r: 0.45 },
   white: { c: 0xffffff, r: 0.7 },
 };
-const [STEEL, DARK, WHITE, RED, BLUE, BARK] = (['steel', 'darkSteel', 'white', 'red', 'blue', 'bark'] as const).map((k) => PAINT[k] as Paint);
+const [STEEL, DARK, WHITE, RED, BLUE, BARK] = (['steel', 'darkSteel', 'white', 'red', 'blue', 'bark'] as const).map(
+  (k) => PAINT[k] as Paint
+);
 const TIRE: Paint = { c: 0x17181a, r: 0.9 };
 const CAR_GLASS: Paint = { c: 0x1b2229, r: 0.06, m: 0.5 };
 const NO_SHADOW = new Set<BatchKey>(['glass', 'glassLit', 'recess', 'frame', 'lamp']);
@@ -119,40 +138,91 @@ const cardCache = new Map<string, THREE.Material>();
 export class UrbanKit {
   /** Same call shape as before the merge baker existed. */
   private batch = {
-    add: (key: BatchKey, x: number, y: number, z: number, w: number, h: number, d: number, rot: { x?: number; y?: number; z?: number } = {}, color?: number) => {
+    add: (
+      key: BatchKey,
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+      d: number,
+      rot: { x?: number; y?: number; z?: number } = {},
+      color?: number
+    ) => {
       const f = PAINT[key];
       const fill = color !== undefined && typeof f !== 'string' ? { ...f, c: color } : f;
       this.sink.box(fill, x, y, z, w, h, d, { rx: rot.x, ry: rot.y, rz: rot.z, shadow: !NO_SHADOW.has(key) });
     },
   };
 
-  constructor(private sink: GeoSink, private world: CollisionWorld) {}
+  constructor(
+    private sink: GeoSink,
+    private world: CollisionWorld
+  ) {}
 
   /** Returns false when the prop does not belong to this kit. */
   build(prop: MapPropDef): boolean {
     switch (prop.kind) {
-      case 'facade': this.facade(prop); return true;
-      case 'car': this.car(prop); return true;
-      case 'motorbike': this.motorbike(prop); return true;
-      case 'pine': this.pine(prop); return true;
-      case 'bush': this.bush(prop); return true;
-      case 'scaffold': this.scaffold(prop); return true;
-      case 'street_lamp': this.streetLamp(prop); return true;
-      case 'no_stopping_sign': this.noStoppingSign(prop); return true;
-      case 'hydrant': this.hydrant(prop); return true;
-      case 'bench': this.bench(prop); return true;
-      case 'bins': this.bins(prop); return true;
-      case 'carpet_bar': this.carpetBar(prop); return true;
-      case 'skip': this.skip(prop); return true;
-      case 'site_fence': this.siteFence(prop); return true;
-      case 'swing': this.swing(prop); return true;
-      default: return false;
+      case 'facade':
+        this.facade(prop);
+        return true;
+      case 'car':
+        this.car(prop);
+        return true;
+      case 'motorbike':
+        this.motorbike(prop);
+        return true;
+      case 'pine':
+        this.pine(prop);
+        return true;
+      case 'bush':
+        this.bush(prop);
+        return true;
+      case 'scaffold':
+        this.scaffold(prop);
+        return true;
+      case 'street_lamp':
+        this.streetLamp(prop);
+        return true;
+      case 'no_stopping_sign':
+        this.noStoppingSign(prop);
+        return true;
+      case 'hydrant':
+        this.hydrant(prop);
+        return true;
+      case 'bench':
+        this.bench(prop);
+        return true;
+      case 'bins':
+        this.bins(prop);
+        return true;
+      case 'carpet_bar':
+        this.carpetBar(prop);
+        return true;
+      case 'skip':
+        this.skip(prop);
+        return true;
+      case 'site_fence':
+        this.siteFence(prop);
+        return true;
+      case 'swing':
+        this.swing(prop);
+        return true;
+      default:
+        return false;
     }
   }
 
   private collide(x: number, z: number, w: number, d: number, y0: number, y1: number, vaultable = false, surface: Surface = 'metal'): void {
     this.world.addBox({
-      minX: x - w / 2, maxX: x + w / 2, minY: y0, maxY: y1, minZ: z - d / 2, maxZ: z + d / 2, vaultable, surface,
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minY: y0,
+      maxY: y1,
+      minZ: z - d / 2,
+      maxZ: z + d / 2,
+      vaultable,
+      surface,
     });
   }
 
@@ -165,8 +235,7 @@ export class UrbanKit {
     };
     const rand = rng(Math.round(p.plane * 31 + p.from * 7 + p.bays.length));
     const bw = (p.to - p.from) / p.bays.length;
-    const parapet: BatchKey =
-      p.parapet === 'green' ? 'parapetGreen' : p.parapet === 'brick' ? 'parapetBrick' : 'parapetWhite';
+    const parapet: BatchKey = p.parapet === 'green' ? 'parapetGreen' : p.parapet === 'brick' ? 'parapetBrick' : 'parapetWhite';
     const first = p.firstStorey ?? 0;
 
     [...p.bays].forEach((bay, i) => {
@@ -205,8 +274,16 @@ export class UrbanKit {
           put('slab', u + w / 2, y + STOREY_H / 2, 0.24, 0.12, STOREY_H, 0.48);
           const roll = rand();
           if (roll < 0.16) {
-            put('cloth', u + (rand() - 0.5) * 1.2, y + 0.75, 0.5, 0.9, 0.72, 0.03,
-              [0xe2603a, 0x3f78b8, 0xe8c14a, 0xc9d8e6][Math.floor(rand() * 4)]);
+            put(
+              'cloth',
+              u + (rand() - 0.5) * 1.2,
+              y + 0.75,
+              0.5,
+              0.9,
+              0.72,
+              0.03,
+              [0xe2603a, 0x3f78b8, 0xe8c14a, 0xc9d8e6][Math.floor(rand() * 4)]
+            );
           } else if (roll < 0.32) {
             // Glazed-in loggia
             for (let k = 0; k < 4; k++) put('glass', u + (k - 1.5) * (w / 4), y + 1.9, 0.44, w / 4 - 0.07, 1.42, 0.03);
@@ -232,20 +309,58 @@ export class UrbanKit {
     const spec = {
       hatch: {
         len: 4.0,
-        body: [[-2, 0.34], [-1.98, 0.68], [-1.86, 0.8], [-0.95, 0.96], [1.88, 0.98], [2, 0.8], [2, 0.34]],
-        cabin: [[-1.05, 0.94], [-0.32, 1.42], [1.3, 1.46], [1.82, 0.96]],
+        body: [
+          [-2, 0.34],
+          [-1.98, 0.68],
+          [-1.86, 0.8],
+          [-0.95, 0.96],
+          [1.88, 0.98],
+          [2, 0.8],
+          [2, 0.34],
+        ],
+        cabin: [
+          [-1.05, 0.94],
+          [-0.32, 1.42],
+          [1.3, 1.46],
+          [1.82, 0.96],
+        ],
         roof: [-0.3, 1.3, 1.46],
       },
       estate: {
         len: 4.6,
-        body: [[-2.3, 0.32], [-2.28, 0.66], [-2.12, 0.78], [-1.0, 0.94], [2.18, 0.97], [2.3, 0.8], [2.3, 0.32]],
-        cabin: [[-1.12, 0.92], [-0.3, 1.41], [1.7, 1.44], [2.14, 0.95]],
+        body: [
+          [-2.3, 0.32],
+          [-2.28, 0.66],
+          [-2.12, 0.78],
+          [-1.0, 0.94],
+          [2.18, 0.97],
+          [2.3, 0.8],
+          [2.3, 0.32],
+        ],
+        cabin: [
+          [-1.12, 0.92],
+          [-0.3, 1.41],
+          [1.7, 1.44],
+          [2.14, 0.95],
+        ],
         roof: [-0.28, 1.7, 1.44],
       },
       van: {
         len: 5.0,
-        body: [[-2.5, 0.36], [-2.48, 0.95], [-2.3, 1.12], [-1.75, 1.2], [2.44, 1.2], [2.5, 0.36]],
-        cabin: [[-1.86, 1.16], [-1.16, 1.98], [2.44, 2.06], [2.46, 1.16]],
+        body: [
+          [-2.5, 0.36],
+          [-2.48, 0.95],
+          [-2.3, 1.12],
+          [-1.75, 1.2],
+          [2.44, 1.2],
+          [2.5, 0.36],
+        ],
+        cabin: [
+          [-1.86, 1.16],
+          [-1.16, 1.98],
+          [2.44, 2.06],
+          [2.46, 1.16],
+        ],
         roof: [-1.14, 2.44, 2.06],
       },
     }[p.body];
@@ -255,7 +370,12 @@ export class UrbanKit {
     const extrude = (pts: number[][], width: number, bevel: number, mat: Paint) => {
       const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
       const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, steps: 1,
+        depth: width - bevel * 2,
+        bevelEnabled: true,
+        bevelSize: bevel,
+        bevelThickness: bevel,
+        bevelSegments: 2,
+        steps: 1,
       });
       geo.translate(0, 0, -(width - bevel * 2) / 2);
       geo.rotateY(-Math.PI / 2); // length axis onto z, front towards -z
@@ -271,7 +391,17 @@ export class UrbanKit {
     box(W - 0.34, 0.06, r1 - r0, 0, ry + 0.05, (r0 + r1) / 2, paint);
     if (p.body === 'van') {
       // Closed cargo body behind the cab
-      extrude([[-0.45, 1.1], [-0.45, 2.02], [2.42, 2.06], [2.46, 1.1]], W - 0.1, 0.05, paint);
+      extrude(
+        [
+          [-0.45, 1.1],
+          [-0.45, 2.02],
+          [2.42, 2.06],
+          [2.46, 1.1],
+        ],
+        W - 0.1,
+        0.05,
+        paint
+      );
     } else {
       // B and C pillars split the side glass
       for (const z of [0.42, r1 - 0.12]) box(W - 0.13, 0.46, 0.1, 0, 1.2, z, paint);
@@ -300,8 +430,13 @@ export class UrbanKit {
     const mid = (c0 + c1) / 2;
     // Local +z maps to (sin yaw, cos yaw)
     this.collide(
-      p.x + Math.sin(p.yaw) * mid, p.z + Math.cos(p.yaw) * mid,
-      alongX ? c1 - c0 : W - 0.24, alongX ? W - 0.24 : c1 - c0, 0, ry + 0.08, true
+      p.x + Math.sin(p.yaw) * mid,
+      p.z + Math.cos(p.yaw) * mid,
+      alongX ? c1 - c0 : W - 0.24,
+      alongX ? W - 0.24 : c1 - c0,
+      0,
+      ry + 0.08,
+      true
     );
   }
 
@@ -352,12 +487,16 @@ export class UrbanKit {
         for (let c = 0; c < 5; c++) {
           const r = len * (0.42 + c * 0.16);
           const s = p.height * (0.17 + rand() * 0.07);
-          this.sink.cards('needle', this.cardMatrix(
-            p.x + Math.cos(a) * r + (rand() - 0.5) * 0.9,
-            y + r * rise + (rand() - 0.3) * 0.7,
-            p.z + Math.sin(a) * r + (rand() - 0.5) * 0.9,
-            s, rand
-          ));
+          this.sink.cards(
+            'needle',
+            this.cardMatrix(
+              p.x + Math.cos(a) * r + (rand() - 0.5) * 0.9,
+              y + r * rise + (rand() - 0.3) * 0.7,
+              p.z + Math.sin(a) * r + (rand() - 0.5) * 0.9,
+              s,
+              rand
+            )
+          );
         }
       }
     }
@@ -372,9 +511,10 @@ export class UrbanKit {
     for (let i = 0; i < count; i++) {
       const a = rand() * Math.PI * 2;
       const r = Math.sqrt(rand()) * p.radius * 0.7;
-      this.sink.cards('leaf', this.cardMatrix(
-        p.x + Math.cos(a) * r, 0.35 + rand() * p.radius * 1.1, p.z + Math.sin(a) * r, p.radius * 1.15, rand
-      ));
+      this.sink.cards(
+        'leaf',
+        this.cardMatrix(p.x + Math.cos(a) * r, 0.35 + rand() * p.radius * 1.1, p.z + Math.sin(a) * r, p.radius * 1.15, rand)
+      );
     }
   }
 
@@ -383,9 +523,7 @@ export class UrbanKit {
   }
 
   private cardMatrix(x: number, y: number, z: number, size: number, rand: () => number): THREE.Matrix4 {
-    const q = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler((rand() - 0.5) * 2.2, rand() * Math.PI * 2, (rand() - 0.5) * 1.2)
-    );
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 2.2, rand() * Math.PI * 2, (rand() - 0.5) * 1.2));
     const s = size * (0.8 + rand() * 0.45);
     return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s));
   }
@@ -409,10 +547,9 @@ export class UrbanKit {
     for (let i = 0; i < n; i += 2) {
       for (let l = 0; l < levels; l++) {
         const dir = (i / 2 + l) % 2 === 0 ? 1 : -1;
-        this.batch.add(
-          'steel', p.maxX, (l + 0.5) * STOREY_H, p.minZ + (i + 0.5) * step,
-          0.04, 0.04, Math.hypot(step, STOREY_H), { x: dir * Math.atan2(STOREY_H, step) }
-        );
+        this.batch.add('steel', p.maxX, (l + 0.5) * STOREY_H, p.minZ + (i + 0.5) * step, 0.04, 0.04, Math.hypot(step, STOREY_H), {
+          x: dir * Math.atan2(STOREY_H, step),
+        });
       }
     }
   }
@@ -433,13 +570,17 @@ export class UrbanKit {
     for (let i = 0; i < 6; i++) {
       this.batch.add(i % 2 ? 'red' : 'white', p.x, 0.25 + i * 0.45, p.z, 0.07, 0.45, 0.07);
     }
-    const face = (o: number, yaw: number) => new THREE.Matrix4().compose(
-      new THREE.Vector3(p.x + nx * o, 2.5, p.z + nz * o),
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
-      new THREE.Vector3(0.64, 0.64, 0.64)
-    );
+    const face = (o: number, yaw: number) =>
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(p.x + nx * o, 2.5, p.z + nz * o),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
+        new THREE.Vector3(0.64, 0.64, 0.64)
+      );
     this.sink.cards('sign', face(0.06, p.yaw));
-    this.sink.geo(STEEL, new THREE.CylinderGeometry(0.32, 0.32, 0.015, 24), p.x + nx * 0.045, 2.5, p.z + nz * 0.045, { rx: Math.PI / 2, ry: p.yaw });
+    this.sink.geo(STEEL, new THREE.CylinderGeometry(0.32, 0.32, 0.015, 24), p.x + nx * 0.045, 2.5, p.z + nz * 0.045, {
+      rx: Math.PI / 2,
+      ry: p.yaw,
+    });
     this.batch.add('white', p.x + nx * 0.05, 2.0, p.z + nz * 0.05, 0.56, 0.26, 0.02, { y: p.yaw });
     this.batch.add('darkSteel', p.x, 0.07, p.z, 0.7, 0.14, 0.4, { y: p.yaw });
   }
@@ -493,7 +634,14 @@ export class UrbanKit {
   }
 
   private skip(p: Extract<UrbanPropDef, { kind: 'skip' }>): void {
-    const shape = new THREE.Shape([[-1.2, 0.1], [-1.9, 1.35], [1.9, 1.35], [1.2, 0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const shape = new THREE.Shape(
+      [
+        [-1.2, 0.1],
+        [-1.9, 1.35],
+        [1.9, 1.35],
+        [1.2, 0.1],
+      ].map(([x, y]) => new THREE.Vector2(x, y))
+    );
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.7, bevelEnabled: false });
     geo.translate(0, 0, -0.85);
     if (p.axis === 'z') geo.rotateY(Math.PI / 2);
@@ -503,8 +651,14 @@ export class UrbanKit {
       const a = (rand() - 0.5) * 3;
       const b = (rand() - 0.5) * 1.2;
       this.batch.add(
-        i % 3 ? 'rawBlock' : 'wood', p.x + (p.axis === 'x' ? a : b), 1.38 + rand() * 0.12, p.z + (p.axis === 'x' ? b : a),
-        0.5 + rand() * 0.4, 0.2, 0.3, { y: rand() * 3, z: (rand() - 0.5) * 0.6 }
+        i % 3 ? 'rawBlock' : 'wood',
+        p.x + (p.axis === 'x' ? a : b),
+        1.38 + rand() * 0.12,
+        p.z + (p.axis === 'x' ? b : a),
+        0.5 + rand() * 0.4,
+        0.2,
+        0.3,
+        { y: rand() * 3, z: (rand() - 0.5) * 0.6 }
       );
     }
     this.collide(p.x, p.z, p.axis === 'x' ? 3.7 : 1.7, p.axis === 'x' ? 1.7 : 3.7, 0, 1.42, true);
@@ -517,9 +671,14 @@ export class UrbanKit {
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), alongX ? 0 : Math.PI / 2);
     for (let i = 0; i < panels; i++) {
       const e = -p.length / 2 + (i + 0.5) * step;
-      this.sink.cards('fence', new THREE.Matrix4().compose(
-        new THREE.Vector3(p.x + (alongX ? e : 0), 1.1, p.z + (alongX ? 0 : e)), turn, new THREE.Vector3(step, 2, 1)
-      ));
+      this.sink.cards(
+        'fence',
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(p.x + (alongX ? e : 0), 1.1, p.z + (alongX ? 0 : e)),
+          turn,
+          new THREE.Vector3(step, 2, 1)
+        )
+      );
     }
     const n = Math.max(1, Math.round(p.length / 3.5));
     for (let i = 0; i <= n; i++) {

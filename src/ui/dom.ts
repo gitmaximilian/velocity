@@ -2,7 +2,11 @@ type Child = Node | string | null | undefined | false;
 type Props = Record<string, unknown>;
 
 /** Builds an element. Text always goes in as text, so names from other players stay harmless. */
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | null, ...kids: (Child | Child[])[]): HTMLElementTagNameMap[K] {
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Props | null,
+  ...kids: (Child | Child[])[]
+): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props ?? {})) {
     if (v === undefined || v === null || v === false) continue;
@@ -40,7 +44,12 @@ export class Txt {
 /** Style variable with the same rule. */
 export class Var {
   private last = NaN;
-  constructor(private e: HTMLElement, private name: string, private unit = '', private step = 0.002) {}
+  constructor(
+    private e: HTMLElement,
+    private name: string,
+    private unit = '',
+    private step = 0.002
+  ) {}
   set(v: number): void {
     if (Math.abs(v - this.last) < this.step) return;
     this.last = v;

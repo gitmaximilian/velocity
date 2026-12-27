@@ -34,7 +34,12 @@ export class CameraRig {
     this.trauma = this.pitch = this.yaw = this.roll = this.punchY = 0;
   }
 
-  update(dt: number, alpha: number, p: PlayerController, o: { fov: number; speedFov: boolean; ads: number; zoom: number; tilt: number; shake: number }): void {
+  update(
+    dt: number,
+    alpha: number,
+    p: PlayerController,
+    o: { fov: number; speedFov: boolean; ads: number; zoom: number; tilt: number; shake: number }
+  ): void {
     this.t += dt;
     this.pos.lerpVectors(p.prevPosition, p.position, alpha);
     this.pitch = damp(this.pitch, 0, 15, dt);
@@ -46,7 +51,11 @@ export class CameraRig {
     const n = (k: number) => Math.sin(this.t * 41 * k) * 0.6 + Math.sin(this.t * 67 * k + k) * 0.4;
     const c = this.camera;
     c.position.set(this.pos.x, this.pos.y + p.eyeHeight + p.stepSpringOffset + p.landingImpulse, this.pos.z);
-    c.rotation.set(clamp(p.pitch + this.pitch + n(1.1) * s * 0.035, -1.54, 1.54), p.yaw + this.yaw + n(0.9) * s * 0.035, this.roll + this.punchY + n(1.3) * s * 0.05);
+    c.rotation.set(
+      clamp(p.pitch + this.pitch + n(1.1) * s * 0.035, -1.54, 1.54),
+      p.yaw + this.yaw + n(0.9) * s * 0.035,
+      this.roll + this.punchY + n(1.3) * s * 0.05
+    );
     const base = vertical(o.fov);
     const wide = o.speedFov ? clamp((p.currentSpeedKmh - 27) / 34, 0, 1) * 7 : 0;
     const aimed = (Math.atan(Math.tan((base * Math.PI) / 360) / o.zoom) * 360) / Math.PI;

@@ -3,7 +3,13 @@ import { Baker, bevelBox, type Paint } from '../maps/Baker';
 import type { MapDefinition, ZombieStationKind } from '../maps/MapTypes';
 
 const COLOR: Record<ZombieStationKind, number> = {
-  overclock: 0xff4b1f, ammo: 0xffc21a, arsenal: 0xf5f7f8, perk_plates: 0x4f7bff, perk_hands: 0x35c46a, perk_tempo: 0xff8a2a, perk_run: 0x39c5e0,
+  overclock: 0xff4b1f,
+  ammo: 0xffc21a,
+  arsenal: 0xf5f7f8,
+  perk_plates: 0x4f7bff,
+  perk_hands: 0x35c46a,
+  perk_tempo: 0xff8a2a,
+  perk_run: 0x39c5e0,
 };
 const BODY: Paint = { c: 0x323d47, r: 0.45, m: 0.3 };
 const DARK: Paint = { c: 0x161b20, r: 0.6 };
@@ -13,13 +19,45 @@ const CRATE: Paint = { c: 0x4b5a3f, r: 0.75 };
 type Bar = [x: number, y: number, w: number, h: number, turn?: number];
 /** Signs drawn with bars, readable from across the yard. */
 const ICON: Record<ZombieStationKind, Bar[]> = {
-  overclock: [[-0.1, 0, 0.07, 0.36, 0.5], [0.1, 0, 0.07, 0.36, -0.5], [-0.1, -0.2, 0.07, 0.3, 0.5], [0.1, -0.2, 0.07, 0.3, -0.5]],
-  ammo: [[-0.13, 0, 0.08, 0.34], [0, 0, 0.08, 0.34], [0.13, 0, 0.08, 0.34]],
-  arsenal: [[0, 0.17, 0.26, 0.07], [0.12, 0.08, 0.07, 0.2], [0.04, 0, 0.18, 0.07], [0, -0.06, 0.07, 0.14], [0, -0.21, 0.08, 0.08]],
-  perk_plates: [[-0.09, 0.06, 0.16, 0.26], [0.09, 0.06, 0.16, 0.26], [0, -0.14, 0.22, 0.1]],
-  perk_hands: [[0, 0.16, 0.34, 0.07], [0, 0, 0.34, 0.07], [0, -0.16, 0.34, 0.07]],
-  perk_tempo: [[-0.07, 0.09, 0.08, 0.26, -0.5], [0, 0, 0.26, 0.07], [0.07, -0.09, 0.08, 0.26, -0.5]],
-  perk_run: [[-0.09, 0.08, 0.07, 0.25, 0.7], [-0.09, -0.08, 0.07, 0.25, -0.7], [0.1, 0.08, 0.07, 0.25, 0.7], [0.1, -0.08, 0.07, 0.25, -0.7]],
+  overclock: [
+    [-0.1, 0, 0.07, 0.36, 0.5],
+    [0.1, 0, 0.07, 0.36, -0.5],
+    [-0.1, -0.2, 0.07, 0.3, 0.5],
+    [0.1, -0.2, 0.07, 0.3, -0.5],
+  ],
+  ammo: [
+    [-0.13, 0, 0.08, 0.34],
+    [0, 0, 0.08, 0.34],
+    [0.13, 0, 0.08, 0.34],
+  ],
+  arsenal: [
+    [0, 0.17, 0.26, 0.07],
+    [0.12, 0.08, 0.07, 0.2],
+    [0.04, 0, 0.18, 0.07],
+    [0, -0.06, 0.07, 0.14],
+    [0, -0.21, 0.08, 0.08],
+  ],
+  perk_plates: [
+    [-0.09, 0.06, 0.16, 0.26],
+    [0.09, 0.06, 0.16, 0.26],
+    [0, -0.14, 0.22, 0.1],
+  ],
+  perk_hands: [
+    [0, 0.16, 0.34, 0.07],
+    [0, 0, 0.34, 0.07],
+    [0, -0.16, 0.34, 0.07],
+  ],
+  perk_tempo: [
+    [-0.07, 0.09, 0.08, 0.26, -0.5],
+    [0, 0, 0.26, 0.07],
+    [0.07, -0.09, 0.08, 0.26, -0.5],
+  ],
+  perk_run: [
+    [-0.09, 0.08, 0.07, 0.25, 0.7],
+    [-0.09, -0.08, 0.07, 0.25, -0.7],
+    [0.1, 0.08, 0.07, 0.25, 0.7],
+    [0.1, -0.08, 0.07, 0.25, -0.7],
+  ],
 };
 
 /** Machines of the night shift, all from one kit. */

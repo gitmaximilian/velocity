@@ -15,31 +15,85 @@ type Of<K> = Extract<MapPropDef, { kind: K }>;
 
 /** Industrial and sports-arena props, each with matching colliders. */
 export class ArenaKit {
-  constructor(private s: GeoSink, private world: CollisionWorld) {}
+  constructor(
+    private s: GeoSink,
+    private world: CollisionWorld
+  ) {}
 
   build(p: MapPropDef): boolean {
     switch (p.kind) {
-      case 'iso_container': this.container(p); return true;
-      case 'slide_gate': this.gate(p); return true;
-      case 'jersey_barrier': this.barrier(p); return true;
-      case 'hvac_cluster': this.hvac(p); return true;
-      case 'floodlight_tower': this.floodlight(p); return true;
-      case 'glass_canopy': this.canopy(p); return true;
-      case 'arena_banner': this.banner(p); return true;
-      case 'rail': this.rail(p); return true;
-      case 'column': this.column(p); return true;
-      case 'light_strip': this.strip(p); return true;
-      case 'counter': this.counter(p); return true;
-      case 'logs': this.logs(p); return true;
-      case 'boulder': this.boulder(p); return true;
-      case 'fir': this.fir(p); return true;
-      case 'pylon': this.pylon(p); return true;
-      default: return false;
+      case 'iso_container':
+        this.container(p);
+        return true;
+      case 'slide_gate':
+        this.gate(p);
+        return true;
+      case 'jersey_barrier':
+        this.barrier(p);
+        return true;
+      case 'hvac_cluster':
+        this.hvac(p);
+        return true;
+      case 'floodlight_tower':
+        this.floodlight(p);
+        return true;
+      case 'glass_canopy':
+        this.canopy(p);
+        return true;
+      case 'arena_banner':
+        this.banner(p);
+        return true;
+      case 'rail':
+        this.rail(p);
+        return true;
+      case 'column':
+        this.column(p);
+        return true;
+      case 'light_strip':
+        this.strip(p);
+        return true;
+      case 'counter':
+        this.counter(p);
+        return true;
+      case 'logs':
+        this.logs(p);
+        return true;
+      case 'boulder':
+        this.boulder(p);
+        return true;
+      case 'fir':
+        this.fir(p);
+        return true;
+      case 'pylon':
+        this.pylon(p);
+        return true;
+      default:
+        return false;
     }
   }
 
-  private solid(x: number, z: number, w: number, d: number, y0: number, y1: number, vaultable: boolean, surface: Surface, seeThrough = false): void {
-    this.world.addBox({ minX: x - w / 2, maxX: x + w / 2, minY: y0, maxY: y1, minZ: z - d / 2, maxZ: z + d / 2, vaultable, surface, seeThrough });
+  private solid(
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    y0: number,
+    y1: number,
+    vaultable: boolean,
+    surface: Surface,
+    seeThrough = false
+  ): void {
+    this.world.addBox({
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minY: y0,
+      maxY: y1,
+      minZ: z - d / 2,
+      maxZ: z + d / 2,
+      vaultable,
+      surface,
+      seeThrough,
+    });
   }
 
   private container(p: Of<'iso_container'>): void {
@@ -63,7 +117,8 @@ export class ArenaKit {
         s.box('timber', 0, 0.05, 0, W - 0.3, 0.06, L - 0.1);
         s.box(LAMP, 0, H - 0.2, 0, 0.1, 0.05, L * 0.7, { shadow: false });
         // Doors folded back against the long sides
-        for (const x of [-1, 1]) for (const z of [-1, 1]) s.box('corrugated', x * (W / 2 + 0.05), H / 2, z * (L / 2 - 0.8), 0.05, H - 0.3, 1.4, { tint });
+        for (const x of [-1, 1])
+          for (const z of [-1, 1]) s.box('corrugated', x * (W / 2 + 0.05), H / 2, z * (L / 2 - 0.8), 0.05, H - 0.3, 1.4, { tint });
       } else {
         for (const z of [-1, 1]) {
           for (const x of [-1, 1]) {
@@ -99,7 +154,8 @@ export class ArenaKit {
     });
     const ax = p.axis === 'x';
     this.solid(p.x, p.z, ax ? w : 0.46, ax ? 0.46 : w, p.y + 1.22, p.y + 2.65, false, 'concrete');
-    for (const e of [-1, 1]) this.solid(p.x + (ax ? (e * w) / 2 : 0), p.z + (ax ? 0 : (e * w) / 2), 0.4, 0.4, p.y, p.y + 2.76, false, 'metal');
+    for (const e of [-1, 1])
+      this.solid(p.x + (ax ? (e * w) / 2 : 0), p.z + (ax ? 0 : (e * w) / 2), 0.4, 0.4, p.y, p.y + 2.76, false, 'metal');
   }
 
   private barrier(p: Of<'jersey_barrier'>): void {
@@ -108,8 +164,25 @@ export class ArenaKit {
     const seg = len / n;
     this.s.at(p.x, p.y, p.z, p.axis === 'z' ? Math.PI / 2 : 0, () => {
       for (let i = 0; i < n; i++) {
-        const shape = new THREE.Shape([[-0.35, 0], [-0.35, 0.14], [-0.17, 0.46], [-0.11, 1.18], [0.11, 1.18], [0.17, 0.46], [0.35, 0.14], [0.35, 0]].map(([x, y]) => new THREE.Vector2(x, y)));
-        const g = new THREE.ExtrudeGeometry(shape, { depth: seg - 0.06, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 });
+        const shape = new THREE.Shape(
+          [
+            [-0.35, 0],
+            [-0.35, 0.14],
+            [-0.17, 0.46],
+            [-0.11, 1.18],
+            [0.11, 1.18],
+            [0.17, 0.46],
+            [0.35, 0.14],
+            [0.35, 0],
+          ].map(([x, y]) => new THREE.Vector2(x, y))
+        );
+        const g = new THREE.ExtrudeGeometry(shape, {
+          depth: seg - 0.06,
+          bevelEnabled: true,
+          bevelSize: 0.012,
+          bevelThickness: 0.012,
+          bevelSegments: 1,
+        });
         g.translate(0, 0, -(seg - 0.06) / 2);
         g.rotateY(Math.PI / 2);
         const x = -len / 2 + (i + 0.5) * seg;
@@ -133,7 +206,8 @@ export class ArenaKit {
       for (const x of [-0.78, 0.78]) {
         s.geo(DARK, new THREE.CylinderGeometry(0.56, 0.6, 0.18, 24, 1, true), x, 1.78, 0);
         s.geo(BLACK, new THREE.CircleGeometry(0.55, 24), x, 1.73, 0, { rx: -Math.PI / 2 });
-        for (let b = 0; b < 5; b++) s.box(STEEL, x + Math.cos(b * 1.257) * 0.26, 1.78, Math.sin(b * 1.257) * 0.26, 0.48, 0.02, 0.15, { ry: -b * 1.257, rx: 0.3 });
+        for (let b = 0; b < 5; b++)
+          s.box(STEEL, x + Math.cos(b * 1.257) * 0.26, 1.78, Math.sin(b * 1.257) * 0.26, 0.48, 0.02, 0.15, { ry: -b * 1.257, rx: 0.3 });
       }
     });
     this.solid(p.x, p.z, 3.2, 2.3, p.y, p.y + 1.85, true, 'metal');
@@ -179,7 +253,17 @@ export class ArenaKit {
     });
     const n = [Math.sin(p.yaw), Math.cos(p.yaw)];
     this.s.text({ x: p.x + n[0] * 0.02, y: p.y + 1.1, z: p.z + n[1] * 0.02, yaw: p.yaw, text: p.label, w: 2.3, h: 1.1, color: '#ffffff' });
-    if (p.subLabel) this.s.text({ x: p.x + n[0] * 0.02, y: p.y - 0.1, z: p.z + n[1] * 0.02, yaw: p.yaw, text: p.subLabel, w: 2.3, h: 0.4, color: '#14202b' });
+    if (p.subLabel)
+      this.s.text({
+        x: p.x + n[0] * 0.02,
+        y: p.y - 0.1,
+        z: p.z + n[1] * 0.02,
+        yaw: p.yaw,
+        text: p.subLabel,
+        w: 2.3,
+        h: 0.4,
+        color: '#14202b',
+      });
   }
 
   private rail(p: Of<'rail'>): void {
@@ -202,7 +286,9 @@ export class ArenaKit {
   private strip(p: Of<'light_strip'>): void {
     const ax = p.axis === 'x';
     this.s.box(DARK, p.x, p.y + 0.05, p.z, ax ? p.length : 0.3, 0.1, ax ? 0.3 : p.length, { shadow: false });
-    this.s.box({ c: 0xeaf6ff, glow: 2.6, night: 1.6 }, p.x, p.y - 0.01, p.z, ax ? p.length - 0.1 : 0.18, 0.04, ax ? 0.18 : p.length - 0.1, { shadow: false });
+    this.s.box({ c: 0xeaf6ff, glow: 2.6, night: 1.6 }, p.x, p.y - 0.01, p.z, ax ? p.length - 0.1 : 0.18, 0.04, ax ? 0.18 : p.length - 0.1, {
+      shadow: false,
+    });
   }
 
   private counter(p: Of<'counter'>): void {
@@ -218,7 +304,14 @@ export class ArenaKit {
     this.s.at(p.x, p.y, p.z, p.axis === 'x' ? Math.PI / 2 : 0, () => {
       const bark: Paint = { c: 0x5d4632, r: 0.95 };
       const cut: Paint = { c: 0xd9b27c, r: 0.85 };
-      [[-0.62, 0.24], [0, 0.24], [0.62, 0.24], [-0.31, 0.68], [0.31, 0.68], [0, 1.1]].forEach(([x, y]) => {
+      [
+        [-0.62, 0.24],
+        [0, 0.24],
+        [0.62, 0.24],
+        [-0.31, 0.68],
+        [0.31, 0.68],
+        [0, 1.1],
+      ].forEach(([x, y]) => {
         this.s.geo(bark, new THREE.CylinderGeometry(0.25, 0.25, 3.2, 12, 1, true), x, y, 0, { rx: Math.PI / 2 });
         for (const e of [-1, 1]) this.s.geo(cut, new THREE.CircleGeometry(0.25, 12), x, y, e * 1.6, { ry: e < 0 ? Math.PI : 0 });
       });
@@ -262,7 +355,9 @@ export class ArenaKit {
       }
       g.computeVertexNormals();
       this.s.geo({ c: i % 2 ? 0x2c4a36 : 0x34543c, r: 1 }, g, p.x, y, p.z, { ry: r.range(0, 6) });
-      this.s.geo({ c: 0xf0f5fb, r: 0.9 }, new THREE.ConeGeometry(rad * 0.62, p.height * 0.12, 11, 1, true), p.x, y + p.height * 0.05, p.z, { ry: r.range(0, 6) });
+      this.s.geo({ c: 0xf0f5fb, r: 0.9 }, new THREE.ConeGeometry(rad * 0.62, p.height * 0.12, 11, 1, true), p.x, y + p.height * 0.05, p.z, {
+        ry: r.range(0, 6),
+      });
     }
     this.solid(p.x, p.z, 0.5, 0.5, 0, p.height, false, 'wood');
   }
@@ -271,7 +366,8 @@ export class ArenaKit {
     this.s.at(p.x, p.y, p.z, 0, () => {
       this.s.box('steel', 0, p.height / 2, 0, 0.9, p.height, 0.9, { bevel: 0.04 });
       this.s.box(DARK, 0, p.height, 0, 1, 0.4, 5.4, { bevel: 0.04 });
-      for (const z of [-2.4, 2.4]) this.s.geo(STEEL, new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16), 0, p.height + 0.3, z, { rz: Math.PI / 2 });
+      for (const z of [-2.4, 2.4])
+        this.s.geo(STEEL, new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16), 0, p.height + 0.3, z, { rz: Math.PI / 2 });
       for (let y = 0.5; y < p.height; y += 0.5) this.s.box(STEEL, 0.52, y, 0, 0.06, 0.04, 0.4);
     });
     this.solid(p.x, p.z, 0.9, 0.9, p.y, p.y + p.height, false, 'metal');

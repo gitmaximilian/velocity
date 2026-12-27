@@ -103,8 +103,15 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     span(3.6, 15.5, 0, F1 - 0.2, 22.5, 31.4, 'plaster_white'),
     span(3.6, 15.5, F1 - 0.2, F1, 9.3, 31.4, 'concrete', { minimap: false }),
     // First floor is gutted for renovation: windows are big enough to dive through
-    ...wallZ(3.77, F1, F2 + 0.1, 9.3, 31.4, [[11, 14, 0.8], [17.5, 20.5, 0.8], [26, 29, 0.8]]),
-    ...wallZ(15.33, F1, F2 + 0.1, 9.3, 31.4, [[12, 15, 0.8], [20, 24, 0]]),
+    ...wallZ(3.77, F1, F2 + 0.1, 9.3, 31.4, [
+      [11, 14, 0.8],
+      [17.5, 20.5, 0.8],
+      [26, 29, 0.8],
+    ]),
+    ...wallZ(15.33, F1, F2 + 0.1, 9.3, 31.4, [
+      [12, 15, 0.8],
+      [20, 24, 0],
+    ]),
     span(3.94, 7, F1, F2 + 0.1, 9.3, 9.64, 'plaster_white'),
     span(7, 12, F1, F1 + 0.8, 9.3, 9.64, 'plaster_white', { vaultable: true }),
     span(12, 15.16, F1, F2 + 0.1, 9.3, 9.64, 'plaster_white'),
@@ -136,15 +143,25 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     span(7, 12, F1 + 0.8, F2 + 0.1, 9.4, 9.52, 'glass', { breakable: 'glass', minimap: false }),
 
     // Hedges
-    hedge(-26, -16.2, -20.4, -19), hedge(-11.8, 2.8, -20.4, -19), hedge(7.2, 13.4, -20.4, -19),
-    hedge(-26, -10, 14.6, 15.8), hedge(-7.2, -2.2, 14.6, 15.8),
-    hedge(-5.6, 2.6, -1.6, -0.4), hedge(28.6, 34, 14, 15.2), hedge(22.8, 27.4, 24.6, 25.8),
+    hedge(-26, -16.2, -20.4, -19),
+    hedge(-11.8, 2.8, -20.4, -19),
+    hedge(7.2, 13.4, -20.4, -19),
+    hedge(-26, -10, 14.6, 15.8),
+    hedge(-7.2, -2.2, 14.6, 15.8),
+    hedge(-5.6, 2.6, -1.6, -0.4),
+    hedge(28.6, 34, 14, 15.2),
+    hedge(22.8, 27.4, 24.6, 25.8),
     // Boundary hedge and fences, with tall invisible colliders so nobody bunnyhops out of the court
-    hedge(13.4, 37, -27.6, -26.4, 2), hedge(-31, 37, 36, 37.2, 2),
-    border(13.4, 38, -28, -27), border(-31, 13.4, -34.4, -33.4, -3), border(-31, 38, 36, 37), border(37, 38, -28, 37),
+    hedge(13.4, 37, -27.6, -26.4, 2),
+    hedge(-31, 37, 36, 37.2, 2),
+    border(13.4, 38, -28, -27),
+    border(-31, 13.4, -34.4, -33.4, -3),
+    border(-31, 38, 36, 37),
+    border(37, 38, -28, 37),
 
     // Backdrop at the surveyed positions: rear wing, far wing, next south wing, car deck
-    backdrop(5, 17, -62, -36), backdrop(21, 60, -80, -69),
+    backdrop(5, 17, -62, -36),
+    backdrop(21, 60, -80, -69),
     backdrop(3.6, 15.5, 41, 73),
     span(43, 74, 0, 3.4, -2, 50, 'concrete', { collidable: false, minimap: false }),
     flat(43, 74, 3.42, -2, 50, 'asphalt'),

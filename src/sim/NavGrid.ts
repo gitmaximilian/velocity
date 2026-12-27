@@ -12,7 +12,9 @@ export interface NavEdge {
   kind: EdgeKind;
 }
 export interface P3 {
-  x: number; y: number; z: number;
+  x: number;
+  y: number;
+  z: number;
 }
 
 /**
@@ -159,7 +161,12 @@ export class NavGrid {
       ok[i] = 1;
       queue.push(i);
     }
-    while (queue.length) for (const p of back[queue.pop()!]) if (!ok[p]) { ok[p] = 1; queue.push(p); }
+    while (queue.length)
+      for (const p of back[queue.pop()!])
+        if (!ok[p]) {
+          ok[p] = 1;
+          queue.push(p);
+        }
     const remap = new Int32Array(this.nodes.length).fill(-1);
     const nodes: P3[] = [];
     const edges: NavEdge[][] = [];
@@ -183,7 +190,14 @@ export class NavGrid {
   addGate(id: string, box: { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number }): void {
     this.closedGates.add(id);
     this.nodes.forEach((n, i) => {
-      if (n.x > box.minX - 0.5 && n.x < box.maxX + 0.5 && n.z > box.minZ - 0.5 && n.z < box.maxZ + 0.5 && n.y > box.minY - 0.8 && n.y < box.maxY) {
+      if (
+        n.x > box.minX - 0.5 &&
+        n.x < box.maxX + 0.5 &&
+        n.z > box.minZ - 0.5 &&
+        n.z < box.maxZ + 0.5 &&
+        n.y > box.minY - 0.8 &&
+        n.y < box.maxY
+      ) {
         this.gateOf.set(i, id);
       }
     });
@@ -233,7 +247,7 @@ export class NavGrid {
       const u = heap.pop();
       if (u === to) {
         const out = [to];
-        for (let i = to; i !== from; ) out.push((i = prev[i]));
+        for (let i = to; i !== from;) out.push((i = prev[i]));
         return out.reverse();
       }
       for (const e of this.edges[u]) {

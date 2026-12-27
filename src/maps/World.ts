@@ -72,9 +72,15 @@ export class World {
       }
       if (b.collidable !== false) {
         w.addBox({
-          minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minY: b.y - b.h / 2, maxY: b.y + b.h / 2,
-          minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2,
-          vaultable: b.vaultable, surface: SURFACE_OF[b.material], seeThrough: b.material === 'glass',
+          minX: b.x - b.w / 2,
+          maxX: b.x + b.w / 2,
+          minY: b.y - b.h / 2,
+          maxY: b.y + b.h / 2,
+          minZ: b.z - b.d / 2,
+          maxZ: b.z + b.d / 2,
+          vaultable: b.vaultable,
+          surface: SURFACE_OF[b.material],
+          seeThrough: b.material === 'glass',
         });
       }
     }
@@ -99,7 +105,10 @@ export class World {
         const px = cx + (x ? t * run : 0);
         const pz = cz + (x ? 0 : t * run);
         const py = cy + t * (r.yEnd - r.yStart) + 0.008;
-        sink.box(FLARE, px, py, pz, x ? 0.05 : wide - 0.3, 0.015, x ? wide - 0.3 : 0.05, { ...(x ? { rz: a } : { rx: -a }), shadow: false });
+        sink.box(FLARE, px, py, pz, x ? 0.05 : wide - 0.3, 0.015, x ? wide - 0.3 : 0.05, {
+          ...(x ? { rz: a } : { rx: -a }),
+          shadow: false,
+        });
       }
     }
     const kits = [new ArenaKit(sink, w), new UrbanKit(sink, w)];
@@ -111,20 +120,50 @@ export class World {
     for (const g of def.graphics ?? []) sink.text({ ...g, color: g.color ?? '#f5f7f8' });
 
     for (const m of def.movers ?? []) {
-      const box = w.addDynamic({ minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0, vaultable: false, surface: 'metal', moveX: 0, moveY: 0, moveZ: 0 });
+      const box = w.addDynamic({
+        minX: 0,
+        maxX: 0,
+        minY: 0,
+        maxY: 0,
+        minZ: 0,
+        maxZ: 0,
+        vaultable: false,
+        surface: 'metal',
+        moveX: 0,
+        moveY: 0,
+        moveZ: 0,
+      });
       this.movers.push({ def: m, box, x: m.x, y: m.y, z: m.z });
     }
     this.updateMovers(0);
     this.updateMovers(0);
     for (const g of def.gates ?? []) {
-      const box = w.addBox({ minX: g.x - g.w / 2, maxX: g.x + g.w / 2, minY: g.y, maxY: g.y + g.h, minZ: g.z - g.d / 2, maxZ: g.z + g.d / 2, vaultable: false, surface: 'metal', disabled: true });
+      const box = w.addBox({
+        minX: g.x - g.w / 2,
+        maxX: g.x + g.w / 2,
+        minY: g.y,
+        maxY: g.y + g.h,
+        minZ: g.z - g.d / 2,
+        maxZ: g.z + g.d / 2,
+        vaultable: false,
+        surface: 'metal',
+        disabled: true,
+      });
       this.gates.push({ def: g, box, open: true });
     }
     (def.barricades ?? []).forEach((b, id) => {
       const x = b.axis === 'x';
       const box = w.addBox({
-        minX: b.x - (x ? b.w / 2 : 0.15), maxX: b.x + (x ? b.w / 2 : 0.15), minY: b.y, maxY: b.y + 1.2,
-        minZ: b.z - (x ? 0.15 : b.w / 2), maxZ: b.z + (x ? 0.15 : b.w / 2), vaultable: true, surface: 'wood', disabled: true, seeThrough: true,
+        minX: b.x - (x ? b.w / 2 : 0.15),
+        maxX: b.x + (x ? b.w / 2 : 0.15),
+        minY: b.y,
+        maxY: b.y + 1.2,
+        minZ: b.z - (x ? 0.15 : b.w / 2),
+        maxZ: b.z + (x ? 0.15 : b.w / 2),
+        vaultable: true,
+        surface: 'wood',
+        disabled: true,
+        seeThrough: true,
       });
       this.barricades.push({ id, def: b, box, planks: 0 });
     });
@@ -151,8 +190,15 @@ export class World {
           const y = b.y - b.h / 2 + j * h;
           const z = b.z - b.d / 2 + k * d;
           this.addBreakable(kind, {
-            minX: x, maxX: x + w, minY: y, maxY: y + h, minZ: z, maxZ: z + d,
-            vaultable: false, surface: kind === 'glass' ? 'glass' : 'wood', seeThrough: kind === 'glass',
+            minX: x,
+            maxX: x + w,
+            minY: y,
+            maxY: y + h,
+            minZ: z,
+            maxZ: z + d,
+            vaultable: false,
+            surface: kind === 'glass' ? 'glass' : 'wood',
+            seeThrough: kind === 'glass',
           });
         }
       }
@@ -170,8 +216,14 @@ export class World {
         const x = p.x + (p.axis === 'x' ? o : 0);
         const z = p.z + (p.axis === 'x' ? 0 : o);
         const b = this.addBreakable('crate', {
-          minX: x - S / 2, maxX: x + S / 2, minY: p.y + r * S, maxY: p.y + (r + 1) * S, minZ: z - S / 2, maxZ: z + S / 2,
-          vaultable: true, surface: 'wood',
+          minX: x - S / 2,
+          maxX: x + S / 2,
+          minY: p.y + r * S,
+          maxY: p.y + (r + 1) * S,
+          minZ: z - S / 2,
+          maxZ: z + S / 2,
+          vaultable: true,
+          surface: 'wood',
         });
         below?.above.push(b.id);
         below = b;

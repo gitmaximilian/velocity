@@ -76,17 +76,13 @@ export const MAP_PIER: MapDefinition = {
     { x: 23.6, y: 0.03, z: -9, yaw: -Math.PI / 2, floor: true, text: '9', w: 6, h: 6 },
     { x: 0, y: 2.4, z: 23.95, yaw: Math.PI, text: 'PIER 9', w: 13, h: 2.8, color: '#14202b' },
   ],
-  movers: [
-    { kind: 'load', x: -19, y: 3.12, z: 16.2, w: 4.4, h: 1.1, d: 2.4, tx: 19, ty: 3.12, tz: 16.2, travel: 13, rest: 4 },
-  ],
+  movers: [{ kind: 'load', x: -19, y: 3.12, z: 16.2, w: 4.4, h: 1.1, d: 2.4, tx: 19, ty: 3.12, tz: 16.2, travel: 13, rest: 4 }],
   zones: [
     { x: -20, y: 0, z: 6, r: 3.6 },
     { x: 0, y: 0, z: -11.5, r: 4 },
     { x: 20, y: 0, z: -4.5, r: 3.6 },
   ],
-  gates: [
-    { id: 'crane', x: 17.2, y: 5.4, z: -18.5, w: 0.3, h: 2.6, d: 4.2, cost: 1250 },
-  ],
+  gates: [{ id: 'crane', x: 17.2, y: 5.4, z: -18.5, w: 0.3, h: 2.6, d: 4.2, cost: 1250 }],
   barricades: [
     { x: 0, y: 0, z: -1.6, axis: 'x', w: 5.2 },
     { x: -16.4, y: 0, z: 11, axis: 'z', w: 2.5 },

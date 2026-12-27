@@ -1,12 +1,21 @@
 {
-  "name": "modern-velocity",
+  "name": "velocity",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "check": "npm run lint && npx prettier --check . && tsc --noEmit && npm run test",
+    "maps": "tsx scripts/checkMaps.ts",
+    "ttk": "tsx scripts/ttk.ts",
+    "sim": "tsx scripts/sim.ts",
+    "pictures": "tsx scripts/pictures.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
@@ -16,6 +25,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
     "@types/three": "^0.170.0",
     "eslint": "^9.39.5",
     "prettier": "^3.10.3",

@@ -49,7 +49,11 @@ export class Effects {
     sg.setAttribute('col', new THREE.InstancedBufferAttribute(new Float32Array(SPRITES * 4), 4));
     sg.instanceCount = SPRITES;
     const sm = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uTime, star: { value: flashTexture() } },
       // p0.w birth, v0.w life, sz: start size, end size, gravity, kind
       vertexShader: `attribute vec4 p0, v0, sz, col; uniform float uTime; varying vec2 vUv; varying vec4 vC; varying float vK, vT;
@@ -95,7 +99,10 @@ void main(){
     tg.setAttribute('col', new THREE.InstancedBufferAttribute(new Float32Array(TRACERS * 3), 3));
     tg.instanceCount = TRACERS;
     const tm = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime },
       // a.w start time, b.w speed
       vertexShader: `attribute vec4 a, b; attribute vec3 col; uniform float uTime; varying float vX, vY; varying vec3 vC;
 void main(){
@@ -117,7 +124,14 @@ void main(){
     this.chips = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ roughness: 0.6 }), CHIPS);
     this.chips.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CHIPS * 3).fill(1), 3);
     this.chip.fill(0);
-    const dm = new THREE.MeshBasicMaterial({ map: holeTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const dm = new THREE.MeshBasicMaterial({
+      map: holeTexture(),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
     this.decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), dm, DECALS);
     this.decals.renderOrder = 3;
     this.clear();
@@ -138,7 +152,21 @@ void main(){
     this.decals.instanceMatrix.needsUpdate = this.chips.instanceMatrix.needsUpdate = true;
   }
 
-  sprite(kind: SpriteKind, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, color: number, alpha = 1, gravity = 0): void {
+  sprite(
+    kind: SpriteKind,
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    s0: number,
+    s1: number,
+    color: number,
+    alpha = 1,
+    gravity = 0
+  ): void {
     const g = this.sprites.geometry.attributes;
     const i = this.sN++ % SPRITES;
     (g.p0 as THREE.InstancedBufferAttribute).setXYZW(i, x, y, z, this.time);
@@ -158,7 +186,19 @@ void main(){
     this.dirty.t = true;
   }
   /** Small box with physics: shells, splinters, dissolving bodies. */
-  piece(x: number, y: number, z: number, vx: number, vy: number, vz: number, sx: number, sy: number, sz: number, color: number, life = 1.6): void {
+  piece(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    color: number,
+    life = 1.6
+  ): void {
     const i = this.cN++ % CHIPS;
     this.chip.set([x, y, z, vx, vy, vz, life, sx, sy, sz, Math.random() * 6], i * 11);
     this.chips.setColorAt(i, this.c.setHex(color));
@@ -176,15 +216,39 @@ void main(){
     const r = () => Math.random() - 0.5;
     const [x, y, z] = [p[0] + n[0] * 0.02, p[1] + n[1] * 0.02, p[2] + n[2] * 0.02];
     if (s === 'flesh') return;
-    const dust: Record<Exclude<Surface, 'flesh'>, number> = { concrete: 0xb9b4aa, metal: 0x8d949b, wood: 0x9c7b52, glass: 0xd9eef5, grass: 0x6d6a43, tile: 0xd8d4cc, snow: 0xf4f8fc };
+    const dust: Record<Exclude<Surface, 'flesh'>, number> = {
+      concrete: 0xb9b4aa,
+      metal: 0x8d949b,
+      wood: 0x9c7b52,
+      glass: 0xd9eef5,
+      grass: 0x6d6a43,
+      tile: 0xd8d4cc,
+      snow: 0xf4f8fc,
+    };
     const near = !by || by.distanceToSquared(this.v.set(x, y, z)) < 2500;
     if (!near) return;
     this.sprite('smoke', x, y, z, n[0] * 1.6 + r() * 0.5, n[1] * 1.6 + 0.4, n[2] * 1.6 + r() * 0.5, 0.75, 0.05, 0.42, dust[s], 0.5);
     if (s === 'metal') {
-      for (let i = 0; i < 5; i++) this.sprite('spark', x, y, z, n[0] * 5 + r() * 7, n[1] * 5 + r() * 7 + 1, n[2] * 5 + r() * 7, 0.22 + Math.random() * 0.2, 0.012, 0.004, 0xffa84a, 6, 14);
+      for (let i = 0; i < 5; i++)
+        this.sprite(
+          'spark',
+          x,
+          y,
+          z,
+          n[0] * 5 + r() * 7,
+          n[1] * 5 + r() * 7 + 1,
+          n[2] * 5 + r() * 7,
+          0.22 + Math.random() * 0.2,
+          0.012,
+          0.004,
+          0xffa84a,
+          6,
+          14
+        );
       this.sprite('glow', x, y, z, 0, 0, 0, 0.07, 0.22, 0.1, 0xffc070, 2);
     } else {
-      for (let i = 0; i < 3; i++) this.piece(x, y, z, n[0] * 2.4 + r() * 2.4, n[1] * 2.4 + 1.6 + r(), n[2] * 2.4 + r() * 2.4, 0.025, 0.02, 0.03, dust[s], 0.7);
+      for (let i = 0; i < 3; i++)
+        this.piece(x, y, z, n[0] * 2.4 + r() * 2.4, n[1] * 2.4 + 1.6 + r(), n[2] * 2.4 + r() * 2.4, 0.025, 0.02, 0.03, dust[s], 0.7);
     }
     if (s === 'glass' || s === 'snow') return;
     this.m.lookAt(this.v.set(n[0], n[1], n[2]), this.s.set(0, 0, 0), Math.abs(n[1]) > 0.9 ? this.s.clone().set(1, 0, 0) : UP);
@@ -196,14 +260,27 @@ void main(){
   /** Hits show as bright chips in the target's colour. No blood, readable at any distance. */
   hit(p: Vec3, color: number, head: boolean, zombie: boolean): void {
     const r = () => Math.random() - 0.5;
-    for (let i = 0; i < (head ? 9 : 5) * this.amount; i++) this.piece(p[0], p[1], p[2], r() * 5, 1 + Math.random() * 2.6, r() * 5, 0.035, 0.035, 0.035, zombie ? 0x7a2a1e : color, 0.6);
+    for (let i = 0; i < (head ? 9 : 5) * this.amount; i++)
+      this.piece(p[0], p[1], p[2], r() * 5, 1 + Math.random() * 2.6, r() * 5, 0.035, 0.035, 0.035, zombie ? 0x7a2a1e : color, 0.6);
     this.sprite('smoke', p[0], p[1], p[2], 0, 0.5, 0, 0.35, 0.06, 0.34, zombie ? 0x6a1f18 : 0xffffff, 0.35);
     if (head) this.sprite('flash', p[0], p[1], p[2], 0, 0, 0, 0.12, 0.3, 0.5, 0xffc21a, 2);
   }
   burst(p: THREE.Vector3, dir: Vec3, color: number, i: number): void {
     const r = () => Math.random() - 0.5;
     const s = 0.045 + Math.random() * 0.07;
-    this.piece(p.x, p.y, p.z, dir[0] * 2.2 + r() * 3, 1.4 + Math.random() * 3, dir[2] * 2.2 + r() * 3, s, s, s, i % 4 === 0 ? 0xf5f7f8 : i % 4 === 1 ? 0x2b333b : color, 1.1 + Math.random() * 0.8);
+    this.piece(
+      p.x,
+      p.y,
+      p.z,
+      dir[0] * 2.2 + r() * 3,
+      1.4 + Math.random() * 3,
+      dir[2] * 2.2 + r() * 3,
+      s,
+      s,
+      s,
+      i % 4 === 0 ? 0xf5f7f8 : i % 4 === 1 ? 0x2b333b : color,
+      1.1 + Math.random() * 0.8
+    );
   }
   muzzle(p: THREE.Vector3, quiet: boolean, big: boolean): void {
     if (!quiet) {
@@ -214,24 +291,84 @@ void main(){
   }
   shell(p: THREE.Vector3, right: THREE.Vector3, shotgun: boolean): void {
     const k = 2 + Math.random() * 0.8;
-    this.piece(p.x, p.y, p.z, right.x * k, 1.7 + Math.random() * 0.6, right.z * k, 0.011, 0.011, shotgun ? 0.05 : 0.032, shotgun ? 0xb8301c : 0xd0a04a, 1.3);
+    this.piece(
+      p.x,
+      p.y,
+      p.z,
+      right.x * k,
+      1.7 + Math.random() * 0.6,
+      right.z * k,
+      0.011,
+      0.011,
+      shotgun ? 0.05 : 0.032,
+      shotgun ? 0xb8301c : 0xd0a04a,
+      1.3
+    );
   }
   boom(p: Vec3, radius: number, kind: 'grenade' | 'bomber' | 'spit' | 'nuke'): void {
     const r = () => Math.random() - 0.5;
     if (kind === 'spit') {
-      for (let i = 0; i < 9; i++) this.sprite('smoke', p[0], p[1], p[2], r() * 5, Math.random() * 2, r() * 5, 0.7, 0.12, 0.6, 0x9ad23a, 0.5);
+      for (let i = 0; i < 9; i++)
+        this.sprite('smoke', p[0], p[1], p[2], r() * 5, Math.random() * 2, r() * 5, 0.7, 0.12, 0.6, 0x9ad23a, 0.5);
       this.flash(p[0], p[1] + 0.3, p[2], 14, 0.18, 0xb6ff3a);
       return;
     }
     const k = radius / 6;
     this.sprite('glow', p[0], p[1], p[2], 0, 0, 0, 0.16, 3.4 * k, 4.6 * k, 0xffd9a0, 5);
     this.sprite('ring', p[0], p[1] + 0.12, p[2], 0, 0, 0, 0.4, 0.4, radius * 1.1, 0xffd0a0, 0.9);
-    for (let i = 0; i < 16 * this.amount; i++) this.sprite('smoke', p[0], p[1] + 0.2, p[2], r() * 12 * k, 1 + Math.random() * 5 * k, r() * 12 * k, 1.1 + Math.random() * 0.9, 0.5 * k, 2.4 * k, i % 3 ? 0x3a3734 : 0x8d8378, 0.62);
-    for (let i = 0; i < 8; i++) this.sprite('glow', p[0], p[1] + 0.2, p[2], r() * 9 * k, Math.random() * 5 * k, r() * 9 * k, 0.34, 1.5 * k, 0.4, i % 2 ? 0xff7a1c : 0xffb14a, 2.4);
-    for (let i = 0; i < 22 * this.amount; i++) this.sprite('spark', p[0], p[1] + 0.2, p[2], r() * 26, Math.random() * 14, r() * 26, 0.5 + Math.random() * 0.4, 0.022, 0.006, 0xffa040, 6, 18);
+    for (let i = 0; i < 16 * this.amount; i++)
+      this.sprite(
+        'smoke',
+        p[0],
+        p[1] + 0.2,
+        p[2],
+        r() * 12 * k,
+        1 + Math.random() * 5 * k,
+        r() * 12 * k,
+        1.1 + Math.random() * 0.9,
+        0.5 * k,
+        2.4 * k,
+        i % 3 ? 0x3a3734 : 0x8d8378,
+        0.62
+      );
+    for (let i = 0; i < 8; i++)
+      this.sprite(
+        'glow',
+        p[0],
+        p[1] + 0.2,
+        p[2],
+        r() * 9 * k,
+        Math.random() * 5 * k,
+        r() * 9 * k,
+        0.34,
+        1.5 * k,
+        0.4,
+        i % 2 ? 0xff7a1c : 0xffb14a,
+        2.4
+      );
+    for (let i = 0; i < 22 * this.amount; i++)
+      this.sprite(
+        'spark',
+        p[0],
+        p[1] + 0.2,
+        p[2],
+        r() * 26,
+        Math.random() * 14,
+        r() * 26,
+        0.5 + Math.random() * 0.4,
+        0.022,
+        0.006,
+        0xffa040,
+        6,
+        18
+      );
     this.flash(p[0], p[1] + 0.8, p[2], kind === 'nuke' ? 900 : 260, kind === 'nuke' ? 0.7 : 0.22, 0xffa050);
   }
-  shatter(box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }, kind: 'glass' | 'panel' | 'crate', from: Vec3): void {
+  shatter(
+    box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number },
+    kind: 'glass' | 'panel' | 'crate',
+    from: Vec3
+  ): void {
     const n = Math.round((kind === 'glass' ? 16 : 13) * this.amount);
     const cx = (box.minX + box.maxX) / 2;
     const cz = (box.minZ + box.maxZ) / 2;
@@ -245,8 +382,34 @@ void main(){
       const x = box.minX + Math.random() * (box.maxX - box.minX);
       const y = box.minY + Math.random() * (box.maxY - box.minY);
       const z = box.minZ + Math.random() * (box.maxZ - box.minZ);
-      if (kind === 'glass') this.piece(x, y, z, dx + r() * 2, Math.random() * 1.2, dz + r() * 2, 0.05 + Math.random() * 0.14, 0.05 + Math.random() * 0.14, 0.008, 0xd4eef8, 1.2);
-      else this.piece(x, y, z, dx + r() * 3, 1 + Math.random() * 2, dz + r() * 3, 0.06 + Math.random() * 0.1, 0.04, 0.16 + Math.random() * 0.34, i % 2 ? 0xb58c58 : 0x8d6a40, 1.7);
+      if (kind === 'glass')
+        this.piece(
+          x,
+          y,
+          z,
+          dx + r() * 2,
+          Math.random() * 1.2,
+          dz + r() * 2,
+          0.05 + Math.random() * 0.14,
+          0.05 + Math.random() * 0.14,
+          0.008,
+          0xd4eef8,
+          1.2
+        );
+      else
+        this.piece(
+          x,
+          y,
+          z,
+          dx + r() * 3,
+          1 + Math.random() * 2,
+          dz + r() * 3,
+          0.06 + Math.random() * 0.1,
+          0.04,
+          0.16 + Math.random() * 0.34,
+          i % 2 ? 0xb58c58 : 0x8d6a40,
+          1.7
+        );
       if (i % 4 === 0) this.sprite('smoke', x, y, z, r(), 0.4, r(), 0.8, 0.1, 0.6, kind === 'glass' ? 0xe8f4f8 : 0xa08862, 0.28);
     }
   }

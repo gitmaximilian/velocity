@@ -200,12 +200,7 @@ export class PlayerController {
     }
 
     // 2. 360-Degree Combat Dive (AltLeft or KeyV)
-    if (
-      input.stepPressed('dive') &&
-      this.grounded &&
-      this.diveTimer <= 0 &&
-      this.diveRecoverTimer <= 0
-    ) {
+    if (input.stepPressed('dive') && this.grounded && this.diveTimer <= 0 && this.diveRecoverTimer <= 0) {
       this.diveDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
       this.diveTimer = 0.65;
       this.slideTimer = 0;
@@ -223,7 +218,10 @@ export class PlayerController {
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     if (wantsSlide && this.grounded && this.slideTimer <= 0 && this.diveTimer <= 0) {
       if (horizSpeed > 6.2 && this.slideCooldown <= 0) {
-        this.slideDir.copy(hasMoveInput ? this.wishDir : this.velocity).setY(0).normalize();
+        this.slideDir
+          .copy(hasMoveInput ? this.wishDir : this.velocity)
+          .setY(0)
+          .normalize();
         const boostSpeed = Math.max(horizSpeed * 1.12, SLIDE_IMPULSE_SPEED * speedBonus);
         this.velocity.x = this.slideDir.x * boostSpeed;
         this.velocity.z = this.slideDir.z * boostSpeed;
@@ -412,8 +410,7 @@ export class PlayerController {
     this.updateWallRun(dt, input, world);
     this.velocity.y -= GRAVITY * (this.wallRunTimer > 0 ? 0.16 : 1) * dt;
 
-    const targetHeight =
-      this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' ? CROUCH_HEIGHT : STAND_HEIGHT;
+    const targetHeight = this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' ? CROUCH_HEIGHT : STAND_HEIGHT;
     if (targetHeight > this.currentHeight) {
       if (world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS * 0.9, targetHeight)) {
         this.currentHeight = targetHeight;
@@ -472,8 +469,7 @@ export class PlayerController {
     }
 
     // Smooth eye height transition
-    const targetEye =
-      this.stance === 'dive' ? DIVE_EYE : this.stance === 'slide' ? CROUCH_EYE : STAND_EYE;
+    const targetEye = this.stance === 'dive' ? DIVE_EYE : this.stance === 'slide' ? CROUCH_EYE : STAND_EYE;
     this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 15));
 
     // Lateral velocity projection for subtle Omnimovement camera banking
@@ -488,8 +484,7 @@ export class PlayerController {
     if (this.wallRunTimer > 0) {
       this.wallRunTimer -= dt;
       const still =
-        input.isDown('jump') && !this.grounded &&
-        world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.4, this.wallNormal);
+        input.isDown('jump') && !this.grounded && world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.4, this.wallNormal);
       if (!still) this.wallRunTimer = 0;
       else {
         this.stance = 'wallrun';
@@ -525,11 +520,7 @@ export class PlayerController {
     const f = input.moveY;
     const r = input.moveX;
 
-    this.wishDir.set(
-      this.forwardVec.x * f + this.rightVec.x * r,
-      0,
-      this.forwardVec.z * f + this.rightVec.z * r
-    );
+    this.wishDir.set(this.forwardVec.x * f + this.rightVec.x * r, 0, this.forwardVec.z * f + this.rightVec.z * r);
     const len = this.wishDir.length();
     // Sticks may push gently; keys on two axes must not run faster
     if (len > 1) this.wishDir.divideScalar(len);

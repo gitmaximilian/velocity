@@ -23,7 +23,15 @@ const box = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0 };
 
 /** Follows one bullet through glass, thin walls and bodies. `when` rewinds the targets. */
 export function trace(
-  world: World, targets: Iterable<Actor>, shooter: Actor, o: Vec3, d: Vec3, stats: WeaponStats, tier: number, when: number | null, breakables = true
+  world: World,
+  targets: Iterable<Actor>,
+  shooter: Actor,
+  o: Vec3,
+  d: Vec3,
+  stats: WeaponStats,
+  tier: number,
+  when: number | null,
+  breakables = true
 ): ShotTrace {
   const hits: Hit[] = [];
   const broken: number[] = [];
@@ -114,7 +122,13 @@ export function trace(
   return { end, hits, broken };
 }
 
-function exitDistance(ox: number, oy: number, oz: number, d: Vec3, b: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }): number {
+function exitDistance(
+  ox: number,
+  oy: number,
+  oz: number,
+  d: Vec3,
+  b: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
+): number {
   const ax = d[0] > 0 ? (b.maxX - ox) / d[0] : d[0] < 0 ? (b.minX - ox) / d[0] : Infinity;
   const ay = d[1] > 0 ? (b.maxY - oy) / d[1] : d[1] < 0 ? (b.minY - oy) / d[1] : Infinity;
   const az = d[2] > 0 ? (b.maxZ - oz) / d[2] : d[2] < 0 ? (b.minZ - oz) / d[2] : Infinity;

@@ -56,20 +56,22 @@ export class Horde {
   spawn(m: Match, kind: ZombieKind, round: number, near = true): Actor | null {
     const flow = this.flow;
     const spots = [...m.world.def.enemySpawns, ...m.world.def.playerSpawns];
-    const ok = spots.map((s) => {
-      const i = m.nav.nearest(s);
-      let close = Infinity;
-      let seen = false;
-      for (const p of m.people()) {
-        if (!p.alive) continue;
-        const d = Math.hypot(p.x - s.x, p.z - s.z);
-        close = Math.min(close, d);
-        if (d < 40 && m.world.col.canSee(p.x, p.eyeY, p.z, s.x, s.y + 1.5, s.z)) seen = true;
-      }
-      // Never beside a player, never out of reach, and out of sight when there is a choice
-      const reach = flow ? flow.dist[i] : 1;
-      return { s, w: !Number.isFinite(reach) || close < 9 ? 0 : (seen ? 0.15 : 1) * (near ? 60 / (12 + close) : 1) };
-    }).filter((x) => x.w > 0);
+    const ok = spots
+      .map((s) => {
+        const i = m.nav.nearest(s);
+        let close = Infinity;
+        let seen = false;
+        for (const p of m.people()) {
+          if (!p.alive) continue;
+          const d = Math.hypot(p.x - s.x, p.z - s.z);
+          close = Math.min(close, d);
+          if (d < 40 && m.world.col.canSee(p.x, p.eyeY, p.z, s.x, s.y + 1.5, s.z)) seen = true;
+        }
+        // Never beside a player, never out of reach, and out of sight when there is a choice
+        const reach = flow ? flow.dist[i] : 1;
+        return { s, w: !Number.isFinite(reach) || close < 9 ? 0 : (seen ? 0.15 : 1) * (near ? 60 / (12 + close) : 1) };
+      })
+      .filter((x) => x.w > 0);
     if (!ok.length) return null;
     let r = m.rng.next() * ok.reduce((v, x) => v + x.w, 0);
     const spot = ok.find((x) => (r -= x.w) <= 0) ?? ok[0];
@@ -109,7 +111,9 @@ export class Horde {
     if (this.unreachable > 7) {
       this.unreachable = 0;
       const p = goals[0];
-      const g = m.world.gates.filter((x) => !x.open).sort((x, y) => Math.hypot(x.def.x - p.x, x.def.z - p.z) - Math.hypot(y.def.x - p.x, y.def.z - p.z))[0];
+      const g = m.world.gates
+        .filter((x) => !x.open)
+        .sort((x, y) => Math.hypot(x.def.x - p.x, x.def.z - p.z) - Math.hypot(y.def.x - p.x, y.def.z - p.z))[0];
       if (g) m.openGate(g.def.id);
     }
   }
@@ -142,7 +146,11 @@ export class Horde {
         a.attackT = 0.7;
         const v = Math.sqrt(flat * 12) + 1;
         const o: Vec3 = [a.x, a.eyeY, a.z];
-        const dir: Vec3 = [((t.x + t.vx * 0.4 - a.x) / flat) * v * 0.8, v * 0.42 + (t.y - a.y) * 0.8, ((t.z + t.vz * 0.4 - a.z) / flat) * v * 0.8];
+        const dir: Vec3 = [
+          ((t.x + t.vx * 0.4 - a.x) / flat) * v * 0.8,
+          v * 0.42 + (t.y - a.y) * 0.8,
+          ((t.z + t.vz * 0.4 - a.z) / flat) * v * 0.8,
+        ];
         m.spit(a, ++this.spitId, o, dir, k.dmg);
       }
       moveBody(a, 0, 0, 8, dt, m.world.col);
@@ -206,7 +214,9 @@ export class Horde {
     a.stance = a.crawl ? 'dive' : speed > 4 ? 'sprint' : 'stand';
     const r = moveBody(a, (dx / l) * speed, (dz / l) * speed, 7, dt, m.world.col, 0.34);
     if (r.vaultY !== null && b.climb <= 0) {
-      const board = m.world.barricades.find((q) => q.planks > 0 && Math.hypot(q.def.x - a.x, q.def.z - a.z) < q.def.w / 2 + 1 && Math.abs(q.def.y - a.y) < 1);
+      const board = m.world.barricades.find(
+        (q) => q.planks > 0 && Math.hypot(q.def.x - a.x, q.def.z - a.z) < q.def.w / 2 + 1 && Math.abs(q.def.y - a.y) < 1
+      );
       if (board) {
         b.board += dt * 6;
         a.attackT = Math.max(a.attackT, 0.4);

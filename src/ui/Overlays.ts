@@ -50,30 +50,85 @@ export class Overlays {
     this.box.hidden = true;
     this.box.replaceChildren();
   }
-  pause(a: { resume: () => void; settings: () => void; restart: (() => void) | null; loadout: (() => void) | null; quit: () => void }): void {
-    this.open('pause', h('div', { class: 'panel' }, h('h1', null, t('paused')), h('button', { class: 'cta', onclick: a.resume }, t('resume')),
-      a.loadout && h('button', { class: 'btn', onclick: a.loadout }, t('loadout')), h('button', { class: 'btn', onclick: a.settings }, t('settings')),
-      a.restart && h('button', { class: 'btn', onclick: a.restart }, t('restart')), h('button', { class: 'btn', onclick: a.quit }, t('quit'))));
+  pause(a: {
+    resume: () => void;
+    settings: () => void;
+    restart: (() => void) | null;
+    loadout: (() => void) | null;
+    quit: () => void;
+  }): void {
+    this.open(
+      'pause',
+      h(
+        'div',
+        { class: 'panel' },
+        h('h1', null, t('paused')),
+        h('button', { class: 'cta', onclick: a.resume }, t('resume')),
+        a.loadout && h('button', { class: 'btn', onclick: a.loadout }, t('loadout')),
+        h('button', { class: 'btn', onclick: a.settings }, t('settings')),
+        a.restart && h('button', { class: 'btn', onclick: a.restart }, t('restart')),
+        h('button', { class: 'btn', onclick: a.quit }, t('quit'))
+      )
+    );
   }
   resume(run: () => void): void {
     this.open('resume', h('button', { class: 'cta', style: 'width:auto;padding-inline:44px', onclick: run }, t('click_to_play')));
   }
   settings(body: HTMLElement, back: () => void): void {
-    this.open('settings', h('div', { style: 'position:absolute;inset:0;background:rgb(20 32 43/.95);display:grid;grid-template-rows:auto 1fr;' }, h('div', { class: 'top' }, h('h1', null, t('settings')), h('button', { class: 'btn', style: 'margin-left:auto', onclick: back }, t('back'))), body));
+    this.open(
+      'settings',
+      h(
+        'div',
+        { style: 'position:absolute;inset:0;background:rgb(20 32 43/.95);display:grid;grid-template-rows:auto 1fr;' },
+        h(
+          'div',
+          { class: 'top' },
+          h('h1', null, t('settings')),
+          h('button', { class: 'btn', style: 'margin-left:auto', onclick: back }, t('back'))
+        ),
+        body
+      )
+    );
   }
   result(v: ResultView): void {
     const r = v.reward;
-    this.open('result', h('div', { class: 'result' }, h('div', null, h('h1', null, v.title), h('p', { style: 'font-size:19px;font-weight:600;margin-top:.4em' }, v.sub)),
-      h('div', { class: 'cols' }, h('div', { class: 'scroll' }, table(v.head, v.rows)),
-        r ? h('ul', { class: 'num' }, h('li', { style: 'font-size:28px;font-weight:800;color:var(--sodium)' }, t('earned', { n: r.xp })), r.levelsUp > 0 && h('li', null, t('level_up', { n: r.level })),
-          ...v.goals.map((g) => h('li', null, t('goal_done', { name: g }))), ...r.camos.map((c) => h('li', null, t('camo_new', { name: WEAPON_DEFS[c.id].name.split(' ')[1], camo: tx(`camo_${c.tier}`) }))), h('li', { class: 'facts' }, ...v.stats.flatMap(([k, x]) => [h('span', null, k), h('b', null, x)]))) : h('span', null)),
-      h('div', { class: 'acts' }, ...v.actions.map((a) => h('button', { class: a.lead ? 'cta' : 'btn', onclick: a.run }, a.label)))));
+    this.open(
+      'result',
+      h(
+        'div',
+        { class: 'result' },
+        h('div', null, h('h1', null, v.title), h('p', { style: 'font-size:19px;font-weight:600;margin-top:.4em' }, v.sub)),
+        h(
+          'div',
+          { class: 'cols' },
+          h('div', { class: 'scroll' }, table(v.head, v.rows)),
+          r
+            ? h(
+                'ul',
+                { class: 'num' },
+                h('li', { style: 'font-size:28px;font-weight:800;color:var(--sodium)' }, t('earned', { n: r.xp })),
+                r.levelsUp > 0 && h('li', null, t('level_up', { n: r.level })),
+                ...v.goals.map((g) => h('li', null, t('goal_done', { name: g }))),
+                ...r.camos.map((c) =>
+                  h('li', null, t('camo_new', { name: WEAPON_DEFS[c.id].name.split(' ')[1], camo: tx(`camo_${c.tier}`) }))
+                ),
+                h('li', { class: 'facts' }, ...v.stats.flatMap(([k, x]) => [h('span', null, k), h('b', null, x)]))
+              )
+            : h('span', null)
+        ),
+        h('div', { class: 'acts' }, ...v.actions.map((a) => h('button', { class: a.lead ? 'cta' : 'btn', onclick: a.run }, a.label)))
+      )
+    );
   }
   loading(map: MapId | null): void {
     this.loadBox.hidden = !map;
     if (!map) return;
     this.loadBox.style.backgroundImage = map === 'custom' ? '' : `url(${thumb(map)})`;
-    fill(this.loadBox, h('h1', null, tx(`map_${map}`)), h('p', { role: 'status', style: 'font-size:19px;font-weight:600' }, tx(`mapd_${map}`)));
+    fill(
+      this.loadBox,
+      h('h1', null, tx(`map_${map}`)),
+      h('p', { role: 'status', style: 'font-size:19px;font-weight:600' }, tx(`mapd_${map}`))
+    );
   }
   toast(text: string, action?: { label: string; run: () => void }, ms = 5000): void {
     this.toastEl?.remove();

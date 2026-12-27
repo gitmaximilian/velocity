@@ -17,7 +17,8 @@ export function t(k: Key, v?: Vars): string {
 }
 /** For keys put together at runtime. */
 export const tx = (k: string, v?: Vars): string => t(k as Key, v);
-export const fmt = (n: number, digits = 0): string => n.toLocaleString(lang === 'de' ? 'de-AT' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const fmt = (n: number, digits = 0): string =>
+  n.toLocaleString(lang === 'de' ? 'de-AT' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export function clock(s: number): string {
   const v = Math.max(0, Math.ceil(s));
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;

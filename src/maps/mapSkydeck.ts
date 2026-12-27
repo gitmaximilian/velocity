@@ -104,7 +104,7 @@ export const MAP_SKYDECK: MapDefinition = {
   ],
   graphics: [
     { x: 0, y: 0.03, z: 20.2, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8 },
-    { x: -29.38, y: 5.6, z: 16.5, yaw: Math.PI / 2, text: 'WEST', w: 6, h: 2 , color: '#14202b' },
+    { x: -29.38, y: 5.6, z: 16.5, yaw: Math.PI / 2, text: 'WEST', w: 6, h: 2, color: '#14202b' },
     { x: 29.38, y: 5.6, z: 16.5, yaw: -Math.PI / 2, text: 'OST', w: 6, h: 2, color: '#14202b' },
   ],
   movers: [

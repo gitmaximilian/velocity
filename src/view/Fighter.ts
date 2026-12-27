@@ -12,9 +12,17 @@ type Bone = 'hips' | 'chest' | 'head' | 'armL' | 'foreL' | 'armR' | 'foreR' | 't
 const BONES: Bone[] = ['hips', 'chest', 'head', 'armL', 'foreL', 'armR', 'foreR', 'thighL', 'shinL', 'thighR', 'shinR'];
 /** Rest position of each joint in body space, feet at 0, facing -z. */
 const REST: Record<Bone, [number, number, number, Bone | null]> = {
-  hips: [0, 0.94, 0, null], chest: [0, 1.06, 0, 'hips'], head: [0, 1.53, -0.01, 'chest'],
-  armL: [-0.215, 1.43, 0, 'chest'], foreL: [-0.215, 1.145, 0, 'armL'], armR: [0.215, 1.43, 0, 'chest'], foreR: [0.215, 1.145, 0, 'armR'],
-  thighL: [-0.1, 0.92, 0, 'hips'], shinL: [-0.1, 0.49, 0, 'thighL'], thighR: [0.1, 0.92, 0, 'hips'], shinR: [0.1, 0.49, 0, 'thighR'],
+  hips: [0, 0.94, 0, null],
+  chest: [0, 1.06, 0, 'hips'],
+  head: [0, 1.53, -0.01, 'chest'],
+  armL: [-0.215, 1.43, 0, 'chest'],
+  foreL: [-0.215, 1.145, 0, 'armL'],
+  armR: [0.215, 1.43, 0, 'chest'],
+  foreR: [0.215, 1.145, 0, 'armR'],
+  thighL: [-0.1, 0.92, 0, 'hips'],
+  shinL: [-0.1, 0.49, 0, 'thighL'],
+  thighR: [0.1, 0.92, 0, 'hips'],
+  shinR: [0.1, 0.49, 0, 'thighR'],
 };
 const UPPER = 0.285;
 const FORE = 0.29;
@@ -33,7 +41,8 @@ const S = (r: number, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 16,
 function human(put: Put, look: 'rusher' | 'flanker' | 'anchor', team: number): void {
   const T: Paint = { c: team, r: 0.62, glow: 0.1, night: 0.32 };
   const wide = look === 'anchor' ? 1.16 : look === 'flanker' ? 0.94 : 1;
-  const cloth: Paint = look === 'anchor' ? { c: 0x4a525a, r: 0.9 } : look === 'flanker' ? { c: 0x56606a, r: 0.95 } : { c: 0x3f4a55, r: 0.9 };
+  const cloth: Paint =
+    look === 'anchor' ? { c: 0x4a525a, r: 0.9 } : look === 'flanker' ? { c: 0x56606a, r: 0.95 } : { c: 0x3f4a55, r: 0.9 };
   // Trousers, knee pads, boots
   for (const s of [-1, 1] as const) {
     const th: Bone = s < 0 ? 'thighL' : 'thighR';
@@ -95,8 +104,15 @@ function undead(put: Put, kind: ZombieKind): void {
   const flesh: Paint = { c: kind === 'spitter' ? 0x8a9a5e : kind === 'boss' ? 0x6e5a56 : 0x8f9782, r: 0.75 };
   const wound: Paint = { c: 0x5c1a14, r: 0.35 };
   const eye: Paint = { c: kind === 'spitter' ? 0xb6ff3a : kind === 'bomber' ? 0xff7a1c : 0xffc21a, glow: 5 };
-  const cloth: Paint = { c: { walker: 0x3a4652, runner: 0x6a2f35, brute: 0x4b4438, spitter: 0x3c4a3a, bomber: 0x54402c, boss: 0x2c3138 }[kind], r: 0.95 };
-  const vest: Paint = { c: { walker: 0xf2c21a, runner: 0x8a3b40, brute: 0xe8641c, spitter: 0x4a5a44, bomber: 0xd8541c, boss: 0xffc21a }[kind], r: 0.75, night: kind === 'walker' || kind === 'boss' ? 0.4 : 0.15 };
+  const cloth: Paint = {
+    c: { walker: 0x3a4652, runner: 0x6a2f35, brute: 0x4b4438, spitter: 0x3c4a3a, bomber: 0x54402c, boss: 0x2c3138 }[kind],
+    r: 0.95,
+  };
+  const vest: Paint = {
+    c: { walker: 0xf2c21a, runner: 0x8a3b40, brute: 0xe8641c, spitter: 0x4a5a44, bomber: 0xd8541c, boss: 0xffc21a }[kind],
+    r: 0.75,
+    night: kind === 'walker' || kind === 'boss' ? 0.4 : 0.15,
+  };
   const strip: Paint = { c: 0xe8edf0, r: 0.35, glow: 0.05, night: 0.6 };
   const big = kind === 'brute' || kind === 'boss';
   const w = big ? 1.36 : kind === 'runner' ? 0.86 : 1;
@@ -175,14 +191,15 @@ function rigGeometry(look: Look, team: number): THREE.BufferGeometry {
     const m = g.children[0] as THREE.Mesh;
     for (const k of ['position', 'normal', 'color', 'surf'] as const) for (const v of m.geometry.attributes[k].array) at[k].push(v);
     const i = BONES.indexOf(bone);
-    for (let n = m.geometry.attributes.position.count; n--; ) {
+    for (let n = m.geometry.attributes.position.count; n--;) {
       idx.push(i, 0, 0, 0);
       wgt.push(1, 0, 0, 0);
     }
     m.geometry.dispose();
   }
   out = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'color', 'surf'] as const) out.setAttribute(k, new THREE.Float32BufferAttribute(at[k], k === 'surf' ? 4 : 3));
+  for (const k of ['position', 'normal', 'color', 'surf'] as const)
+    out.setAttribute(k, new THREE.Float32BufferAttribute(at[k], k === 'surf' ? 4 : 3));
   out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
   out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wgt, 4));
   geoCache.set(key, out);
@@ -209,7 +226,8 @@ export function heldWeapon(id: WeaponId): HeldWeapon {
     o.geometry.dispose();
   });
   const geo = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'color', 'surf'] as const) geo.setAttribute(k, new THREE.Float32BufferAttribute(at[k], k === 'surf' ? 4 : 3));
+  for (const k of ['position', 'normal', 'color', 'surf'] as const)
+    geo.setAttribute(k, new THREE.Float32BufferAttribute(at[k], k === 'surf' ? 4 : 3));
   h = { geo, fore: m.fore, muzzle: m.muzzle, pistol: id === 'finch' || id === 'raven' };
   heldCache.set(id, h);
   return h;
@@ -243,7 +261,10 @@ export class Fighter {
   private zombie: boolean;
   private seed = Math.random();
 
-  constructor(public look: Look, public team: number) {
+  constructor(
+    public look: Look,
+    public team: number
+  ) {
     mat ??= paintMaterial();
     const list: THREE.Bone[] = [];
     for (const n of BONES) {
@@ -374,7 +395,12 @@ export class Fighter {
     const hit = a.attackT > 0 ? Math.sin(clamp(a.attackT * 1.4, 0, 1) * Math.PI) : 0;
     const crawl = this.k.crawl;
     const wob = Math.sin(t * 1.7) * 0.07;
-    b.chest.rotation.set(-0.3 - this.k.sprint * 0.15 + this.flinch * 0.45 - hit * 0.25 + crawl * 0.7, -this.hipYaw + Math.sin(ph) * 0.12 * run, wob, 'YXZ');
+    b.chest.rotation.set(
+      -0.3 - this.k.sprint * 0.15 + this.flinch * 0.45 - hit * 0.25 + crawl * 0.7,
+      -this.hipYaw + Math.sin(ph) * 0.12 * run,
+      wob,
+      'YXZ'
+    );
     b.head.rotation.set(0.24 + Math.sin(t * 2.3) * 0.06 + crawl * 0.6, Math.sin(t * 0.9) * 0.16, (this.seed - 0.5) * 0.7 + wob, 'YXZ');
     const reach = 1.25 + Math.sin(t * 1.3) * 0.14 + hit * 0.5;
     const pull = crawl * Math.sin(t * 5) * 0.6;
@@ -396,13 +422,29 @@ export class Fighter {
     }
     const pitch = clamp(a.pitch, -1.2, 1.2) * (1 - lie);
     const relax = this.k.sprint * (1 - this.k.ads) * (a.sinceShot > 0.35 ? 1 : 0) * (1 - lie);
-    b.chest.rotation.set(pitch * 0.55 - 0.05 - this.k.sprint * 0.12 + this.flinch * 0.22 + this.recoil * 0.05 + lie * 0.6 - this.k.slide * 0.25 + this.k.down * 0.4, -this.hipYaw + Math.sin(ph) * 0.1 * run, -this.k.wall * 0.25, 'YXZ');
+    b.chest.rotation.set(
+      pitch * 0.55 -
+        0.05 -
+        this.k.sprint * 0.12 +
+        this.flinch * 0.22 +
+        this.recoil * 0.05 +
+        lie * 0.6 -
+        this.k.slide * 0.25 +
+        this.k.down * 0.4,
+      -this.hipYaw + Math.sin(ph) * 0.1 * run,
+      -this.k.wall * 0.25,
+      'YXZ'
+    );
     b.head.rotation.set(pitch * 0.4 + lie * 0.55 + this.k.slide * 0.1, 0, 0);
     const g = this.gun!;
     const p = this.held!.pistol;
     const reload = a.reloading ? Math.sin(performance.now() * 0.006) * 0.05 + 0.1 : 0;
     // Weapon in chest space: shoulder height when aiming, across the body when sprinting
-    g.position.set(lerp(p ? 0.05 : 0.12, 0.04, relax), lerp(p ? 0.33 : 0.29, 0.13, relax) + this.k.ads * 0.035 - reload * 0.4, lerp(p ? -0.46 : -0.2, -0.24, relax) + this.recoil * 0.05);
+    g.position.set(
+      lerp(p ? 0.05 : 0.12, 0.04, relax),
+      lerp(p ? 0.33 : 0.29, 0.13, relax) + this.k.ads * 0.035 - reload * 0.4,
+      lerp(p ? -0.46 : -0.2, -0.24, relax) + this.recoil * 0.05
+    );
     g.rotation.set(pitch * 0.45 + this.recoil * 0.06 - relax * 0.35 + reload, relax * 1.0, relax * 0.2 + reload, 'YXZ');
     g.updateMatrix();
     v1.set(0.012, -0.05, 0.03).applyMatrix4(g.matrix);
@@ -459,7 +501,10 @@ export class Fighter {
     this.root.updateMatrixWorld(true);
     for (let i = 0; i < n; i++) {
       const b = this.bones[BONES[i % BONES.length]];
-      each(m1.copy(b.matrixWorld) && v1.set((Math.random() - 0.5) * 0.25, (Math.random() - 0.6) * 0.35, (Math.random() - 0.5) * 0.2).applyMatrix4(m1));
+      each(
+        m1.copy(b.matrixWorld) &&
+          v1.set((Math.random() - 0.5) * 0.25, (Math.random() - 0.6) * 0.35, (Math.random() - 0.5) * 0.2).applyMatrix4(m1)
+      );
     }
   }
   dispose(): void {

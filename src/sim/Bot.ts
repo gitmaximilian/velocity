@@ -29,7 +29,9 @@ export const SKILL: Record<Difficulty, Skill> = {
   veteran: { react: 0.24, error: 0.052, settle: 4, turn: 9.5, fov: 1.25, hearing: 34, burst: 1, smart: 1 },
 };
 const WEAPONS: Record<Persona, WeaponId[]> = {
-  rusher: ['wasp', 'breaker', 'vesper', 'rook'], flanker: ['kestrel', 'triton', 'hammer'], anchor: ['pike', 'mule', 'condor', 'hammer'],
+  rusher: ['wasp', 'breaker', 'vesper', 'rook'],
+  flanker: ['kestrel', 'triton', 'hammer'],
+  anchor: ['pike', 'mule', 'condor', 'hammer'],
 };
 const PREFERRED: Record<Persona, [number, number]> = { rusher: [3, 11], flanker: [9, 22], anchor: [17, 45] };
 
@@ -77,7 +79,12 @@ export class Bot {
   private lt = 0;
   private wantsMove = false;
 
-  constructor(public a: Actor, public persona: Persona, private skill: Skill, private rng: Rng) {
+  constructor(
+    public a: Actor,
+    public persona: Persona,
+    private skill: Skill,
+    private rng: Rng
+  ) {
     this.stats = computeStats('kestrel', defaultAttachments('kestrel'));
     this.mag = 0;
     this.arm(rng.pick(WEAPONS[persona]));
@@ -111,7 +118,12 @@ export class Bot {
     const m = this.mem.get(by.id);
     if (m && now - m.t < 1) return;
     const blur = d * 0.12;
-    this.mem.set(by.id, { p: { x: p.x + this.rng.range(-blur, blur), y: p.y, z: p.z + this.rng.range(-blur, blur) }, t: now, seen: m?.seen ?? 0, visible: false });
+    this.mem.set(by.id, {
+      p: { x: p.x + this.rng.range(-blur, blur), y: p.y, z: p.z + this.rng.range(-blur, blur) },
+      t: now,
+      seen: m?.seen ?? 0,
+      visible: false,
+    });
   }
   onHurt(by: Actor | undefined, now: number): void {
     if (!by || by.team === this.a.team) return;
@@ -162,7 +174,9 @@ export class Bot {
       const close = d < 3.5;
       let see = (off < this.skill.fov || close) && d < 70 && e.shield <= 0;
       if (see) {
-        see = m.world.col.canSee(a.x, a.eyeY, a.z, e.x, e.eyeY - 0.1, e.z) || m.world.col.canSee(a.x, a.eyeY, a.z, e.x, e.y + e.height * 0.45, e.z);
+        see =
+          m.world.col.canSee(a.x, a.eyeY, a.z, e.x, e.eyeY - 0.1, e.z) ||
+          m.world.col.canSee(a.x, a.eyeY, a.z, e.x, e.y + e.height * 0.45, e.z);
       }
       if (see) {
         this.mem.set(e.id, { p: { x: e.x, y: e.y, z: e.z }, t: m.clock, seen: (old?.seen ?? 0) + 0.15, visible: true });
@@ -351,7 +365,14 @@ export class Bot {
         a.vx = mx * 11.5;
         a.vz = mz * 11.5;
       }
-    } else if (this.slideCd <= 0 && has && a.grounded && speed > 7 && this.path.remaining() > 9 && this.rng.next() < dt * 0.35 * this.skill.smart) {
+    } else if (
+      this.slideCd <= 0 &&
+      has &&
+      a.grounded &&
+      speed > 7 &&
+      this.path.remaining() > 9 &&
+      this.rng.next() < dt * 0.35 * this.skill.smart
+    ) {
       this.slideT = 0.55;
       this.slideCd = 5;
       a.vx = mx * 11.5;
@@ -432,11 +453,18 @@ export class Bot {
       return;
     }
     const w = this.stats.base;
-    if (this.burstLeft <= 0) this.burstLeft = w.fireMode === 'auto' ? 3 + this.rng.int(Math.max(2, Math.round(14 * this.skill.burst * clamp(18 / d, 0.4, 1.6)))) : w.fireMode === 'burst' ? 3 : 1;
+    if (this.burstLeft <= 0)
+      this.burstLeft =
+        w.fireMode === 'auto'
+          ? 3 + this.rng.int(Math.max(2, Math.round(14 * this.skill.burst * clamp(18 / d, 0.4, 1.6))))
+          : w.fireMode === 'burst'
+            ? 3
+            : 1;
     this.mag--;
     this.burstLeft--;
     this.cooldown = 60 / w.rpm;
-    if (this.burstLeft <= 0) this.pause = w.fireMode === 'auto' ? this.rng.range(0.18, 0.5) / this.skill.burst : this.rng.range(0.1, 0.35) / this.skill.burst;
+    if (this.burstLeft <= 0)
+      this.pause = w.fireMode === 'auto' ? this.rng.range(0.18, 0.5) / this.skill.burst : this.rng.range(0.1, 0.35) / this.skill.burst;
     this.errY += this.stats.recoilV * 0.7;
     this.errX += this.stats.recoilH * this.rng.range(-0.8, 0.8);
     const cp = Math.cos(a.pitch);

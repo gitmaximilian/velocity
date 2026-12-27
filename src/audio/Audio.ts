@@ -33,8 +33,14 @@ const GUNS: Record<WeaponClass, Gun> = {
   pistol: { body: 1900, low: 175, decay: 0.065, tail: 0.32, gain: 0.66, crack: 0.8 },
 };
 const STEP: Record<Surface, [freq: number, q: number, gain: number, click: number]> = {
-  concrete: [420, 0.9, 0.5, 0.35], metal: [1150, 5, 0.55, 0.9], wood: [260, 2.2, 0.7, 0.3], glass: [2600, 4, 0.3, 0.8],
-  grass: [900, 0.5, 0.32, 0], tile: [700, 1.4, 0.45, 0.75], snow: [1500, 0.6, 0.45, 0], flesh: [300, 1, 0.3, 0],
+  concrete: [420, 0.9, 0.5, 0.35],
+  metal: [1150, 5, 0.55, 0.9],
+  wood: [260, 2.2, 0.7, 0.3],
+  glass: [2600, 4, 0.3, 0.8],
+  grass: [900, 0.5, 0.32, 0],
+  tile: [700, 1.4, 0.45, 0.75],
+  snow: [1500, 0.6, 0.45, 0],
+  flesh: [300, 1, 0.3, 0],
 };
 
 /** Every sound is made on the spot from noise and oscillators, so there is nothing to download. */
@@ -126,7 +132,13 @@ export class Audio {
       for (let i = 0; i < d.length; i++) {
         const t = i / c.sampleRate;
         let e = indoor ? Math.exp(-t * 4.2) * 0.75 : Math.exp(-t * 3.4) * 0.16;
-        if (!indoor) for (const [at, g] of [[0.11 + ch * 0.02, 0.8], [0.27 - ch * 0.03, 0.5], [0.52 + ch * 0.05, 0.28]]) e += g * Math.exp(-Math.pow((t - at) * 60, 2));
+        if (!indoor)
+          for (const [at, g] of [
+            [0.11 + ch * 0.02, 0.8],
+            [0.27 - ch * 0.03, 0.5],
+            [0.52 + ch * 0.05, 0.28],
+          ])
+            e += g * Math.exp(-Math.pow((t - at) * 60, 2));
         d[i] = (Math.random() * 2 - 1) * e;
       }
     }
@@ -185,7 +197,7 @@ export class Audio {
     const f = c.createBiquadFilter();
     f.type = 'lowpass';
     const occ = this.occlusion(at[0], at[1], at[2]);
-    f.frequency.value = clamp((19000 * Math.exp(-dist / 55)) * (1 - occ * 0.93), 260, 19000);
+    f.frequency.value = clamp(19000 * Math.exp(-dist / 55) * (1 - occ * 0.93), 260, 19000);
     g.gain.value = gain * (1 - occ * 0.35);
     g.connect(f).connect(p).connect(this.bus.sfx);
     if (reverb > 0) this.send(f, (reverb * 5) / (5 + dist * 0.4));
@@ -196,7 +208,17 @@ export class Audio {
     g.gain.value = k;
     n.connect(g).connect(this.room);
   }
-  private hiss(o: AudioNode, t: number, type: BiquadFilterType, f0: number, f1: number, q: number, peak: number, dur: number, attack = 0.001): void {
+  private hiss(
+    o: AudioNode,
+    t: number,
+    type: BiquadFilterType,
+    f0: number,
+    f1: number,
+    q: number,
+    peak: number,
+    dur: number,
+    attack = 0.001
+  ): void {
     const c = this.ctx!;
     const s = c.createBufferSource();
     s.buffer = this.noise;
@@ -353,7 +375,17 @@ export class Audio {
     const o = this.out(at, gain * (at ? 0.85 : 0.26) * k, 0.1, 3.4);
     if (!o) return;
     const j = 0.85 + Math.random() * 0.3;
-    this.hiss(o.node, o.t, 'bandpass', f * 1.7 * j, f * 0.7, q, 1, s === 'snow' || s === 'grass' ? 0.13 : 0.065, s === 'snow' ? 0.03 : 0.002);
+    this.hiss(
+      o.node,
+      o.t,
+      'bandpass',
+      f * 1.7 * j,
+      f * 0.7,
+      q,
+      1,
+      s === 'snow' || s === 'grass' ? 0.13 : 0.065,
+      s === 'snow' ? 0.03 : 0.002
+    );
     this.tone(o.node, o.t, 'sine', 105 * j, 46, 0.55, 0.06);
     if (click) this.hiss(o.node, o.t + 0.012, 'bandpass', f * 4.5 * j, f * 3, 5, click * 0.32, 0.025);
     if (at) this.say('steps', at);
@@ -426,39 +458,77 @@ export class Audio {
     this.tone(o.node, o.t, 'sine', 66, 42, 1, 0.1);
     this.tone(o.node, o.t + 0.17, 'sine', 56, 38, 0.8, 0.12);
   }
-  ui(kind: 'hover' | 'click' | 'back' | 'start' | 'deny' | 'buy' | 'tick' | 'go' | 'win' | 'lose' | 'level' | 'zone' | 'zoneLost' | 'streak' | 'power' | 'ring' | 'target' | 'round' | 'chat'): void {
+  ui(
+    kind:
+      | 'hover'
+      | 'click'
+      | 'back'
+      | 'start'
+      | 'deny'
+      | 'buy'
+      | 'tick'
+      | 'go'
+      | 'win'
+      | 'lose'
+      | 'level'
+      | 'zone'
+      | 'zoneLost'
+      | 'streak'
+      | 'power'
+      | 'ring'
+      | 'target'
+      | 'round'
+      | 'chat'
+  ): void {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     const t = c.currentTime;
     const n = this.bus.ui;
-    const chord = (f: number[], gap: number, dur: number, type: OscillatorType = 'triangle', g = 0.2) => f.forEach((x, i) => this.tone(n, t + i * gap, type, x, x * 0.995, g, dur, 0.006));
+    const chord = (f: number[], gap: number, dur: number, type: OscillatorType = 'triangle', g = 0.2) =>
+      f.forEach((x, i) => this.tone(n, t + i * gap, type, x, x * 0.995, g, dur, 0.006));
     switch (kind) {
-      case 'hover': return this.hiss(n, t, 'bandpass', 3300, 2900, 9, 0.1, 0.02);
+      case 'hover':
+        return this.hiss(n, t, 'bandpass', 3300, 2900, 9, 0.1, 0.02);
       case 'click':
         this.hiss(n, t, 'bandpass', 1900, 1300, 4, 0.4, 0.03);
         return this.tone(n, t, 'triangle', 330, 240, 0.18, 0.05);
-      case 'back': return this.tone(n, t, 'triangle', 270, 150, 0.2, 0.08);
+      case 'back':
+        return this.tone(n, t, 'triangle', 270, 150, 0.2, 0.08);
       case 'start':
         this.hiss(n, t, 'bandpass', 300, 4200, 0.8, 0.5, 0.5, 0.2);
         return chord([174.6, 261.6, 349.2, 523.3], 0.05, 0.5, 'sawtooth', 0.09);
-      case 'deny': return chord([150, 130], 0.08, 0.1, 'square', 0.1);
-      case 'buy': return chord([523, 784, 1046], 0.05, 0.16);
-      case 'tick': return this.tone(n, t, 'triangle', 660, 640, 0.3, 0.08);
-      case 'go': return chord([660, 990, 1320], 0, 0.45, 'sawtooth', 0.1);
-      case 'win': return chord([349, 440, 523, 698, 880], 0.09, 0.7, 'sawtooth', 0.09);
-      case 'lose': return chord([349, 311, 262, 208], 0.14, 0.6, 'triangle', 0.18);
-      case 'level': return chord([523, 659, 784, 1046], 0.06, 0.5);
-      case 'zone': return chord([392, 587], 0.07, 0.3, 'sawtooth', 0.1);
-      case 'zoneLost': return chord([392, 294], 0.09, 0.3, 'sawtooth', 0.1);
-      case 'streak': return chord([262, 392, 523, 784], 0.04, 0.4, 'sawtooth', 0.08);
-      case 'power': return chord([440, 660, 880, 1320], 0.05, 0.35);
-      case 'ring': return chord([784, 1174], 0.04, 0.22);
-      case 'target': return this.tone(n, t, 'triangle', 1050, 1040, 0.22, 0.12);
+      case 'deny':
+        return chord([150, 130], 0.08, 0.1, 'square', 0.1);
+      case 'buy':
+        return chord([523, 784, 1046], 0.05, 0.16);
+      case 'tick':
+        return this.tone(n, t, 'triangle', 660, 640, 0.3, 0.08);
+      case 'go':
+        return chord([660, 990, 1320], 0, 0.45, 'sawtooth', 0.1);
+      case 'win':
+        return chord([349, 440, 523, 698, 880], 0.09, 0.7, 'sawtooth', 0.09);
+      case 'lose':
+        return chord([349, 311, 262, 208], 0.14, 0.6, 'triangle', 0.18);
+      case 'level':
+        return chord([523, 659, 784, 1046], 0.06, 0.5);
+      case 'zone':
+        return chord([392, 587], 0.07, 0.3, 'sawtooth', 0.1);
+      case 'zoneLost':
+        return chord([392, 294], 0.09, 0.3, 'sawtooth', 0.1);
+      case 'streak':
+        return chord([262, 392, 523, 784], 0.04, 0.4, 'sawtooth', 0.08);
+      case 'power':
+        return chord([440, 660, 880, 1320], 0.05, 0.35);
+      case 'ring':
+        return chord([784, 1174], 0.04, 0.22);
+      case 'target':
+        return this.tone(n, t, 'triangle', 1050, 1040, 0.22, 0.12);
       case 'round':
         this.tone(n, t, 'sawtooth', 73, 71, 0.3, 1.5, 0.1);
         this.tone(n, t, 'sawtooth', 110, 107, 0.2, 1.5, 0.15);
         return this.tone(n, t + 0.5, 'sine', 1174, 1170, 0.09, 1.2);
-      case 'chat': return this.tone(n, t, 'sine', 740, 880, 0.16, 0.09);
+      case 'chat':
+        return this.tone(n, t, 'sine', 740, 880, 0.16, 0.09);
     }
   }
 
@@ -486,7 +556,10 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(1, t + dur * 0.2);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    for (const [a, b] of [[620, 360], [1150, 820]]) {
+    for (const [a, b] of [
+      [620, 360],
+      [1150, 820],
+    ]) {
       const f = c.createBiquadFilter();
       f.type = 'bandpass';
       f.Q.value = 5;
@@ -572,7 +645,18 @@ export class Audio {
       if (def.indoor) this.tone(g, t, 'sine', 900 + Math.random() * 700, 400, 0.25, 0.7, 0.02);
       else if (b === 'harbour') for (let i = 0; i < 3; i++) this.tone(g, t + i * 0.32, 'sawtooth', 1050 - i * 60, 700, 0.18, 0.24, 0.04);
       else if (night) this.tone(g, t, 'sine', 3900, 3850, 0.05, 0.6, 0.1);
-      else for (let i = 0; i < 4; i++) this.tone(g, t + i * 0.13 + Math.random() * 0.04, 'sine', 2600 + Math.random() * 1500, 2500 + Math.random() * 900, 0.18, 0.08, 0.01);
+      else
+        for (let i = 0; i < 4; i++)
+          this.tone(
+            g,
+            t + i * 0.13 + Math.random() * 0.04,
+            'sine',
+            2600 + Math.random() * 1500,
+            2500 + Math.random() * 900,
+            0.18,
+            0.08,
+            0.01
+          );
     };
     const id = window.setInterval(() => Math.random() < 0.5 && once(), 4200);
     this.amb = {

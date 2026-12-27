@@ -5,7 +5,13 @@ import type { PowerupKind } from '../sim/events';
 import { Baker, bevelBox } from '../maps/Baker';
 import { buildFuse, buildStations } from './Stations';
 
-const POWER_COLOR: Record<PowerupKind, number> = { max_ammo: 0x3fd07a, nuke: 0xff4b1f, double: 0xffc21a, instakill: 0xf5f7f8, repair: 0x4f9bff };
+const POWER_COLOR: Record<PowerupKind, number> = {
+  max_ammo: 0x3fd07a,
+  nuke: 0xff4b1f,
+  double: 0xffc21a,
+  instakill: 0xf5f7f8,
+  repair: 0x4f9bff,
+};
 
 /** Loose things of a match: grenades, drops, zones, rings, beacons. */
 export class Props {
@@ -27,7 +33,13 @@ export class Props {
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x39434c, roughness: 0.45, metalness: 0.4, emissive: 0xff4b1f, emissiveIntensity: 0.25 });
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x39434c,
+      roughness: 0.45,
+      metalness: 0.4,
+      emissive: 0xff4b1f,
+      emissiveIntensity: 0.25,
+    });
     const goo = new THREE.MeshStandardMaterial({ color: 0xa8d83a, emissive: 0x8cd020, emissiveIntensity: 1.6, roughness: 0.2 });
     for (let i = 0; i < 10; i++) {
       const n = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.05, 4, 10), mat);
@@ -51,7 +63,10 @@ export class Props {
     }
     if (m.cfg.mode === 'domination') {
       for (const z of m.world.def.zones) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(z.r - 0.16, z.r, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5f7f8, transparent: true, opacity: 0.9, depthWrite: false }));
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(z.r - 0.16, z.r, 64).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: 0xf5f7f8, transparent: true, opacity: 0.9, depthWrite: false })
+        );
         ring.position.set(z.x, z.y + 0.05, z.z);
         const wall = new THREE.Mesh(this.wallGeo, glow(0xf5f7f8, 0.3));
         wall.scale.set(z.r, 1.5, z.r);
@@ -86,7 +101,15 @@ export class Props {
     });
   }
 
-  update(dt: number, m: Match, cam: THREE.Camera, colors: { ally: number; foe: number }, team: number, beacon: { p: [number, number, number]; r: number } | null, course: Course | null): void {
+  update(
+    dt: number,
+    m: Match,
+    cam: THREE.Camera,
+    colors: { ally: number; foe: number },
+    team: number,
+    beacon: { p: [number, number, number]; r: number } | null,
+    course: Course | null
+  ): void {
     this.time += dt;
     const t = this.time;
     let n = 0;
@@ -102,16 +125,20 @@ export class Props {
     for (; s < this.spit.length; s++) this.spit[s].visible = false;
 
     const live = new Set(m.powers.map((p) => p.id));
-    for (const [id, g] of this.powers) if (!live.has(id)) {
-      this.group.remove(g);
-      this.powers.delete(id);
-    }
+    for (const [id, g] of this.powers)
+      if (!live.has(id)) {
+        this.group.remove(g);
+        this.powers.delete(id);
+      }
     for (const p of m.powers) {
       let g = this.powers.get(p.id);
       if (!g) {
         g = new THREE.Group();
         const c = new THREE.Color(POWER_COLOR[p.kind]);
-        const core = new THREE.Mesh(this.powerGeo, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.25 }));
+        const core = new THREE.Mesh(
+          this.powerGeo,
+          new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.25 })
+        );
         const halo = new THREE.Mesh(this.haloGeo, new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) }));
         halo.rotation.x = Math.PI / 2;
         const beam = new THREE.Mesh(this.wallGeo, glow(POWER_COLOR[p.kind], 0.35));
@@ -167,7 +194,8 @@ export class Props {
       g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     }
     this.stations = this.fuse = null;
-    for (const o of [...this.rings, ...this.targets, ...this.powers.values(), ...this.zones.flatMap((z) => [z.ring, z.wall])]) this.group.remove(o);
+    for (const o of [...this.rings, ...this.targets, ...this.powers.values(), ...this.zones.flatMap((z) => [z.ring, z.wall])])
+      this.group.remove(o);
     this.rings = [];
     this.targets = [];
     this.zones = [];
@@ -178,9 +206,13 @@ export class Props {
 
 function glow(color: number, alpha: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
     uniforms: { c: { value: new THREE.Color(color) }, a: { value: alpha } },
     vertexShader: 'varying float h; void main(){ h = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying float h; uniform vec3 c; uniform float a; void main(){ float k = 1. - h; gl_FragColor = vec4(c * k * k * a, 1.); }',
+    fragmentShader:
+      'varying float h; uniform vec3 c; uniform float a; void main(){ float k = 1. - h; gl_FragColor = vec4(c * k * k * a, 1.); }',
   });
 }

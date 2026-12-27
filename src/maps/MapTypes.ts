@@ -168,14 +168,7 @@ export interface SpawnPoint {
   team?: 0 | 1;
 }
 
-export type ZombieStationKind =
-  | 'overclock'
-  | 'ammo'
-  | 'arsenal'
-  | 'perk_plates'
-  | 'perk_hands'
-  | 'perk_tempo'
-  | 'perk_run';
+export type ZombieStationKind = 'overclock' | 'ammo' | 'arsenal' | 'perk_plates' | 'perk_hands' | 'perk_tempo' | 'perk_run';
 
 export interface ZombieStationDef {
   kind: ZombieStationKind;

@@ -29,7 +29,10 @@ export class MapView {
   private world!: World;
   public shadowSpan = 34;
 
-  constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  constructor(
+    private scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer
+  ) {
     this.sky = new Sky(renderer);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0004;
@@ -65,7 +68,10 @@ export class MapView {
     baker.flush(this.group, hiRes, cardMaterial);
     for (const o of buildBackdrop(def)) this.group.add(o);
     for (const p of def.jumpPads) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(p.radius * 0.55, p.radius * 0.7, 40), new THREE.MeshBasicMaterial({ color: 0xff4b1f, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(p.radius * 0.55, p.radius * 0.7, 40),
+        new THREE.MeshBasicMaterial({ color: 0xff4b1f, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+      );
       ring.material.userData.own = true;
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(p.x, p.y + 0.18, p.z);
@@ -84,7 +90,8 @@ export class MapView {
       const d = g.def;
       b.box('steel', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
       const x = d.w > d.d;
-      for (const s of [-1, 1]) b.box(FLARE, x ? 0 : (s * d.w) / 2, d.h * 0.62, x ? (s * d.d) / 2 : 0, x ? d.w * 0.9 : 0.04, 0.34, x ? 0.04 : d.d * 0.9);
+      for (const s of [-1, 1])
+        b.box(FLARE, x ? 0 : (s * d.w) / 2, d.h * 0.62, x ? (s * d.d) / 2 : 0, x ? d.w * 0.9 : 0.04, 0.34, x ? 0.04 : d.d * 0.9);
       b.flush(o, false, cardMaterial);
       o.position.set(d.x, d.y, d.z);
       o.visible = !g.open;
@@ -135,7 +142,11 @@ export class MapView {
     this.hemi.intensity = def.indoor ? (p.night >= 1 ? 0.5 : 0.95) : p.hemi * (overcast ? 1.5 : 1);
     const fogColor = new THREE.Color(def.indoor ? 0x1a2127 : p.fog);
     if (overcast) fogColor.lerp(new THREE.Color(0x8b95a0).multiplyScalar(p.night >= 1 ? 0.2 : 0.7), 0.7);
-    this.scene.fog = new THREE.Fog(fogColor, def.indoor ? 30 : p.fogNear * (overcast ? 0.55 : 1), def.indoor ? 130 : p.fogFar * (overcast ? 0.7 : 1));
+    this.scene.fog = new THREE.Fog(
+      fogColor,
+      def.indoor ? 30 : p.fogNear * (overcast ? 0.55 : 1),
+      def.indoor ? 130 : p.fogFar * (overcast ? 0.7 : 1)
+    );
     worldUniforms.uNight.value = p.night;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
     for (const l of this.lamps) l.intensity = def.indoor ? 26 : p.night * 34;
@@ -149,7 +160,8 @@ export class MapView {
       const list = world.breakables.filter((b) => b.kind === kind);
       if (!list.length) continue;
       const g = kind === 'crate' ? crateGeometry() : new THREE.BoxGeometry(1, 1, 1);
-      if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      if (!g.attributes.color)
+        g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
       const mesh = new THREE.InstancedMesh(g, mat[kind], list.length);
       const index = new Map<number, number>();
       const m = new THREE.Matrix4();
@@ -199,7 +211,8 @@ export class MapView {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('tail', new THREE.Float32BufferAttribute(seed, 1));
     const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      transparent: true,
+      depthWrite: false,
       uniforms: { t: worldUniforms.uTime, eye: { value: new THREE.Vector3() }, c: { value: new THREE.Color(rain ? 0xb4c6d6 : 0xffffff) } },
       vertexShader: `attribute float tail; uniform float t; uniform vec3 eye; varying float a;
 void main(){ vec3 p = position; float sp = ${rain ? '19.' : '1.7'};
@@ -266,9 +279,10 @@ vec4 mv = viewMatrix * vec4(p, 1.); a = ${rain ? '.34 * (1. - tail * .7)' : '.8'
 
 function crateGeometry(): THREE.BufferGeometry {
   const parts: [number, number, number, number, number, number][] = [[0, 0, 0, 0.92, 0.92, 0.92]];
-  for (const a of [-1, 1]) for (const b of [-1, 1]) {
-    parts.push([a * 0.45, b * 0.45, 0, 0.1, 0.1, 1], [a * 0.45, 0, b * 0.45, 0.1, 1, 0.1], [0, a * 0.45, b * 0.45, 1, 0.1, 0.1]);
-  }
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) {
+      parts.push([a * 0.45, b * 0.45, 0, 0.1, 0.1, 1], [a * 0.45, 0, b * 0.45, 0.1, 1, 0.1], [0, a * 0.45, b * 0.45, 1, 0.1, 0.1]);
+    }
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
@@ -306,7 +320,8 @@ function buildMover(d: MoverDef): THREE.Group {
       const n = Math.round(L / 3);
       for (const s of [-1, 1]) {
         b.box(FLARE, (s * W) / 2, 0.86, 0, 0.03, 0.34, L - 0.5);
-        for (let i = 0; i < n; i++) b.box(i % 3 === 1 ? DARK : LIT, (s * W) / 2, d.h * 0.62, -L / 2 + ((i + 0.5) * L) / n, 0.04, d.h * 0.32, (L / n) * 0.74);
+        for (let i = 0; i < n; i++)
+          b.box(i % 3 === 1 ? DARK : LIT, (s * W) / 2, d.h * 0.62, -L / 2 + ((i + 0.5) * L) / n, 0.04, d.h * 0.32, (L / n) * 0.74);
       }
       for (const s of [-1, 1]) {
         b.box(GLASS, 0, d.h * 0.62, (s * L) / 2, W * 0.78, d.h * 0.36, 0.04);
@@ -325,10 +340,11 @@ function buildMover(d: MoverDef): THREE.Group {
     b.geo(DARK, new THREE.CylinderGeometry(0.26, 0.26, 0.16, 16), 0, d.h + 4, 0, { rz: Math.PI / 2 });
   } else if (d.kind === 'load') {
     b.box('corrugated', 0, d.h / 2, 0, d.w - 0.1, d.h - 0.1, d.d - 0.1, { tint: 0xe8501f });
-    for (const x of [-1, 1]) for (const z of [-1, 1]) {
-      b.box(DARK, x * (d.w / 2 - 0.08), d.h / 2, z * (d.d / 2 - 0.08), 0.16, d.h, 0.16);
-      b.box(DARK, (x * d.w) / 4, d.h + 1.1, (z * d.d) / 4, 0.04, 2.3, 0.04, { rx: z * 0.35, rz: x * -0.4 });
-    }
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        b.box(DARK, x * (d.w / 2 - 0.08), d.h / 2, z * (d.d / 2 - 0.08), 0.16, d.h, 0.16);
+        b.box(DARK, (x * d.w) / 4, d.h + 1.1, (z * d.d) / 4, 0.04, 2.3, 0.04, { rx: z * 0.35, rz: x * -0.4 });
+      }
     b.box(DARK, 0, d.h + 7, 0, 0.08, 10, 0.08);
   } else {
     b.box('steel', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });

@@ -14,14 +14,22 @@ import { NavGrid } from './NavGrid';
 export const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
 const PERSONAS: Persona[] = ['rusher', 'flanker', 'anchor'];
 const FUSE = 2.1;
-const STREAKS: [number, StreakKind][] = [[3, 'radar'], [5, 'supply'], [8, 'overdrive']];
+const STREAKS: [number, StreakKind][] = [
+  [3, 'radar'],
+  [5, 'supply'],
+  [8, 'overdrive'],
+];
 
 export interface Projectile {
   id: number;
   kind: 'grenade' | 'spit';
   by: string;
-  x: number; y: number; z: number;
-  vx: number; vy: number; vz: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
   age: number;
   dmg: number;
 }
@@ -242,7 +250,15 @@ export class Match {
         } else sum.set(h.actor, { dmg: h.dmg, head: h.head, legs: h.legs, p: h.p, wall: h.wall });
       }
     }
-    this.emit({ t: 'shot', id: a.id, w: a.weapon, o: round(o), ends: ends.map((e) => ({ p: round(e.p), n: e.n, s: e.s })), quiet: stats.suppressed, tier: a.tier });
+    this.emit({
+      t: 'shot',
+      id: a.id,
+      w: a.weapon,
+      o: round(o),
+      ends: ends.map((e) => ({ p: round(e.p), n: e.n, s: e.s })),
+      quiet: stats.suppressed,
+      tier: a.tier,
+    });
     for (const [id, dmg] of broken) this.damageProp(id, dmg, o);
     if (sum.size) a.hits++;
     for (const [t, h] of sum) this.hurt(t, a, h.dmg, h.head, a.weapon, h.p, h.legs, h.wall);
@@ -253,7 +269,16 @@ export class Match {
     if (ids.length) this.emit({ t: 'break', ids, from });
   }
 
-  hurt(v: Actor, by: Actor | null, dmg: number, head: boolean, w: Extract<SimEvent, { t: 'kill' }>['w'], at: Vec3, legs = false, wall = false): void {
+  hurt(
+    v: Actor,
+    by: Actor | null,
+    dmg: number,
+    head: boolean,
+    w: Extract<SimEvent, { t: 'kill' }>['w'],
+    at: Vec3,
+    legs = false,
+    wall = false
+  ): void {
     if (!v.mobile || v.shield > 0 || this.over || this.state.phase === 'countdown') return;
     const s = this.state;
     if (v.kind === 'zombie') {
@@ -386,7 +411,11 @@ export class Match {
     for (const q of this.world.breakables) {
       if (q.box.disabled) continue;
       const o = q.box;
-      const d = Math.hypot(clamp(b.p[0], o.minX, o.maxX) - b.p[0], clamp(b.p[1], o.minY, o.maxY) - b.p[1], clamp(b.p[2], o.minZ, o.maxZ) - b.p[2]);
+      const d = Math.hypot(
+        clamp(b.p[0], o.minX, o.maxX) - b.p[0],
+        clamp(b.p[1], o.minY, o.maxY) - b.p[1],
+        clamp(b.p[2], o.minZ, o.maxZ) - b.p[2]
+      );
       if (d < b.r * 0.62) this.damageProp(q.id, 260 * (1 - d / b.r), b.p);
     }
   }
@@ -493,7 +522,19 @@ export class Match {
         break;
       case 'grenade':
       case 'spit':
-        this.projectiles.push({ id: e.id, kind: e.t, by: e.by, x: e.p[0], y: e.p[1], z: e.p[2], vx: e.v[0], vy: e.v[1], vz: e.v[2], age: 0, dmg: 0 });
+        this.projectiles.push({
+          id: e.id,
+          kind: e.t,
+          by: e.by,
+          x: e.p[0],
+          y: e.p[1],
+          z: e.p[2],
+          vx: e.v[0],
+          vy: e.v[1],
+          vz: e.v[2],
+          age: 0,
+          dmg: 0,
+        });
         break;
       case 'power':
         this.powers = this.powers.filter((p) => p.id !== e.id);
@@ -597,7 +638,14 @@ export class Match {
       const b = m.box;
       for (const a of [...this.actors.values()]) {
         if (!a.alive) continue;
-        if (a.x > b.minX - 0.7 && a.x < b.maxX + 0.7 && a.z > b.minZ - 0.4 && a.z < b.maxZ + 0.4 && a.y < b.maxY - 0.1 && a.y + a.height > b.minY) {
+        if (
+          a.x > b.minX - 0.7 &&
+          a.x < b.maxX + 0.7 &&
+          a.z > b.minZ - 0.4 &&
+          a.z < b.maxZ + 0.4 &&
+          a.y < b.maxY - 0.1 &&
+          a.y + a.height > b.minY
+        ) {
           this.kill(a, null, 'train', false, [Math.sign(b.moveX ?? 0), 0.6, 0]);
         }
       }
@@ -616,7 +664,8 @@ export class Match {
           this.splash(p);
           continue;
         }
-        if (h.box?.breakId !== undefined && this.world.breakables[h.box.breakId].kind === 'glass' && this.authority) this.damageProp(h.box.breakId, 99, [p.x, p.y, p.z]);
+        if (h.box?.breakId !== undefined && this.world.breakables[h.box.breakId].kind === 'glass' && this.authority)
+          this.damageProp(h.box.breakId, 99, [p.x, p.y, p.z]);
         const dot = p.vx * h.nx + p.vy * h.ny + p.vz * h.nz;
         const k = 1.42 * dot;
         p.vx = (p.vx - k * h.nx) * 0.72;
@@ -640,7 +689,9 @@ export class Match {
     this.projectiles.splice(this.projectiles.indexOf(p), 1);
     if (!this.authority) return;
     this.emit({ t: 'boom', id: p.id, p: [p.x, p.y, p.z], r: 2.2, kind: 'spit' });
-    for (const a of this.people()) if (Math.hypot(a.x - p.x, a.y + 0.9 - p.y, a.z - p.z) < 2.2) this.hurt(a, this.actors.get(p.by) ?? null, p.dmg, false, 'zombie', [p.x, p.y, p.z]);
+    for (const a of this.people())
+      if (Math.hypot(a.x - p.x, a.y + 0.9 - p.y, a.z - p.z) < 2.2)
+        this.hurt(a, this.actors.get(p.by) ?? null, p.dmg, false, 'zombie', [p.x, p.y, p.z]);
   }
 }
 

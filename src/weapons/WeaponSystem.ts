@@ -199,7 +199,13 @@ export class WeaponSystem {
     this.sinceShot = 0;
 
     const moving =
-      ctx.stance === 'tac_sprint' ? 1.3 : ctx.stance === 'dive' ? 0.6 : ctx.stance === 'slide' || ctx.stance === 'wallrun' ? 0.4 : Math.min(0.6, ctx.speed * 0.07);
+      ctx.stance === 'tac_sprint'
+        ? 1.3
+        : ctx.stance === 'dive'
+          ? 0.6
+          : ctx.stance === 'slide' || ctx.stance === 'wallrun'
+            ? 0.4
+            : Math.min(0.6, ctx.speed * 0.07);
     const hip = st.hipDeg + moving + this.bloom + (ctx.grounded ? 0 : 0.5);
     const aimed = st.adsDeg + this.bloom * 0.05 + (ctx.grounded ? 0 : 0.35);
     const spread = lerp(hip, aimed, this.ads);

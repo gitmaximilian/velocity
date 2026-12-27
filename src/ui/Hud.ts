@@ -120,7 +120,15 @@ export class Hud {
     const b = () => h('b', { class: 'num' });
     const span = () => h('span', null);
     const [hp, mag, sa, sb] = [b(), b(), h('div', { class: 's a' }), h('div', { class: 's b' })];
-    const [res, gun, tier, spd, time, count, fps] = [span(), span(), h('em', null), b(), h('div', { class: 't' }), h('div', { class: 'count' }), h('div', { class: 'fps num' })];
+    const [res, gun, tier, spd, time, count, fps] = [
+      span(),
+      span(),
+      h('em', null),
+      b(),
+      h('div', { class: 't' }),
+      h('div', { class: 'count' }),
+      h('div', { class: 'fps num' }),
+    ];
     const bar = h('div', { class: 'bar' }, h('i', null));
     this.nade = span();
     this.evade = span();
@@ -156,9 +164,32 @@ export class Hud {
     const jt = h('div', null);
     const jm = h('div', { class: 'meter' });
     this.job = h('div', { class: 'job', hidden: true }, jt, jm);
-    this.el = h('div', { class: 'hud', hidden: true },
-      this.scope, this.marksEl, this.dirs, this.cross, this.hitm, this.vit, this.ammoBox, spdBox, this.score, h('div', { class: 'radar' }, this.radar.canvas, this.job),
-      this.feedEl, this.medal, this.bannerEl, count, this.promptEl, this.deadEl, this.caps, this.chat, this.runEl, this.tipEl, this.boardEl, fps);
+    this.el = h(
+      'div',
+      { class: 'hud', hidden: true },
+      this.scope,
+      this.marksEl,
+      this.dirs,
+      this.cross,
+      this.hitm,
+      this.vit,
+      this.ammoBox,
+      spdBox,
+      this.score,
+      h('div', { class: 'radar' }, this.radar.canvas, this.job),
+      this.feedEl,
+      this.medal,
+      this.bannerEl,
+      count,
+      this.promptEl,
+      this.deadEl,
+      this.caps,
+      this.chat,
+      this.runEl,
+      this.tipEl,
+      this.boardEl,
+      fps
+    );
     root.append(this.el);
     this.hp = new Txt(hp);
     this.vHp = new Var(bar, '--v');
@@ -257,7 +288,14 @@ export class Hud {
   hit(kind: 'body' | 'head' | 'kill'): void {
     this.hitm.className = `hitm ${kind}`;
     this.hitAnim?.cancel();
-    this.hitAnim = this.hitm.animate([{ opacity: 1, transform: `scale(${kind === 'kill' ? 1.5 : 1.15})` }, { opacity: 1, transform: 'scale(1)', offset: 0.35 }, { opacity: 0 }], { duration: kind === 'kill' ? 420 : 210 });
+    this.hitAnim = this.hitm.animate(
+      [
+        { opacity: 1, transform: `scale(${kind === 'kill' ? 1.5 : 1.15})` },
+        { opacity: 1, transform: 'scale(1)', offset: 0.35 },
+        { opacity: 0 },
+      ],
+      { duration: kind === 'kill' ? 420 : 210 }
+    );
   }
   /** `angle` is the world direction the damage came from. */
   hurt(angle: number): void {
@@ -289,7 +327,14 @@ export class Hud {
       this.promptEl.hidden = !p;
       if (p) {
         const f = this.promptEl.querySelector('.fill')!;
-        fill(this.promptEl, h('span', { class: 'keycap' }, p.key), p.hold && h('span', { class: 'muted' }, t('hold_key')), h('span', null, p.label), p.cost ? h('em', null, t('cost', { n: fmt(p.cost) })) : null, f);
+        fill(
+          this.promptEl,
+          h('span', { class: 'keycap' }, p.key),
+          p.hold && h('span', { class: 'muted' }, t('hold_key')),
+          h('span', null, p.label),
+          p.cost ? h('em', null, t('cost', { n: fmt(p.cost) })) : null,
+          f
+        );
         toggle(this.promptEl, 'poor', !!p.poor);
       }
     }
@@ -323,7 +368,13 @@ export class Hud {
     const key = (s.sub ?? '') + (s.zones?.map((z) => z.label + z.v.toFixed(2) + z.color + z.fill).join() ?? '');
     if (key === this.subKey) return;
     this.subKey = key;
-    fill(this.sub, s.sub ?? null, ...(s.zones ?? []).map((z) => h('span', { class: 'zone', style: `--v:${z.v};--zc:${z.color};--fill:${z.fill}` }, h('b', null, z.label))));
+    fill(
+      this.sub,
+      s.sub ?? null,
+      ...(s.zones ?? []).map((z) =>
+        h('span', { class: 'zone', style: `--v:${z.v};--zc:${z.color};--fill:${z.fill}` }, h('b', null, z.label))
+      )
+    );
   }
   /** Night shift: the round in the middle, everything else below. */
   night(round: string, sub: string): void {
@@ -356,7 +407,16 @@ export class Hud {
     if (key === this.tipKey) return;
     this.tipKey = key;
     this.tipEl.hidden = !v;
-    if (v) fill(this.tipEl, h('b', null, v.text), h('p', { style: 'margin-top:.6em;display:flex;gap:.4em;justify-content:center' }, ...v.keys.map((k) => h('span', { class: 'keycap' }, k))));
+    if (v)
+      fill(
+        this.tipEl,
+        h('b', null, v.text),
+        h(
+          'p',
+          { style: 'margin-top:.6em;display:flex;gap:.4em;justify-content:center' },
+          ...v.keys.map((k) => h('span', { class: 'keycap' }, k))
+        )
+      );
   }
   board(v: { title: string; head: string[]; rows: BoardRow[] } | null): void {
     this.boardEl.hidden = !v;
@@ -381,10 +441,11 @@ export class Hud {
       e.style.opacity = String(m.alpha ?? 1);
       if (m.color) e.style.setProperty('--c', m.color);
     }
-    for (const [id, e] of this.marks) if (!keep.has(id)) {
-      e.remove();
-      this.marks.delete(id);
-    }
+    for (const [id, e] of this.marks)
+      if (!keep.has(id)) {
+        e.remove();
+        this.marks.delete(id);
+      }
   }
   drawRadar(x: number, z: number, yaw: number, blips: Blip[], colors: { ally: string; foe: string }): void {
     this.radar.draw(x, z, yaw, blips, colors);
@@ -392,7 +453,16 @@ export class Hud {
 }
 
 export function table(head: string[], rows: BoardRow[]): HTMLElement {
-  return h('table', { class: 'tbl num' },
+  return h(
+    'table',
+    { class: 'tbl num' },
     h('thead', null, h('tr', null, ...head.map((x) => h('th', null, x)))),
-    h('tbody', null, ...rows.map((r) => h('tr', { class: r.me ? 'me' : (r.side ?? '') }, h('td', null, r.name), ...r.cells.map((c) => h('td', null, String(c)))))));
+    h(
+      'tbody',
+      null,
+      ...rows.map((r) =>
+        h('tr', { class: r.me ? 'me' : (r.side ?? '') }, h('td', null, r.name), ...r.cells.map((c) => h('td', null, String(c))))
+      )
+    )
+  );
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { setLang, fmt, lap, t, tx } from '../i18n';
 import { getMap, PLAYABLE } from '../maps';
 import type { Session } from '../net/Session';
+import { cleanCode, roomCode, WebTransport } from '../net/Transport';
 import { Hud } from '../ui/Hud';
 import { readLayout } from '../ui/keys';
 import { Menu, type MenuHost, type Screen } from '../ui/Menu';
@@ -10,9 +11,10 @@ import { Touch } from '../ui/Touch';
 import { Stage } from '../view/Stage';
 import { buildWeapon, disposeModel } from '../view/WeaponModel';
 import { InputManager } from './InputManager';
-import { Play, type PlayResult } from './Play';
+import type { Play, PlayResult } from './Play';
 import { applyMatch, goalDef, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
+import { gearOf, saveRun } from './runs';
 import { loadLoadout, loadProgress, loadSettings, saveLoadout, saveProgress, saveSettings } from './Storage';
 import type { MatchConfig } from './types';
 
@@ -87,7 +89,8 @@ export class App implements MenuHost {
       }
     };
     canvas.addEventListener('pointerdown', () => {
-      if (this.play_ && this.input.active && !this.input.pointerLocked && !this.input.free && this.input.device === 'mouse') void this.lock();
+      if (this.play_ && this.input.active && !this.input.pointerLocked && !this.input.free && this.input.device === 'mouse')
+        void this.lock();
     });
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -99,6 +102,8 @@ export class App implements MenuHost {
     });
     document.addEventListener('visibilitychange', () => this.visibility());
     this.backgroundTimer();
+    // Fetch the match code while the menu is being read
+    setTimeout(() => void import('./Play'), 1500);
     addEventListener('pagehide', () => this.session?.leave());
 
     this.preview(true);
@@ -218,7 +223,7 @@ export class App implements MenuHost {
     } else if (what === 'loadout') {
       saveLoadout(this.loadout);
       saveProgress(this.progress);
-      this.session?.setGear(Play.gear(this.loadout));
+      this.session?.setGear(gearOf(this.loadout));
       this.play_?.gearChanged();
       this.showGun();
     } else {
@@ -308,7 +313,14 @@ export class App implements MenuHost {
   }
   dailyRun(): void {
     this.daily = today();
-    void this.start({ mapId: PLAYABLE[today() % PLAYABLE.length], mode: 'parcours', difficulty: 'mercenary', bots: 0, time: this.pick.time, seed: today() });
+    void this.start({
+      mapId: PLAYABLE[today() % PLAYABLE.length],
+      mode: 'parcours',
+      difficulty: 'mercenary',
+      bots: 0,
+      time: this.pick.time,
+      seed: today(),
+    });
   }
 
   private async start(cfg: MatchConfig): Promise<void> {
@@ -332,10 +344,19 @@ export class App implements MenuHost {
     this.over.loading(cfg.mapId);
     await frame();
     await frame();
+    const { Play: Round } = await import('./Play');
     this.stage.load(getMap(cfg.mapId), cfg.time);
     this.shown = cfg.mapId;
-    this.play_ = new Play({
-      stage: this.stage, input: this.input, hud: this.hud, settings: this.settings, loadout: this.loadout, progress: this.progress, cfg, session: this.session, daily: this.daily,
+    this.play_ = new Round({
+      stage: this.stage,
+      input: this.input,
+      hud: this.hud,
+      settings: this.settings,
+      loadout: this.loadout,
+      progress: this.progress,
+      cfg,
+      session: this.session,
+      daily: this.daily,
       onOver: (r) => this.finished(r),
     });
     await this.stage.warm();
@@ -380,10 +401,14 @@ export class App implements MenuHost {
     this.over.pause({
       resume: () => this.resume(),
       settings: () => this.over.settings(this.menu.settings_(true), () => this.pause()),
-      restart: this.session ? null : mode === 'parcours' ? () => {
-        p.restartRun();
-        this.resume();
-      } : () => void this.start({ ...p.match.cfg }),
+      restart: this.session
+        ? null
+        : mode === 'parcours'
+          ? () => {
+              p.restartRun();
+              this.resume();
+            }
+          : () => void this.start({ ...p.match.cfg }),
       loadout: this.canGear() ? () => this.gear() : null,
       quit: () => this.quit(),
     });
@@ -434,31 +459,69 @@ export class App implements MenuHost {
       this.over.toast(t('tut_done'));
       return;
     }
-    Play.saveRun(this.progress, r, this.daily);
+    saveRun(this.progress, r, this.daily);
     reward = applyMatch(this.progress, r);
     saveProgress(this.progress);
     const ses = this.session;
     const by = typeof r.winner === 'string' ? p.match.actors.get(r.winner)?.name : undefined;
-    const title = r.time !== null ? lap(r.time) : cfg.mode === 'zombies' ? t(r.escaped ? 'escaped' : 'over') : r.draw ? t('draw') : t(r.won ? 'win' : 'lose');
+    const title =
+      r.time !== null
+        ? lap(r.time)
+        : cfg.mode === 'zombies'
+          ? t(r.escaped ? 'escaped' : 'over')
+          : r.draw
+            ? t('draw')
+            : t(r.won ? 'win' : 'lose');
     const [a, b] = p.match.state.teams;
     const us = p.me.team === 1 ? 1 : 0;
     const where = `${this.daily !== null ? t('daily_run') : tx(`m_${cfg.mode}`)}, ${tx(`map_${cfg.mapId}`)}`;
-    const extra = r.time !== null ? (r.best ? t('new_best') : `${t('best')}: ${lap(this.bestTime(cfg))}`) : cfg.mode === 'zombies' ? t('b_round', { n: r.round }) : a + b > 0 ? `${us ? b : a} : ${us ? a : b}` : by && !r.won ? `${t('leader')}: ${by}` : '';
+    const extra =
+      r.time !== null
+        ? r.best
+          ? t('new_best')
+          : `${t('best')}: ${lap(this.bestTime(cfg))}`
+        : cfg.mode === 'zombies'
+          ? t('b_round', { n: r.round })
+          : a + b > 0
+            ? `${us ? b : a} : ${us ? a : b}`
+            : by && !r.won
+              ? `${t('leader')}: ${by}`
+              : '';
     const guest = !!ses && !ses.isHost;
     const next = PLAYABLE[(PLAYABLE.indexOf(cfg.mapId as 'yard') + 1) % PLAYABLE.length];
     this.over.result({
-      title, sub: extra ? `${where}. ${extra}` : where, ...p.table(), reward,
+      title,
+      sub: extra ? `${where}. ${extra}` : where,
+      ...p.table(),
+      reward,
       goals: reward.goals.map((g) => tx(`g_${g}`, { n: goalDef(g)?.need ?? 0 })),
-      stats: [[t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`], [t('s_streak'), fmt(r.bestStreak)], [t('s_speed'), `${fmt(r.topSpeed)} km/h`]],
-      actions: guest ? [{ label: t('room_leave'), run: () => this.leaveRoom() }] : [
-        { label: t('again'), lead: true, run: () => (ses ? this.play() : void this.start({ ...cfg, seed: this.daily ?? Math.floor(Math.random() * 1e9) })) },
-        ...(this.daily === null && cfg.mapId !== 'custom' ? [{ label: `${t('next_map')}: ${tx(`map_${next}`)}`, run: () => {
-          this.pick.mapId = next;
-          this.changed('pick');
-          this.play();
-        } }] : []),
-        { label: t(ses ? 'to_room' : 'to_menu'), run: () => this.quit() },
+      stats: [
+        [t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`],
+        [t('s_streak'), fmt(r.bestStreak)],
+        [t('s_speed'), `${fmt(r.topSpeed)} km/h`],
       ],
+      actions: guest
+        ? [{ label: t('room_leave'), run: () => this.leaveRoom() }]
+        : [
+            {
+              label: t('again'),
+              lead: true,
+              run: () => (ses ? this.play() : void this.start({ ...cfg, seed: this.daily ?? Math.floor(Math.random() * 1e9) })),
+            },
+            ...(this.daily === null && cfg.mapId !== 'custom'
+              ? [
+                  {
+                    label: `${t('next_map')}: ${tx(`map_${next}`)}`,
+                    run: () => {
+                      this.pick.mapId = next;
+                      this.changed('pick');
+                      this.play();
+                    },
+                  },
+                ]
+              : []),
+            { label: t(ses ? 'to_room' : 'to_menu'), run: () => this.quit() },
+          ],
     });
   }
   private bestTime(cfg: MatchConfig): number {
@@ -477,12 +540,12 @@ export class App implements MenuHost {
     void this.open(code);
   }
   private async open(join: string | null): Promise<void> {
-    const [{ Session }, { WebTransport, roomCode, cleanCode }] = await Promise.all([import('../net/Session'), import('../net/Transport')]);
+    const { Session } = await import('../net/Session');
     this.session?.leave();
     this.code = join ? cleanCode(join) : roomCode();
     let id = sessionStorage.getItem('velocity.id');
     if (!id) sessionStorage.setItem('velocity.id', (id = `p${crypto.getRandomValues(new Uint32Array(2)).join('')}`));
-    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, Play.gear(this.loadout), this.pick);
+    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, gearOf(this.loadout), this.pick);
     this.session = s;
     this.menu.screen = 'room';
     this.menu.render();
