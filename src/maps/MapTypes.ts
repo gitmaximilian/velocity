@@ -1,4 +1,4 @@
-import type { MapId } from '../core/EventBus';
+import type { MapId, TimeOfDay } from '../core/types';
 import type { JumpPad, RampCollider } from '../physics/CollisionWorld';
 
 export type MaterialTag =
@@ -17,7 +17,16 @@ export type MaterialTag =
   | 'paving'
   | 'grass'
   | 'hedge'
-  | 'wood';
+  | 'wood'
+  | 'timber'
+  | 'brick'
+  | 'tile'
+  | 'tile_dark'
+  | 'terrazzo'
+  | 'steel'
+  | 'corrugated'
+  | 'snow'
+  | 'rock';
 
 export interface MapBlockDef {
   x: number;
@@ -32,6 +41,9 @@ export interface MapBlockDef {
   minimap?: boolean;
   /** false = collider only (used for map borders). */
   visible?: boolean;
+  /** Built from pieces that can be shot out. */
+  breakable?: 'glass' | 'panel' | 'crate';
+  tint?: number;
 }
 
 export interface MapRampDef extends RampCollider {
@@ -96,6 +108,16 @@ export type MapPropDef =
       label: string;
       subLabel?: string;
     }
+  /** Stack of shipping crates. Each one can be destroyed. */
+  | { kind: 'crates'; x: number; y: number; z: number; cols: number; rows: number; axis: 'x' | 'z' }
+  | { kind: 'rail'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number }
+  | { kind: 'column'; x: number; y: number; z: number; height: number; r: number }
+  | { kind: 'light_strip'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number }
+  | { kind: 'counter'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number }
+  | { kind: 'logs'; x: number; y: number; z: number; axis: 'x' | 'z' }
+  | { kind: 'boulder'; x: number; z: number; r: number; seed: number }
+  | { kind: 'fir'; x: number; z: number; height: number; seed: number }
+  | { kind: 'pylon'; x: number; y: number; z: number; height: number }
   | UrbanPropDef;
 
 export type FacadeSide = '+x' | '-x' | '+z' | '-z';
@@ -146,23 +168,14 @@ export interface SpawnPoint {
   team?: 0 | 1;
 }
 
-export interface NavNode {
-  id: number;
-  x: number;
-  y: number;
-  z: number;
-  neighbors: number[];
-  isSniperSpot?: boolean;
-}
-
 export type ZombieStationKind =
-  | 'pack_a_punch'
-  | 'ammo_crate'
-  | 'armory'
-  | 'perk_jugger'
-  | 'perk_speed'
-  | 'perk_doubletap'
-  | 'perk_staminup';
+  | 'overclock'
+  | 'ammo'
+  | 'arsenal'
+  | 'perk_plates'
+  | 'perk_hands'
+  | 'perk_tempo'
+  | 'perk_run';
 
 export interface ZombieStationDef {
   kind: ZombieStationKind;
@@ -178,26 +191,77 @@ export interface ParcoursNodeDef {
   z: number;
 }
 
+/** Capture area. Also used as holdout spot. */
+export interface ZoneDef extends ParcoursNodeDef {
+  r: number;
+}
+
+export type MoverKind = 'lift' | 'gondola' | 'train' | 'load';
+/** Moves back and forth between two points on a shared clock, so every player sees the same. */
+export interface MoverDef extends ParcoursNodeDef {
+  kind: MoverKind;
+  w: number;
+  h: number;
+  d: number;
+  /** End point. */
+  tx: number;
+  ty: number;
+  tz: number;
+  /** Seconds for one way, and seconds of rest at each end. */
+  travel: number;
+  rest: number;
+  /** Runs people over. */
+  deadly?: boolean;
+}
+
+/** Opens for points in the night shift, open everywhere else. */
+export interface GateDef extends ParcoursNodeDef {
+  id: string;
+  w: number;
+  h: number;
+  d: number;
+  cost: number;
+}
+/** Boarded opening that zombies tear down. */
+export interface BarricadeDef extends ParcoursNodeDef {
+  axis: 'x' | 'z';
+  w: number;
+}
+export interface GraphicDef extends ParcoursNodeDef {
+  yaw: number;
+  text: string;
+  sub?: string;
+  w: number;
+  h: number;
+  color?: string;
+  bg?: string;
+  floor?: boolean;
+  lit?: boolean;
+}
+
 export interface MapDefinition {
   id: MapId;
-  name: string;
-  subtitle: string;
-  accentTag: string;
-  /** Light, sky and backdrop. Default is the alpine skyline. */
-  environment?: 'alpine' | 'vienna';
-  /** Zombies follow the nav graph when they cannot see the player. */
-  zombiePathing?: boolean;
+  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'none';
+  indoor?: boolean;
+  /** Weather that belongs to a time of day. */
+  weather?: Partial<Record<TimeOfDay, 'rain' | 'snow'>>;
   credit?: string;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   killPlaneY: number;
+  /** Sun position by day. */
+  sun?: [number, number, number];
   previewCamera: { radius: number; height: number; lookY: number };
   blocks: MapBlockDef[];
   ramps: MapRampDef[];
   props?: MapPropDef[];
+  graphics?: GraphicDef[];
+  movers?: MoverDef[];
   jumpPads: JumpPad[];
   playerSpawns: SpawnPoint[];
   enemySpawns: SpawnPoint[];
-  navNodes: NavNode[];
+  zones: ZoneDef[];
+  gates?: GateDef[];
+  barricades?: BarricadeDef[];
   zombieStations: ZombieStationDef[];
   parcoursRings: ParcoursNodeDef[];
   parcoursTargets: ParcoursNodeDef[];

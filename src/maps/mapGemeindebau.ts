@@ -1,4 +1,5 @@
 import type { MapBlockDef, MapDefinition } from './MapTypes';
+import { border, flat, span } from './helpers';
 import { STOREY_H } from './UrbanKit';
 
 // Gemeindebau: a real 1970s Viennese housing court at 1:1 scale.
@@ -7,24 +8,6 @@ import { STOREY_H } from './UrbanKit';
 const F1 = STOREY_H; // first floor
 const F2 = STOREY_H * 2;
 const ROOF = STOREY_H * 4;
-
-type Material = MapBlockDef['material'];
-
-function span(
-  minX: number, maxX: number, y0: number, y1: number, minZ: number, maxZ: number,
-  material: Material, extra: Partial<MapBlockDef> = {}
-): MapBlockDef {
-  return {
-    x: (minX + maxX) / 2, y: (y0 + y1) / 2, z: (minZ + maxZ) / 2,
-    w: maxX - minX, h: y1 - y0, d: maxZ - minZ, material, vaultable: false, ...extra,
-  };
-}
-
-const flat = (minX: number, maxX: number, top: number, minZ: number, maxZ: number, material: Material): MapBlockDef =>
-  span(minX, maxX, 0, top, minZ, maxZ, material, { collidable: false, minimap: false });
-
-const border = (minX: number, maxX: number, minZ: number, maxZ: number): MapBlockDef =>
-  span(minX, maxX, 0, 16, minZ, maxZ, 'concrete', { visible: false, minimap: false });
 
 const hedge = (minX: number, maxX: number, minZ: number, maxZ: number, h = 1.25): MapBlockDef =>
   span(minX, maxX, 0, h, minZ, maxZ, 'hedge', { vaultable: true });
@@ -47,18 +30,38 @@ function wallZ(x: number, y0: number, y1: number, from: number, to: number, open
 
 export const MAP_GEMEINDEBAU: MapDefinition = {
   id: 'gemeindebau',
-  name: 'Gemeindebau',
-  subtitle: 'Wiener Wohnhof · Sackgasse, Baugerüst, Kellergang & Rohbau',
-  accentTag: 'WIEN / 1:1',
+  backdrop: 'court',
   credit: 'Grundriss © OpenStreetMap-Mitwirkende',
-  environment: 'vienna',
-  zombiePathing: true,
-  bounds: { minX: -31, maxX: 37, minZ: -27, maxZ: 36 },
+  bounds: { minX: -31, maxX: 37, minZ: -33, maxZ: 36 },
   killPlaneY: -12,
   previewCamera: { radius: 40, height: 25, lookY: 2 },
   blocks: [
     // Ground: one collision slab, everything above it is a thin decal
-    span(-100, 110, -1, 0, -100, 100, 'grass', { minimap: false }),
+    span(-100, 110, -1, 0, -22.5, 100, 'grass', { minimap: false }),
+    span(-100, 110, -1, 0, -100, -33, 'grass', { minimap: false }),
+    span(-100, -12, -1, 0, -33, -22.5, 'grass', { minimap: false }),
+    span(10, 110, -1, 0, -33, -22.5, 'grass', { minimap: false }),
+    span(-12, -6, -1, 0, -33, -26.5, 'concrete', { minimap: false }),
+    span(4, 10, -1, 0, -33, -26.5, 'concrete', { minimap: false }),
+    span(-12, -6, -1, 0, -25, -22.5, 'concrete', { minimap: false }),
+    span(4, 10, -1, 0, -25, -22.5, 'concrete', { minimap: false }),
+    // Cellar below the north wing, one ramp at each end
+    span(-6, 4, -0.3, 0, -33, -22.5, 'concrete', { minimap: false }),
+    span(-12.4, 10.4, -3.2, -2.9, -33.4, -22.1, 'concrete', { minimap: false }),
+    span(-6, 4, -2.9, -0.3, -33.4, -33, 'raw_block', { minimap: false }),
+    span(-6, 4, -2.9, -0.3, -22.5, -22.1, 'raw_block', { minimap: false }),
+    span(-6.3, -6, -2.9, -0.3, -33, -26.5, 'raw_block', { minimap: false }),
+    span(-6.3, -6, -2.9, -0.3, -25, -22.5, 'raw_block', { minimap: false }),
+    span(4, 4.3, -2.9, -0.3, -33, -26.5, 'raw_block', { minimap: false }),
+    span(4, 4.3, -2.9, -0.3, -25, -22.5, 'raw_block', { minimap: false }),
+    span(-12, -6.3, -2.9, -1, -26.7, -26.5, 'raw_block', { minimap: false }),
+    span(-12, -6.3, -2.9, -1, -25, -24.8, 'raw_block', { minimap: false }),
+    span(4.3, 10, -2.9, -1, -26.7, -26.5, 'raw_block', { minimap: false }),
+    span(4.3, 10, -2.9, -1, -25, -24.8, 'raw_block', { minimap: false }),
+    // Storage compartments of slats
+    span(-3.4, -3.26, -2.9, -0.7, -33, -29.4, 'wood', { breakable: 'panel', minimap: false }),
+    span(-0.4, -0.26, -2.9, -0.7, -33, -29.4, 'wood', { breakable: 'panel', minimap: false }),
+    span(-3.3, -0.9, -2.9, -0.7, -29.4, -29.26, 'wood', { breakable: 'panel', minimap: false }),
     flat(-27, 105, 0.02, -17, -4, 'asphalt'),
     flat(-27, -9, 0.021, -4, 6, 'asphalt'),
     // Kerbs and footpaths
@@ -67,7 +70,10 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     flat(-31, -27, 0.03, -22, 36, 'paving'),
     flat(-15.2, -12.8, 0.03, -22, -18.2, 'paving'),
     flat(3.8, 6.2, 0.03, -22, -18.2, 'paving'),
-    flat(-20, 13.4, 0.03, -26.5, -22, 'paving'),
+    flat(-20, 13.4, 0.03, -25, -22, 'paving'),
+    flat(-20, -12, 0.03, -26.5, -25, 'paving'),
+    flat(-6, 4, 0.03, -26.5, -25, 'paving'),
+    flat(10, 13.4, 0.03, -26.5, -25, 'paving'),
     flat(-27, 3.6, 0.028, 11.6, 14, 'paving'),
     flat(-8.6, -6.4, 0.026, -2.6, 11.6, 'paving'),
     flat(-1.2, 1.2, 0.026, 14, 34, 'paving'),
@@ -89,7 +95,7 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     span(-12.7, 3.7, 0, F1 - 0.3, -22.4, -22, 'plaster_beige'),
     span(6.3, 13.4, 0, F1 - 0.3, -22.4, -22, 'plaster_beige'),
     // Corridor cover: storage cage and bike racks
-    span(-6.4, -4.4, 0, 1.1, -26.5, -25, 'wood', { vaultable: true }),
+    span(-9.4, -7.4, 0, 1.1, -23.8, -22.4, 'wood', { vaultable: true }),
     span(9, 10.2, 0, 2.6, -24.4, -22.4, 'raw_block'),
 
     // South wing, ground floor split by a passage
@@ -115,13 +121,27 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     // Landing on the east side of the south wing
     span(15.5, 18.3, F1 - 0.12, F1, 18.5, 25, 'wood', { minimap: false }),
 
+    // Roof of the south wing: low parapet, chimneys for cover
+    span(3.6, 15.5, ROOF + 0.4, ROOF + 1.3, 9.3, 9.6, 'plaster_white', { vaultable: true, minimap: false }),
+    span(3.6, 15.5, ROOF + 0.4, ROOF + 1.3, 31.1, 31.4, 'plaster_white', { vaultable: true, minimap: false }),
+    span(3.6, 3.9, ROOF + 0.4, ROOF + 1.3, 9.6, 31.1, 'plaster_white', { vaultable: true, minimap: false }),
+    span(15.2, 15.5, ROOF + 0.4, ROOF + 1.3, 9.6, 26, 'plaster_white', { vaultable: true, minimap: false }),
+    span(8.4, 10.6, ROOF + 0.4, ROOF + 2.4, 13, 14.2, 'brick', { minimap: false }),
+    span(8.4, 10.6, ROOF + 0.4, ROOF + 2.4, 22, 23.2, 'brick', { minimap: false }),
+    // Drywall and glazing of the building site
+    span(8.8, 11, F1, F2 + 0.1, 16.38, 16.52, 'wood', { breakable: 'panel', minimap: false }),
+    span(8.4, 11, F1, F2 + 0.1, 25.28, 25.42, 'wood', { breakable: 'panel', minimap: false }),
+    span(3.7, 3.82, F1 + 0.8, F2 + 0.1, 11, 14, 'glass', { breakable: 'glass', minimap: false }),
+    span(3.7, 3.82, F1 + 0.8, F2 + 0.1, 17.5, 20.5, 'glass', { breakable: 'glass', minimap: false }),
+    span(7, 12, F1 + 0.8, F2 + 0.1, 9.4, 9.52, 'glass', { breakable: 'glass', minimap: false }),
+
     // Hedges
     hedge(-26, -16.2, -20.4, -19), hedge(-11.8, 2.8, -20.4, -19), hedge(7.2, 13.4, -20.4, -19),
     hedge(-26, -10, 14.6, 15.8), hedge(-7.2, -2.2, 14.6, 15.8),
     hedge(-5.6, 2.6, -1.6, -0.4), hedge(28.6, 34, 14, 15.2), hedge(22.8, 27.4, 24.6, 25.8),
     // Boundary hedge and fences, with tall invisible colliders so nobody bunnyhops out of the court
     hedge(13.4, 37, -27.6, -26.4, 2), hedge(-31, 37, 36, 37.2, 2),
-    border(13.4, 38, -28, -27), border(-31, 38, 36, 37), border(37, 38, -28, 37),
+    border(13.4, 38, -28, -27), border(-31, 13.4, -34.4, -33.4, -3), border(-31, 38, 36, 37), border(37, 38, -28, 37),
 
     // Backdrop at the surveyed positions: rear wing, far wing, next south wing, car deck
     backdrop(5, 17, -62, -36), backdrop(21, 60, -80, -69),
@@ -130,6 +150,8 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     flat(43, 74, 3.42, -2, 50, 'asphalt'),
   ],
   ramps: [
+    { minX: -12, maxX: -6, minZ: -26.5, maxZ: -25, yStart: 0, yEnd: -2.9, axis: 'x', material: 'concrete' },
+    { minX: 4, maxX: 10, minZ: -26.5, maxZ: -25, yStart: -2.9, yEnd: 0, axis: 'x', material: 'concrete' },
     { minX: -31, maxX: -28.5, minZ: 10, maxZ: 16.5, yStart: F1, yEnd: 0, axis: 'z', material: 'wood' },
     { minX: -31, maxX: -28.5, minZ: -12, maxZ: -6, yStart: F2, yEnd: F1, axis: 'z', material: 'wood' },
     { minX: 15.7, maxX: 18.3, minZ: 12, maxZ: 18.5, yStart: 0, yEnd: F1, axis: 'z', material: 'wood' },
@@ -196,7 +218,32 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     { kind: 'swing', x: -7, z: 23 },
     { kind: 'hvac_cluster', x: 31.6, y: 0, z: 25 },
     { kind: 'site_fence', x: 37, z: 4.5, axis: 'z', length: 63 },
+    { kind: 'light_strip', x: -1, y: -0.42, z: -27.4, axis: 'x', length: 5 },
+    { kind: 'crates', x: 2.6, y: -2.9, z: -30.6, cols: 2, rows: 2, axis: 'z' },
+    { kind: 'crates', x: 21, y: 0, z: 14.4, cols: 3, rows: 2, axis: 'x' },
     { kind: 'site_fence', x: -18.6, z: 6.6, axis: 'x', length: 7 },
+  ],
+  // Dusk brings the rain
+  weather: { dusk: 'rain' },
+  sun: [20, 52, 38],
+  movers: [
+    // Builders' hoist up to the roof of the south wing
+    { kind: 'lift', x: 17.1, y: -0.2, z: 27.6, w: 2.8, h: 0.24, d: 2.8, tx: 17.1, ty: ROOF + 0.18, tz: 27.6, travel: 9, rest: 5 },
+  ],
+  zones: [
+    { x: -17, y: 0, z: -8, r: 3.8 },
+    { x: 9.6, y: 0, z: 20.5, r: 3.6 },
+    { x: 26.5, y: 0, z: 8, r: 3.8 },
+  ],
+  gates: [
+    { id: 'shell', x: 15.33, y: F1, z: 22, w: 0.34, h: 2.9, d: 4, cost: 1250 },
+    { id: 'cellar_west', x: -6, y: -2.9, z: -25.75, w: 0.3, h: 2.6, d: 1.5, cost: 750 },
+    { id: 'cellar_east', x: 4, y: -2.9, z: -25.75, w: 0.3, h: 2.6, d: 1.5, cost: 750 },
+  ],
+  barricades: [
+    { x: -14, y: 0, z: -22.2, axis: 'x', w: 2.6 },
+    { x: 5, y: 0, z: -22.2, axis: 'x', w: 2.6 },
+    { x: 3.7, y: 0, z: 20.5, axis: 'z', w: 4 },
   ],
   jumpPads: [
     // Playground trampoline, throws you at the gutted first floor
@@ -216,47 +263,14 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     { x: 7, y: F1 + 0.1, z: 28.5, yaw: 0, team: 1 },
     { x: 24, y: 0.1, z: 32, yaw: 0, team: 1 },
   ],
-  navNodes: [
-    { id: 0, x: 32, y: 0, z: -10, neighbors: [1, 23] },
-    { id: 1, x: 20, y: 0, z: -10, neighbors: [0, 2, 10, 23] },
-    { id: 2, x: 6, y: 0, z: -11, neighbors: [1, 3, 8, 30] },
-    { id: 3, x: -6, y: 0, z: -11, neighbors: [2, 4, 5, 18] },
-    { id: 4, x: -18.5, y: 0, z: -10, neighbors: [3, 5, 11] },
-    { id: 5, x: -14, y: 0, z: -19, neighbors: [3, 4, 6] },
-    { id: 6, x: -14, y: 0, z: -24.2, neighbors: [5, 7] },
-    { id: 7, x: 5, y: 0, z: -24.4, neighbors: [6, 8, 9] },
-    { id: 8, x: 5, y: 0, z: -19, neighbors: [7, 2] },
-    { id: 9, x: 16, y: 0, z: -25.4, neighbors: [7, 10] },
-    { id: 10, x: 18.8, y: 0, z: -20, neighbors: [9, 1] },
-    { id: 11, x: -24, y: 0, z: 3.5, neighbors: [4, 16] },
-    { id: 12, x: -29.7, y: 0, z: 18.6, neighbors: [16, 13] },
-    { id: 13, x: -29.7, y: F1, z: 8.5, neighbors: [12, 14] },
-    { id: 14, x: -29.7, y: F1, z: -5, neighbors: [13, 15] },
-    { id: 15, x: -29.7, y: F2, z: -15, neighbors: [14], isSniperSpot: true },
-    { id: 16, x: -26.6, y: 0, z: 12.8, neighbors: [11, 12, 17, 20] },
-    { id: 17, x: -8.4, y: 0, z: 12.8, neighbors: [16, 18, 21, 19] },
-    { id: 18, x: -7.5, y: 0, z: 1, neighbors: [3, 17] },
-    { id: 19, x: -1.6, y: 0, z: 33.2, neighbors: [17, 20, 21, 24] },
-    { id: 20, x: -24.5, y: 0, z: 31.5, neighbors: [16, 19] },
-    { id: 21, x: 0, y: 0, z: 20.5, neighbors: [17, 19, 22] },
-    { id: 22, x: 20.5, y: 0, z: 20.5, neighbors: [21, 23, 24, 25] },
-    { id: 23, x: 26.8, y: 0, z: 5, neighbors: [0, 1, 22, 25] },
-    { id: 24, x: 22, y: 0, z: 33.2, neighbors: [22, 19] },
-    { id: 25, x: 17, y: 0, z: 9.6, neighbors: [22, 23, 26, 30] },
-    { id: 26, x: 17, y: F1, z: 21.5, neighbors: [25, 27] },
-    { id: 27, x: 11.5, y: F1, z: 21.8, neighbors: [26, 28, 29] },
-    { id: 28, x: 9.8, y: F1, z: 12, neighbors: [27], isSniperSpot: true },
-    { id: 29, x: 5.6, y: F1, z: 28, neighbors: [27], isSniperSpot: true },
-    { id: 30, x: 8, y: 0, z: 1, neighbors: [2, 25] },
-  ],
   zombieStations: [
-    { kind: 'pack_a_punch', x: 9, y: F1, z: 30.2, yaw: Math.PI },
-    { kind: 'ammo_crate', x: -1, y: 0, z: -25.9, yaw: 0 },
-    { kind: 'armory', x: -30.3, y: 0, z: -9, yaw: Math.PI * 0.5 },
-    { kind: 'perk_jugger', x: -30.3, y: 0, z: 24, yaw: Math.PI * 0.5 },
-    { kind: 'perk_speed', x: 36, y: 0, z: 30, yaw: -Math.PI * 0.5 },
-    { kind: 'perk_doubletap', x: 9.5, y: 0, z: 8.7, yaw: Math.PI },
-    { kind: 'perk_staminup', x: 36, y: 0, z: -20, yaw: -Math.PI * 0.5 },
+    { kind: 'overclock', x: 9, y: F1, z: 30.2, yaw: Math.PI },
+    { kind: 'ammo', x: -1, y: 0, z: -25.9, yaw: 0 },
+    { kind: 'arsenal', x: -30.3, y: 0, z: -9, yaw: Math.PI * 0.5 },
+    { kind: 'perk_plates', x: -30.3, y: 0, z: 24, yaw: Math.PI * 0.5 },
+    { kind: 'perk_hands', x: 36, y: 0, z: 30, yaw: -Math.PI * 0.5 },
+    { kind: 'perk_tempo', x: 9.5, y: 0, z: 8.7, yaw: Math.PI },
+    { kind: 'perk_run', x: 36, y: 0, z: -20, yaw: -Math.PI * 0.5 },
   ],
   parcoursRings: [
     { x: 22, y: 1.5, z: -10 },

@@ -1,17 +1,24 @@
-import type { MapId, PlayableMapId } from '../core/EventBus';
-import { MAP_ACADEMY } from './mapAcademy';
-import { MAP_CARGO_DOCKS } from './mapCargoDocks';
-import { MAP_GEMEINDEBAU } from './mapGemeindebau';
-import { MAP_HIGHRISE } from './mapHighrise';
-import { MAP_SHOOT_HOUSE } from './mapShootHouse';
+import type { MapId, PlayableMapId } from '../core/types';
 import type { MapDefinition } from './MapTypes';
+import { MAP_ACADEMY } from './mapAcademy';
+import { MAP_GEMEINDEBAU } from './mapGemeindebau';
+import { MAP_METRO } from './mapMetro';
+import { MAP_PIER } from './mapPier';
+import { MAP_SKYDECK } from './mapSkydeck';
+import { MAP_SUMMIT } from './mapSummit';
+import { MAP_YARD } from './mapYard';
 
-export const MAP_ORDER: PlayableMapId[] = ['shoot_house', 'highrise', 'cargo_docks', 'gemeindebau'];
-
-export const MAP_DEFS: Record<MapId, MapDefinition> = {
-  shoot_house: MAP_SHOOT_HOUSE,
-  highrise: MAP_HIGHRISE,
-  cargo_docks: MAP_CARGO_DOCKS,
-  gemeindebau: MAP_GEMEINDEBAU,
-  academy: MAP_ACADEMY,
+export const MAPS: Record<Exclude<MapId, 'custom'>, MapDefinition> = {
+  yard: MAP_YARD, skydeck: MAP_SKYDECK, pier: MAP_PIER, gemeindebau: MAP_GEMEINDEBAU, metro: MAP_METRO, summit: MAP_SUMMIT, academy: MAP_ACADEMY,
 };
+export const PLAYABLE: readonly PlayableMapId[] = ['gemeindebau', 'metro', 'summit', 'yard', 'skydeck', 'pier'];
+
+let custom: MapDefinition | null = null;
+/** Registers the map from the editor. */
+export function setCustomMap(def: MapDefinition | null): void {
+  custom = def;
+}
+export function getMap(id: MapId): MapDefinition {
+  if (id === 'custom') return custom ?? MAP_YARD;
+  return MAPS[id];
+}

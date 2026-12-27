@@ -1,18 +1,30 @@
 import type { MapDefinition } from './MapTypes';
 
 // Highrise 2.0: Skyscraper Penthouse Deck with Helipad, Walkable Tunnel, Tower Crane & Glass Offices
-export const MAP_HIGHRISE: MapDefinition = {
-  id: 'highrise',
-  name: 'Highrise',
-  subtitle: 'Wolkenkratzer-Penthouse · Helipad, Tunnel & Turmkran',
-  accentTag: 'VERTIKAL / ROOFTOP',
+export const MAP_SKYDECK: MapDefinition = {
+  id: 'skydeck',
+  backdrop: 'city',
   bounds: { minX: -30, maxX: 30, minZ: -23, maxZ: 23 },
   killPlaneY: -10,
   previewCamera: { radius: 37, height: 20, lookY: 3.5 },
   blocks: [
     // East & West Skyscraper Decks (with central sunken tunnel cutout)
-    { x: -19, y: -0.5, z: 0, w: 22, h: 1, d: 46, material: 'floor_tile', minimap: false },
-    { x: 19, y: -0.5, z: 0, w: 22, h: 1, d: 46, material: 'floor_tile', minimap: false },
+    { x: -22.75, y: -0.5, z: 0, w: 14.5, h: 1, d: 46, material: 'floor_tile', minimap: false },
+    { x: -11.75, y: -0.5, z: -13.25, w: 7.5, h: 1, d: 19.5, material: 'floor_tile', minimap: false },
+    { x: -11.75, y: -1.95, z: -3.65, w: 7.5, h: 1.9, d: 0.3, material: 'concrete', minimap: false },
+    { x: -8.1, y: -1.95, z: -4.8, w: 0.3, h: 1.9, d: 2.4, material: 'concrete', minimap: false },
+    { x: -11.75, y: -0.5, z: 13.25, w: 7.5, h: 1, d: 19.5, material: 'floor_tile', minimap: false },
+    { x: -11.75, y: -1.95, z: 3.65, w: 7.5, h: 1.9, d: 0.3, material: 'concrete', minimap: false },
+    { x: -8.1, y: -1.95, z: 4.8, w: 0.3, h: 1.9, d: 2.4, material: 'concrete', minimap: false },
+    { x: 22.75, y: -0.5, z: 0, w: 14.5, h: 1, d: 46, material: 'floor_tile', minimap: false },
+    { x: 11.75, y: -0.5, z: -13.25, w: 7.5, h: 1, d: 19.5, material: 'floor_tile', minimap: false },
+    { x: 11.75, y: -1.95, z: -3.65, w: 7.5, h: 1.9, d: 0.3, material: 'concrete', minimap: false },
+    { x: 8.1, y: -1.95, z: -4.8, w: 0.3, h: 1.9, d: 2.4, material: 'concrete', minimap: false },
+    { x: 11.75, y: -0.5, z: 13.25, w: 7.5, h: 1, d: 19.5, material: 'floor_tile', minimap: false },
+    { x: 11.75, y: -1.95, z: 3.65, w: 7.5, h: 1.9, d: 0.3, material: 'concrete', minimap: false },
+    { x: 8.1, y: -1.95, z: 4.8, w: 0.3, h: 1.9, d: 2.4, material: 'concrete', minimap: false },
+    { x: 0, y: -1.95, z: -6.1, w: 16.5, h: 1.9, d: 0.3, material: 'concrete', minimap: false },
+    { x: 0, y: -1.95, z: 6.1, w: 16.5, h: 1.9, d: 0.3, material: 'concrete', minimap: false },
     { x: 0, y: -0.5, z: -14.5, w: 16, h: 1, d: 17, material: 'floor_tile', minimap: false },
     { x: 0, y: -0.5, z: 14.5, w: 16, h: 1, d: 17, material: 'floor_tile', minimap: false },
 
@@ -37,7 +49,7 @@ export const MAP_HIGHRISE: MapDefinition = {
     { x: -24.5, y: 7.1, z: 0, w: 10.2, h: 0.4, d: 25, material: 'charcoal', vaultable: false },
     { x: -20.2, y: 1.8, z: -9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
     { x: -20.2, y: 1.8, z: 9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
-    { x: -20.1, y: 4.4, z: 0, w: 0.3, h: 1.1, d: 18, material: 'glass', vaultable: true },
+    { x: -20.1, y: 4.4, z: 0, w: 0.3, h: 1.1, d: 18, material: 'glass', breakable: 'glass' },
 
     // East Penthouse Office Facade (symmetric mirror)
     { x: 29.8, y: 3.6, z: 0, w: 0.8, h: 7.2, d: 46, material: 'arch_white', vaultable: false },
@@ -45,7 +57,7 @@ export const MAP_HIGHRISE: MapDefinition = {
     { x: 24.5, y: 7.1, z: 0, w: 10.2, h: 0.4, d: 25, material: 'charcoal', vaultable: false },
     { x: 20.2, y: 1.8, z: -9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
     { x: 20.2, y: 1.8, z: 9.5, w: 1.1, h: 3.6, d: 2.0, material: 'charcoal', vaultable: false },
-    { x: 20.1, y: 4.4, z: 0, w: 0.3, h: 1.1, d: 18, material: 'glass', vaultable: true },
+    { x: 20.1, y: 4.4, z: 0, w: 0.3, h: 1.1, d: 18, material: 'glass', breakable: 'glass' },
 
     // South High Tower-Crane Mast + Suspended Steel Boom Catwalk
     { x: 0, y: 6.5, z: 21.5, w: 2.2, h: 13.0, d: 2.2, material: 'signal_glut', vaultable: false },
@@ -75,6 +87,11 @@ export const MAP_HIGHRISE: MapDefinition = {
     { kind: 'jersey_barrier', x: 16.5, y: 0, z: -5.8, axis: 'z', length: 3.4 },
     { kind: 'slide_gate', x: 0, y: -2.9, z: 0, axis: 'z', width: 5.0 },
 
+    { kind: 'crates', x: -9.5, y: 0, z: -18.6, cols: 3, rows: 2, axis: 'x' },
+    { kind: 'crates', x: 9.5, y: 0, z: 20.2, cols: 3, rows: 2, axis: 'x' },
+    { kind: 'crates', x: -24.6, y: 0, z: 6.4, cols: 2, rows: 1, axis: 'z' },
+    { kind: 'crates', x: 24.6, y: 0, z: -6.4, cols: 2, rows: 1, axis: 'z' },
+
     // Office Entrance Glass Canopies
     { kind: 'glass_canopy', x: -17.5, y: 0, z: 0, w: 4.8, d: 10.0, height: 3.6 },
     { kind: 'glass_canopy', x: 17.5, y: 0, z: 0, w: 4.8, d: 10.0, height: 3.6 },
@@ -82,8 +99,30 @@ export const MAP_HIGHRISE: MapDefinition = {
     // Floodlight Masts & VELOCITY Rooftop Banners
     { kind: 'floodlight_tower', x: -27.5, y: 0, z: -21.2, yaw: Math.PI * 0.25, height: 11 },
     { kind: 'floodlight_tower', x: 27.5, y: 0, z: -21.2, yaw: -Math.PI * 0.25, height: 11 },
-    { kind: 'arena_banner', x: -28.8, y: 5.2, z: -15, yaw: Math.PI * 0.5, label: 'WEST HQ', subLabel: 'PENTHOUSE' },
-    { kind: 'arena_banner', x: 28.8, y: 5.2, z: -15, yaw: -Math.PI * 0.5, label: 'EAST HQ', subLabel: 'PENTHOUSE' },
+    { kind: 'arena_banner', x: -28.8, y: 5.2, z: -15, yaw: Math.PI * 0.5, label: 'WEST', subLabel: 'PENTHOUSE' },
+    { kind: 'arena_banner', x: 28.8, y: 5.2, z: -15, yaw: -Math.PI * 0.5, label: 'OST', subLabel: 'PENTHOUSE' },
+  ],
+  graphics: [
+    { x: 0, y: 0.03, z: 20.2, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8 },
+    { x: -29.38, y: 5.6, z: 16.5, yaw: Math.PI / 2, text: 'WEST', w: 6, h: 2 , color: '#14202b' },
+    { x: 29.38, y: 5.6, z: 16.5, yaw: -Math.PI / 2, text: 'OST', w: 6, h: 2, color: '#14202b' },
+  ],
+  movers: [
+    // Building lift between the two balconies
+    { kind: 'lift', x: -18.2, y: 3.61, z: 10.7, w: 2.8, h: 0.22, d: 2.4, tx: 18.2, ty: 3.61, tz: 10.7, travel: 10, rest: 4 },
+  ],
+  zones: [
+    { x: -23.5, y: 0, z: 0, r: 3.6 },
+    { x: 0, y: 1.8, z: 0, r: 4 },
+    { x: 23.5, y: 0, z: 0, r: 3.6 },
+  ],
+  gates: [
+    { id: 'balcony_west', x: -24.5, y: 3.84, z: -11.9, w: 9.4, h: 3, d: 0.3, cost: 1000 },
+    { id: 'balcony_east', x: 24.5, y: 3.84, z: -11.9, w: 9.4, h: 3, d: 0.3, cost: 1000 },
+  ],
+  barricades: [
+    { x: -9.6, y: -2.9, z: 0, axis: 'z', w: 6.6 },
+    { x: 9.6, y: -2.9, z: 0, axis: 'z', w: 6.6 },
   ],
   jumpPads: [
     { x: 14.5, y: 0, z: 17.5, radius: 1.35, boostY: 12.2, boostX: -3.2, boostZ: 0 },
@@ -103,31 +142,14 @@ export const MAP_HIGHRISE: MapDefinition = {
     { x: 0, y: 5.0, z: 17.5, yaw: Math.PI, team: 1 },
     { x: 18, y: 0.1, z: 14, yaw: Math.PI * 0.6, team: 1 },
   ],
-  navNodes: [
-    { id: 0, x: -23, y: 0, z: 0, neighbors: [1, 2, 3] },
-    { id: 1, x: -17, y: 0, z: -17, neighbors: [0, 4, 5] },
-    { id: 2, x: -17, y: 0, z: 15, neighbors: [0, 6, 7] },
-    { id: 3, x: -12, y: 0, z: 0, neighbors: [0, 8, 4, 6] },
-    { id: 4, x: 0, y: 1.8, z: -7, neighbors: [1, 3, 9, 10] },
-    { id: 5, x: -24, y: 3.85, z: 0, neighbors: [1], isSniperSpot: true },
-    { id: 6, x: 0, y: 1.8, z: 7, neighbors: [2, 3, 9, 11] },
-    { id: 7, x: 0, y: 4.85, z: 17.5, neighbors: [2, 11], isSniperSpot: true },
-    { id: 8, x: 0, y: -2.9, z: 2.5, neighbors: [3, 12] },
-    { id: 9, x: 0, y: 1.8, z: 0, neighbors: [4, 6] },
-    { id: 10, x: 17, y: 0, z: -17, neighbors: [4, 13, 14] },
-    { id: 11, x: 17, y: 0, z: 15, neighbors: [6, 7, 13] },
-    { id: 12, x: 12, y: 0, z: 0, neighbors: [8, 13, 4, 6] },
-    { id: 13, x: 23, y: 0, z: 0, neighbors: [10, 11, 12] },
-    { id: 14, x: 24, y: 3.85, z: 0, neighbors: [10], isSniperSpot: true },
-  ],
   zombieStations: [
-    { kind: 'pack_a_punch', x: 0, y: -2.9, z: -4.2, yaw: 0 },
-    { kind: 'ammo_crate', x: -26.5, y: 0, z: 0, yaw: Math.PI * 0.5 },
-    { kind: 'armory', x: 26.5, y: 0, z: 0, yaw: -Math.PI * 0.5 },
-    { kind: 'perk_jugger', x: -24, y: 3.85, z: 8, yaw: Math.PI * 0.5 },
-    { kind: 'perk_speed', x: 24, y: 3.85, z: 8, yaw: -Math.PI * 0.5 },
-    { kind: 'perk_doubletap', x: -7.5, y: 0, z: -19.5, yaw: 0 },
-    { kind: 'perk_staminup', x: 7.5, y: 0, z: -19.5, yaw: 0 },
+    { kind: 'overclock', x: 0, y: -2.9, z: -4.2, yaw: 0 },
+    { kind: 'ammo', x: -26.5, y: 0, z: 0, yaw: Math.PI * 0.5 },
+    { kind: 'arsenal', x: 26.5, y: 0, z: 0, yaw: -Math.PI * 0.5 },
+    { kind: 'perk_plates', x: -24, y: 3.85, z: 8, yaw: Math.PI * 0.5 },
+    { kind: 'perk_hands', x: 24, y: 3.85, z: 8, yaw: -Math.PI * 0.5 },
+    { kind: 'perk_tempo', x: -7.5, y: 0, z: -19.5, yaw: 0 },
+    { kind: 'perk_run', x: 7.5, y: 0, z: -19.5, yaw: 0 },
   ],
   parcoursRings: [
     { x: -18, y: 1.5, z: -10 },

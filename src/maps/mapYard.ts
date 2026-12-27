@@ -1,18 +1,16 @@
 import type { MapDefinition } from './MapTypes';
 
 // Shoot House 2.0: THE FINALS × MW 3-Lane Alpine Arena (56m x 44m)
-export const MAP_SHOOT_HOUSE: MapDefinition = {
-  id: 'shoot_house',
-  name: 'Shoot House',
-  subtitle: '3-Lane Arena · Walk-Through Container, Büro & Slide-Gate',
-  accentTag: 'CQB / 3-LANE',
+export const MAP_YARD: MapDefinition = {
+  id: 'yard',
+  backdrop: 'city',
   bounds: { minX: -28, maxX: 28, minZ: -22, maxZ: 22 },
   killPlaneY: -12,
   previewCamera: { radius: 33, height: 17, lookY: 3.2 },
   blocks: [
     // Arena Court Slab + Subtle Center Tactical Court Markings
     { x: 0, y: -0.5, z: 0, w: 58, h: 1, d: 46, material: 'floor_tile', minimap: false },
-    { x: 0, y: 0.01, z: 0, w: 0.25, h: 0.02, d: 42, material: 'signal_glut', collidable: false, minimap: false },
+    { x: 0, y: 0.012, z: 0, w: 0.25, h: 0.02, d: 42, material: 'signal_glut', collidable: false, minimap: false },
 
     // Tiered Perimeter Arena Walls (low architectural wall so 360° city skyline towers above!)
     { x: 0, y: 2.3, z: -22.5, w: 58, h: 4.6, d: 1, material: 'arch_white', vaultable: false },
@@ -44,7 +42,13 @@ export const MAP_SHOOT_HOUSE: MapDefinition = {
     { x: 0, y: 4.73, z: -9.85, w: 5.82, h: 0.08, d: 0.52, material: 'signal_glut', collidable: false },
     // Upper Office Roof Canopy + Rear Glass Curtain Wall
     { x: 0, y: 6.7, z: -14.5, w: 16.8, h: 0.35, d: 10.0, material: 'charcoal', vaultable: false },
-    { x: 0, y: 5.2, z: -19.1, w: 15.6, h: 2.8, d: 0.25, material: 'glass', vaultable: false },
+    { x: 0, y: 5.2, z: -19.1, w: 15.6, h: 2.8, d: 0.25, material: 'glass', breakable: 'glass' },
+    // Partitions and shop windows that do not survive long
+    { x: -2.6, y: 5.15, z: -15.6, w: 0.14, h: 2.7, d: 4, material: 'wood', breakable: 'panel' },
+    { x: 3.4, y: 5.15, z: -13.4, w: 4.2, h: 2.7, d: 0.14, material: 'wood', breakable: 'panel' },
+    { x: 0, y: 1.7, z: -10.1, w: 14, h: 3.4, d: 0.12, material: 'glass', breakable: 'glass' },
+    { x: -14, y: 1.6, z: 8.2, w: 6, h: 3.2, d: 0.16, material: 'wood', breakable: 'panel' },
+    { x: 14, y: 1.6, z: 8.2, w: 6, h: 3.2, d: 0.16, material: 'wood', breakable: 'panel' },
 
     // Wall-Kick / Flank Towers in NW & NE Courtyards
     { x: -20.5, y: 2.0, z: -10.5, w: 2.8, h: 4.0, d: 2.8, material: 'arch_white', vaultable: false },
@@ -60,6 +64,11 @@ export const MAP_SHOOT_HOUSE: MapDefinition = {
     { kind: 'iso_container', x: 0, y: 0, z: 14.5, axis: 'x', theme: 'glut', openThrough: true },
     { kind: 'iso_container', x: -12.5, y: 0, z: 14.5, axis: 'x', theme: 'navy', openThrough: false },
     { kind: 'iso_container', x: 12.5, y: 0, z: 14.5, axis: 'x', theme: 'white', openThrough: false },
+
+    { kind: 'crates', x: -11.5, y: 0, z: 4.6, cols: 3, rows: 2, axis: 'x' },
+    { kind: 'crates', x: 11.5, y: 0, z: -4.6, cols: 3, rows: 2, axis: 'x' },
+    { kind: 'crates', x: -22.5, y: 0, z: -15.2, cols: 2, rows: 2, axis: 'z' },
+    { kind: 'crates', x: 22.5, y: 0, z: -15.2, cols: 2, rows: 2, axis: 'z' },
 
     // Mid-lane Jersey Sniper Mounts & Tactical Cover
     { kind: 'jersey_barrier', x: -17.5, y: 0, z: 0, axis: 'z', length: 4.4 },
@@ -81,9 +90,34 @@ export const MAP_SHOOT_HOUSE: MapDefinition = {
     { kind: 'floodlight_tower', x: 26.8, y: 0, z: -20.8, yaw: -Math.PI * 0.25, height: 11.5 },
     { kind: 'floodlight_tower', x: -26.8, y: 0, z: 20.8, yaw: Math.PI * 0.75, height: 11.5 },
     { kind: 'floodlight_tower', x: 26.8, y: 0, z: 20.8, yaw: -Math.PI * 0.75, height: 11.5 },
-    { kind: 'arena_banner', x: -15, y: 6.4, z: -21.8, yaw: 0, label: 'SECTOR A', subLabel: 'SHOOT HOUSE' },
-    { kind: 'arena_banner', x: 15, y: 6.4, z: -21.8, yaw: 0, label: 'SECTOR B', subLabel: 'SHOOT HOUSE' },
-    { kind: 'arena_banner', x: 0, y: 6.4, z: 21.8, yaw: Math.PI, label: 'CENTRAL', subLabel: '3-LANE CQB' },
+    { kind: 'arena_banner', x: -15, y: 6.4, z: -21.8, yaw: 0, label: 'NORD', subLabel: 'BÜRO' },
+    { kind: 'arena_banner', x: 15, y: 6.4, z: -21.8, yaw: 0, label: 'NORD', subLabel: 'BÜRO' },
+    { kind: 'arena_banner', x: 0, y: 6.4, z: 21.8, yaw: Math.PI, label: 'SÜD', subLabel: 'CONTAINER' },
+  ],
+  graphics: [
+    { x: 0, y: 0.03, z: -2.6, yaw: 0, floor: true, text: 'VELOCITY', w: 13, h: 2.6 },
+    { x: -27.95, y: 2.4, z: 12, yaw: Math.PI / 2, text: 'A', w: 3.4, h: 3.8, color: '#ff4b1f' },
+    { x: 27.95, y: 2.4, z: 12, yaw: -Math.PI / 2, text: 'B', w: 3.4, h: 3.8, color: '#2f5bff' },
+    { x: -14, y: 2.5, z: 21.95, yaw: Math.PI, text: 'WERKHOF', w: 12, h: 2.6, color: '#14202b' },
+    { x: 14, y: 2.5, z: 21.95, yaw: Math.PI, text: 'WERKHOF', w: 12, h: 2.6, color: '#14202b' },
+    { x: -7.98, y: 2.2, z: -11.4, yaw: -Math.PI / 2, text: 'BÜRO', w: 2.4, h: 0.9, color: '#ff4b1f' },
+  ],
+  movers: [
+    // Crane load that crosses the south lane, a slow way over the containers
+    { kind: 'load', x: -14, y: 3.12, z: 19, w: 4.4, h: 1.1, d: 2.4, tx: 14, ty: 3.12, tz: 19, travel: 11, rest: 4 },
+  ],
+  zones: [
+    { x: -18.5, y: 0, z: -4, r: 3.6 },
+    { x: 0, y: 0, z: 0, r: 4 },
+    { x: 18.5, y: 0, z: 4, r: 3.6 },
+  ],
+  gates: [
+    { id: 'office_west', x: -8.1, y: 3.8, z: -14.5, w: 0.3, h: 2.7, d: 9.6, cost: 1000 },
+    { id: 'office_east', x: 8.1, y: 3.8, z: -14.5, w: 0.3, h: 2.7, d: 9.6, cost: 1000 },
+  ],
+  barricades: [
+    { x: -6.2, y: 0, z: 8.2, axis: 'x', w: 3.8 },
+    { x: 6.2, y: 0, z: 8.2, axis: 'x', w: 3.8 },
   ],
   jumpPads: [
     { x: -18.5, y: 0, z: 14.5, radius: 1.35, boostY: 11.2, boostX: 3.4, boostZ: 0 },
@@ -103,31 +137,14 @@ export const MAP_SHOOT_HOUSE: MapDefinition = {
     { x: 19, y: 0.1, z: 19, yaw: Math.PI * 0.7, team: 1 },
     { x: -2, y: 0.1, z: 19.2, yaw: Math.PI, team: 1 },
   ],
-  navNodes: [
-    { id: 0, x: -23, y: 0, z: 0, neighbors: [1, 2, 3] },
-    { id: 1, x: -12, y: 0, z: 0, neighbors: [0, 4, 5, 6] },
-    { id: 2, x: -18, y: 0, z: -14, neighbors: [0, 7] },
-    { id: 3, x: -18, y: 0, z: 19, neighbors: [0, 8] },
-    { id: 4, x: 0, y: 0, z: 0, neighbors: [1, 9, 5, 6] },
-    { id: 5, x: 0, y: 0, z: -6.5, neighbors: [1, 4, 9, 7, 10] },
-    { id: 6, x: 0, y: 0, z: 14.5, neighbors: [1, 4, 9, 8, 11] },
-    { id: 7, x: -4, y: 3.8, z: -14, neighbors: [2, 10, 5], isSniperSpot: true },
-    { id: 8, x: -6, y: 0, z: 19, neighbors: [3, 6, 11] },
-    { id: 9, x: 12, y: 0, z: 0, neighbors: [4, 5, 6, 12] },
-    { id: 10, x: 4, y: 3.8, z: -14, neighbors: [7, 13, 5], isSniperSpot: true },
-    { id: 11, x: 6, y: 0, z: 19, neighbors: [8, 6, 14] },
-    { id: 12, x: 23, y: 0, z: 0, neighbors: [9, 13, 14] },
-    { id: 13, x: 18, y: 0, z: -14, neighbors: [10, 12] },
-    { id: 14, x: 18, y: 0, z: 19, neighbors: [11, 12] },
-  ],
   zombieStations: [
-    { kind: 'pack_a_punch', x: 0, y: 3.8, z: -17.2, yaw: 0 },
-    { kind: 'ammo_crate', x: -24, y: 0, z: -17.5, yaw: Math.PI * 0.25 },
-    { kind: 'armory', x: 24, y: 0, z: -17.5, yaw: -Math.PI * 0.25 },
-    { kind: 'perk_jugger', x: -25.5, y: 0, z: 17, yaw: Math.PI * 0.5 },
-    { kind: 'perk_speed', x: 25.5, y: 0, z: 17, yaw: -Math.PI * 0.5 },
-    { kind: 'perk_doubletap', x: -11.5, y: 0, z: -6.5, yaw: 0 },
-    { kind: 'perk_staminup', x: 11.5, y: 0, z: -6.5, yaw: 0 },
+    { kind: 'overclock', x: 0, y: 3.8, z: -17.2, yaw: 0 },
+    { kind: 'ammo', x: -24, y: 0, z: -17.5, yaw: Math.PI * 0.25 },
+    { kind: 'arsenal', x: 24, y: 0, z: -17.5, yaw: -Math.PI * 0.25 },
+    { kind: 'perk_plates', x: -25.5, y: 0, z: 17, yaw: Math.PI * 0.5 },
+    { kind: 'perk_hands', x: 25.5, y: 0, z: 17, yaw: -Math.PI * 0.5 },
+    { kind: 'perk_tempo', x: -11.5, y: 0, z: -6.5, yaw: 0 },
+    { kind: 'perk_run', x: 11.5, y: 0, z: -6.5, yaw: 0 },
   ],
   parcoursRings: [
     { x: -18, y: 1.5, z: 0 },
