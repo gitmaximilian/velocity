@@ -1,0 +1,529 @@
+import type { StreakId, Surface } from '../core/types';
+import type { Recipe } from './Bank';
+import { HOLLOW, type Sketch } from './Sketch';
+
+type Recipes = Record<string, Recipe>;
+
+// ---- signals ----------------------------------------------------------------
+// One instrument for the whole interface: a struck bar, in the key of the music (F minor)
+
+const F3 = 174.6;
+const C4 = 261.6;
+const F4 = 349.2;
+const Gb4 = 370;
+const Ab4 = 415.3;
+const C5 = 523.3;
+const Eb5 = 622.3;
+const F5 = 698.5;
+const Ab5 = 830.6;
+const C6 = 1046.5;
+const Eb6 = 1244.5;
+const F6 = 1396.9;
+
+const bar = (s: Sketch, at: number, hz: number, dur: number, g = 0.5): Sketch =>
+  s
+    .tone(at, dur, hz, hz, g, 0.003)
+    .tone(at, dur * 0.55, hz * 2, hz * 2, g * 0.3, 0.002)
+    .tone(at, dur * 0.25, hz * 3.01, hz * 3.01, g * 0.14, 0.001)
+    .noise(at, 0.012, 2600, 2000, g * 0.16, { q: 1.5 });
+const bars = (s: Sketch, at: number, hz: readonly number[], gap: number, dur: number, g = 0.45): Sketch => {
+  hz.forEach((f, i) => bar(s, at + i * gap, f, i === hz.length - 1 ? dur * 1.3 : dur, g));
+  return s;
+};
+/** Low, dark warning. Same bar, an octave down and with a rough edge. */
+const warn = (s: Sketch, at: number, hz: number, dur: number, g = 0.6): Sketch =>
+  s
+    .tone(at, dur, hz, hz, g, 0.006)
+    .tone(at, dur, hz * 1.012, hz * 1.012, g * 0.7, 0.006)
+    .tone(at, dur * 0.7, hz * 2, hz * 2, g * 0.35, 0.004)
+    .tone(at, dur * 0.5, hz * 3, hz * 3, g * 0.22, 0.004);
+const sweep = (s: Sketch, at: number, dur: number, f0: number, f1: number, g: number): Sketch =>
+  s.noise(at, dur, f0, f1, g, { q: 0.9, attack: dur * 0.6 });
+
+const signal = (sec: number, loud: number, paint: (s: Sketch) => unknown): Recipe => ({
+  sec,
+  paint: (s) => {
+    paint(s);
+    s.loud(loud);
+  },
+});
+
+const signals: Recipes = {
+  // Feedback for hits: dry tick, bright bar, punch with an interval, dull plate
+  'hit.body': signal(0.07, -17, (s) => s.noise(0, 0.022, 1900, 1500, 0.8, { q: 1.6, attack: 0.0003 }).tone(0, 0.04, 420, 240, 0.5)),
+  'hit.head': signal(0.2, -15.5, (s) =>
+    s.noise(0, 0.02, 2700, 2200, 0.7, { q: 1.6, attack: 0.0003 }).tone(0, 0.05, 520, 300, 0.45).strike(0.004, F6, 0.16, 0.42, [1, 1.5])
+  ),
+  'hit.kill': signal(0.46, -13.5, (s) =>
+    bars(s.tone(0, 0.15, 210, 62, 0.9).noise(0, 0.03, 1700, 1100, 0.7, { q: 1.2 }), 0.035, [F5, C6], 0.065, 0.26, 0.4)
+  ),
+  'hit.armor': signal(0.16, -17, (s) =>
+    s.noise(0, 0.02, 1200, 900, 0.7, { q: 1.2, attack: 0.0003 }).strike(0, 760, 0.12, 0.4).tone(0, 0.05, 240, 130, 0.5)
+  ),
+
+  'ui.hover': signal(0.03, -34, (s) => s.noise(0, 0.018, 2400, 2100, 0.5, { q: 3 })),
+  'ui.click': signal(0.1, -23, (s) => s.noise(0, 0.014, 1900, 1500, 0.5, { q: 1.6 }).tone(0, 0.07, F4, F4 * 0.94, 0.5)),
+  'ui.back': signal(0.13, -24, (s) => s.tone(0, 0.1, C4, F3, 0.6).noise(0, 0.012, 1300, 900, 0.3, { q: 1.6 })),
+  'ui.start': signal(1.05, -17, (s) =>
+    bars(sweep(s, 0, 0.42, 320, 3800, 0.4), 0.24, [F4, C5, F5, Ab5], 0.05, 0.5, 0.36).tone(0.24, 0.45, 88, 43.6, 0.7)
+  ),
+  'ui.deny': signal(0.24, -21, (s) => warn(warn(s, 0, F3, 0.09), 0.09, F3 * 0.94, 0.12)),
+  'ui.buy': signal(0.34, -20, (s) => bars(s, 0, [Ab5, C6], 0.06, 0.2)),
+  'ui.tick': signal(0.12, -20, (s) => bar(s, 0, F5, 0.09)),
+  'ui.go': signal(0.8, -15.5, (s) => {
+    for (const f of [F4, C5, F5, C6]) bar(s, 0, f, 0.62, 0.32);
+    s.tone(0, 0.3, 110, 43.6, 0.8);
+    sweep(s, 0, 0.25, 900, 4200, 0.22);
+  }),
+  'ui.win': signal(1.9, -15.5, (s) => {
+    bars(s, 0, [Ab4, C5, Eb5], 0.1, 0.4, 0.36);
+    for (const f of [Ab4, C5, Eb5, Ab5, C6]) bar(s, 0.34, f, 1.35, 0.27);
+    s.tone(0.34, 0.6, 104, 51.9, 0.8);
+  }),
+  'ui.lose': signal(1.6, -17, (s) => {
+    bars(s, 0, [F5, Eb5, 554.4], 0.17, 0.4, 0.36);
+    for (const f of [F3, C4, F4]) bar(s, 0.51, f, 0.95, 0.38);
+    s.tone(0.51, 0.7, 87.3, 43.6, 0.6);
+  }),
+  'ui.level': signal(1, -17, (s) => bars(s, 0, [Eb5, Ab5, C6, Eb6], 0.07, 0.5, 0.36)),
+  'ui.zone': signal(0.5, -18, (s) => bars(s, 0, [C5, F5], 0.09, 0.3)),
+  'ui.zoneLost': signal(0.5, -18, (s) => bars(s, 0, [F4, C4], 0.11, 0.28, 0.55)),
+  'ui.streak': signal(0.85, -16, (s) => {
+    sweep(s, 0, 0.22, 700, 3600, 0.3);
+    bars(s, 0.1, [F5, Ab5, C6], 0.06, 0.46, 0.38);
+    s.tone(0.1, 0.22, 120, 58, 0.7);
+  }),
+  'ui.power': signal(0.75, -17, (s) => bars(s, 0, [C5, F5, C6, F6], 0.05, 0.36, 0.36)),
+  'ui.ring': signal(0.4, -19, (s) => bars(s, 0, [Ab5, Eb6], 0.05, 0.24)),
+  'ui.target': signal(0.17, -20, (s) => bar(s, 0, C6, 0.13)),
+  'ui.round': signal(2, -16, (s) => {
+    warn(s, 0, F3 / 2, 1.5, 0.6);
+    warn(s, 0, C4 / 2, 1.5, 0.35);
+    bar(s, 0.5, C6, 1.1, 0.16);
+  }),
+  'ui.chat': signal(0.16, -24, (s) => s.tone(0, 0.11, Ab5, Ab5, 0.4, 0.004)),
+};
+
+/** What each scorestreak sounds like, shared by both sides. */
+const MARKS: Record<StreakId, (s: Sketch, at: number) => unknown> = {
+  radar: (s, at) => bar(bar(s, at, C6, 0.5, 0.5), at + 0.26, C6, 0.35, 0.2),
+  jammer: (s, at) => {
+    for (let i = 0; i < 9; i++)
+      s.noise(at + i * 0.042, 0.03, s.rng.range(700, 3400), 900, i % 3 === 1 ? 0.15 : 0.5, { q: 5, attack: 0.002 });
+    s.tone(at, 0.4, 900, 160, 0.25);
+  },
+  resupply: (s, at) => {
+    for (const f of [Ab4, C5, Eb5]) bar(s, at, f, 0.32, 0.3);
+    for (const f of [C5, Eb5, Ab5]) bar(s, at + 0.17, f, 0.5, 0.3);
+  },
+  sentry: (s, at) => {
+    s.tone(at, 0.34, 240, 520, 0.28, 0.08).noise(at, 0.3, 900, 1900, 0.3, { q: 3, attack: 0.08 });
+    s.strike(at + 0.3, 900, 0.09, 0.5).tone(at + 0.3, 0.08, 190, 80, 0.7);
+  },
+  airstrike: (s, at) => {
+    s.noise(at, 0.7, 260, 1500, 0.7, { q: 0.6, attack: 0.36 });
+    s.tone(at, 0.75, 70, 150, 0.5, 0.3);
+  },
+  wingman: (s, at) => {
+    for (let i = 0; i < 14; i++)
+      s.tone(at + i * 0.034, 0.045, 190 + i * 11, 180 + i * 11, 0.4, 0.008).noise(at + i * 0.034, 0.03, 2200, 1700, 0.16, { q: 2 });
+  },
+  overdrive: (s, at) => sweep(s, at, 0.4, 500, 5200, 0.45).tone(at, 0.45, 175, 700, 0.35, 0.12),
+  gunship: (s, at) => {
+    warn(s, at, F3 / 2, 0.9, 0.55);
+    for (let i = 0; i < 5; i++) s.noise(at + i * 0.13, 0.12, 200, 120, 0.7, { type: 'low', attack: 0.02 });
+  },
+};
+const streaks: Recipes = {};
+for (const [id, mark] of Object.entries(MARKS)) {
+  streaks[`streak.${id}.ours`] = signal(1.35, -16, (s) => {
+    bars(s, 0, [F4, C5, F5], 0.055, 0.26, 0.36).tone(0, 0.2, 110, 55, 0.6);
+    mark(s, 0.26);
+  });
+  // The other side: two low, narrow steps before the same mark, so it is a warning at once
+  streaks[`streak.${id}.theirs`] = signal(1.45, -16, (s) => {
+    warn(s, 0, F4 / 2, 0.17, 0.8);
+    warn(s, 0.15, Gb4 / 2, 0.24, 0.8);
+    mark(s, 0.38);
+    s.drive(1.6);
+  });
+}
+
+// ---- ground and body ----------------------------------------------------------
+
+/** Heel, what the ground does, and the toe a moment later. Every ground keeps something between 1 and 4 kHz to be found by. */
+const GROUND: Record<Surface, (s: Sketch, at: number, g: number) => unknown> = {
+  concrete: (s, at, g) => s.noise(at, 0.05, 1500, 700, 0.6 * g, { q: 0.8 }).noise(at + 0.008, 0.05, 3200, 2400, 0.22 * g, { q: 1 }),
+  metal: (s, at, g) => s.strike(at, s.rng.range(330, 390), 0.13, 0.4 * g).noise(at, 0.03, 2300, 1500, 0.6 * g, { q: 1 }),
+  wood: (s, at, g) => s.strike(at, s.rng.range(150, 185), 0.09, 0.8 * g, HOLLOW).noise(at, 0.035, 1100, 600, 0.55 * g, { q: 1.1 }),
+  glass: (s, at, g) => s.strike(at, s.rng.range(1500, 1800), 0.06, 0.2 * g, HOLLOW).noise(at, 0.025, 3300, 2600, 0.5 * g, { q: 1.4 }),
+  grass: (s, at, g) => s.noise(at, 0.1, 1700, 900, 0.4 * g, { q: 0.6, attack: 0.012 }).grains(at, 0.08, 5, 1800, 4200, 0.4 * g, 0.012),
+  tile: (s, at, g) => s.noise(at, 0.022, 2700, 2000, 0.8 * g, { q: 1.3, attack: 0.0003 }).strike(at, 880, 0.045, 0.22 * g, HOLLOW),
+  snow: (s, at, g) => s.noise(at, 0.13, 1200, 750, 0.35 * g, { q: 0.7, attack: 0.025 }).grains(at, 0.11, 14, 900, 3400, 0.55 * g, 0.009),
+  flesh: (s, at, g) => s.noise(at, 0.07, 420, 200, 0.8 * g, { type: 'low' }),
+};
+const GROUND_HZ: Record<Surface, number> = {
+  concrete: 1300,
+  metal: 2100,
+  wood: 800,
+  glass: 3000,
+  grass: 1500,
+  tile: 2300,
+  snow: 1500,
+  flesh: 500,
+};
+export const slideHz = (s: Surface): number => GROUND_HZ[s];
+
+const body: Recipes = {
+  jump: signal(0.2, -21, (s) => s.noise(0, 0.12, 620, 1100, 0.6, { q: 0.8, attack: 0.02 }).noise(0, 0.03, 1500, 900, 0.4)),
+  land: signal(0.24, -16.5, (s) =>
+    s
+      .tone(0, 0.15, 135, 44, 1)
+      .noise(0, 0.1, 1100, 320, 0.7, { q: 0.6 })
+      .noise(0.018, 0.07, 2600, 1500, 0.2)
+      .noise(0.05, 0.09, 850, 600, 0.2, { attack: 0.02 })
+  ),
+  dive: signal(0.4, -18, (s) => sweep(s, 0, 0.26, 520, 1500, 0.7).noise(0, 0.05, 900, 600, 0.4)),
+  evade: signal(0.32, -18, (s) => sweep(s, 0, 0.2, 650, 2700, 0.7).noise(0, 0.03, 1700, 1100, 0.4)),
+  vault: signal(0.3, -17.5, (s) =>
+    s
+      .tone(0, 0.06, 190, 90, 0.6)
+      .noise(0, 0.035, 1500, 800, 0.7)
+      .noise(0.02, 0.14, 900, 560, 0.5, { q: 0.8, attack: 0.04 })
+      .noise(0.15, 0.04, 1200, 700, 0.35)
+  ),
+  wall: signal(0.22, -16.5, (s) =>
+    s.tone(0, 0.09, 170, 62, 0.9).noise(0, 0.04, 1900, 900, 0.7).noise(0.015, 0.12, 1300, 2100, 0.35, { attack: 0.02 })
+  ),
+  pad: signal(0.55, -15, (s) =>
+    sweep(s, 0, 0.34, 480, 3600, 0.5).tone(0, 0.32, 120, 560, 0.5).tone(0, 0.32, 181, 840, 0.22).tone(0, 0.12, 150, 50, 0.8)
+  ),
+};
+const movement: Recipes = {
+  'loop.wind': {
+    sec: 3,
+    loop: 'noise',
+    paint: (s) => {
+      s.noise(0, 60, 700, 700, 0.5, { q: 0.45, attack: 0.001 }).noise(0, 60, 240, 240, 0.35, { type: 'low', attack: 0.001 });
+      // Gusts that fit into the length of the loop
+      for (let i = 0; i < s.d.length; i++) s.d[i] *= 0.75 + 0.25 * Math.sin((i / 48000) * ((Math.PI * 2) / 1.5));
+    },
+  },
+  'loop.slide': {
+    sec: 1.4,
+    loop: 'noise',
+    paint: (s) => s.noise(0, 60, 1000, 1000, 0.5, { q: 0.4 }).grains(0, 1.68, 60, 700, 3200, 0.4, 0.02),
+  },
+  'breath.in': { ...signal(0.42, -24, (s) => s.noise(0, 0.3, 1500, 2300, 0.4, { q: 1.4, attack: 0.13 })), takes: 2 },
+  'breath.out': {
+    ...signal(0.5, -23, (s) =>
+      s.noise(0, 0.36, 1050, 640, 0.5, { q: 1.1, attack: 0.07 }).noise(0, 0.3, 2400, 1700, 0.12, { q: 1.5, attack: 0.07 })
+    ),
+    takes: 2,
+  },
+  hurt: {
+    ...signal(0.2, -15, (s) =>
+      s.tone(0, 0.14, 165, 55, 0.9).noise(0, 0.09, 900, 260, 0.8, { type: 'low' }).noise(0, 0.02, 1700, 1200, 0.3)
+    ),
+    takes: 2,
+  },
+  heart: signal(0.4, -20, (s) => s.tone(0, 0.11, 72, 42, 1, 0.006).tone(0, 0.05, 140, 80, 0.3).tone(0.17, 0.13, 60, 38, 0.8, 0.006)),
+};
+for (const [k, r] of Object.entries(body)) movement[`move.${k}`] = r;
+for (const s of Object.keys(GROUND) as Surface[]) {
+  movement[`step.${s}`] = {
+    sec: 0.2,
+    takes: 4,
+    paint: (p) => {
+      p.tone(0, 0.06, p.rng.range(115, 140), 52, 0.6);
+      GROUND[s](p, 0, 1);
+      GROUND[s](p, p.rng.range(0.04, 0.052), 0.42);
+      p.loud(-18);
+    },
+  };
+  movement[`impact.${s}`] = {
+    sec: 0.17,
+    takes: 3,
+    paint: (p) => {
+      p.noise(0, 0.03, GROUND_HZ[s] * 2.2, GROUND_HZ[s], 0.9, { q: 0.9, attack: 0.0003 });
+      if (s === 'metal') p.strike(0, p.rng.range(1150, 1700), 0.13, 0.4);
+      else if (s === 'glass') p.strike(0, p.rng.range(2300, 2900), 0.08, 0.3);
+      else if (s === 'wood') p.strike(0, p.rng.range(260, 340), 0.05, 0.5, HOLLOW);
+      else p.grains(0.012, 0.09, 6, GROUND_HZ[s], GROUND_HZ[s] * 2.6, 0.35);
+      p.loud(-18);
+    },
+  };
+}
+
+// ---- things that burst, burn and fly ---------------------------------------------
+
+const blast = (s: Sketch, size: number): Sketch =>
+  s
+    .wave(0, 0.0035 * size, 1.6)
+    .noise(0, 0.03, 3600, 2400, 0.7, { type: 'high', attack: 0.0002 })
+    .noise(0, 0.42 * size, 1900 / size, 130, 1.3, { q: 0.4 })
+    .tone(0, 0.7 * size, 150 / size, 27, 1.5)
+    .drive(4.5)
+    .noise(0.04, 0.9 * size, 520, 70, 0.32, { type: 'low', attack: 0.04 })
+    .grains(0.12, 0.8 * size, Math.round(26 * size), 900, 4800, 0.14, 0.02);
+
+const effects: Recipes = {
+  'boom.grenade': { ...signal(1.5, -8.5, (s) => blast(s, 1)), takes: 2 },
+  'boom.bomber': { ...signal(1.7, -8, (s) => blast(s, 1.25)), takes: 2 },
+  'boom.nuke': signal(3.2, -7.5, (s) => blast(s, 2.1)),
+  'boom.spit': signal(0.4, -15, (s) => s.noise(0, 0.26, 1500, 350, 0.9, { q: 1.1 }).grains(0.03, 0.22, 10, 500, 1700, 0.6, 0.03)),
+  'throw.pin': signal(0.24, -19, (s) =>
+    s
+      .strike(0, 3100, 0.05, 0.35)
+      .noise(0, 0.02, 4200, 3400, 0.5, { q: 2 })
+      .strike(0.085, 2300, 0.11, 0.3)
+      .noise(0.085, 0.015, 3000, 2300, 0.6, { q: 1.5 })
+  ),
+  'throw.throw': {
+    ...signal(0.34, -19, (s) => sweep(s, 0, 0.2, 520, 1700, 0.7).noise(0.02, 0.08, 900, 600, 0.25, { attack: 0.02 })),
+    takes: 2,
+  },
+  'throw.stick': {
+    ...signal(0.22, -17.5, (s) =>
+      s.strike(0, 720, 0.07, 0.45).noise(0, 0.025, 1500, 900, 0.8).tone(0, 0.05, 210, 95, 0.6).strike(0.07, 1000, 0.04, 0.16)
+    ),
+    takes: 3,
+  },
+  'throw.flash': signal(0.75, -9, (s) =>
+    s
+      .wave(0, 0.0014, 1.6)
+      .noise(0, 0.05, 4200, 3000, 1.1, { type: 'high', attack: 0.0002 })
+      .noise(0, 0.2, 2600, 480, 1, { q: 0.5 })
+      .tone(0, 0.17, 260, 60, 0.9)
+      .drive(4)
+      .noise(0.03, 0.55, 1200, 300, 0.12, { q: 0.4, attack: 0.03 })
+  ),
+  'throw.smoke': signal(0.5, -14, (s) =>
+    s.tone(0, 0.11, 230, 70, 0.9).noise(0, 0.09, 1300, 500, 0.8).noise(0.03, 0.4, 3200, 2300, 0.35, { q: 0.6, attack: 0.05 })
+  ),
+  'loop.smoke': {
+    sec: 1.5,
+    loop: 'noise',
+    paint: (s) => (s.noise(0, 60, 2900, 2900, 0.4, { q: 0.7 }).noise(0, 60, 750, 750, 0.18, { q: 0.8 }), s.loud(-20)),
+  },
+  'throw.fire': signal(1.1, -12, (s) => {
+    s.noise(0, 0.09, 4300, 5200, 0.7, { q: 0.8, attack: 0.0004 });
+    for (let i = 0; i < 6; i++) s.strike(s.rng.range(0, 0.16), s.rng.range(2300, 3900), 0.07, 0.16, HOLLOW);
+    s.noise(0.05, 0.6, 330, 850, 0.9, { q: 0.5, attack: 0.12 }).tone(0.04, 0.4, 95, 50, 0.7, 0.05);
+  }),
+  'loop.fire': {
+    sec: 2.6,
+    loop: 'noise',
+    paint: (s) => {
+      s.noise(0, 60, 320, 320, 0.55, { q: 0.5 });
+      for (let i = 0; i < s.d.length; i++)
+        s.d[i] *= 0.7 + 0.2 * Math.sin((i / 48000) * ((Math.PI * 2 * 7) / 2.6)) + 0.1 * Math.sin((i / 48000) * ((Math.PI * 2 * 19) / 2.6));
+      s.grains(0, 2.85, 70, 1100, 4600, 0.6, 0.008).loud(-18);
+    },
+  },
+  stim: signal(0.95, -17, (s) => {
+    s.strike(0, 2100, 0.04, 0.4).noise(0, 0.015, 2600, 1900, 0.7);
+    s.noise(0.05, 0.3, 4600, 3200, 0.4, { q: 1, attack: 0.02 });
+    for (const [i, f] of [F4, C5, F5].entries()) s.tone(0.2 + i * 0.05, 0.6, f, f, 0.26, 0.14);
+  }),
+  'melee.swing': {
+    ...signal(0.3, -17, (s) => sweep(s, 0, 0.16, 700, 3000, 0.8).noise(0, 0.05, 700, 500, 0.3, { attack: 0.015 })),
+    takes: 2,
+  },
+  'melee.hit': {
+    ...signal(0.32, -13, (s) =>
+      sweep(s, 0, 0.07, 900, 2600, 0.4)
+        .tone(0.05, 0.14, 210, 58, 1.1)
+        .noise(0.05, 0.07, 1300, 420, 0.9, { q: 0.7 })
+        .strike(0.05, 640, 0.05, 0.25)
+    ),
+    takes: 2,
+  },
+  'break.glass': {
+    ...signal(0.7, -13, (s) => {
+      s.noise(0, 0.05, 2900, 2300, 0.8, { attack: 0.0003 }).noise(0, 0.3, 5200, 6200, 0.35, { q: 0.7 }).tone(0, 0.05, 300, 140, 0.4);
+      for (let i = 0; i < 16; i++) s.strike(s.rng.range(0.02, 0.45), s.rng.range(2100, 4900), 0.07, s.rng.range(0.05, 0.17), HOLLOW);
+    }),
+    takes: 2,
+  },
+  'break.wood': {
+    ...signal(0.5, -13, (s) => {
+      s.noise(0, 0.12, 1000, 300, 1, { q: 0.7 }).tone(0, 0.09, 170, 70, 0.8);
+      for (let i = 0; i < 6; i++) s.strike(s.rng.range(0.02, 0.3), s.rng.range(260, 720), 0.06, 0.35, HOLLOW);
+      s.grains(0.04, 0.3, 12, 700, 2400, 0.5, 0.014);
+    }),
+    takes: 2,
+  },
+
+  // Machines
+  'loop.jet': {
+    sec: 2,
+    loop: 'noise',
+    paint: (s) => {
+      s.noise(0, 60, 420, 420, 0.8, { q: 0.35 }).noise(0, 60, 1900, 1900, 0.35, { q: 0.6 }).noise(0, 60, 120, 120, 0.7, { type: 'low' });
+      s.tone(0, 60, 1650, 1650, 0.07).tone(0, 60, 2475, 2475, 0.04).drive(2).loud(-10);
+    },
+  },
+  'loop.sentry': {
+    sec: 1,
+    loop: 'tone',
+    paint: (s) => {
+      s.tone(0, 60, 100, 100, 0.3).tone(0, 60, 200, 200, 0.12).tone(0, 60, 640, 640, 0.05).noise(0, 60, 1500, 1500, 0.09, { q: 3 });
+      for (const t of [0.1, 0.6]) s.strike(t, 1500, 0.03, 0.1).noise(t + 0.02, 0.16, 800, 1150, 0.2, { q: 4, attack: 0.05 });
+      s.loud(-22);
+    },
+  },
+  'loop.wingman': {
+    sec: 1,
+    loop: 'tone',
+    paint: (s) => {
+      // Four rotors, slightly apart, so they beat against each other
+      for (const f of [186, 191, 197, 203])
+        for (const [n, g] of [
+          [1, 0.2],
+          [2, 0.16],
+          [3, 0.09],
+          [5, 0.05],
+        ])
+          s.tone(0, 60, f * n, f * n, g);
+      s.noise(0, 60, 2600, 2600, 0.2, { q: 0.8 }).loud(-19);
+    },
+  },
+  'loop.gunship': {
+    sec: 2,
+    loop: 'tone',
+    paint: (s) => {
+      s.noise(0, 60, 520, 520, 0.6, { q: 0.4 }).noise(0, 60, 160, 160, 0.9, { type: 'low' });
+      // Blades: eleven strokes a second
+      for (let i = 0; i < s.d.length; i++) s.d[i] *= 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin((i / 48000) * Math.PI * 2 * 11), 2);
+      for (const [f, g] of [
+        [55, 0.5],
+        [82.5, 0.3],
+        [110, 0.2],
+        [165, 0.12],
+        [940, 0.035],
+      ])
+        s.tone(0, 60, f, f, g);
+      s.loud(-13);
+    },
+  },
+  'loop.ears': {
+    sec: 1,
+    loop: 'tone',
+    paint: (s) => s.tone(0, 60, 2637, 2637, 0.4, 0.01).tone(0, 60, 2641, 2641, 0.3, 0.01).tone(0, 60, 3520, 3520, 0.1, 0.01),
+  },
+
+  // Night shift
+  'zombie.groan': {
+    sec: 1.1,
+    takes: 3,
+    paint: (s) => (
+      s.throat(0, s.rng.range(0.7, 1.1), s.rng.range(80, 122), 1.25, 1).noise(0, 0.9, 900, 500, 0.12, { attack: 0.18 }),
+      s.loud(-15)
+    ),
+  },
+  'zombie.attack': {
+    sec: 0.4,
+    takes: 3,
+    paint: (s) => (s.throat(0, 0.36, s.rng.range(130, 200), 1.35, 1).noise(0, 0.3, 1300, 600, 0.3, { attack: 0.05 }), s.loud(-14)),
+  },
+  'zombie.spit': {
+    sec: 0.4,
+    takes: 2,
+    paint: (s) => (s.throat(0, 0.3, s.rng.range(100, 130), 1.6, 0.7).noise(0.06, 0.22, 1800, 700, 0.6, { attack: 0.03 }), s.loud(-15)),
+  },
+  'zombie.die': {
+    sec: 0.65,
+    takes: 3,
+    paint: (s) => (s.throat(0, 0.6, s.rng.range(100, 140), 0.55, 1).noise(0, 0.4, 700, 300, 0.25, { attack: 0.05 }), s.loud(-15)),
+  },
+  'zombie.roar': {
+    sec: 1.8,
+    paint: (s) => (
+      s.throat(0, 1.75, 84, 1.3, 1).throat(0, 1.6, 57, 1.2, 0.8).noise(0, 1.3, 800, 300, 0.4, { q: 0.5, attack: 0.3 }).drive(2.5),
+      s.loud(-10)
+    ),
+  },
+  'planks.fix': signal(0.32, -15, (s) => {
+    for (const t of [0, 0.13]) s.noise(t, 0.05, 1500, 700, 0.8).strike(t, 260, 0.07, 0.7, HOLLOW);
+  }),
+  'planks.hit': {
+    ...signal(0.3, -14, (s) => s.noise(0, 0.07, 1200, 450, 0.9).strike(0, 210, 0.12, 0.8, HOLLOW).grains(0.03, 0.14, 7, 800, 2300, 0.5)),
+    takes: 2,
+  },
+  gate: signal(1.25, -14, (s) => {
+    s.noise(0, 0.8, 380, 800, 0.6, { q: 1.4, attack: 0.1 }).grains(0.05, 0.65, 14, 500, 1300, 0.4, 0.03);
+    s.strike(0.75, 150, 0.4, 0.8).tone(0.75, 0.3, 115, 42, 1.1).noise(0.75, 0.05, 1600, 700, 0.8);
+  }),
+  train: signal(2.9, -11, (s) => {
+    for (const f of [311, 370, 466])
+      for (const [n, g] of [
+        [1, 0.16],
+        [2, 0.1],
+        [3, 0.05],
+      ])
+        s.tone(0, 1.3, f * n, f * n, g, 0.05);
+    s.noise(0, 2.2, 260, 420, 1.2, { type: 'low', attack: 0.7 }).noise(0.2, 1.8, 1300, 1700, 0.25, { q: 0.5, attack: 0.6 });
+  }),
+
+  // Single far-off sounds of a place
+  'far.bird': {
+    sec: 0.7,
+    takes: 3,
+    paint: (s) => {
+      for (let i = 0; i < 4; i++)
+        s.tone(i * 0.13 + s.rng.range(0, 0.04), 0.08, s.rng.range(2600, 3900), s.rng.range(2500, 3400), 0.4, 0.012);
+    },
+  },
+  'far.gull': {
+    sec: 1.05,
+    takes: 2,
+    paint: (s) => {
+      for (let i = 0; i < 3; i++)
+        for (const [n, g] of [
+          [1, 0.3],
+          [2, 0.22],
+          [3, 0.1],
+        ])
+          s.tone(i * 0.31, 0.26, (1080 - i * 60) * n, 740 * n, g, 0.04);
+    },
+  },
+  'far.cricket': {
+    sec: 0.7,
+    paint: (s) => {
+      for (let i = 0; i < 9; i++) s.tone(i * 0.065, 0.04, 3900, 3850, 0.25, 0.012);
+    },
+  },
+  'far.drip': {
+    sec: 0.8,
+    takes: 2,
+    paint: (s) => s.tone(0, 0.3, s.rng.range(900, 1500), 480, 0.5, 0.004).tone(0.09, 0.4, 620, 400, 0.18, 0.004),
+  },
+
+  // Answer of a place to every sound. Highs die first
+  'room.in': {
+    sec: 1.5,
+    stereo: true,
+    paint: (s) => {
+      for (const t of [0.007, 0.013, 0.021, 0.034, 0.051]) s.noise(t * s.rng.range(0.9, 1.1), 0.02, 2600, 2000, 0.6, { q: 0.4 });
+      s.noise(0.01, 0.7, 3800, 1500, 0.35, { q: 0.4, attack: 0.012 }).noise(0.01, 1.35, 900, 350, 0.45, { q: 0.4, attack: 0.02 });
+    },
+  },
+  'room.out': {
+    sec: 1.9,
+    stereo: true,
+    paint: (s, ch) => {
+      for (const [t, g] of [
+        [0.11 + ch * 0.02, 0.8],
+        [0.27 - ch * 0.03, 0.5],
+        [0.52 + ch * 0.05, 0.28],
+      ])
+        s.noise(t - 0.012, 0.09, 2300 - t * 2400, 700, g, { q: 0.4, attack: 0.014 });
+      s.noise(0, 1.6, 1500, 380, 0.13, { q: 0.4, attack: 0.02 });
+    },
+  },
+  noise: { sec: 2, loop: 'noise', paint: (s) => s.noise(0, 1e4, 20, 20, 1, { type: 'high' }) },
+};
+
+/** In the order in which they are most likely needed. */
+export const effectRecipes = (): Recipes => ({ ...signals, ...movement, ...effects, ...streaks });

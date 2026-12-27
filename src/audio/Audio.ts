@@ -1,67 +1,47 @@
 import { clamp } from '../core/Rng';
 import type { StreakId, Surface, Vec3, WeaponId } from '../core/types';
 import type { MapDefinition } from '../maps/MapTypes';
-import { WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
+import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { Bank } from './Bank';
+import { effectRecipes, slideHz } from './effects';
+import { actionOf, CYCLE, gunRecipes, type ReloadStage, tailLevel, tailSize, type UnitKind } from './guns';
+import { Machines, type Unit } from './Machines';
+import { type Bus, type Cue, Mixer, PRIO, type Strip, type Volumes } from './Mixer';
 import { Music } from './Music';
+import { RATE } from './Sketch';
 
-export type Bus = 'sfx' | 'music' | 'ui' | 'ambience';
+export type { Bus, Volumes };
 /** Sounds that get a caption when subtitles are on. */
 export type CaptionKey = 'steps' | 'shots' | 'boom' | 'glass' | 'train' | 'zombie' | 'boss' | 'reload' | 'planks';
-export interface Volumes {
-  master: number;
-  sfx: number;
-  music: number;
-  ui: number;
-  ambience: number;
-}
 
-interface Gun {
-  body: number;
-  low: number;
-  decay: number;
-  tail: number;
-  gain: number;
-  crack: number;
-}
-const GUNS: Record<WeaponClass, Gun> = {
-  ar: { body: 1500, low: 120, decay: 0.09, tail: 0.5, gain: 0.8, crack: 0.8 },
-  smg: { body: 2100, low: 165, decay: 0.06, tail: 0.3, gain: 0.62, crack: 0.6 },
-  shotgun: { body: 850, low: 78, decay: 0.17, tail: 0.8, gain: 1.1, crack: 0.7 },
-  dmr: { body: 1250, low: 95, decay: 0.12, tail: 0.85, gain: 1, crack: 1.1 },
-  sniper: { body: 900, low: 62, decay: 0.2, tail: 1.5, gain: 1.25, crack: 1.4 },
-  lmg: { body: 1150, low: 100, decay: 0.11, tail: 0.55, gain: 0.92, crack: 0.8 },
-  pistol: { body: 1900, low: 175, decay: 0.065, tail: 0.32, gain: 0.66, crack: 0.8 },
-};
-const STEP: Record<Surface, [freq: number, q: number, gain: number, click: number]> = {
-  concrete: [420, 0.9, 0.5, 0.35],
-  metal: [1150, 5, 0.55, 0.9],
-  wood: [260, 2.2, 0.7, 0.3],
-  glass: [2600, 4, 0.3, 0.8],
-  grass: [900, 0.5, 0.32, 0],
-  tile: [700, 1.4, 0.45, 0.75],
-  snow: [1500, 0.6, 0.45, 0],
-  flesh: [300, 1, 0.3, 0],
-};
+/** Level of our own gun. Others fire at the same level and lose it with distance. */
+const GUN = 0.92;
+type Held = { strip: Strip; src: AudioBufferSourceNode | null } | null;
 
-/** Every sound is made on the spot from noise and oscillators, so there is nothing to download. */
+/** Every sound is computed on this device, so there is nothing to download. Made once, then only played. */
 export class Audio {
   public ctx: AudioContext | null = null;
   public music: Music | null = null;
   public onCaption?: (key: CaptionKey, at: Vec3 | null) => void;
   /** 0 clear .. 1 behind walls */
   public occlusion: (x: number, y: number, z: number) => number = () => 0;
-  private bus = {} as Record<Bus, GainNode>;
-  private master!: GainNode;
-  private monoNode!: GainNode;
-  private room!: ConvolverNode;
-  private roomGain!: GainNode;
-  private noise!: AudioBuffer;
-  private ear: Vec3 = [0, 0, 0];
+  private bank = new Bank({ ...effectRecipes(), ...gunRecipes() });
+  private mix: Mixer | null = null;
+  private machines: Machines | null = null;
   private vol: Volumes = { master: 0.7, sfx: 1, music: 0.55, ui: 0.8, ambience: 0.7 };
   private mono = false;
-  private voices = 0;
+  private indoor = false;
   private wind: { g: GainNode; f: BiquadFilterNode } | null = null;
-  private slideLoop: GainNode | null = null;
+  private windK = 0;
+  private slide: { g: GainNode; s: AudioBufferSourceNode } | null = null;
+  private tail: Held = null;
+  private cycle: Held = null;
+  private effort = 0;
+  private breathAt = 0;
+  private breathIn = false;
+  private lastMotion = 0;
+  private lastImpact = 0;
+  private impacts = 0;
   private amb: { stop: () => void } | null = null;
   private lastHeart = 0;
   private captionT = new Map<CaptionKey, number>();
@@ -74,194 +54,46 @@ export class Audio {
     }
     let c: AudioContext;
     try {
-      c = new AudioContext({ latencyHint: 'interactive' });
+      c = new AudioContext({ latencyHint: 'interactive', sampleRate: RATE });
     } catch {
       return;
     }
     this.ctx = c;
-    this.master = c.createGain();
-    const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 5;
-    comp.attack.value = 0.002;
-    comp.release.value = 0.16;
-    this.monoNode = c.createGain();
-    this.master.connect(comp).connect(this.monoNode).connect(c.destination);
-    for (const b of ['sfx', 'music', 'ui', 'ambience'] as const) {
-      this.bus[b] = c.createGain();
-      this.bus[b].connect(this.master);
-    }
-    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
-    const d = this.noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.room = c.createConvolver();
-    this.roomGain = c.createGain();
-    this.room.connect(this.roomGain).connect(this.bus.sfx);
-    this.setRoom(false);
+    const mix = new Mixer(c, this.bank);
+    mix.occlusion = (x, y, z) => this.occlusion(x, y, z);
+    this.mix = mix;
+    this.machines = new Machines(mix, this.bank);
+    this.setRoom(this.indoor);
     this.setVolumes(this.vol, this.mono);
-    this.wind = this.loop('ambience', 'bandpass', 500, 0.6);
-    this.music = new Music(c, this.bus.music, this.noise);
+    this.wind = mix.loop('loop.wind', mix.bus.ambience, 'lowpass', 500, 0.6);
+    this.music = new Music(c, mix.bus.music, this.bank.get('noise'));
+    this.bank.warm();
   }
   setVolumes(v: Volumes, mono: boolean): void {
     this.vol = v;
     this.mono = mono;
-    const c = this.ctx;
-    if (!c) return;
-    this.master.gain.setTargetAtTime(v.master, c.currentTime, 0.03);
-    this.bus.sfx.gain.setTargetAtTime(v.sfx, c.currentTime, 0.03);
-    this.bus.music.gain.setTargetAtTime(v.music * 0.55, c.currentTime, 0.03);
-    this.bus.ui.gain.setTargetAtTime(v.ui, c.currentTime, 0.03);
-    this.bus.ambience.gain.setTargetAtTime(v.ambience, c.currentTime, 0.03);
-    this.monoNode.channelCount = mono ? 1 : 2;
-    this.monoNode.channelCountMode = 'explicit';
+    this.mix?.volumes(v, mono);
   }
   suspend(on: boolean): void {
     if (!this.ctx) return;
     if (on) void this.ctx.suspend();
     else void this.ctx.resume();
   }
-
-  /** Outside: two late slaps from walls far away. Inside: dense and close. */
+  /** Outside: late slaps from walls far away. Inside: dense and close. */
   setRoom(indoor: boolean): void {
-    const c = this.ctx;
-    if (!c) return;
-    const len = indoor ? 1.5 : 1.9;
-    const ir = c.createBuffer(2, c.sampleRate * len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch);
-      for (let i = 0; i < d.length; i++) {
-        const t = i / c.sampleRate;
-        let e = indoor ? Math.exp(-t * 4.2) * 0.75 : Math.exp(-t * 3.4) * 0.16;
-        if (!indoor)
-          for (const [at, g] of [
-            [0.11 + ch * 0.02, 0.8],
-            [0.27 - ch * 0.03, 0.5],
-            [0.52 + ch * 0.05, 0.28],
-          ])
-            e += g * Math.exp(-Math.pow((t - at) * 60, 2));
-        d[i] = (Math.random() * 2 - 1) * e;
-      }
-    }
-    this.room.buffer = ir;
-    this.roomGain.gain.value = indoor ? 0.42 : 0.3;
+    this.indoor = indoor;
+    this.mix?.place(indoor);
   }
   listener(x: number, y: number, z: number, yaw: number, pitch: number): void {
-    const c = this.ctx;
-    if (!c) return;
-    this.ear = [x, y, z];
-    const l = c.listener;
-    const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
-    const u = [Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
-    if (l.positionX) {
-      const t = c.currentTime;
-      l.positionX.setValueAtTime(x, t);
-      l.positionY.setValueAtTime(y, t);
-      l.positionZ.setValueAtTime(z, t);
-      l.forwardX.setValueAtTime(f[0], t);
-      l.forwardY.setValueAtTime(f[1], t);
-      l.forwardZ.setValueAtTime(f[2], t);
-      l.upX.setValueAtTime(u[0], t);
-      l.upY.setValueAtTime(u[1], t);
-      l.upZ.setValueAtTime(u[2], t);
-    } else {
-      l.setPosition(x, y, z);
-      l.setOrientation(f[0], f[1], f[2], u[0], u[1], u[2]);
-    }
+    this.mix?.listener(x, y, z, yaw, pitch);
+  }
+  /** Voices sounding right now, for measurements. */
+  get voices(): number {
+    return this.mix?.active ?? 0;
   }
 
-  // ---- building blocks -----------------------------------------------------
-
-  /** Where a sound goes: straight to the ears, or into the room at a place. */
-  private out(at: Vec3 | null, gain: number, reverb = 0.5, ref = 5): { node: AudioNode; t: number; dist: number } | null {
-    const c = this.ctx;
-    if (!c || c.state !== 'running') return null;
-    const g = c.createGain();
-    g.gain.value = gain;
-    if (!at) {
-      g.connect(this.bus.sfx);
-      if (reverb > 0) this.send(g, reverb * 0.5);
-      return { node: g, t: c.currentTime, dist: 0 };
-    }
-    const dist = Math.hypot(at[0] - this.ear[0], at[1] - this.ear[1], at[2] - this.ear[2]);
-    if (dist > 120 || (this.voices > 30 && dist > 15)) return null;
-    this.voices++;
-    window.setTimeout(() => this.voices--, 700);
-    const p = c.createPanner();
-    p.panningModel = this.voices < 14 ? 'HRTF' : 'equalpower';
-    p.distanceModel = 'inverse';
-    p.refDistance = ref;
-    p.rolloffFactor = 1.15;
-    p.positionX.value = at[0];
-    p.positionY.value = at[1];
-    p.positionZ.value = at[2];
-    const f = c.createBiquadFilter();
-    f.type = 'lowpass';
-    const occ = this.occlusion(at[0], at[1], at[2]);
-    f.frequency.value = clamp(19000 * Math.exp(-dist / 55) * (1 - occ * 0.93), 260, 19000);
-    g.gain.value = gain * (1 - occ * 0.35);
-    g.connect(f).connect(p).connect(this.bus.sfx);
-    if (reverb > 0) this.send(f, (reverb * 5) / (5 + dist * 0.4));
-    return { node: g, t: c.currentTime, dist };
-  }
-  private send(n: AudioNode, k: number): void {
-    const g = this.ctx!.createGain();
-    g.gain.value = k;
-    n.connect(g).connect(this.room);
-  }
-  private hiss(
-    o: AudioNode,
-    t: number,
-    type: BiquadFilterType,
-    f0: number,
-    f1: number,
-    q: number,
-    peak: number,
-    dur: number,
-    attack = 0.001
-  ): void {
-    const c = this.ctx!;
-    const s = c.createBufferSource();
-    s.buffer = this.noise;
-    const f = c.createBiquadFilter();
-    f.type = type;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(f0, t);
-    f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + dur);
-    s.connect(f).connect(g).connect(o);
-    s.start(t, Math.random() * 1.5, dur + attack + 0.05);
-  }
-  private tone(o: AudioNode, t: number, type: OscillatorType, f0: number, f1: number, peak: number, dur: number, attack = 0.002): void {
-    const c = this.ctx!;
-    const s = c.createOscillator();
-    s.type = type;
-    s.frequency.setValueAtTime(f0, t);
-    s.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + dur);
-    s.connect(g).connect(o);
-    s.start(t);
-    s.stop(t + attack + dur + 0.03);
-  }
-  private loop(bus: Bus, type: BiquadFilterType, freq: number, q: number): { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode } {
-    const c = this.ctx!;
-    const s = c.createBufferSource();
-    s.buffer = this.noise;
-    s.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = c.createGain();
-    g.gain.value = 0;
-    s.connect(f).connect(g).connect(this.bus[bus]);
-    s.start();
-    return { g, f, s };
+  private play(key: string, cue: Cue): Strip | null {
+    return this.mix?.play(key, cue) ?? null;
   }
   private say(k: CaptionKey, at: Vec3 | null): void {
     const now = performance.now();
@@ -273,209 +105,218 @@ export class Audio {
   // ---- weapons -------------------------------------------------------------
 
   shot(id: WeaponId, quiet: boolean, tier: number, at: Vec3 | null): void {
-    const g = GUNS[WEAPON_DEFS[id].weaponClass];
-    const o = this.out(at, quiet ? g.gain * 0.36 : g.gain, quiet ? 0.12 : 0.85, quiet ? 3 : 9);
-    if (!o) return;
-    const { node: n, t, dist } = o;
-    const j = 0.94 + Math.random() * 0.12;
-    if (quiet) {
-      this.hiss(n, t, 'bandpass', 1300 * j, 480, 0.8, 0.9, 0.08);
-      this.tone(n, t, 'sine', 190 * j, 70, 0.5, 0.06);
-    } else {
-      // Click, body, punch and tail. Far away only the lower layers arrive
-      if (dist < 45) this.hiss(n, t, 'highpass', 5200, 3200, 0.7, g.crack * 0.7, 0.018);
-      this.hiss(n, t, 'bandpass', g.body * j * 1.6, g.body * 0.32, 0.65, 1.25, g.decay);
-      this.tone(n, t, 'triangle', g.low * 3.1 * j, g.low * 0.55, 1.1, g.decay * 1.25);
-      this.tone(n, t, 'sine', g.low * j, g.low * 0.42, 0.85, g.decay * 2);
-      this.hiss(n, t + 0.02, 'lowpass', g.body * 0.8, 130, 0.4, 0.24 + dist * 0.003, g.tail);
-      if (at) this.say('shots', at);
+    if (!this.mix) return;
+    const key = quiet ? `quiet.${id}` : `shot.${id}`;
+    const gain = quiet ? 0.42 : GUN;
+    const rate = 0.975 + Math.random() * 0.05;
+    if (at) {
+      const cue: Cue = {
+        at,
+        gain,
+        rate,
+        wet: quiet ? 0.12 : 0.5 * tailLevel(id),
+        ref: quiet ? 3 : 7,
+        reach: quiet ? 45 : 130,
+        air: 38,
+        travels: true,
+        prio: this.mix.distance(at) < 25 ? PRIO.shot : PRIO.far,
+      };
+      const s = this.play(key, cue);
+      if (s && tier > 0) this.play('shot.tier', { ...cue, gain: 0.3, rate: 0.9 + tier * 0.15, prio: PRIO.detail });
+      if (s && !quiet) this.say('shots', at);
+      return;
     }
-    if (tier > 0) this.tone(n, t, 'sawtooth', 1700 + tier * 260, 210, 0.16, 0.16);
-    if (!at) this.hiss(n, t + 0.03, 'bandpass', 3400 * j, 2600, 6, 0.24, 0.025);
+    this.play(key, { gain, rate, wet: quiet ? 0.03 : 0.1, prio: PRIO.vital });
+    if (!quiet) {
+      this.mix.duck('field', 0.62, 0.05);
+      this.mix.duck('bed', 0.6, 0.12);
+      // Each shot cuts the tail of the one before, so a burst stays clear and only its last shot rings out
+      this.drop(this.tail, 0.05);
+      const tail = `tail.${tailSize(id)}.${this.indoor ? 'in' : 'out'}`;
+      this.tail = this.hold(this.play(tail, { gain: 0.75 * tailLevel(id), rate: 0.94 + Math.random() * 0.12, prio: PRIO.shot }));
+    }
+    if (tier > 0) this.play('shot.tier', { gain: 0.3, rate: 0.9 + tier * 0.15, prio: PRIO.detail });
+    const next = CYCLE[id];
+    if (next) this.cycle = this.hold(this.play(next.key, { gain: 0.6, delay: next.at, wet: 0.04 }));
   }
-  /** Throwables: pin and throw by hand, the rest where it lands. */
-  throwable(kind: 'pin' | 'throw' | 'stick' | 'flash' | 'smoke' | 'fire', at: Vec3 | null = null): void {
-    void at;
-    if (kind === 'throw') this.move('evade', 0.6);
+  private hold(strip: Strip | null): Held {
+    return strip && { strip, src: strip.src };
   }
-  stim(): void {}
+  private drop(h: Held, sec: number): void {
+    if (h) this.mix?.release(h.strip, h.src, sec);
+  }
+  /** Throwables: pin and throw by hand, the rest where it lands. Fire and smoke last for `sec`. */
+  throwable(kind: 'pin' | 'throw' | 'stick' | 'flash' | 'smoke' | 'fire', at: Vec3 | null = null, sec = 6): void {
+    const flash = kind === 'flash';
+    this.play(`throw.${kind}`, { at, gain: flash ? 1 : 0.65, wet: flash ? 0.6 : 0.2, ref: flash ? 9 : 4 });
+    if (kind !== 'smoke' && kind !== 'fire') return;
+    this.play(`loop.${kind}`, { at, gain: kind === 'fire' ? 0.8 : 0.5, wet: 0.15, ref: 4, delay: 0.1, hold: sec });
+    if (kind === 'fire') this.say('glass', at);
+  }
+  stim(): void {
+    this.play('stim', { gain: 0.65, wet: 0.03 });
+  }
   melee(hit: boolean, at: Vec3 | null = null): void {
-    this.move('evade', hit ? 1 : 0.6, at);
+    this.play(hit ? 'melee.hit' : 'melee.swing', { at, gain: 0.75, wet: 0.08, ref: 3 });
   }
-  /** Ears ring after a flash, 0..1. */
-  deafen(_k: number): void {}
+  /** Ears ring after a flash, 0..1. Wears off by itself, so one call per flash is enough. 0 clears it at once. */
+  deafen(k: number): void {
+    this.mix?.deafen(k);
+  }
   /** A scorestreak was called in, by us or by the other side. */
-  streak(_kind: StreakId, _ours: boolean): void {
-    this.ui('streak');
+  streak(kind: StreakId, ours: boolean): void {
+    this.play(`streak.${kind}.${ours ? 'ours' : 'theirs'}`, { pool: 'ui', gain: 0.8, prio: PRIO.vital });
+    this.mix?.duck('bed', 0.5, 0.9);
   }
-  jet(_at: Vec3): void {}
-  unitShot(_kind: 'sentry' | 'wingman' | 'gunship', _at: Vec3): void {}
+  /** Flies over this place. The middle of the pass comes about two seconds after the call. */
+  jet(at: Vec3): void {
+    this.machines?.jet(at);
+    this.mix?.duck('bed', 0.5, 2.5);
+  }
+  unitShot(kind: UnitKind, at: Vec3): void {
+    const big = kind === 'gunship';
+    this.play(`shot.${kind}`, {
+      at,
+      gain: big ? 1.1 : GUN,
+      rate: 0.97 + Math.random() * 0.06,
+      wet: 0.5 * tailLevel(kind),
+      ref: big ? 22 : 6,
+      reach: big ? 260 : 110,
+      air: big ? 90 : 38,
+      prio: PRIO.shot,
+      travels: true,
+    });
+  }
   /** Running machines, called every frame with everything that hums. */
-  units(_list: { id: number; kind: 'sentry' | 'wingman' | 'gunship'; p: Vec3 }[]): void {}
-  reload(stage: 'start' | 'out' | 'in' | 'seat' | 'bolt', at: Vec3 | null = null): void {
-    const o = this.out(at, 0.5, 0.15, 2.5);
-    if (!o) return;
-    const { node: n, t } = o;
-    if (stage === 'start') this.hiss(n, t, 'bandpass', 900, 600, 1, 0.16, 0.09, 0.02);
-    if (stage === 'out') {
-      this.hiss(n, t, 'bandpass', 2100, 1300, 5, 0.6, 0.04);
-      this.hiss(n, t + 0.03, 'bandpass', 700, 420, 2, 0.35, 0.09);
-    }
-    if (stage === 'in') this.hiss(n, t, 'bandpass', 1100, 1700, 3, 0.4, 0.07, 0.01);
-    if (stage === 'seat') {
-      this.hiss(n, t, 'bandpass', 1500, 900, 3, 1, 0.045);
-      this.tone(n, t, 'triangle', 210, 90, 0.6, 0.05);
-    }
-    if (stage === 'bolt') {
-      this.hiss(n, t, 'bandpass', 2600, 1500, 4, 0.6, 0.04);
-      this.hiss(n, t + 0.09, 'bandpass', 1900, 1000, 3, 1, 0.05);
-      this.tone(n, t + 0.09, 'triangle', 320, 130, 0.35, 0.04);
-    }
+  units(list: Unit[]): void {
+    this.machines?.update(list);
+  }
+  reload(stage: ReloadStage, at: Vec3 | null = null, id?: WeaponId): void {
+    // Light guns click higher than heavy ones
+    const rate = id ? 1.14 - WEAPON_DEFS[id].inertia * 0.24 : 1;
+    if (stage === 'start') this.drop(this.cycle, 0.03);
+    this.play(stage === 'start' ? 'reload.start' : `reload.${actionOf(id)}.${stage}`, {
+      at,
+      gain: at ? 0.5 : 0.6,
+      rate: rate * (0.98 + Math.random() * 0.04),
+      wet: 0.06,
+      ref: 2.5,
+      reach: 25,
+    });
   }
   dry(): void {
-    const o = this.out(null, 0.4, 0);
-    if (o) this.hiss(o.node, o.t, 'bandpass', 3000, 2200, 8, 0.7, 0.025);
+    this.play('dry', { gain: 0.6 });
   }
   aim(on: boolean): void {
-    const o = this.out(null, 0.1, 0);
-    if (o) this.hiss(o.node, o.t, 'bandpass', on ? 900 : 700, on ? 1500 : 450, 1.2, 0.5, 0.07, 0.015);
+    this.play(on ? 'aim.on' : 'aim.off', { gain: 0.55, prio: PRIO.detail });
   }
   swap(): void {
-    const o = this.out(null, 0.3, 0.05);
-    if (!o) return;
-    this.hiss(o.node, o.t, 'bandpass', 700, 1300, 1, 0.5, 0.11, 0.03);
-    this.hiss(o.node, o.t + 0.13, 'bandpass', 2300, 1500, 5, 0.5, 0.03);
+    this.drop(this.cycle, 0.03);
+    this.play('swap', { gain: 0.6, wet: 0.03 });
   }
   impact(s: Surface, at: Vec3): void {
-    const o = this.out(at, 0.32, 0.2, 2.2);
-    if (!o || o.dist > 28) return;
-    const [f, q] = STEP[s];
-    this.hiss(o.node, o.t, 'bandpass', f * 2.6, f, q, 1, s === 'metal' ? 0.16 : 0.06);
-    if (s === 'metal') this.tone(o.node, o.t, 'sine', 1900 + Math.random() * 900, 1500, 0.25, 0.14);
-    if (s === 'glass') this.tone(o.node, o.t, 'sine', 4200, 3600, 0.2, 0.12);
+    if (!this.mix) return;
+    // A load of shot lands in one frame. Three of its hits are as many as anyone can tell apart
+    const now = this.mix.c.currentTime;
+    if (now - this.lastImpact > 0.03) {
+      this.lastImpact = now;
+      this.impacts = 0;
+    }
+    if (this.impacts++ >= 3) return;
+    this.play(`impact.${s}`, { at, gain: 0.42, rate: 0.92 + Math.random() * 0.16, wet: 0.2, ref: 2.2, reach: 28, prio: PRIO.detail });
   }
   /** Bullet passing close by. */
   whizz(at: Vec3): void {
-    const o = this.out(at, 0.5, 0, 1.5);
-    if (o) this.hiss(o.node, o.t, 'bandpass', 4600, 1200, 5, 0.7, 0.11, 0.012);
+    this.play('whizz', { at, gain: 0.6, rate: 0.9 + Math.random() * 0.2, wet: 0, ref: 1.5, prio: PRIO.shot });
   }
   boom(kind: 'grenade' | 'bomber' | 'spit' | 'nuke', at: Vec3): void {
-    const o = this.out(at, kind === 'spit' ? 0.7 : 1.5, 0.9, kind === 'spit' ? 4 : 14);
-    if (!o) return;
-    const { node: n, t } = o;
-    if (kind === 'spit') {
-      this.hiss(n, t, 'bandpass', 1500, 300, 1.4, 1, 0.22);
-      return;
-    }
-    this.hiss(n, t, 'lowpass', 5200, 120, 0.5, 1.5, 0.85);
-    this.tone(n, t, 'sine', 125, 26, 1.6, 0.85);
-    this.hiss(n, t + 0.05, 'bandpass', 2600, 700, 0.6, 0.5, 0.4);
-    this.hiss(n, t + 0.25, 'lowpass', 700, 70, 0.4, 0.35, 1.7);
+    const spit = kind === 'spit';
+    this.play(`boom.${kind}`, {
+      at,
+      gain: spit ? 0.7 : 1.15,
+      wet: 0.7,
+      ref: spit ? 4 : 13,
+      reach: spit ? 60 : 300,
+      air: 70,
+      travels: true,
+    });
+    if (spit) return;
+    this.mix?.duck('bed', 0.4, 0.5);
     this.say('boom', at);
   }
   breakSound(kind: 'glass' | 'panel' | 'crate', at: Vec3): void {
-    const o = this.out(at, 0.75, 0.4, 5);
-    if (!o) return;
-    const { node: n, t } = o;
-    if (kind === 'glass') {
-      this.hiss(n, t, 'highpass', 3800, 5600, 0.8, 0.9, 0.28);
-      for (let i = 0; i < 6; i++) this.tone(n, t + 0.03 + Math.random() * 0.32, 'sine', 3000 + Math.random() * 4200, 2700, 0.15, 0.09);
-      this.say('glass', at);
-    } else {
-      this.hiss(n, t, 'bandpass', 900, 260, 1.4, 1.2, 0.17);
-      for (let i = 0; i < 4; i++) this.hiss(n, t + 0.05 + Math.random() * 0.2, 'bandpass', 500 + Math.random() * 1300, 300, 4, 0.55, 0.05);
-    }
+    this.play(kind === 'glass' ? 'break.glass' : 'break.wood', { at, gain: 0.8, rate: kind === 'crate' ? 0.86 : 1, wet: 0.3 });
+    if (kind === 'glass') this.say('glass', at);
   }
 
   // ---- movement ------------------------------------------------------------
 
   step(s: Surface, at: Vec3 | null, k = 1): void {
-    const [f, q, gain, click] = STEP[s];
-    const o = this.out(at, gain * (at ? 0.85 : 0.26) * k, 0.1, 3.4);
-    if (!o) return;
-    const j = 0.85 + Math.random() * 0.3;
-    this.hiss(
-      o.node,
-      o.t,
-      'bandpass',
-      f * 1.7 * j,
-      f * 0.7,
-      q,
-      1,
-      s === 'snow' || s === 'grass' ? 0.13 : 0.065,
-      s === 'snow' ? 0.03 : 0.002
-    );
-    this.tone(o.node, o.t, 'sine', 105 * j, 46, 0.55, 0.06);
-    if (click) this.hiss(o.node, o.t + 0.012, 'bandpass', f * 4.5 * j, f * 3, 5, click * 0.32, 0.025);
+    this.play(`step.${s}`, {
+      at,
+      gain: k * (at ? 0.72 : 0.3),
+      rate: 0.93 + Math.random() * 0.14,
+      wet: at ? 0.12 : 0.05,
+      ref: 3.6,
+      reach: 45,
+      air: 60,
+      prio: at ? PRIO.step : PRIO.detail,
+    });
     if (at) this.say('steps', at);
   }
   move(kind: 'jump' | 'land' | 'dive' | 'evade' | 'vault' | 'pad' | 'wall', k = 1, at: Vec3 | null = null): void {
-    const o = this.out(at, 0.5 * k, 0.15, 4);
-    if (!o) return;
-    const { node: n, t } = o;
-    if (kind === 'jump') this.hiss(n, t, 'bandpass', 480, 900, 1, 0.4, 0.09, 0.012);
-    if (kind === 'land') {
-      this.tone(n, t, 'sine', 120, 40, 1.1, 0.13);
-      this.hiss(n, t, 'lowpass', 900, 200, 0.7, 0.8, 0.1);
+    this.play(`move.${kind}`, { at, gain: 0.55 * k, rate: 0.95 + Math.random() * 0.1, wet: 0.08, ref: 4 });
+  }
+  /** Call every frame: wind grows with speed, sliding scrapes, running takes breath. */
+  motion(kmh: number, sliding: boolean, s: Surface): void {
+    const mix = this.mix;
+    if (!mix || !this.wind) return;
+    const now = mix.c.currentTime;
+    const k = clamp((kmh - 24) / 40, 0, 1);
+    // Only when it changed enough to hear, so standing still costs nothing
+    if (Math.abs(k - this.windK) > 0.015 || (k === 0 && this.windK > 0)) {
+      this.windK = k;
+      this.wind.g.gain.setTargetAtTime(k * Math.sqrt(k) * 0.5, now, 0.08);
+      this.wind.f.frequency.setTargetAtTime(500 + k * 3200, now, 0.08);
     }
-    if (kind === 'dive' || kind === 'evade') this.hiss(n, t, 'bandpass', 600, kind === 'evade' ? 2600 : 1300, 0.9, 0.95, 0.2, 0.03);
-    if (kind === 'vault' || kind === 'wall') this.hiss(n, t, 'bandpass', 700, 400, 1.6, 0.8, 0.1);
-    if (kind === 'pad') {
-      this.tone(n, t, 'sawtooth', 130, 720, 0.45, 0.3);
-      this.hiss(n, t, 'bandpass', 500, 3400, 0.8, 0.9, 0.35);
+    this.breathe(kmh, now);
+    if (sliding && !this.slide) {
+      this.slide = mix.loop('loop.slide', mix.bus.sfx, 'bandpass', slideHz(s) * 0.9, 0.5);
+      this.slide.g.gain.setTargetAtTime(0.42, now, 0.03);
+    } else if (!sliding && this.slide) {
+      this.slide.g.gain.setTargetAtTime(0, now, 0.05);
+      this.slide.s.stop(now + 0.4);
+      this.slide = null;
     }
   }
-  /** Call every frame: wind grows with speed, sliding scrapes. */
-  motion(kmh: number, sliding: boolean, s: Surface): void {
-    const c = this.ctx;
-    if (!c || !this.wind) return;
-    const k = clamp((kmh - 24) / 40, 0, 1);
-    this.wind.g.gain.setTargetAtTime(k * k * 0.34, c.currentTime, 0.08);
-    this.wind.f.frequency.setTargetAtTime(380 + k * 1100, c.currentTime, 0.08);
-    if (sliding && !this.slideLoop) {
-      const l = this.loop('sfx', 'bandpass', STEP[s][0] * 2.2, 0.7);
-      l.g.gain.setTargetAtTime(0.2, c.currentTime, 0.03);
-      this.slideLoop = l.g;
-    } else if (!sliding && this.slideLoop) {
-      const g = this.slideLoop;
-      g.gain.setTargetAtTime(0, c.currentTime, 0.05);
-      window.setTimeout(() => g.disconnect(), 400);
-      this.slideLoop = null;
-    }
+  /** Seconds of running add up; the breath gets faster and louder with them. */
+  private breathe(kmh: number, now: number): void {
+    const dt = clamp(now - this.lastMotion, 0, 0.1);
+    this.lastMotion = now;
+    this.effort = clamp(this.effort + (kmh > 27 ? dt / 7 : -dt / 5), 0, 1);
+    if (this.effort < 0.3 || now < this.breathAt) return;
+    this.breathIn = !this.breathIn;
+    this.breathAt = now + (this.breathIn ? 0.46 : 0.62) * (1.25 - this.effort * 0.35);
+    this.play(this.breathIn ? 'breath.in' : 'breath.out', {
+      gain: 0.45 * this.effort,
+      rate: 0.95 + Math.random() * 0.1,
+      prio: PRIO.detail,
+    });
   }
 
   // ---- feedback ------------------------------------------------------------
 
   hit(kind: 'body' | 'head' | 'kill' | 'armor'): void {
-    const c = this.ctx;
-    if (!c) return;
-    const t = c.currentTime;
-    const n = this.bus.ui;
-    if (kind === 'body' || kind === 'armor') this.hiss(n, t, 'bandpass', 2900, 2300, 7, 0.75, 0.032);
-    if (kind === 'head') {
-      this.tone(n, t, 'sine', 1950, 1750, 0.24, 0.09);
-      this.hiss(n, t, 'bandpass', 4100, 3300, 5, 0.6, 0.04);
-    }
-    if (kind === 'kill') {
-      this.tone(n, t, 'triangle', 190, 70, 0.6, 0.13);
-      this.tone(n, t + 0.045, 'sine', 880, 870, 0.2, 0.12);
-      this.tone(n, t + 0.1, 'sine', 1320, 1310, 0.2, 0.2);
-    }
+    this.play(`hit.${kind}`, { pool: 'ui', gain: 0.8, prio: kind === 'kill' ? PRIO.vital : PRIO.step });
   }
   hurt(k: number): void {
-    const o = this.out(null, 0.35 + k * 0.5, 0);
-    if (!o) return;
-    this.hiss(o.node, o.t, 'lowpass', 950, 200, 0.8, 1, 0.12);
-    this.tone(o.node, o.t, 'sine', 140, 55, 0.9, 0.13);
+    this.play('hurt', { gain: 0.45 + k * 0.45 });
   }
   heart(hp: number): void {
     const now = performance.now();
     if (hp > 35 || now - this.lastHeart < 620 + hp * 9) return;
     this.lastHeart = now;
-    const o = this.out(null, 0.5, 0);
-    if (!o) return;
-    this.tone(o.node, o.t, 'sine', 66, 42, 1, 0.1);
-    this.tone(o.node, o.t + 0.17, 'sine', 56, 38, 0.8, 0.12);
+    this.play('heart', { gain: 0.7 });
   }
   ui(
     kind:
@@ -499,145 +340,53 @@ export class Audio {
       | 'round'
       | 'chat'
   ): void {
-    const c = this.ctx;
-    if (!c || c.state !== 'running') return;
-    const t = c.currentTime;
-    const n = this.bus.ui;
-    const chord = (f: number[], gap: number, dur: number, type: OscillatorType = 'triangle', g = 0.2) =>
-      f.forEach((x, i) => this.tone(n, t + i * gap, type, x, x * 0.995, g, dur, 0.006));
-    switch (kind) {
-      case 'hover':
-        return this.hiss(n, t, 'bandpass', 3300, 2900, 9, 0.1, 0.02);
-      case 'click':
-        this.hiss(n, t, 'bandpass', 1900, 1300, 4, 0.4, 0.03);
-        return this.tone(n, t, 'triangle', 330, 240, 0.18, 0.05);
-      case 'back':
-        return this.tone(n, t, 'triangle', 270, 150, 0.2, 0.08);
-      case 'start':
-        this.hiss(n, t, 'bandpass', 300, 4200, 0.8, 0.5, 0.5, 0.2);
-        return chord([174.6, 261.6, 349.2, 523.3], 0.05, 0.5, 'sawtooth', 0.09);
-      case 'deny':
-        return chord([150, 130], 0.08, 0.1, 'square', 0.1);
-      case 'buy':
-        return chord([523, 784, 1046], 0.05, 0.16);
-      case 'tick':
-        return this.tone(n, t, 'triangle', 660, 640, 0.3, 0.08);
-      case 'go':
-        return chord([660, 990, 1320], 0, 0.45, 'sawtooth', 0.1);
-      case 'win':
-        return chord([349, 440, 523, 698, 880], 0.09, 0.7, 'sawtooth', 0.09);
-      case 'lose':
-        return chord([349, 311, 262, 208], 0.14, 0.6, 'triangle', 0.18);
-      case 'level':
-        return chord([523, 659, 784, 1046], 0.06, 0.5);
-      case 'zone':
-        return chord([392, 587], 0.07, 0.3, 'sawtooth', 0.1);
-      case 'zoneLost':
-        return chord([392, 294], 0.09, 0.3, 'sawtooth', 0.1);
-      case 'streak':
-        return chord([262, 392, 523, 784], 0.04, 0.4, 'sawtooth', 0.08);
-      case 'power':
-        return chord([440, 660, 880, 1320], 0.05, 0.35);
-      case 'ring':
-        return chord([784, 1174], 0.04, 0.22);
-      case 'target':
-        return this.tone(n, t, 'triangle', 1050, 1040, 0.22, 0.12);
-      case 'round':
-        this.tone(n, t, 'sawtooth', 73, 71, 0.3, 1.5, 0.1);
-        this.tone(n, t, 'sawtooth', 110, 107, 0.2, 1.5, 0.15);
-        return this.tone(n, t + 0.5, 'sine', 1174, 1170, 0.09, 1.2);
-      case 'chat':
-        return this.tone(n, t, 'sine', 740, 880, 0.16, 0.09);
-    }
+    this.play(`ui.${kind}`, { pool: 'ui', gain: 0.8 });
   }
 
   // ---- night shift and world -------------------------------------------------
 
   zombie(kind: 'groan' | 'attack' | 'die' | 'roar' | 'spit', at: Vec3, size = 1): void {
-    const o = this.out(at, kind === 'roar' ? 1.4 : 0.55, 0.5, kind === 'roar' ? 14 : 4);
-    if (!o) return;
-    const c = this.ctx!;
-    const { node: n, t } = o;
-    const dur = kind === 'roar' ? 1.7 : kind === 'groan' ? 0.7 + Math.random() * 0.5 : 0.34;
-    const base = ((kind === 'attack' ? 150 : 92) * (0.85 + Math.random() * 0.4)) / size;
-    // Two vowels gliding into each other make the throat
-    const s = c.createOscillator();
-    s.type = 'sawtooth';
-    s.frequency.setValueAtTime(base, t);
-    s.frequency.linearRampToValueAtTime(base * (kind === 'die' ? 0.45 : 1.25), t + dur * 0.5);
-    s.frequency.linearRampToValueAtTime(base * 0.7, t + dur);
-    const lfo = c.createOscillator();
-    lfo.frequency.value = 23 + Math.random() * 12;
-    const lg = c.createGain();
-    lg.gain.value = base * 0.22;
-    lfo.connect(lg).connect(s.frequency);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(1, t + dur * 0.2);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    for (const [a, b] of [
-      [620, 360],
-      [1150, 820],
-    ]) {
-      const f = c.createBiquadFilter();
-      f.type = 'bandpass';
-      f.Q.value = 5;
-      f.frequency.setValueAtTime(a, t);
-      f.frequency.linearRampToValueAtTime(b, t + dur);
-      s.connect(f).connect(g);
-    }
-    g.connect(n);
-    s.start(t);
-    lfo.start(t);
-    s.stop(t + dur);
-    lfo.stop(t + dur);
-    this.hiss(n, t, 'bandpass', 900, 500, 1, 0.16, dur, dur * 0.2);
-    this.say(kind === 'roar' ? 'boss' : 'zombie', at);
+    const roar = kind === 'roar';
+    const rate = clamp((0.92 + Math.random() * 0.16) / Math.sqrt(size), 0.5, 1.6);
+    const s = this.play(`zombie.${kind}`, { at, gain: roar ? 1.1 : 0.7, rate, ref: roar ? 14 : 4, prio: roar ? PRIO.event : PRIO.shot });
+    if (s) this.say(roar ? 'boss' : 'zombie', at);
   }
   planks(at: Vec3, fix: boolean): void {
-    const o = this.out(at, 0.7, 0.3, 4);
-    if (!o) return;
-    for (let i = 0; i < (fix ? 2 : 1); i++) {
-      this.hiss(o.node, o.t + i * 0.13, 'bandpass', 1500, 600, 2, 1, 0.06);
-      this.tone(o.node, o.t + i * 0.13, 'triangle', 240, 110, 0.7, 0.06);
-    }
+    this.play(fix ? 'planks.fix' : 'planks.hit', { at, gain: 0.75, wet: 0.25, ref: 4 });
     if (!fix) this.say('planks', at);
   }
   gate(at: Vec3): void {
-    const o = this.out(at, 0.9, 0.6, 7);
-    if (!o) return;
-    this.hiss(o.node, o.t, 'bandpass', 380, 900, 1.6, 1, 0.8, 0.1);
-    this.tone(o.node, o.t + 0.75, 'triangle', 120, 40, 1.2, 0.3);
+    this.play('gate', { at, gain: 0.85, wet: 0.5, ref: 7 });
   }
   train(at: Vec3): void {
-    const o = this.out(at, 1.1, 0.8, 18);
-    if (!o) return;
-    this.tone(o.node, o.t, 'sawtooth', 311, 309, 0.22, 0.7, 0.04);
-    this.tone(o.node, o.t, 'sawtooth', 370, 368, 0.22, 0.7, 0.04);
-    this.hiss(o.node, o.t, 'lowpass', 260, 420, 0.7, 1.2, 2.4, 0.7);
+    this.play('train', { at, gain: 1, wet: 0.6, ref: 18, reach: 200 });
     this.say('train', at);
   }
 
   /** Bed of a place. Starts quietly and replaces the one before. */
   ambience(def: MapDefinition | null, weather: 'rain' | 'snow' | null, night: boolean): void {
-    const c = this.ctx;
-    if (!c) return;
+    const mix = this.mix;
+    if (!mix) return;
+    const c = mix.c;
     this.amb?.stop();
     this.amb = null;
     if (!def) return;
-    const loops: { g: GainNode; s: AudioBufferSourceNode }[] = [];
+    const gains: GainNode[] = [];
+    const sources: AudioScheduledSourceNode[] = [];
     const add = (type: BiquadFilterType, f: number, q: number, gain: number, sway = 0) => {
-      const l = this.loop('ambience', type, f, q);
+      const l = mix.loop('noise', mix.bus.ambience, type, f, q);
       l.g.gain.setTargetAtTime(gain, c.currentTime, 0.8);
-      if (sway) {
-        const o = c.createOscillator();
-        o.frequency.value = 0.07 + Math.random() * 0.07;
-        const k = c.createGain();
-        k.gain.value = sway;
-        o.connect(k).connect(l.g.gain);
-        o.start();
-      }
-      loops.push(l);
+      gains.push(l.g);
+      sources.push(l.s);
+      if (!sway) return;
+      const o = c.createOscillator();
+      o.frequency.value = 0.07 + Math.random() * 0.07;
+      const k = c.createGain();
+      k.gain.value = sway;
+      o.connect(k).connect(l.g.gain);
+      o.start();
+      gains.push(k);
+      sources.push(o);
     };
     const b = def.backdrop;
     if (def.indoor) {
@@ -653,39 +402,22 @@ export class Audio {
       add('bandpass', 900, 0.5, 0.05);
     }
     // Single far-off sounds keep a place alive
-    const once = () => {
-      if (!this.ctx || this.ctx.state !== 'running') return;
-      const g = c.createGain();
-      g.gain.value = 0.1;
-      const p = c.createStereoPanner();
-      p.pan.value = Math.random() * 1.6 - 0.8;
-      g.connect(p).connect(this.bus.ambience);
-      const t = c.currentTime;
-      if (def.indoor) this.tone(g, t, 'sine', 900 + Math.random() * 700, 400, 0.25, 0.7, 0.02);
-      else if (b === 'harbour') for (let i = 0; i < 3; i++) this.tone(g, t + i * 0.32, 'sawtooth', 1050 - i * 60, 700, 0.18, 0.24, 0.04);
-      else if (night) this.tone(g, t, 'sine', 3900, 3850, 0.05, 0.6, 0.1);
-      else
-        for (let i = 0; i < 4; i++)
-          this.tone(
-            g,
-            t + i * 0.13 + Math.random() * 0.04,
-            'sine',
-            2600 + Math.random() * 1500,
-            2500 + Math.random() * 900,
-            0.18,
-            0.08,
-            0.01
-          );
-    };
-    const id = window.setInterval(() => Math.random() < 0.5 && once(), 4200);
+    const far = def.indoor ? 'drip' : b === 'harbour' ? 'gull' : night ? 'cricket' : 'bird';
+    const id = window.setInterval(() => {
+      if (Math.random() < 0.5) return;
+      const a = Math.random() * Math.PI * 2;
+      const { ear } = mix;
+      const at: Vec3 = [ear[0] + Math.cos(a) * 12, ear[1] + 5, ear[2] + Math.sin(a) * 12];
+      this.play(`far.${far}`, { pool: 'air', at, gain: 0.05, ref: 12, wet: 0.3, prio: PRIO.detail });
+    }, 4200);
     this.amb = {
       stop: () => {
         clearInterval(id);
-        for (const l of loops) {
-          l.g.gain.cancelScheduledValues(c.currentTime);
-          l.g.gain.setTargetAtTime(0, c.currentTime, 0.3);
-          l.s.stop(c.currentTime + 1.5);
+        for (const g of gains) {
+          g.gain.cancelScheduledValues(c.currentTime);
+          g.gain.setTargetAtTime(0, c.currentTime, 0.3);
         }
+        for (const s of sources) s.stop(c.currentTime + 1.5);
       },
     };
   }
