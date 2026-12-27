@@ -26,37 +26,37 @@ export interface AttachmentSpec {
 type Slot = keyof WeaponAttachments;
 export const ATTACHMENTS: { [K in Slot]: Record<WeaponAttachments[K], AttachmentSpec> } = {
   optic: {
-    iron: { id: 'iron', zoom: 1.1, adsMs: -12 },
+    iron: { id: 'iron', zoom: 1.1, adsMs: -3 },
     // Smallest sight there is: no magnification at all, the whole view stays free
-    lv: { id: 'lv', zoom: 1, adsMs: -8, move: 1.01 },
+    lv: { id: 'lv', zoom: 1, adsMs: -2, move: 1.01 },
     reflex: { id: 'reflex', zoom: 1.2 },
-    holo: { id: 'holo', zoom: 1.4, adsMs: 14, recoilV: 0.95 },
-    mid: { id: 'mid', zoom: 2.6, adsMs: 34, recoilV: 0.9 },
+    holo: { id: 'holo', zoom: 1.4, adsMs: 4, recoilV: 0.95 },
+    mid: { id: 'mid', zoom: 2.6, adsMs: 10, recoilV: 0.9 },
     // Warm bodies glow, smoke is no cover any more
-    thermal: { id: 'thermal', zoom: 3, adsMs: 52, move: 0.97 },
-    scope: { id: 'scope', zoom: 5.5, adsMs: 60, move: 0.98 },
+    thermal: { id: 'thermal', zoom: 3, adsMs: 15, move: 0.97 },
+    scope: { id: 'scope', zoom: 5.5, adsMs: 17, move: 0.98 },
   },
   muzzle: {
     none: { id: 'none' },
-    suppressor: { id: 'suppressor', suppressed: true, adsMs: 16, range: 0.88, sidearm: { adsMs: 6, range: 0.95 } },
-    compensator: { id: 'compensator', recoilV: 0.68, adsMs: 14, sidearm: { recoilV: 0.55, adsMs: 8 } },
-    brake: { id: 'brake', recoilH: 0.55, adsMs: 8, recoilV: 1.05 },
+    suppressor: { id: 'suppressor', suppressed: true, adsMs: 4, range: 0.88, sidearm: { adsMs: 2, range: 0.95 } },
+    compensator: { id: 'compensator', recoilV: 0.68, adsMs: 4, sidearm: { recoilV: 0.55, adsMs: 2 } },
+    brake: { id: 'brake', recoilH: 0.55, adsMs: 2, recoilV: 1.05 },
   },
   barrel: {
     standard: { id: 'standard' },
-    short: { id: 'short', adsMs: -36, move: 1.05, range: 0.75, recoilV: 1.1, sidearm: { adsMs: -26, move: 1.07 } },
-    heavy: { id: 'heavy', range: 1.45, recoilV: 0.8, adsMs: 28, move: 0.95, sidearm: { range: 2.1, recoilV: 0.75, adsMs: 16, move: 0.98 } },
+    short: { id: 'short', adsMs: -10, move: 1.05, range: 0.75, recoilV: 1.1, sidearm: { adsMs: -7, move: 1.07 } },
+    heavy: { id: 'heavy', range: 1.45, recoilV: 0.8, adsMs: 8, move: 0.95, sidearm: { range: 2.1, recoilV: 0.75, adsMs: 4, move: 0.98 } },
   },
   underbarrel: {
     none: { id: 'none' },
-    laser: { id: 'laser', laser: true, adsMs: -28, hip: 0.62, sidearm: { hip: 0.5, adsMs: -18 } },
-    angled: { id: 'angled', recoilH: 0.7, adsMs: -14, hip: 1.12 },
-    vertical: { id: 'vertical', recoilV: 0.76, hip: 0.8, adsMs: 14 },
+    laser: { id: 'laser', laser: true, adsMs: -8, hip: 0.62, sidearm: { hip: 0.5, adsMs: -5 } },
+    angled: { id: 'angled', recoilH: 0.7, adsMs: -4, hip: 1.12 },
+    vertical: { id: 'vertical', recoilV: 0.76, hip: 0.8, adsMs: 4 },
   },
   magazine: {
     standard: { id: 'standard' },
     fast: { id: 'fast', reload: 0.62, mag: 0.85 },
-    extended: { id: 'extended', mag: 1.5, reload: 1.14, move: 0.97, adsMs: 12, sidearm: { mag: 1.8, reload: 1.08, move: 0.99, adsMs: 6 } },
+    extended: { id: 'extended', mag: 1.5, reload: 1.14, move: 0.97, adsMs: 3, sidearm: { mag: 1.8, reload: 1.08, move: 0.99, adsMs: 2 } },
     velocity: { id: 'velocity', flatDamage: true, head: 1.1, mag: 0.8 },
   },
   trigger: {

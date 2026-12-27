@@ -196,7 +196,7 @@ export class ViewModel {
     const slow = this.inertia;
     const goal = ease(w.ads);
     // A little overshoot when the gun comes up, exact as soon as it rests
-    const ads = this.aim.to(goal, 900 - slow * 350, 44 - slow * 10, dt);
+    const ads = this.aim.to(goal, 5000 - slow * 1000, 120 - slow * 10, dt);
     const a = clamp(ads, 0, 1);
     const free = !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none';
     const running = free && (p.stance === 'sprint' || p.stance === 'tac_sprint');

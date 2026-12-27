@@ -36,7 +36,7 @@ export function computeStats(id: WeaponId, att: WeaponAttachments): WeaponStats 
     damage: base.damage,
     headDamage: Math.round(base.damage * base.headMult * mul('head')),
     rpm: Math.round(base.rpm * mul('rpm')),
-    adsMs: Math.max(75, base.adsMs + specs.reduce((v, s) => v + (s.adsMs ?? 0), 0)),
+    adsMs: Math.max(30, base.adsMs + specs.reduce((v, s) => v + (s.adsMs ?? 0), 0)),
     reloadSec: base.reloadSec * mul('reload'),
     magSize: Math.max(1, Math.round(base.magSize * mul('mag'))),
     recoilV: base.recoilV * mul('recoilV'),
@@ -67,7 +67,7 @@ export function ratings(s: WeaponStats): Record<'damage' | 'fireRate' | 'range' 
     fireRate: pct(s.rpm, 0, 1000),
     range: pct(Math.sqrt(s.range), 2, 11),
     control: pct(-(s.recoilV * Math.sqrt(s.rpm) + s.recoilH * 8), -0.38, -0.07),
-    mobility: pct(s.moveMult * 200 - s.adsMs * 0.25, 85, 190),
+    mobility: pct(s.moveMult * 200 - s.adsMs * 0.75, 85, 190),
   };
 }
 

@@ -154,7 +154,7 @@ export class WeaponSystem {
     if (input.framePressed('reload')) this.startReload(ctx);
     if (this.reloading) this.tickReload(dt * handling, ctx);
 
-    const wantsAds = input.isDown('ads') && this.raise > 0.6 && !(this.reloading && !this.reloadLoaded);
+    const wantsAds = input.isDown('ads') && this.raise > 0.3 && !(this.reloading && !this.reloadLoaded);
     this.ads = clamp(this.ads + ((wantsAds ? 1 : -1.25) * dt * 1000 * handling) / st.adsMs, 0, 1);
 
     const mode = st.base.fireMode;

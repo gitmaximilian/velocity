@@ -142,7 +142,13 @@ describe('parts', () => {
       }
   });
   it('makes a sniper rifle quicker with a small sight', () => {
-    expect(build('condor', { optic: 'lv' }).adsMs).toBeLessThan(build('condor', { optic: 'scope' }).adsMs - 50);
+    expect(build('condor', { optic: 'lv' }).adsMs).toBeLessThan(build('condor', { optic: 'scope' }).adsMs - 10);
+  });
+  it('aims almost at once with every gun, heavy parts included', () => {
+    for (const id of WEAPON_ORDER) {
+      expect(build(id, {}).adsMs).toBeLessThanOrEqual(130);
+      expect(build(id, { optic: 'scope', muzzle: 'suppressor', barrel: 'heavy', magazine: 'extended' }).adsMs).toBeLessThanOrEqual(165);
+    }
   });
   it('lets a built sidearm keep up with a rifle in the open and move faster', () => {
     const gun = build('finch', { optic: 'lv', barrel: 'heavy', trigger: 'light', magazine: 'extended', muzzle: 'compensator' });
