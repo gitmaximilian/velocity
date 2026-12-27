@@ -1,7 +1,7 @@
 import { border, span } from './helpers';
 import type { MapDefinition } from './MapTypes';
 
-// Gipfelhütte: a mountain hut between two cable-car platforms, high ground to the east.
+// Summit: a mountain hut between two cable-car platforms, high ground to the east.
 const HIGH = 2.4;
 const UP = 3.2;
 
@@ -44,7 +44,7 @@ export const MAP_SUMMIT: MapDefinition = {
     span(3.4, 7.6, UP - 0.2, UP, -8.6, -6, 'timber', { minimap: false }),
     span(3.4, 7.6, UP - 0.2, UP, 2, 7.6, 'timber', { minimap: false }),
     span(6, 7.6, UP - 0.2, UP, -6, 2, 'timber', { minimap: false }),
-    span(-7, -6.8, UP, UP + 2.7, -8, 4, 'timber', { minimap: false }),
+    span(-7, -6.8, UP, UP + 2.7, -8, 4, 'timber', { tone: 'main', minimap: false }),
     span(6.8, 7, UP, UP + 1, -8, 4, 'timber', { vaultable: true, minimap: false }),
     span(6.84, 6.96, UP + 1, UP + 2.7, -8, 4, 'glass', { breakable: 'glass', minimap: false }),
     span(-7, -3.6, UP, UP + 2.7, -8.2, -8, 'timber', { minimap: false }),
@@ -58,12 +58,12 @@ export const MAP_SUMMIT: MapDefinition = {
     ...[-7.2, 0, 7.2].map((x) => span(x - 0.12, x + 0.12, 0, UP - 0.2, 7.2, 7.44, 'timber', { minimap: false })),
 
     // Cable-car platforms: valley side and summit side
-    span(-32, -25.2, 0, UP, 8, 16, 'concrete'),
-    span(-32, -31.6, UP, UP + 3.6, 8, 16, 'timber', { minimap: false }),
+    span(-32, -25.2, 0, UP, 8, 16, 'concrete', { trim: 'main' }),
+    span(-32, -31.6, UP, UP + 3.6, 8, 16, 'timber', { tone: 'main', minimap: false }),
     span(-32, -25.4, UP + 3.6, UP + 3.8, 7.6, 16.4, 'steel', { minimap: false }),
     span(-32, -25.4, UP + 3.8, UP + 4.1, 7.6, 16.4, 'snow', { minimap: false }),
-    span(16.2, 24, HIGH, 5.4, 8, 16, 'concrete'),
-    span(23.6, 24, 5.4, 9, 8, 16, 'timber', { minimap: false }),
+    span(16.2, 24, HIGH, 5.4, 8, 16, 'concrete', { trim: 'main' }),
+    span(23.6, 24, 5.4, 9, 8, 16, 'timber', { tone: 'main', minimap: false }),
     span(16.6, 24, 9, 9.2, 7.6, 16.4, 'steel', { minimap: false }),
     span(16.6, 24, 9.2, 9.5, 7.6, 16.4, 'snow', { minimap: false }),
     ...[8.2, 15.8].flatMap((z) => [
@@ -76,7 +76,7 @@ export const MAP_SUMMIT: MapDefinition = {
     span(20, 23.6, HIGH, HIGH + 1.25, -6, -5, 'rock', { vaultable: true }),
     span(26, 27, HIGH, HIGH + 1.25, 0, 4, 'rock', { vaultable: true }),
     // Summit shelter
-    span(20, 28, HIGH, HIGH + 3, -20.4, -20, 'timber'),
+    span(20, 28, HIGH, HIGH + 3, -20.4, -20, 'timber', { tone: 'main' }),
     span(20, 20.4, HIGH, HIGH + 3, -20, -17.4, 'timber'),
     span(27.6, 28, HIGH, HIGH + 3, -20, -17.4, 'timber'),
     span(22.4, 25.6, HIGH, HIGH + 3, -13.4, -13.26, 'wood', { breakable: 'panel' }),
@@ -121,9 +121,17 @@ export const MAP_SUMMIT: MapDefinition = {
     { kind: 'rail', x: 0, y: UP, z: 7.5, axis: 'x', length: 9 },
   ],
   graphics: [
-    { x: 0, y: UP + 4.4, z: 5.3, yaw: 0, text: 'GIPFELHÜTTE', w: 11, h: 1.6, color: '#f5f7f8', bg: '#14202b', lit: true },
-    { x: -31.58, y: UP + 1.9, z: 12, yaw: Math.PI / 2, text: 'TAL', w: 5, h: 2, color: '#ff4b1f' },
-    { x: 23.58, y: 7.3, z: 12, yaw: -Math.PI / 2, text: 'GIPFEL', w: 6, h: 2, color: '#ff4b1f' },
+    { x: 0, y: UP + 4.4, z: 5.3, yaw: 0, text: 'SUMMIT HUT', w: 11, h: 1.6, color: '#f5f7f8', bg: '#14202b', lit: true },
+    { x: -31.58, y: UP + 1.9, z: 12, yaw: Math.PI / 2, text: 'VALLEY', w: 5, h: 1.6, color: '#f5f7f8' },
+    { x: 23.58, y: 7.3, z: 12, yaw: -Math.PI / 2, text: 'SUMMIT', w: 6, h: 1.6, color: '#f5f7f8' },
+  ],
+  dress: [
+    { k: 'paint', x: -4.4, y: 1.45, z: 4.2, yaw: 0, w: 2, h: 2.4, c: 'main' },
+    { k: 'paint', x: 4, y: 1.45, z: -8.2, yaw: Math.PI, w: 5, h: 2.4, c: 'main', skew: 0.35 },
+    { k: 'paint', x: -4.5, y: 1.45, z: -8.2, yaw: Math.PI, w: 3.4, h: 2.4, c: 'main', skew: 0.35 },
+    { k: 'stripes', x: -7.2, y: 1.45, z: 0.8, yaw: -Math.PI / 2, w: 4.6, h: 2.4, c: 'main', n: 5 },
+    { k: 'stripes', x: 7.2, y: 1.45, z: 1.2, yaw: Math.PI / 2, w: 4.6, h: 2.4, c: 'main', n: 5 },
+    { k: 'camera', x: 6, y: 6.3, z: 5.2, yaw: 0 },
   ],
   movers: [{ kind: 'gondola', x: -23.6, y: UP - 0.9, z: 12, w: 3.1, h: 0.9, d: 3.4, tx: 14.6, ty: 4.5, tz: 12, travel: 13, rest: 6 }],
   jumpPads: [

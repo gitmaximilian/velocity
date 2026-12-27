@@ -2,7 +2,7 @@ import type { MapBlockDef, MapDefinition } from './MapTypes';
 import { border, flat, span } from './helpers';
 import { STOREY_H } from './UrbanKit';
 
-// Gemeindebau: a real 1970s Viennese housing court at 1:1 scale.
+// Vienna Court: a 1970s Viennese housing court at 1:1 scale.
 // Building footprints come from OpenStreetMap (© OpenStreetMap contributors, ODbL), rotated by 22.9° so every
 // wing is axis-aligned. +x runs east along the street, +z runs south. The first player spawn is the photo viewpoint.
 const F1 = STOREY_H; // first floor
@@ -31,7 +31,7 @@ function wallZ(x: number, y0: number, y1: number, from: number, to: number, open
 export const MAP_GEMEINDEBAU: MapDefinition = {
   id: 'gemeindebau',
   backdrop: 'court',
-  credit: 'Grundriss © OpenStreetMap-Mitwirkende',
+  credit: 'Floor plan © OpenStreetMap contributors',
   bounds: { minX: -31, maxX: 37, minZ: -33, maxZ: 36 },
   killPlaneY: -12,
   previewCamera: { radius: 40, height: 25, lookY: 2 },
@@ -239,6 +239,21 @@ export const MAP_GEMEINDEBAU: MapDefinition = {
     { kind: 'crates', x: 2.6, y: -2.9, z: -30.6, cols: 2, rows: 2, axis: 'z' },
     { kind: 'crates', x: 21, y: 0, z: 14.4, cols: 3, rows: 2, axis: 'x' },
     { kind: 'site_fence', x: -18.6, z: 6.6, axis: 'x', length: 7 },
+  ],
+  dress: [
+    // Brick-red fields on the cream gables, numbers for the three wings
+    { k: 'paint', x: 13.4, y: 8, z: -24.4, yaw: Math.PI / 2, w: 3, h: 7, c: 'main', skew: 0.12 },
+    { k: 'paint', x: -9, y: 1.3, z: -22, yaw: 0, w: 7, h: 2.2, c: 'main', skew: 0.35 },
+    { k: 'paint', x: 9.55, y: 1.35, z: 31.4, yaw: 0, w: 11, h: 2.3, c: 'main', skew: 0.2 },
+    { k: 'paint', x: 3.6, y: 1.35, z: 13.8, yaw: -Math.PI / 2, w: 7.4, h: 2.3, c: 'main', skew: 0.35 },
+    { k: 'stripes', x: 3.6, y: 1.35, z: 27, yaw: -Math.PI / 2, w: 6, h: 2.3, c: 'main', n: 6 },
+    { k: 'stripes', x: 24, y: 0.02, z: -10, yaw: Math.PI / 2, w: 11, h: 1.6, c: 'white', n: 9, floor: true },
+  ],
+  graphics: [
+    { x: 13.43, y: 8, z: -24.4, yaw: Math.PI / 2, text: 'A', w: 2.6, h: 2.8 },
+    { x: -9, y: 1.3, z: -21.97, yaw: 0, text: 'VIENNA COURT', w: 6, h: 1.1 },
+    { x: 9.55, y: 1.35, z: 31.43, yaw: 0, text: 'VELOCITY', w: 8, h: 1.5 },
+    { x: 3.57, y: 1.35, z: 13.8, yaw: -Math.PI / 2, text: 'COURT B', w: 6, h: 1.3 },
   ],
   // Dusk brings the rain
   weather: { dusk: 'rain' },

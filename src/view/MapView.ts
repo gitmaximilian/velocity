@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { TimeOfDay } from '../core/types';
+import { accentOf } from '../maps/accents';
 import { Baker, FLARE, type Fill } from '../maps/Baker';
+import { chevron } from '../maps/Dress';
 import type { MapDefinition, MoverDef } from '../maps/MapTypes';
-import { glassMaterial, surfaceMaterial, worldUniforms } from '../maps/Materials';
+import { glassMaterial, surfaceMaterial, surfaceTint, worldUniforms } from '../maps/Materials';
 import { cardMaterial } from '../maps/UrbanKit';
 import { MAX_PLANKS, type BreakKind, type World } from '../maps/World';
 import { buildBackdrop } from './Backdrop';
@@ -62,8 +64,17 @@ export class MapView {
     const baker = new Baker();
     world.load(def, baker);
     for (const p of def.jumpPads) {
-      baker.geo({ c: 0x20262d, r: 0.5, m: 0.5 }, new THREE.CylinderGeometry(p.radius, p.radius * 1.1, 0.16, 32), p.x, p.y + 0.08, p.z);
-      baker.geo({ c: 0xf5f7f8, r: 0.5 }, new THREE.TorusGeometry(p.radius * 0.94, 0.05, 8, 40), p.x, p.y + 0.17, p.z, { rx: Math.PI / 2 });
+      baker.geo({ c: 0xf5f7f8, r: 0.5 }, new THREE.CylinderGeometry(p.radius, p.radius * 1.1, 0.16, 40), p.x, p.y + 0.08, p.z);
+      baker.geo(FLARE, new THREE.TorusGeometry(p.radius * 0.94, 0.06, 8, 40), p.x, p.y + 0.17, p.z, { rx: Math.PI / 2 });
+    }
+    for (const p of def.jumpPads) {
+      const yaw = Math.hypot(p.boostX, p.boostZ) > 0.1 ? Math.atan2(-p.boostZ, p.boostX) : 0;
+      for (const k of [-1, 1]) {
+        const g = chevron(p.radius * 0.8)
+          .translate(k * p.radius * 0.28, 0, 0)
+          .rotateX(-Math.PI / 2);
+        baker.geo(FLARE, g, p.x, p.y + 0.17, p.z, { ry: yaw, shadow: false });
+      }
     }
     baker.flush(this.group, hiRes, cardMaterial);
     for (const o of buildBackdrop(def)) this.group.add(o);
@@ -80,7 +91,7 @@ export class MapView {
     }
     this.buildPieces(world);
     for (const m of world.movers) {
-      const g = buildMover(m.def);
+      const g = buildMover(m.def, accentOf(def.id).main);
       this.movers.push(g);
       this.group.add(g);
     }
@@ -88,10 +99,18 @@ export class MapView {
       const o = new THREE.Group();
       const b = new Baker();
       const d = g.def;
-      b.box('steel', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
+      b.box('arch_white', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
       const x = d.w > d.d;
       for (const s of [-1, 1])
-        b.box(FLARE, x ? 0 : (s * d.w) / 2, d.h * 0.62, x ? (s * d.d) / 2 : 0, x ? d.w * 0.9 : 0.04, 0.34, x ? 0.04 : d.d * 0.9);
+        b.box(
+          { c: accentOf(def.id).main, r: 0.5 },
+          x ? 0 : (s * d.w) / 2,
+          d.h * 0.62,
+          x ? (s * d.d) / 2 : 0,
+          x ? d.w * 0.9 : 0.04,
+          0.34,
+          x ? 0.04 : d.d * 0.9
+        );
       b.flush(o, false, cardMaterial);
       o.position.set(d.x, d.y, d.z);
       o.visible = !g.open;
@@ -115,7 +134,7 @@ export class MapView {
     });
     // A few real lights near lamps after dark; the rest is glow
     for (const [x, y, z] of lampSpots(def)) {
-      const l = new THREE.PointLight(0xffc98a, 0, 22, 1.7);
+      const l = new THREE.PointLight(def.indoor ? 0xfff0dc : 0xffc98a, 0, 22, 1.7);
       l.position.set(x, y, z);
       this.lamps.push(l);
       this.group.add(l);
@@ -132,15 +151,15 @@ export class MapView {
     const s = def.sun ?? [26, 46, 22];
     this.sunDir.set(s[0], s[1] * p.low, s[2]).normalize();
     this.scene.environment = this.sky.apply(p, this.sunDir, overcast, !!def.indoor);
-    this.scene.environmentIntensity = def.indoor ? 0.85 : p.env;
+    this.scene.environmentIntensity = def.indoor ? 0.6 : p.env;
     this.sky.mesh.visible = !def.indoor;
     this.scene.background = def.indoor ? new THREE.Color(0x0c1116) : null;
     this.sun.color.setHex(p.sun);
     this.sun.intensity = def.indoor ? 0.001 : p.sunPower * (overcast ? 0.42 : 1);
     this.hemi.color.setHex(def.indoor ? 0xd6e4ee : p.hemiSky);
-    this.hemi.groundColor.setHex(def.indoor ? 0x5a5f63 : p.hemiGround);
-    this.hemi.intensity = def.indoor ? (p.night >= 1 ? 0.5 : 0.95) : p.hemi * (overcast ? 1.5 : 1);
-    const fogColor = new THREE.Color(def.indoor ? 0x1a2127 : p.fog);
+    this.hemi.groundColor.setHex(def.indoor ? 0x8d9a9c : p.hemiGround);
+    this.hemi.intensity = def.indoor ? (p.night >= 1 ? 0.45 : 0.78) : p.hemi * (overcast ? 1.5 : 1);
+    const fogColor = new THREE.Color(def.indoor ? 0x6f8a86 : p.fog);
     if (overcast) fogColor.lerp(new THREE.Color(0x8b95a0).multiplyScalar(p.night >= 1 ? 0.2 : 0.7), 0.7);
     this.scene.fog = new THREE.Fog(
       fogColor,
@@ -150,7 +169,7 @@ export class MapView {
     worldUniforms.uNight.value = p.night;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
     for (const l of this.lamps) {
-      l.intensity = def.indoor ? 26 : p.night * 34;
+      l.intensity = def.indoor ? 9 : p.night * 34;
       // A dark lamp still costs time in every pixel, a hidden one does not
       l.visible = l.intensity > 0;
     }
@@ -164,8 +183,11 @@ export class MapView {
       const list = world.breakables.filter((b) => b.kind === kind);
       if (!list.length) continue;
       const g = kind === 'crate' ? crateGeometry() : new THREE.BoxGeometry(1, 1, 1);
-      if (!g.attributes.color)
-        g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      if (!g.attributes.color) {
+        const c = new THREE.Color(kind === 'panel' ? surfaceTint('wood') : 0xffffff);
+        const col = Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat();
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      }
       const mesh = new THREE.InstancedMesh(g, mat[kind], list.length);
       const index = new Map<number, number>();
       const m = new THREE.Matrix4();
@@ -287,6 +309,8 @@ function crateGeometry(): THREE.BufferGeometry {
     for (const b of [-1, 1]) {
       parts.push([a * 0.45, b * 0.45, 0, 0.1, 0.1, 1], [a * 0.45, 0, b * 0.45, 0.1, 1, 0.1], [0, a * 0.45, b * 0.45, 1, 0.1, 0.1]);
     }
+  const ply = new THREE.Color(surfaceTint('wood')).toArray();
+  const frame = new THREE.Color(0xf5f7f8).toArray();
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
@@ -297,7 +321,7 @@ function crateGeometry(): THREE.BufferGeometry {
     pos.push(...g.attributes.position.array);
     nor.push(...g.attributes.normal.array);
     uv.push(...g.attributes.uv.array);
-    for (let i = 0; i < g.attributes.position.count; i++) col.push(...(k ? [0.82, 0.78, 0.7] : [0.6, 0.56, 0.5]));
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(...(k ? frame : ply));
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -307,7 +331,7 @@ function crateGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-function buildMover(d: MoverDef): THREE.Group {
+function buildMover(d: MoverDef, accent: number): THREE.Group {
   const g = new THREE.Group();
   const b = new Baker();
   const DARK: Fill = { c: 0x2c3239, r: 0.5, m: 0.5 };
@@ -323,7 +347,7 @@ function buildMover(d: MoverDef): THREE.Group {
       b.box(DARK, 0, 0.24, 0, W - 0.3, 0.48, L - 0.6);
       const n = Math.round(L / 3);
       for (const s of [-1, 1]) {
-        b.box(FLARE, (s * W) / 2, 0.86, 0, 0.03, 0.34, L - 0.5);
+        b.box({ c: accent, r: 0.5, night: 0.2 }, (s * W) / 2, 0.86, 0, 0.03, 0.5, L - 0.5);
         for (let i = 0; i < n; i++)
           b.box(i % 3 === 1 ? DARK : LIT, (s * W) / 2, d.h * 0.62, -L / 2 + ((i + 0.5) * L) / n, 0.04, d.h * 0.32, (L / n) * 0.74);
       }
@@ -343,7 +367,7 @@ function buildMover(d: MoverDef): THREE.Group {
     b.box(DARK, 0, d.h + 3.2, 0, 0.12, 1.6, 0.12);
     b.geo(DARK, new THREE.CylinderGeometry(0.26, 0.26, 0.16, 16), 0, d.h + 4, 0, { rz: Math.PI / 2 });
   } else if (d.kind === 'load') {
-    b.box('corrugated', 0, d.h / 2, 0, d.w - 0.1, d.h - 0.1, d.d - 0.1, { tint: 0xe8501f });
+    b.box('corrugated', 0, d.h / 2, 0, d.w - 0.1, d.h - 0.1, d.d - 0.1, { tint: 0xff4b1f });
     for (const x of [-1, 1])
       for (const z of [-1, 1]) {
         b.box(DARK, x * (d.w / 2 - 0.08), d.h / 2, z * (d.d / 2 - 0.08), 0.16, d.h, 0.16);

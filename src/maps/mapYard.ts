@@ -10,29 +10,29 @@ export const MAP_YARD: MapDefinition = {
   blocks: [
     // Arena Court Slab + Subtle Center Tactical Court Markings
     { x: 0, y: -0.5, z: 0, w: 58, h: 1, d: 46, material: 'floor_tile', minimap: false },
-    { x: 0, y: 0.012, z: 0, w: 0.25, h: 0.02, d: 42, material: 'signal_glut', collidable: false, minimap: false },
+    { x: 0, y: 0.012, z: 0, w: 0.25, h: 0.02, d: 42, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
 
     // Tiered Perimeter Arena Walls (low architectural wall so 360° city skyline towers above!)
     { x: 0, y: 2.3, z: -22.5, w: 58, h: 4.6, d: 1, material: 'arch_white', vaultable: false },
-    { x: 0, y: 4.66, z: -22.5, w: 58, h: 0.14, d: 1.08, material: 'charcoal', collidable: false, minimap: false },
+    { x: 0, y: 4.66, z: -22.5, w: 58, h: 0.14, d: 1.08, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
     { x: 0, y: 2.3, z: 22.5, w: 58, h: 4.6, d: 1, material: 'arch_white', vaultable: false },
-    { x: 0, y: 4.66, z: 22.5, w: 58, h: 0.14, d: 1.08, material: 'charcoal', collidable: false, minimap: false },
+    { x: 0, y: 4.66, z: 22.5, w: 58, h: 0.14, d: 1.08, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
     { x: -28.5, y: 2.3, z: 0, w: 1, h: 4.6, d: 46, material: 'arch_white', vaultable: false },
     { x: 28.5, y: 2.3, z: 0, w: 1, h: 4.6, d: 46, material: 'arch_white', vaultable: false },
 
     // Spawn Overhang Pavilions (East & West)
-    { x: -25.5, y: 3.9, z: 0, w: 5, h: 0.35, d: 14, material: 'charcoal', vaultable: false },
-    { x: 25.5, y: 3.9, z: 0, w: 5, h: 0.35, d: 14, material: 'charcoal', vaultable: false },
+    { x: -25.5, y: 3.9, z: 0, w: 5, h: 0.35, d: 14, material: 'arch_white', vaultable: false },
+    { x: 25.5, y: 3.9, z: 0, w: 5, h: 0.35, d: 14, material: 'arch_white', vaultable: false },
 
     // Central Lane Architectural Pillars & Walkways (leaving clear sniper sightline down z=0!)
-    { x: -5.5, y: 2.0, z: -4.6, w: 1.4, h: 4.0, d: 1.4, material: 'charcoal', vaultable: false },
-    { x: 5.5, y: 2.0, z: -4.6, w: 1.4, h: 4.0, d: 1.4, material: 'charcoal', vaultable: false },
-    { x: -5.5, y: 2.0, z: 4.6, w: 1.4, h: 4.0, d: 1.4, material: 'charcoal', vaultable: false },
-    { x: 5.5, y: 2.0, z: 4.6, w: 1.4, h: 4.0, d: 1.4, material: 'charcoal', vaultable: false },
+    { x: -5.5, y: 2.0, z: -4.6, w: 1.4, h: 4.0, d: 1.4, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
+    { x: 5.5, y: 2.0, z: -4.6, w: 1.4, h: 4.0, d: 1.4, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
+    { x: -5.5, y: 2.0, z: 4.6, w: 1.4, h: 4.0, d: 1.4, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
+    { x: 5.5, y: 2.0, z: 4.6, w: 1.4, h: 4.0, d: 1.4, material: 'arch_white', tone: 'main', trim: 'dark', vaultable: false },
 
     // North Lane: Two-Story Alpine Tactical Office HQ (with framed Dive-Through Windows!)
-    { x: -7.5, y: 1.8, z: -14.5, w: 0.9, h: 3.6, d: 9.2, material: 'arch_white', vaultable: false },
-    { x: 7.5, y: 1.8, z: -14.5, w: 0.9, h: 3.6, d: 9.2, material: 'arch_white', vaultable: false },
+    { x: -7.5, y: 1.8, z: -14.5, w: 0.9, h: 3.6, d: 9.2, material: 'arch_white', trim: 'main', vaultable: false },
+    { x: 7.5, y: 1.8, z: -14.5, w: 0.9, h: 3.6, d: 9.2, material: 'arch_white', trim: 'main', vaultable: false },
     // 2nd-story floor deck
     { x: 0, y: 3.6, z: -14.5, w: 16.4, h: 0.4, d: 9.6, material: 'concrete', vaultable: false },
     // Framed window walls + dive-through Signal-Glut window sills!
@@ -41,7 +41,7 @@ export const MAP_YARD: MapDefinition = {
     { x: 0, y: 4.25, z: -9.85, w: 5.8, h: 0.9, d: 0.48, material: 'concrete', vaultable: true },
     { x: 0, y: 4.73, z: -9.85, w: 5.82, h: 0.08, d: 0.52, material: 'signal_glut', collidable: false },
     // Upper Office Roof Canopy + Rear Glass Curtain Wall
-    { x: 0, y: 6.7, z: -14.5, w: 16.8, h: 0.35, d: 10.0, material: 'charcoal', vaultable: false },
+    { x: 0, y: 6.7, z: -14.5, w: 16.8, h: 0.35, d: 10.0, material: 'arch_white', trim: 'main', vaultable: false },
     { x: 0, y: 5.2, z: -19.1, w: 15.6, h: 2.8, d: 0.25, material: 'glass', breakable: 'glass' },
     // Partitions and shop windows that do not survive long
     { x: -2.6, y: 5.15, z: -15.6, w: 0.14, h: 2.7, d: 4, material: 'wood', breakable: 'panel' },
@@ -51,8 +51,8 @@ export const MAP_YARD: MapDefinition = {
     { x: 14, y: 1.6, z: 8.2, w: 6, h: 3.2, d: 0.16, material: 'wood', breakable: 'panel' },
 
     // Wall-Kick / Flank Towers in NW & NE Courtyards
-    { x: -20.5, y: 2.0, z: -10.5, w: 2.8, h: 4.0, d: 2.8, material: 'arch_white', vaultable: false },
-    { x: 20.5, y: 2.0, z: -10.5, w: 2.8, h: 4.0, d: 2.8, material: 'arch_white', vaultable: false },
+    { x: -20.5, y: 2.0, z: -10.5, w: 2.8, h: 4.0, d: 2.8, material: 'arch_white', trim: 'main', vaultable: false },
+    { x: 20.5, y: 2.0, z: -10.5, w: 2.8, h: 4.0, d: 2.8, material: 'arch_white', trim: 'main', vaultable: false },
   ],
   ramps: [
     // East & West Stair/Ramps up to 2nd-story Office HQ
@@ -90,17 +90,38 @@ export const MAP_YARD: MapDefinition = {
     { kind: 'floodlight_tower', x: 26.8, y: 0, z: -20.8, yaw: -Math.PI * 0.25, height: 11.5 },
     { kind: 'floodlight_tower', x: -26.8, y: 0, z: 20.8, yaw: Math.PI * 0.75, height: 11.5 },
     { kind: 'floodlight_tower', x: 26.8, y: 0, z: 20.8, yaw: -Math.PI * 0.75, height: 11.5 },
-    { kind: 'arena_banner', x: -15, y: 6.4, z: -21.8, yaw: 0, label: 'NORD', subLabel: 'BÜRO' },
-    { kind: 'arena_banner', x: 15, y: 6.4, z: -21.8, yaw: 0, label: 'NORD', subLabel: 'BÜRO' },
-    { kind: 'arena_banner', x: 0, y: 6.4, z: 21.8, yaw: Math.PI, label: 'SÜD', subLabel: 'CONTAINER' },
+    { kind: 'arena_banner', x: -15, y: 6.4, z: -21.8, yaw: 0, label: 'NORTH', subLabel: 'OFFICE' },
+    { kind: 'arena_banner', x: 15, y: 6.4, z: -21.8, yaw: 0, label: 'NORTH', subLabel: 'OFFICE' },
+    { kind: 'arena_banner', x: 0, y: 6.4, z: 21.8, yaw: Math.PI, label: 'SOUTH', subLabel: 'CONTAINERS' },
   ],
   graphics: [
-    { x: 0, y: 0.03, z: -2.6, yaw: 0, floor: true, text: 'VELOCITY', w: 13, h: 2.6 },
-    { x: -27.95, y: 2.4, z: 12, yaw: Math.PI / 2, text: 'A', w: 3.4, h: 3.8, color: '#ff4b1f' },
-    { x: 27.95, y: 2.4, z: 12, yaw: -Math.PI / 2, text: 'B', w: 3.4, h: 3.8, color: '#2f5bff' },
-    { x: -14, y: 2.5, z: 21.95, yaw: Math.PI, text: 'WERKHOF', w: 12, h: 2.6, color: '#14202b' },
-    { x: 14, y: 2.5, z: 21.95, yaw: Math.PI, text: 'WERKHOF', w: 12, h: 2.6, color: '#14202b' },
-    { x: -7.98, y: 2.2, z: -11.4, yaw: -Math.PI / 2, text: 'BÜRO', w: 2.4, h: 0.9, color: '#ff4b1f' },
+    { x: 0, y: 0.03, z: -2.6, yaw: 0, floor: true, text: 'VELOCITY', w: 13, h: 2.6, color: '#14202b' },
+    { x: -27.95, y: 2.4, z: 12, yaw: Math.PI / 2, text: 'A', w: 3.4, h: 3.8, color: '#14202b' },
+    { x: 27.95, y: 2.4, z: 12, yaw: -Math.PI / 2, text: 'B', w: 3.4, h: 3.8, color: '#14202b' },
+    { x: -14, y: 2.5, z: 21.95, yaw: Math.PI, text: 'THE YARD', w: 9, h: 2, color: '#14202b' },
+    { x: 14, y: 2.5, z: 21.95, yaw: Math.PI, text: 'THE YARD', w: 9, h: 2, color: '#14202b' },
+    { x: -7.98, y: 2.2, z: -11.4, yaw: -Math.PI / 2, text: 'OFFICE', w: 2.4, h: 0.8, color: '#14202b' },
+  ],
+  dress: [
+    { k: 'wall', x: 0, y: 0, z: -22, yaw: 0, w: 56, h: 4.6, c: 'main', every: 6, lamp: true },
+    { k: 'wall', x: 0, y: 0, z: 22, yaw: Math.PI, w: 56, h: 4.6, c: 'main', every: 6, lamp: true },
+    { k: 'wall', x: -28, y: 0, z: 0, yaw: Math.PI / 2, w: 44, h: 4.6, c: 'main', every: 6, lamp: true },
+    { k: 'wall', x: 28, y: 0, z: 0, yaw: -Math.PI / 2, w: 44, h: 4.6, c: 'main', every: 6, lamp: true },
+    // Big slanted fields of colour behind the lettering
+    { k: 'paint', x: -14, y: 2.35, z: 22, yaw: Math.PI, w: 11, h: 4, c: 'main', skew: 0.35 },
+    { k: 'paint', x: 14, y: 2.35, z: 22, yaw: Math.PI, w: 11, h: 4, c: 'main', skew: 0.35 },
+    { k: 'paint', x: -15, y: 2.35, z: -22, yaw: 0, w: 9, h: 4, c: 'main', skew: 0.35 },
+    { k: 'stripes', x: 17, y: 2.35, z: -22, yaw: 0, w: 9, h: 4, c: 'main', n: 6 },
+    { k: 'paint', x: -28, y: 2.35, z: 12, yaw: Math.PI / 2, w: 5, h: 4, c: 'main', skew: 0.35 },
+    { k: 'paint', x: 28, y: 2.35, z: 12, yaw: -Math.PI / 2, w: 5, h: 4, c: 'main', skew: 0.35 },
+    { k: 'paint', x: -23.5, y: 0, z: 0, yaw: Math.PI / 2, w: 13, h: 6, c: 'main', floor: true },
+    { k: 'paint', x: 23.5, y: 0, z: 0, yaw: Math.PI / 2, w: 13, h: 6, c: 'main', floor: true },
+    { k: 'stripes', x: 0, y: 0, z: 8.2, yaw: 0, w: 7.4, h: 0.7, c: 'main', n: 9, floor: true },
+    { k: 'chevrons', x: -8, y: 1.3, z: -14.5, yaw: -Math.PI / 2, h: 1.2, c: 'main', n: 4 },
+    { k: 'screen', x: 0, y: 9.4, z: -27, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },
+    { k: 'truss', x: 0, y: 6.1, z: 21, axis: 'x', length: 30, spots: 6 },
+    { k: 'camera', x: -10, y: 4.2, z: -22, yaw: 0 },
+    { k: 'camera', x: 10, y: 4.2, z: 22, yaw: Math.PI },
   ],
   movers: [
     // Crane load that crosses the south lane, a slow way over the containers

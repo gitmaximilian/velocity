@@ -32,7 +32,7 @@ export const LIGHT: Record<TimeOfDay, LightPreset> = {
     sun: 0xfff0d8,
     sunPower: 3.5,
     low: 1,
-    hemiSky: 0xa8cdfa,
+    hemiSky: 0xb4cff2,
     hemiGround: 0xb9c4d2,
     hemi: 0.95,
     env: 0.55,

@@ -1,7 +1,7 @@
 import { border, flat, span } from './helpers';
 import type { MapDefinition, MapPropDef } from './MapTypes';
 
-// Linie U7: an underground station. Trains cross the middle on a fixed timetable and do not brake for anyone.
+// Terminus: an underground station. Trains cross the middle on a fixed timetable and do not brake for anyone.
 const TRACK = -1.25;
 const MEZZ = 4.3;
 const CEIL = 8.2;
@@ -25,10 +25,10 @@ export const MAP_METRO: MapDefinition = {
       span(-70, 70, TRACK, TRACK + 0.14, z - 0.05, z + 0.05, 'steel', { collidable: false, minimap: false })
     ),
     ...[-1, 1].map((s) =>
-      span(-30, 30, 0, 0.02, s < 0 ? -4.7 : 4.4, s < 0 ? -4.4 : 4.7, 'signal_glut', { collidable: false, minimap: false })
+      span(-30, 30, 0, 0.02, s < 0 ? -4.7 : 4.4, s < 0 ? -4.4 : 4.7, 'arch_white', { tone: 'main', collidable: false, minimap: false })
     ),
     // Shell
-    span(-31, 31, CEIL, CEIL + 0.6, -18, 18, 'concrete', { minimap: false }),
+    span(-31, 31, CEIL, CEIL + 0.6, -18, 18, 'arch_white', { minimap: false }),
     span(-31, 31, -2, CEIL, 17, 18, 'tile'),
     span(-31, 31, -2, CEIL, -18, -17, 'tile'),
     ...[-1, 1].flatMap((s) => {
@@ -53,8 +53,8 @@ export const MAP_METRO: MapDefinition = {
         span(2, 20, 0, 3.6, a, b, 'tile_dark'),
         span(23, 30, 0, 3.6, a, b, 'tile_dark'),
         span(-30, 30, 3.6, 3.85, s < 0 ? -17 : 12.9, s < 0 ? -12.9 : 17, 'concrete', { minimap: false }),
-        span(-20, -2, 1.1, 1.8, s < 0 ? -12.9 : 12.86, s < 0 ? -12.86 : 12.9, 'signal_glut', { collidable: false, minimap: false }),
-        span(2, 20, 1.1, 1.8, s < 0 ? -12.9 : 12.86, s < 0 ? -12.86 : 12.9, 'signal_glut', { collidable: false, minimap: false }),
+        span(-20, -2, 1.1, 1.8, s < 0 ? -12.9 : 12.86, s < 0 ? -12.86 : 12.9, 'arch_white', { collidable: false, minimap: false }),
+        span(2, 20, 1.1, 1.8, s < 0 ? -12.9 : 12.86, s < 0 ? -12.86 : 12.9, 'arch_white', { collidable: false, minimap: false }),
       ];
     }),
     // Mezzanine across the tracks
@@ -108,8 +108,8 @@ export const MAP_METRO: MapDefinition = {
     { kind: 'jersey_barrier', x: 24, y: 0, z: 6.4, axis: 'z', length: 3.6 },
   ],
   graphics: [
-    { x: -30.0, y: 5.4, z: 9.5, yaw: Math.PI / 2, text: 'U7', w: 6, h: 3.6, color: '#ff4b1f' },
-    { x: 30.0, y: 5.4, z: -9.5, yaw: -Math.PI / 2, text: 'U7', w: 6, h: 3.6, color: '#ff4b1f' },
+    { x: -30.0, y: 5.4, z: 9.5, yaw: Math.PI / 2, text: 'T1', w: 6, h: 3.6, color: '#0f9a68' },
+    { x: 30.0, y: 5.4, z: -9.5, yaw: -Math.PI / 2, text: 'T1', w: 6, h: 3.6, color: '#0f9a68' },
     ...[
       [-18, 8.51, Math.PI],
       [18, 8.51, Math.PI],
@@ -121,17 +121,29 @@ export const MAP_METRO: MapDefinition = {
       z,
       yaw,
       text: 'VELOCITY',
-      sub: 'Heute Abend live',
+      sub: 'LIVE TONIGHT',
       w: 3.3,
       h: 1.9,
       color: '#f5f7f8',
-      bg: '#ff4b1f',
+      bg: '#0f9a68',
       lit: true,
     })),
-    { x: 0, y: 6.1, z: 16.98, yaw: Math.PI, text: 'WERFTGASSE', w: 14, h: 1.9, color: '#f5f7f8', bg: '#14202b', lit: true },
-    { x: 0, y: 6.1, z: -16.98, yaw: 0, text: 'WERFTGASSE', w: 14, h: 1.9, color: '#f5f7f8', bg: '#14202b', lit: true },
+    { x: 0, y: 6.1, z: 16.98, yaw: Math.PI, text: 'TERMINUS', w: 14, h: 1.9, color: '#f5f7f8', bg: '#14202b', lit: true },
+    { x: 0, y: 6.1, z: -16.98, yaw: 0, text: 'TERMINUS', w: 14, h: 1.9, color: '#f5f7f8', bg: '#14202b', lit: true },
     { x: -26.5, y: 0.02, z: 10.6, yaw: Math.PI / 2, floor: true, text: 'A', w: 3, h: 3.4, color: '#14202b' },
     { x: 26.5, y: 0.02, z: -10.6, yaw: -Math.PI / 2, floor: true, text: 'B', w: 3, h: 3.4, color: '#14202b' },
+  ],
+  dress: [
+    { k: 'paint', x: -20, y: 5.6, z: 17, yaw: Math.PI, w: 12, h: 3.2, c: 'main', skew: 0.35 },
+    { k: 'paint', x: 20, y: 5.6, z: 17, yaw: Math.PI, w: 12, h: 3.2, c: 'main', skew: 0.35 },
+    { k: 'paint', x: -20, y: 5.6, z: -17, yaw: 0, w: 12, h: 3.2, c: 'main', skew: 0.35 },
+    { k: 'paint', x: 20, y: 5.6, z: -17, yaw: 0, w: 12, h: 3.2, c: 'main', skew: 0.35 },
+    { k: 'chevrons', x: -11, y: 1.45, z: 12.85, yaw: Math.PI, h: 0.5, c: 'main', n: 5 },
+    { k: 'chevrons', x: 11, y: 1.45, z: -12.85, yaw: 0, h: 0.5, c: 'main', n: 5 },
+    { k: 'box', x: 0, y: 8, z: 13.6, w: 60, h: 0.4, d: 0.5, c: 'white' },
+    { k: 'box', x: 0, y: 8, z: -13.6, w: 60, h: 0.4, d: 0.5, c: 'white' },
+    { k: 'pipe', x: 0, y: 7.7, z: 11, axis: 'x', length: 60, r: 0.14, c: 'main' },
+    { k: 'pipe', x: 0, y: 7.7, z: -11, axis: 'x', length: 60, r: 0.14, c: 'main' },
   ],
   movers: [
     { kind: 'train', x: -52, y: TRACK, z: 2.05, w: 30, h: 3.7, d: 2.7, tx: 52, ty: TRACK, tz: 2.05, travel: 5.2, rest: 13, deadly: true },

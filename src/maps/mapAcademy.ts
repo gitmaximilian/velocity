@@ -22,21 +22,21 @@ export const MAP_ACADEMY: MapDefinition = {
     { x: -34.4, y: 1.8, z: 0, w: 0.8, h: 6, d: W + 2, material: 'arch_white', vaultable: false },
     { x: 46.4, y: 1.8, z: 0, w: 0.8, h: 6, d: W + 2, material: 'arch_white', vaultable: false },
     // Gate
-    { x: -22, y: 1.7, z: -4.6, w: 0.6, h: 3.4, d: 4.8, material: 'timber', vaultable: false },
-    { x: -22, y: 1.7, z: 4.6, w: 0.6, h: 3.4, d: 4.8, material: 'timber', vaultable: false },
+    { x: -22, y: 1.7, z: -4.6, w: 0.6, h: 3.4, d: 4.8, material: 'arch_white', trim: 'dark', vaultable: false },
+    { x: -22, y: 1.7, z: 4.6, w: 0.6, h: 3.4, d: 4.8, material: 'arch_white', trim: 'dark', vaultable: false },
     { x: -22, y: 3.7, z: 0, w: 0.7, h: 0.6, d: W, material: 'signal_glut', vaultable: false },
     // Slide under
-    { x: -8, y: 2.6, z: 0, w: 0.9, h: 2.8, d: W, material: 'charcoal', vaultable: false },
+    { x: -8, y: 2.6, z: 0, w: 0.9, h: 2.8, d: W, material: 'arch_white', trim: 'dark', vaultable: false },
     { x: -8.5, y: 1.36, z: 0, w: 0.06, h: 0.24, d: W, material: 'signal_glut', collidable: false },
     // Wall over the long pit
-    { x: 9.5, y: 2.4, z: W / 2 - 0.5, w: 12, h: 4.8, d: 1, material: 'brick', vaultable: false },
-    { x: 9.5, y: 2.4, z: -W / 2 + 0.5, w: 12, h: 4.8, d: 1, material: 'brick', vaultable: false },
+    { x: 9.5, y: 2.4, z: W / 2 - 0.5, w: 12, h: 4.8, d: 1, material: 'arch_white', trim: 'dark', vaultable: false },
+    { x: 9.5, y: 2.4, z: -W / 2 + 0.5, w: 12, h: 4.8, d: 1, material: 'arch_white', trim: 'dark', vaultable: false },
     // Climb
-    { x: 18.6, y: 1.1, z: 0, w: 1.8, h: 2.2, d: W, material: 'timber' },
+    { x: 18.6, y: 1.1, z: 0, w: 1.8, h: 2.2, d: W, material: 'arch_white' },
     { x: 18.6, y: 2.23, z: 0, w: 1.84, h: 0.06, d: W, material: 'signal_glut', collidable: false },
     // Range
-    { x: 26.5, y: 0.5, z: 0, w: 0.5, h: 1, d: 9, material: 'timber' },
-    { x: 45.6, y: 2, z: 0, w: 0.8, h: 4, d: W, material: 'sand', vaultable: false },
+    { x: 26.5, y: 0.5, z: 0, w: 0.5, h: 1, d: 9, material: 'charcoal' },
+    { x: 45.6, y: 2, z: 0, w: 0.8, h: 4, d: W, material: 'charcoal', vaultable: false },
   ],
   ramps: [],
   props: [
@@ -45,8 +45,18 @@ export const MAP_ACADEMY: MapDefinition = {
   ],
   graphics: [
     { x: -29, y: 0.02, z: 0, yaw: -Math.PI / 2, w: 6, h: 2.4, text: 'START', color: '#ff4b1f', floor: true },
-    { x: 24, y: 0.02, z: 0, yaw: -Math.PI / 2, w: 8, h: 2.4, text: 'VELOCITY', color: '#ff4b1f', floor: true },
-    { x: 45.18, y: 2.6, z: 0, yaw: -Math.PI / 2, w: 9, h: 1.7, text: 'VELOCITY', color: '#14202b' },
+    { x: 24, y: 0.02, z: 0, yaw: -Math.PI / 2, w: 8, h: 2.4, text: 'ACADEMY', color: '#14202b', floor: true },
+    { x: 45.18, y: 2.6, z: 0, yaw: -Math.PI / 2, w: 9, h: 1.7, text: 'VELOCITY', color: '#f5f7f8' },
+  ],
+  dress: [
+    { k: 'wall', x: 5, y: 0, z: -7, yaw: 0, w: 82, h: 4.8, c: 'white', every: 8, lamp: true },
+    { k: 'wall', x: 5, y: 0, z: 7, yaw: Math.PI, w: 82, h: 4.8, c: 'white', every: 8, lamp: true },
+    // Wall run over the pit
+    { k: 'paint', x: 9.5, y: 2.3, z: -6, yaw: 0, w: 11.4, h: 1.9, c: 'route', skew: 0.35 },
+    { k: 'paint', x: 9.5, y: 2.3, z: 6, yaw: Math.PI, w: 11.4, h: 1.9, c: 'route', skew: 0.35 },
+    { k: 'chevrons', x: 9.5, y: 2.3, z: -5.98, yaw: 0, h: 1.3, c: 'white', n: 6 },
+    { k: 'paint', x: -13, y: 0, z: 0, yaw: -Math.PI / 2, w: 3, h: 7, c: 'light', floor: true },
+    { k: 'chevrons', x: -14, y: 0.006, z: 0, yaw: 0, h: 1.8, c: 'dark', n: 4, floor: true },
   ],
   zones: [],
   jumpPads: [],
