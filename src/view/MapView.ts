@@ -169,7 +169,7 @@ export class MapView {
     worldUniforms.uNight.value = p.night;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
     for (const l of this.lamps) {
-      l.intensity = def.indoor ? 9 : p.night * 34;
+      l.intensity = def.indoor ? 12 : p.night * 34;
       // A dark lamp still costs time in every pixel, a hidden one does not
       l.visible = l.intensity > 0;
     }
@@ -390,7 +390,7 @@ function lampSpots(def: MapDefinition): [number, number, number][] {
     if (p.kind === 'floodlight_tower') out.push([p.x + Math.sin(p.yaw) * 4, 7, p.z + Math.cos(p.yaw) * 4]);
     if (p.kind === 'light_strip') out.push([p.x, p.y - 0.8, p.z]);
   }
-  // Four is plenty: every light costs time in every pixel
-  const step = Math.max(1, out.length / 4);
-  return Array.from({ length: Math.min(4, out.length) }, (_, i) => out[Math.floor(i * step)]);
+  // Three are plenty: every light costs time in every pixel
+  const n = Math.min(3, out.length);
+  return Array.from({ length: n }, (_, i) => out[Math.floor(((i + 0.5) * out.length) / n)]);
 }

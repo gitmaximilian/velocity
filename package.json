@@ -15,6 +15,7 @@
     "maps": "tsx scripts/checkMaps.ts",
     "ttk": "tsx scripts/ttk.ts",
     "sim": "tsx scripts/sim.ts",
+    "guns": "tsx scripts/guns.ts",
     "pictures": "tsx scripts/pictures.ts",
     "trailer": "tsx scripts/trailer.ts"
   },

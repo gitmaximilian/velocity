@@ -24,7 +24,7 @@
   inset: 0;
   background:
     radial-gradient(30em 17em at 0 100%, rgb(20 32 43 / 0.62), transparent),
-    radial-gradient(30em 17em at 100% 100%, rgb(20 32 43 / 0.62), transparent),
+    radial-gradient(26em 34em at 100% 100%, rgb(20 32 43 / 0.68), transparent),
     radial-gradient(30em 14em at 100% 0, rgb(20 32 43 / 0.42), transparent),
     radial-gradient(24em 10em at 50% 0, rgb(20 32 43 / 0.46), transparent),
     radial-gradient(20em 9em at 50% 100%, rgb(20 32 43 / 0.42), transparent);

@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import ts from 'typescript-eslint';
 
 export default ts.config(
-  { ignores: ['dist', 'node_modules', 'docs', 'src/sw.js', 'test-results', 'playwright-report'] },
+  { ignores: ['.claude', '.wrangler', 'dist', 'node_modules', 'docs', 'src/sw.js', 'test-results', 'playwright-report'] },
   js.configs.recommended,
   ...ts.configs.recommended,
   {

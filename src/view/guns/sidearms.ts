@@ -33,10 +33,10 @@ function pistol(g: Gun, l: number, slide: Pt[], name: string, o: { guard?: Pt[];
   g.print(name, 0.08, 0.014, (o.w - 0.003) / 2, 0.006, CHALK);
   g.guardBow(0.016, 0.004, 0.058, 0.036, POLY, 0.012);
   const grip = g.grip(-0.014, 0.006, 0.26, POLY, 0.1);
-  const d = 0.112 + o.mag * g.magLen;
-  const f = -0.014 - 0.27 * d;
-  g.box(POLY, 0, 0.006 - 0.056 - o.mag * 0.5, -0.014 - 0.27 * 0.06, 0.021, d - 0.02, 0.034, { rx: 0.26, into: g.mag });
-  g.box(o.p, 0, 0.004 - d, f + 0.004, 0.029, 0.011, 0.047, { rx: 0.26, into: g.mag });
+  // The magazine follows the lean of the grip, its floor plate closes it
+  const d = 0.106 + Math.max(o.mag, 0.004) * g.magLen;
+  g.box(POLY, 0, 0.006 - d / 2, -0.014 - 0.133 * d, 0.021, d - 0.004, 0.034, { rx: -0.26, into: g.mag });
+  g.box(o.p, 0, 0.006 - d, -0.014 - 0.266 * d + 0.002, 0.029, 0.011, 0.047, { rx: -0.26, into: g.mag });
   return grip;
 }
 

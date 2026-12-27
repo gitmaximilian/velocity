@@ -1,62 +1,74 @@
 # Velocity
 
-Schneller 3D-Shooter im Browser. Rutschen, Wandlauf, Hechtsprung, zerstörbare Karten. Allein gegen Bots oder zu viert per Link. Kein Server, keine Käufe, keine Datensammlung.
+Fast 3D shooter in the browser. Slide, run along walls, dive, break the cover. Alone against bots or with up to four people by link. No game server, no purchases, no data collection.
 
-## Starten
+Play: https://velocity.maximilianauer.at
 
-Node 22 oder neuer.
+## Play with friends
+
+1. Open the page, choose "With friends", then "Create room".
+2. Send the link or the room code.
+3. Everybody opens the link. Bots fill the empty places.
+
+Devices connect directly. If a network does not allow that, traffic goes encrypted through a public relay. If the host leaves, someone else takes over.
+
+## Run it yourself
+
+Node 22 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Mit Freunden spielen, bevor es online ist
+## Keys
 
-Während `npm run dev` läuft, in einem zweiten Terminal:
+| Key           | Action                        |
+| ------------- | ----------------------------- |
+| W A S D       | Move, Shift sprints           |
+| Space, C      | Jump, slide                   |
+| Mouse         | Fire, aim with the right side |
+| R, 1, 2       | Reload, main weapon, sidearm  |
+| G, T, V       | Lethal, tactical, melee       |
+| 3, 4, 5       | Scorestreaks                  |
+| B             | Change class                  |
+| Middle button | Mark a place or an opponent   |
 
-```bash
-npx cloudflared tunnel --url http://localhost:5173
-```
+Everything can be changed in the settings. Controller and touch work too.
 
-Den angezeigten Link öffnen, einen Raum erstellen und die Einladung verschicken. Der Link ist öffentlich, solange der Befehl läuft.
+## What is inside
 
-## Veröffentlichen
+- Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
+- Six maps and a training course, each by day, at dusk and at night, plus a map editor
+- 21 guns with parts, five classes with sidearm, throwables, perks and three scorestreaks each
+- Eight scorestreaks: radar, jammer, resupply, sentry, airstrike, wingman, overdrive, gunship
+- English and German, colour modes, subtitles, less motion, FPS counter, target frame rate
+- Can be installed and works offline against bots
 
-`npm run build` erzeugt einen Ordner `dist` mit relativen Pfaden. Er läuft auf jedem Webspace mit HTTPS, auch auf GitHub Pages.
+## Commands
 
-## Inhalt
+| Command                                | What it does                                              |
+| -------------------------------------- | --------------------------------------------------------- |
+| `npm run check`                        | Lint, format, types and unit tests                        |
+| `npm run build && npm run test:e2e`    | Plays the finished build in a browser                     |
+| `npm run maps`                         | Checks that every spawn, zone and ring can be reached     |
+| `npm run sim -- 10 tdm`                | Ten minutes of bots per map, heat maps in `docs/heatmaps` |
+| `npm run ttk`                          | Time to kill per gun and distance                         |
+| `npm run pictures`, `npm run guns`     | Renders map pictures, icons and gun pictures              |
+| `npm run trailer`                      | Records `docs/trailer.webm`                               |
+| `npm run build && npx wrangler deploy` | Puts the build online (`wrangler.jsonc`)                  |
 
-- Acht Modi: Jeder gegen jeden, Teamgefecht, Zonen, Ausscheidung, Waffenleiter, Duell, Nachtschicht (Wellen mit Aufgabe und Ende), Parcours mit Geist und Strecke des Tages
-- Sechs Maps und eine Lehrstrecke, je mit Tag, Abend und Nacht
-- Map-Editor mit Vorschau, Prüfung und JSON-Export
-- Räume für vier Personen: direkte Verbindung, sonst verschlüsselt über einen öffentlichen Vermittler. Verlässt der Host den Raum, übernimmt jemand anderes
-- Deutsch und Englisch, Maus, Controller und Touch, Farbmodi, Untertitel, weniger Bewegung
-- Installierbar und allein auch offline spielbar
+## Structure
 
-## Befehle
+| Folder                                          | Job                                                             |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| `src/sim`                                       | Rules without graphics: match, arsenal, bots, horde, navigation |
+| `src/modes`                                     | One object per mode                                             |
+| `src/player`, `src/physics`, `src/weapons`      | Movement (120 Hz), collision, guns and classes                  |
+| `src/maps`                                      | Maps, building blocks, own maps                                 |
+| `src/view`                                      | Everything visible                                              |
+| `src/net`                                       | Rooms. The host decides, guests predict their own movement      |
+| `src/core`                                      | Shell, running match, input, storage, progress                  |
+| `src/ui`, `src/i18n`, `src/audio`, `src/editor` | Interface, texts, sound, editor                                 |
 
-| Befehl                              | Wirkung                                                             |
-| ----------------------------------- | ------------------------------------------------------------------- |
-| `npm run check`                     | Lint, Format, Typen und Unit-Tests                                  |
-| `npm run build && npm run test:e2e` | Spielt den fertigen Build im Browser durch                          |
-| `npm run maps`                      | Prüft, ob jeder Startpunkt, jede Zone und jeder Ring erreichbar ist |
-| `npm run sim -- 10 tdm`             | Zehn Minuten nur Bots je Map, Wärmebilder in `docs/heatmaps`        |
-| `npm run ttk`                       | Zeit bis zum Abschuss je Waffe und Entfernung                       |
-| `npm run pictures`                  | Erzeugt Map-Bilder, Icons und Link-Vorschau neu                     |
-| `npm run trailer`                   | Nimmt `docs/trailer.webm` auf                                       |
-
-## Aufbau
-
-| Ordner                                          | Aufgabe                                                          |
-| ----------------------------------------------- | ---------------------------------------------------------------- |
-| `src/sim`                                       | Spielregeln ohne Grafik: Match, Bots, Horde, Treffer, Wegfindung |
-| `src/modes`                                     | Ein Objekt je Modus                                              |
-| `src/player`, `src/physics`, `src/weapons`      | Bewegung (120 Hz), Kollision, Waffen                             |
-| `src/maps`                                      | Karten, Bausteine, eigene Maps                                   |
-| `src/view`                                      | Alles Sichtbare                                                  |
-| `src/net`                                       | Räume. Der Host rechnet, Gäste sagen ihre Bewegung voraus        |
-| `src/core`                                      | Hülle, laufendes Match, Eingabe, Speicher, Fortschritt           |
-| `src/ui`, `src/i18n`, `src/audio`, `src/editor` | Oberfläche, Texte, Klang, Editor                                 |
-
-Mit `?debug` in der Adresse liegt das Spiel als `window.velocity` in der Konsole.
+With `?debug` in the address the game is available as `window.velocity` in the console.

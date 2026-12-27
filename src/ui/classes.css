@@ -88,6 +88,11 @@
   height: auto;
   object-fit: contain;
 }
+/* Black guns on dark rows need a little more light */
+button:not([aria-pressed='true']) > .gunpic,
+button:not([aria-pressed='true']) .art > .gunpic {
+  filter: brightness(1.7);
+}
 .slot:hover,
 .option:hover:not(:disabled) {
   background: #2a3d4d;

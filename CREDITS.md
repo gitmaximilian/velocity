@@ -1,12 +1,12 @@
-# Mitwirkende und Lizenzen
+# Credits and licences
 
-Modelle, Texturen, Klänge, Musik, Karten und Bilder entstehen im Code dieses Projekts. Es liegen keine fremden Dateien bei, außer:
+Models, textures, sounds, music, maps and pictures are made by the code of this project. No foreign files are included, except:
 
-| Was                                   | Von                       | Lizenz                    |
-| ------------------------------------- | ------------------------- | ------------------------- |
-| Archivo (Schrift)                     | Omnibus-Type              | SIL Open Font License 1.1 |
-| Three.js                              | Three.js-Mitwirkende      | MIT                       |
-| PeerJS                                | PeerJS-Mitwirkende        | MIT                       |
-| Gebäudegrundrisse der Map Gemeindebau | OpenStreetMap-Mitwirkende | ODbL 1.0                  |
+| What                                    | By                         | Licence                   |
+| --------------------------------------- | -------------------------- | ------------------------- |
+| Archivo (typeface)                      | Omnibus-Type               | SIL Open Font License 1.1 |
+| Three.js                                | Three.js contributors      | MIT                       |
+| PeerJS                                  | PeerJS contributors        | MIT                       |
+| Building footprints of the Vienna Court | OpenStreetMap contributors | ODbL 1.0                  |
 
-Namen von Waffen, Maps und Fähigkeiten sind erfunden. Velocity gehört zu keinem anderen Spiel.
+Names of guns, maps and abilities are made up. Velocity is not connected to any other game.
