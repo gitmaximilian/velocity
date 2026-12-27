@@ -2,13 +2,20 @@ import * as THREE from 'three';
 import type { Surface } from '../core/types';
 import type { MaterialTag } from './MapTypes';
 
-type Px = [r: number, g: number, b: number, height: number, rough: number];
+/** Written by a recipe for each texel: brightness or colour, height and roughness, all 0 to 1. */
+interface Px {
+  r: number;
+  g: number;
+  b: number;
+  h: number;
+  rough: number;
+}
 interface Recipe {
   /** Metres covered by one repeat. */
   size: number;
   bump: number;
   metal?: number;
-  px: (u: number, v: number) => Px;
+  px: (u: number, v: number, o: Px) => void;
 }
 
 const P = new Uint8Array(512);
@@ -35,238 +42,220 @@ function noise(u: number, v: number, f: number, seed = 0): number {
   const y0 = Math.floor(y);
   const fx = smooth(x - x0);
   const fy = smooth(y - y0);
-  const w = (i: number, j: number) => hash(((((x0 + i) % f) + f) % f) + seed * 17, ((((y0 + j) % f) + f) % f) + seed * 31);
-  const a = w(0, 0) + (w(1, 0) - w(0, 0)) * fx;
-  const b = w(0, 1) + (w(1, 1) - w(0, 1)) * fx;
+  const xa = (x0 % f) + seed * 17;
+  const xb = ((x0 + 1) % f) + seed * 17;
+  const ya = (y0 % f) + seed * 31;
+  const yb = ((y0 + 1) % f) + seed * 31;
+  const a = hash(xa, ya) + (hash(xb, ya) - hash(xa, ya)) * fx;
+  const b = hash(xa, yb) + (hash(xb, yb) - hash(xa, yb)) * fx;
   return a + (b - a) * fy;
-}
-function fbm(u: number, v: number, f: number, oct = 4, seed = 0): number {
-  let s = 0;
-  let a = 0.5;
-  for (let o = 0; o < oct; o++) {
-    s += noise(u, v, f << o, seed + o) * a;
-    a *= 0.5;
-  }
-  return s / (1 - Math.pow(0.5, oct));
 }
 /** 0 on a joint, 1 inside the panel. */
 function joint(t: number, n: number, w: number): number {
   const f = (t * n) % 1;
   const d = Math.min(f, 1 - f) / n;
-  return Math.min(1, d / w);
+  return d >= w ? 1 : d / w;
 }
-const mix = (c: number[], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
+const grey = (o: Px, k: number, h: number, rough: number) => {
+  o.r = o.g = o.b = k;
+  o.h = h;
+  o.rough = rough;
+};
 
-function stucco(c: number[], seed: number): Recipe {
-  return {
-    size: 3,
-    bump: 1.1,
-    px: (u, v) => {
-      const g = fbm(u, v, 24, 3, seed);
-      const s = fbm(u, v, 3, 3, seed + 5);
-      return [...mix(c, 0.9 + s * 0.12 + (g - 0.5) * 0.06), g * 0.5, 0.88];
-    },
-  };
-}
-function bricks(
+/** Courses of stone or tile. Colours are only needed when the joint differs from the face. */
+function courses(
   cols: number,
   rows: number,
   size: number,
-  base: number[],
+  c: number[],
   grout: number[],
-  gw: number,
+  w: number,
   vary: number,
   rough: number,
-  bump: number,
-  offset = 0.5
+  offset: number
 ): Recipe {
   return {
     size,
-    bump,
-    px: (u, v) => {
+    bump: 1.2,
+    px: (u, v, o) => {
       const row = Math.floor(v * rows);
       const uu = (u + (row % 2) * (offset / cols)) % 1;
-      const col = Math.floor(uu * cols);
-      const j = Math.min(joint(uu, cols, gw), joint(v, rows, gw));
-      const n = fbm(u, v, 16, 3, 2);
-      if (j < 0.6) return [...mix(grout, 0.85 + n * 0.3), 0, 0.95];
-      return [...mix(base, 1 - vary / 2 + hash(col + 3, row + 9) * vary + (n - 0.5) * 0.14), 0.7 + 0.3 * j + n * 0.12, rough];
-    },
-  };
-}
-function planks(n: number, size: number, base: number[], rough: number): Recipe {
-  return {
-    size,
-    bump: 1.4,
-    px: (u, v) => {
-      const row = Math.floor(v * n);
-      const j = joint(v, n, 0.006);
-      const grain = noise(u, v, 4, row) * 0.5 + noise((u * 0.12 + 0.3) % 1, v, 96, 4) * 0.5;
-      return [...mix(base, (0.78 + hash(row, 7) * 0.22 + (grain - 0.5) * 0.3) * (0.45 + 0.55 * j)), j * 0.8 + grain * 0.25, rough];
+      const j = Math.min(joint(uu, cols, w), joint(v, rows, w));
+      const k = 1 - vary / 2 + hash(Math.floor(uu * cols) + 3, row + 9) * vary;
+      const t = j < 0.7 ? 0 : 1;
+      o.r = t ? c[0] * k : grout[0];
+      o.g = t ? c[1] * k : grout[1];
+      o.b = t ? c[2] * k : grout[2];
+      o.h = t ? 0.7 + 0.3 * j : 0.2;
+      o.rough = t ? rough : 0.9;
     },
   };
 }
 
-const RECIPES: Record<Exclude<MaterialTag, 'signal_glut' | 'glass'>, Recipe> = {
-  concrete: {
-    size: 4.8,
-    bump: 1.3,
-    px: (u, v) => {
-      const j = Math.min(joint(u, 2, 0.0022), joint(v, 2, 0.0022));
-      const n = fbm(u, v, 5, 5, 1);
-      const fine = fbm(u, v, 48, 2, 8);
-      const pu = ((u * 4 + 0.5) % 1) - 0.5;
-      const pv = ((v * 4 + 0.5) % 1) - 0.5;
-      const hole = Math.hypot(pu, pv) < 0.022 ? 0 : 1;
-      const k = (0.84 + n * 0.24 + (fine - 0.5) * 0.08) * (0.72 + 0.28 * j) * (0.6 + 0.4 * hole);
-      return [...mix([154, 153, 149], k), j * 0.5 * hole + 0.3 + fine * 0.16, 0.82 + n * 0.1];
-    },
-  },
-  arch_white: {
+type Sheet =
+  | 'panel'
+  | 'slab'
+  | 'plaster'
+  | 'stone'
+  | 'brick'
+  | 'tile'
+  | 'terrazzo'
+  | 'asphalt'
+  | 'turf'
+  | 'leaf'
+  | 'ply'
+  | 'boards'
+  | 'tread'
+  | 'ribs'
+  | 'snow';
+
+/** Calm, nearly white sheets. The colour comes from the tint, so many surfaces share one texture and one draw call. */
+const SHEETS: Record<Sheet, Recipe> = {
+  panel: {
     size: 4,
-    bump: 0.9,
-    px: (u, v) => {
-      const j = Math.min(joint(u, 2, 0.0016), joint(v, 1, 0.0016));
-      const n = fbm(u, v, 6, 4, 3);
-      const f = noise(u, v, 90, 2);
-      return [...mix([226, 226, 221], (0.93 + n * 0.08) * (0.7 + 0.3 * j)), j * 0.6 + f * 0.08, 0.62 + n * 0.14];
+    bump: 0.7,
+    px: (u, v, o) => {
+      const j = Math.min(joint(u, 2, 0.0014), joint(v, 2, 0.0014));
+      const tone = 0.975 + hash(Math.floor(u * 2) + 5, Math.floor(v * 2) + 2) * 0.025;
+      grey(o, tone * (0.66 + 0.34 * j), j * 0.6 + noise(u, v, 128, 2) * 0.035, 0.5 + noise(u, v, 6, 3) * 0.08);
     },
   },
-  charcoal: {
-    size: 2.4,
-    bump: 0.9,
-    metal: 0.35,
-    px: (u, v) => {
-      const j = Math.min(joint(u, 2, 0.002), joint(v, 2, 0.002));
-      const n = fbm(u, v, 8, 4, 6);
-      const scr = noise(u, v, 128, 3) > 0.94 ? 0.12 : 0;
-      return [...mix([62, 68, 75], (0.88 + n * 0.24 + scr) * (0.6 + 0.4 * j)), j * 0.7 + n * 0.06, 0.5 + n * 0.22];
-    },
-  },
-  slate_navy: stucco([44, 66, 96], 9),
-  sand: {
-    size: 2.4,
-    bump: 1.6,
-    px: (u, v) => {
-      const n = fbm(u, v, 7, 5, 11);
-      return [...mix([201, 180, 141], 0.86 + n * 0.26), n, 0.96];
-    },
-  },
-  floor_tile: {
+  slab: {
     size: 6,
-    bump: 0.9,
-    px: (u, v) => {
-      const j = Math.min(joint(u, 2, 0.0018), joint(v, 2, 0.0018));
-      const n = fbm(u, v, 4, 5, 13);
-      const grit = noise(u, v, 128, 7);
-      const stain = Math.max(0, fbm(u, v, 3, 3, 19) - 0.56) * 1.6;
-      return [
-        ...mix([148, 149, 148], (0.86 + n * 0.22 + (grit - 0.5) * 0.1 - stain * 0.5) * (0.62 + 0.38 * j)),
-        j * 0.5 + grit * 0.22,
-        0.78 + n * 0.14 - stain * 0.5,
-      ];
+    bump: 0.7,
+    px: (u, v, o) => {
+      const j = Math.min(joint(u, 2, 0.0014), joint(v, 2, 0.0014));
+      const tone = 0.955 + hash(Math.floor(u * 2) + 1, Math.floor(v * 2) + 7) * 0.03 + noise(u, v, 5, 13) * 0.015;
+      grey(o, tone * (0.64 + 0.36 * j), j * 0.6 + noise(u, v, 128, 7) * 0.07, 0.66 + noise(u, v, 7, 4) * 0.1);
     },
   },
-  plaster_white: stucco([232, 230, 222], 21),
-  plaster_beige: stucco([228, 215, 186], 23),
-  raw_block: bricks(4, 8, 2, [182, 176, 160], [140, 135, 124], 0.006, 0.16, 0.94, 2),
-  brick: bricks(8, 16, 2, [148, 76, 58], [168, 160, 148], 0.004, 0.34, 0.9, 2),
-  tile: bricks(10, 20, 1.5, [214, 226, 224], [122, 130, 130], 0.0035, 0.06, 0.16, 1.4),
-  tile_dark: bricks(10, 20, 1.5, [38, 82, 92], [28, 38, 42], 0.0035, 0.1, 0.18, 1.4),
-  asphalt: {
+  plaster: {
+    size: 3,
+    bump: 0.8,
+    px: (u, v, o) => {
+      const g = noise(u, v, 128, 5);
+      grey(o, 0.97 + noise(u, v, 4, 9) * 0.02 + g * 0.01, g * 0.16 + noise(u, v, 60, 3) * 0.08, 0.86);
+    },
+  },
+  stone: {
     size: 4,
     bump: 1.5,
-    px: (u, v) => {
-      const g = noise(u, v, 128, 1);
-      const n = fbm(u, v, 4, 4, 15);
-      const c = Math.abs(fbm(u, v, 5, 4, 29) - 0.5) < 0.007 ? 0.62 : 1;
-      return [...mix([98, 98, 98], (0.78 + n * 0.22 + (g - 0.5) * 0.34) * c), g * 0.8 * c, 0.9];
+    px: (u, v, o) => {
+      const n = noise(u, v, 5, 1) * 0.6 + noise(u, v, 13, 2) * 0.4;
+      grey(o, 0.9 + n * 0.1, n * 0.9 + noise(u, v, 64, 4) * 0.1, 0.9);
     },
   },
-  paving: bricks(5, 5, 2, [172, 167, 157], [112, 108, 100], 0.005, 0.1, 0.9, 1.3, 0),
+  brick: courses(8, 16, 2, [0.71, 0.33, 0.235], [0.8, 0.72, 0.64], 0.0032, 0.14, 0.86, 0.5),
+  tile: courses(4, 8, 1.6, [1, 1, 1], [0.78, 0.8, 0.8], 0.0022, 0.03, 0.16, 0.5),
   terrazzo: {
+    size: 3,
+    bump: 0.35,
+    px: (u, v, o) => {
+      const j = Math.min(joint(u, 2, 0.0014), joint(v, 2, 0.0014));
+      const a = noise(u, v, 100, 4);
+      const chip = a > 0.8 ? 1 : a < 0.16 ? 0.86 : 0.96;
+      grey(o, chip * (0.7 + 0.3 * j), j * 0.5, 0.26 + noise(u, v, 6, 3) * 0.08);
+    },
+  },
+  asphalt: {
+    size: 4,
+    bump: 0.9,
+    px: (u, v, o) => {
+      const g = noise(u, v, 128, 1);
+      grey(o, 0.9 + g * 0.08 + noise(u, v, 4, 15) * 0.03, g * 0.5, 0.86);
+    },
+  },
+  turf: {
+    size: 8,
+    bump: 1,
+    px: (u, v, o) => {
+      // Mown in lanes, like a pitch
+      const b = noise(u, v, 128, 5) * 0.6 + noise(u, v, 90, 6) * 0.4;
+      grey(o, (u < 0.5 ? 0.86 : 0.93) - 0.1 + b * 0.16, b, 0.95);
+    },
+  },
+  leaf: {
+    size: 1.4,
+    bump: 2.4,
+    px: (u, v, o) => {
+      const a = noise(u, v, 26, 3) * 0.65 + noise(u, v, 52, 5) * 0.35;
+      grey(o, 0.62 + a * 0.38, a, 0.92);
+    },
+  },
+  ply: {
     size: 2.4,
     bump: 0.5,
-    px: (u, v) => {
-      const j = Math.min(joint(u, 3, 0.0018), joint(v, 3, 0.0018));
-      const a = noise(u, v, 64, 4);
-      const chip = a > 0.74 ? 1.16 : a < 0.24 ? 0.72 : 1;
-      return [
-        ...mix([176, 172, 164], chip * (0.96 + noise(u, v, 40, 9) * 0.08) * (0.6 + 0.4 * j)),
-        j * 0.5,
-        0.28 + noise(u, v, 6, 3) * 0.12,
-      ];
+    px: (u, v, o) => {
+      const j = Math.min(joint(u, 2, 0.0018), joint(v, 1, 0.0018));
+      const grain = noise(u * 0.25, v, 64, 4);
+      grey(o, (0.93 + grain * 0.07) * (0.7 + 0.3 * j), j * 0.5 + grain * 0.06, 0.62);
     },
   },
-  grass: {
-    size: 3,
-    bump: 2.4,
-    px: (u, v) => {
-      const n = fbm(u, v, 6, 3, 31);
-      const b = noise(u, v, 100, 5) * 0.6 + noise(u, v, 60, 6) * 0.4;
-      const k = 0.56 + b * 0.62;
-      const dry = Math.max(0, n - 0.5) * 0.9;
-      return [(84 + dry * 90) * k, (118 + dry * 26) * k, (52 + dry * 26) * k, b, 0.98];
+  boards: {
+    size: 1.6,
+    bump: 0.9,
+    px: (u, v, o) => {
+      const j = joint(v, 8, 0.004);
+      const row = Math.floor(v * 8);
+      grey(o, (0.86 + hash(row, 7) * 0.1 + noise(u * 0.25, v, 96, 4) * 0.05) * (0.55 + 0.45 * j), j * 0.7, 0.66);
     },
   },
-  hedge: {
-    size: 1.4,
-    bump: 3,
-    px: (u, v) => {
-      const a = noise(u, v, 26, 3);
-      const b = noise(u, v, 52, 5);
-      const k = 0.35 + a * 0.6 + b * 0.35;
-      return [62 * k, 96 * k, 42 * k, a * 0.7 + b * 0.3, 0.95];
-    },
-  },
-  wood: planks(8, 1.6, [198, 154, 100], 0.78),
-  timber: planks(10, 1.8, [104, 66, 42], 0.7),
-  steel: {
+  tread: {
     size: 1.2,
-    bump: 1.6,
-    metal: 0.8,
-    px: (u, v) => {
-      const gx = ((u * 12) % 1) - 0.5;
-      const gy = ((v * 12) % 1) - 0.5;
-      const flip = (Math.floor(u * 12) + Math.floor(v * 12)) % 2 ? 1 : -1;
-      const a = (gx + gy * flip) * 0.707;
-      const b = (gx - gy * flip) * 0.707;
-      const lug = Math.abs(a) < 0.34 && Math.abs(b) < 0.09 ? 1 : 0;
-      const n = fbm(u, v, 6, 3, 41);
-      return [...mix([146, 150, 154], 0.8 + n * 0.24 + lug * 0.12), lug * 0.8, 0.42 + n * 0.2];
+    bump: 1.1,
+    metal: 0.35,
+    px: (u, v, o) => {
+      const f = Math.abs(((v * 24) % 1) - 0.5) * 2;
+      const rib = smooth(Math.min(1, Math.max(0, f * 2 - 0.5)));
+      grey(o, 0.88 + rib * 0.12, rib * 0.7, 0.46);
     },
   },
-  corrugated: {
+  ribs: {
     size: 1.24,
     bump: 5,
-    metal: 0.25,
-    px: (u, v) => {
+    px: (u, _v, o) => {
       const f = (u * 4) % 1;
       const h = Math.min(1, Math.max(0, (Math.abs(f - 0.5) - 0.17) * 9));
-      const n = fbm(u, v, 5, 4, 43);
-      const rust = Math.max(0, fbm(u, v, 9, 3, 47) - 0.66) * 2.4;
-      const k = 0.86 + n * 0.16 + h * 0.06;
-      return [255 * k * (1 - rust * 0.3), 255 * k * (1 - rust * 0.7), 255 * k * (1 - rust), h, 0.5 + n * 0.2 + rust * 0.4];
+      grey(o, 0.95 + h * 0.05, h, 0.46);
     },
   },
   snow: {
-    size: 5,
+    size: 6,
     bump: 1.6,
-    px: (u, v) => {
-      const n = fbm(u, v, 4, 5, 51);
-      return [226 + n * 22, 233 + n * 18, 242 + n * 12, n, 0.7 + noise(u, v, 90, 4) * 0.2];
-    },
-  },
-  rock: {
-    size: 4,
-    bump: 4,
-    px: (u, v) => {
-      const n = fbm(u, v, 4, 5, 53);
-      const r = 1 - Math.abs(fbm(u, v, 6, 4, 57) * 2 - 1);
-      return [...mix([128, 126, 124], 0.55 + n * 0.4 + r * 0.22), r * 0.6 + n * 0.6, 0.95];
+    px: (u, v, o) => {
+      const n = noise(u, v, 4, 1) * 0.7 + noise(u, v, 9, 2) * 0.3;
+      grey(o, 0.96 + n * 0.04, n + noise(u, v, 110, 4) * 0.05, 0.72);
     },
   },
 };
+
+/** Which sheet a surface uses, its colour, and its own scale if it differs from the sheet. */
+const LOOK: Record<Exclude<MaterialTag, 'signal_glut' | 'glass'>, { sheet: Sheet; tint: number; size?: number }> = {
+  arch_white: { sheet: 'panel', tint: 0xf1f3f3 },
+  charcoal: { sheet: 'panel', tint: 0x3a444f },
+  slate_navy: { sheet: 'panel', tint: 0x234a86 },
+  floor_tile: { sheet: 'slab', tint: 0xd3d8db },
+  concrete: { sheet: 'slab', tint: 0xc3c9cd, size: 4.8 },
+  paving: { sheet: 'slab', tint: 0xdcdad3, size: 2 },
+  plaster_white: { sheet: 'plaster', tint: 0xf4f3ee },
+  plaster_beige: { sheet: 'plaster', tint: 0xf6e7c6 },
+  raw_block: { sheet: 'plaster', tint: 0xc9cbca },
+  sand: { sheet: 'plaster', tint: 0xecd9ae },
+  brick: { sheet: 'brick', tint: 0xffffff },
+  tile: { sheet: 'tile', tint: 0xf3f7f5 },
+  tile_dark: { sheet: 'tile', tint: 0x127a58 },
+  terrazzo: { sheet: 'terrazzo', tint: 0xe2e4e2 },
+  asphalt: { sheet: 'asphalt', tint: 0x7a838b },
+  grass: { sheet: 'turf', tint: 0x86b052 },
+  hedge: { sheet: 'leaf', tint: 0x5f9140 },
+  wood: { sheet: 'ply', tint: 0xe9d0a6 },
+  timber: { sheet: 'boards', tint: 0xc79a6c },
+  steel: { sheet: 'tread', tint: 0xbac3c9 },
+  corrugated: { sheet: 'ribs', tint: 0xffffff },
+  snow: { sheet: 'snow', tint: 0xf4f7fc },
+  rock: { sheet: 'stone', tint: 0xa9b0bb },
+};
+type SheetTag = keyof typeof LOOK;
 
 export const SURFACE_OF: Record<MaterialTag, Surface> = {
   concrete: 'concrete',
@@ -297,68 +286,41 @@ export const SURFACE_OF: Record<MaterialTag, Surface> = {
 };
 /** Flat tints for the minimap and as a fallback. */
 export const TINT_OF: Record<MaterialTag, number> = {
-  concrete: 0x9a9995,
-  arch_white: 0xe2e2dd,
-  charcoal: 0x3e444b,
-  slate_navy: 0x2c4260,
-  sand: 0xc9b48d,
-  glass: 0x9fc4d6,
+  ...(Object.fromEntries(Object.entries(LOOK).map(([k, l]) => [k, l.tint])) as Record<SheetTag, number>),
+  brick: 0xb5543c,
+  glass: 0xa9d3e6,
   signal_glut: 0xff4b1f,
-  floor_tile: 0x949594,
-  plaster_white: 0xe8e6de,
-  plaster_beige: 0xe4d7ba,
-  raw_block: 0xb6b0a0,
-  asphalt: 0x626262,
-  paving: 0xaca79d,
-  grass: 0x54763a,
-  hedge: 0x3e602a,
-  wood: 0xc69a64,
-  brick: 0x944c3a,
-  tile: 0xd6e2e0,
-  tile_dark: 0x26525c,
-  terrazzo: 0xb0aca4,
-  timber: 0x68422a,
-  steel: 0x92969a,
-  corrugated: 0xffffff,
-  snow: 0xeaf0f8,
-  rock: 0x807e7c,
 };
 
-export const worldUniforms = {
-  uNight: { value: 0 },
-  uWet: { value: 0 },
-  uTime: { value: 0 },
-  uSnow: { value: 0 },
-};
+export const worldUniforms = { uNight: { value: 0 }, uWet: { value: 0 }, uTime: { value: 0 } };
 
-function bake(r: Recipe, size: number): { map: THREE.DataTexture; normal: THREE.DataTexture; rough: THREE.DataTexture } {
+/** Colour with roughness in the alpha channel, and a normal map. */
+function bake(r: Recipe, size: number): { map: THREE.DataTexture; normal: THREE.DataTexture } {
   const n = size * size;
   const col = new Uint8Array(n * 4);
   const h = new Float32Array(n);
-  const rm = new Uint8Array(n * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x;
-      const p = r.px(x / size, y / size);
-      col[i * 4] = Math.min(255, Math.max(0, p[0]));
-      col[i * 4 + 1] = Math.min(255, Math.max(0, p[1]));
-      col[i * 4 + 2] = Math.min(255, Math.max(0, p[2]));
-      col[i * 4 + 3] = 255;
-      h[i] = p[3];
-      rm[i * 4 + 1] = Math.min(255, Math.max(0, p[4] * 255));
-      rm[i * 4 + 3] = 255;
+  const o: Px = { r: 0, g: 0, b: 0, h: 0, rough: 0 };
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i++) {
+      r.px(x / size, y / size, o);
+      col[i * 4] = Math.min(255, o.r * 255);
+      col[i * 4 + 1] = Math.min(255, o.g * 255);
+      col[i * 4 + 2] = Math.min(255, o.b * 255);
+      col[i * 4 + 3] = Math.min(255, o.rough * 255);
+      h[i] = o.h;
     }
   }
   const nm = new Uint8Array(n * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x;
+  for (let y = 0, i = 0; y < size; y++) {
+    const up = ((y + 1) % size) * size;
+    const dn = ((y + size - 1) % size) * size;
+    for (let x = 0; x < size; x++, i++) {
       const dx = (h[y * size + ((x + 1) % size)] - h[y * size + ((x + size - 1) % size)]) * r.bump;
-      const dy = (h[((y + 1) % size) * size + x] - h[((y + size - 1) % size) * size + x]) * r.bump;
-      const inv = 1 / Math.hypot(dx, dy, 1);
-      nm[i * 4] = (-dx * inv * 0.5 + 0.5) * 255;
-      nm[i * 4 + 1] = (-dy * inv * 0.5 + 0.5) * 255;
-      nm[i * 4 + 2] = (inv * 0.5 + 0.5) * 255;
+      const dy = (h[up + x] - h[dn + x]) * r.bump;
+      const inv = 0.5 / Math.sqrt(dx * dx + dy * dy + 1);
+      nm[i * 4] = (0.5 - dx * inv) * 255;
+      nm[i * 4 + 1] = (0.5 - dy * inv) * 255;
+      nm[i * 4 + 2] = (0.5 + inv) * 255;
       nm[i * 4 + 3] = 255;
     }
   }
@@ -373,83 +335,79 @@ function bake(r: Recipe, size: number): { map: THREE.DataTexture; normal: THREE.
     t.needsUpdate = true;
     return t;
   };
-  return { map: tex(col, true), normal: tex(nm, false), rough: tex(rm, false) };
+  return { map: tex(col, true), normal: tex(nm, false) };
 }
 
-/** Large-scale colour drift and wet or snowy ground, so repeats do not show. */
-function weather(mat: THREE.MeshStandardMaterial): void {
+/** Reads roughness from the colour texture and adds puddles where it rains. */
+function finish(mat: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, worldUniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying float vUp;')
       .replace(
         '#include <fog_vertex>',
-        '#include <fog_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);'
+        '#include <fog_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;\nvUp = normalize(mat3(modelMatrix) * objectNormal).y;'
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vWPos; varying vec3 vWNrm; uniform float uWet;
+varying vec3 vWPos; varying float vUp; uniform float uWet;
 float vh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(vh(i),vh(i+vec2(1,0)),f.x),mix(vh(i+vec2(0,1)),vh(i+vec2(1,1)),f.x),f.y); }`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-vec2 mp = abs(vWNrm.y) > .5 ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y);
-float macro = vn(mp * .17) * .6 + vn(mp * .61 + 7.) * .4;
-diffuseColor.rgb *= .86 + macro * .26;
-float up = clamp(vWNrm.y, 0., 1.);
-float puddle = uWet * up * smoothstep(.46, .66, vn(vWPos.xz * .33) * .7 + vn(vWPos.xz * 1.1) * .3);
-diffuseColor.rgb *= 1. - uWet * .28 - puddle * .22;`
+float rough0 = diffuseColor.a, puddle = 0.;
+diffuseColor.a = 1.;
+if (uWet > 0.) {
+  puddle = uWet * clamp(vUp, 0., 1.) * smoothstep(.46, .66, vn(vWPos.xz * .33) * .7 + vn(vWPos.xz * 1.1) * .3);
+  diffuseColor.rgb *= 1. - uWet * .2 - puddle * .2;
+  rough0 = mix(rough0 * (1. - uWet * .36), .06, puddle);
+}`
       )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, roughnessFactor * .62, uWet);
-roughnessFactor = mix(roughnessFactor, .06, puddle);`
-      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough0;')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-normal = normalize(mix(normal, nonPerturbedNormal, puddle * .9));`
+if (puddle > 0.) normal = normalize(mix(normal, nonPerturbedNormal, puddle * .9));`
       );
   };
+  mat.customProgramCacheKey = () => 'sheet';
 }
 
-const cache = new Map<MaterialTag, THREE.MeshStandardMaterial>();
+const cache = new Map<Sheet, THREE.MeshStandardMaterial>();
 
 export function tileSize(tag: MaterialTag): number {
-  return tag === 'signal_glut' || tag === 'glass' ? 2 : RECIPES[tag].size;
+  if (tag === 'signal_glut' || tag === 'glass') return 2;
+  return LOOK[tag].size ?? SHEETS[LOOK[tag].sheet].size;
 }
+/** Surfaces with the same sheet end up in one mesh. */
+export const sheetOf = (tag: MaterialTag): string => (tag === 'signal_glut' || tag === 'glass' ? tag : LOOK[tag].sheet);
+/** Colour that belongs into the vertices of a surface. */
+export const surfaceTint = (tag: MaterialTag): number => (tag === 'signal_glut' || tag === 'glass' ? 0xffffff : LOOK[tag].tint);
 
-export function surfaceMaterial(tag: Exclude<MaterialTag, 'signal_glut' | 'glass'>, hiRes = true): THREE.MeshStandardMaterial {
-  let m = cache.get(tag);
+export function surfaceMaterial(tag: SheetTag, hiRes = true): THREE.MeshStandardMaterial {
+  const { sheet } = LOOK[tag];
+  let m = cache.get(sheet);
   if (m) return m;
-  const r = RECIPES[tag];
+  const r = SHEETS[sheet];
   const t = bake(r, hiRes ? 512 : 256);
-  m = new THREE.MeshStandardMaterial({
-    map: t.map,
-    normalMap: t.normal,
-    roughnessMap: t.rough,
-    roughness: 1,
-    metalness: r.metal ?? 0,
-    vertexColors: true,
-  });
-  weather(m);
-  cache.set(tag, m);
+  m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughness: 1, metalness: r.metal ?? 0, vertexColors: true });
+  finish(m);
+  cache.set(sheet, m);
   return m;
 }
 
 let glass: THREE.MeshStandardMaterial | null = null;
 export function glassMaterial(): THREE.MeshStandardMaterial {
   glass ??= new THREE.MeshStandardMaterial({
-    color: 0xcfe6ee,
+    color: 0xb9e2f2,
     roughness: 0.04,
     metalness: 0.1,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.24,
     depthWrite: false,
     envMapIntensity: 1.8,
   });

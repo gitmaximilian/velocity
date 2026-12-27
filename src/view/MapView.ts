@@ -149,7 +149,11 @@ export class MapView {
     );
     worldUniforms.uNight.value = p.night;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
-    for (const l of this.lamps) l.intensity = def.indoor ? 26 : p.night * 34;
+    for (const l of this.lamps) {
+      l.intensity = def.indoor ? 26 : p.night * 34;
+      // A dark lamp still costs time in every pixel, a hidden one does not
+      l.visible = l.intensity > 0;
+    }
     this.buildWeather();
     this.scene.updateMatrixWorld();
   }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/Rng';
+import { accentOf } from '../maps/accents';
 import type { MapDefinition } from '../maps/MapTypes';
 import { worldUniforms } from '../maps/Materials';
 
@@ -11,96 +12,77 @@ interface Block {
   y0: number;
   y1: number;
   c: number;
+  /** Bay width in metres, then the share of glass across and up. No glass if missing. */
+  f?: [number, number, number];
 }
+const FRONTS: [number, number, number][] = [
+  [3.2, 0.62, 0.58],
+  [60, 1, 0.44],
+  [2.1, 0.55, 0.86],
+  [6.4, 0.84, 0.5],
+];
 
 /** Distant buildings in one mesh. Windows are drawn in the shader and light up after dark. */
 function buildings(list: Block[]): THREE.Mesh {
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const col: number[] = [];
+  const size = list.length * 30;
+  const pos = new Float32Array(size * 3);
+  const nor = new Float32Array(size * 3);
+  const col = new Float32Array(size * 3);
+  const front = new Float32Array(size * 3);
   const c = new THREE.Color();
+  let n = 0;
   for (const b of list) {
     c.setHex(b.c);
     const [x0, x1, z0, z1] = [b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2];
-    const f = (p: number[][], n: number[]) => {
+    const { y0, y1 } = b;
+    const face = (nx: number, ny: number, nz: number, p: number[]) => {
       for (const i of [0, 1, 2, 0, 2, 3]) {
-        pos.push(...p[i]);
-        nor.push(...n);
-        col.push(c.r, c.g, c.b);
+        pos.set([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], n);
+        nor.set([nx, ny, nz], n);
+        col.set([c.r, c.g, c.b], n);
+        front.set(b.f && !ny ? b.f : [1, 0, 0], n);
+        n += 3;
       }
     };
-    f(
-      [
-        [x1, b.y0, z1],
-        [x1, b.y0, z0],
-        [x1, b.y1, z0],
-        [x1, b.y1, z1],
-      ],
-      [1, 0, 0]
-    );
-    f(
-      [
-        [x0, b.y0, z0],
-        [x0, b.y0, z1],
-        [x0, b.y1, z1],
-        [x0, b.y1, z0],
-      ],
-      [-1, 0, 0]
-    );
-    f(
-      [
-        [x0, b.y0, z1],
-        [x1, b.y0, z1],
-        [x1, b.y1, z1],
-        [x0, b.y1, z1],
-      ],
-      [0, 0, 1]
-    );
-    f(
-      [
-        [x1, b.y0, z0],
-        [x0, b.y0, z0],
-        [x0, b.y1, z0],
-        [x1, b.y1, z0],
-      ],
-      [0, 0, -1]
-    );
-    f(
-      [
-        [x0, b.y1, z1],
-        [x1, b.y1, z1],
-        [x1, b.y1, z0],
-        [x0, b.y1, z0],
-      ],
-      [0, 1, 0]
-    );
+    face(1, 0, 0, [x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1]);
+    face(-1, 0, 0, [x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0]);
+    face(0, 0, 1, [x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1]);
+    face(0, 0, -1, [x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0]);
+    face(0, 1, 0, [x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0]);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('front', new THREE.BufferAttribute(front, 3));
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   m.userData.own = true;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, worldUniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vN2;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vN2 = normal;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 front; varying vec3 vFront; varying vec2 vCell;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvFront = front; vCell = vec2((abs(normal.x) > .5 ? position.z : position.x) / front.x, position.y / 3.5);'
+      );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vN2; uniform float uNight; float win; float rnd;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFront; varying vec2 vCell; uniform float uNight; float win;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-float along = abs(vN2.x) > .5 ? vP.z : vP.x;
-vec2 cell = vec2(along / 2.6, vP.y / 3.3); vec2 f = fract(cell); vec2 id = floor(cell);
-rnd = fract(sin(dot(id + floor(vP.xz * abs(vN2.zx) * .1), vec2(12.98, 78.23))) * 43758.5);
-win = abs(vN2.y) > .5 ? 0. : step(.16, f.x) * step(f.x, .84) * step(.26, f.y) * step(f.y, .84);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .18, .23), win * .82);`
+vec2 e = abs(fract(vCell) - .5) * 2., w = fwidth(vCell) * 2. + .001;
+vec2 k = clamp((vFront.yz - e) / w + .5, 0., 1.);
+// Far away the pattern turns into its average instead of flickering
+win = mix(k.x * k.y, vFront.y * vFront.z, smoothstep(.5, 1.3, max(w.x, w.y)));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .40, .54), win * .8);`
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .1, win);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .12, win);')
       .replace(
         '#include <emissivemap_fragment>',
-        'totalEmissiveRadiance += win * step(.62, rnd) * uNight * mix(vec3(1., .72, .4), vec3(.75, .88, 1.), step(.9, rnd)) * 1.3;'
+        `if (uNight > 0.) {
+  float rnd = fract(sin(dot(floor(vCell) + floor(vFront.xy * 9.), vec2(12.98, 78.23))) * 43758.5);
+  totalEmissiveRadiance += win * step(.6, rnd) * uNight * mix(vec3(1., .74, .44), vec3(.72, .86, 1.), step(.88, rnd)) * 1.2;
+}`
       );
   };
   return new THREE.Mesh(g, m);
@@ -123,9 +105,9 @@ function mountains(snow: boolean): THREE.Mesh {
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const rock = new THREE.Color(0x5d6875);
-  const white = new THREE.Color(0xeaf1f8);
-  const wood = new THREE.Color(0x33473d);
+  const rock = new THREE.Color(snow ? 0x8f93b4 : 0x8fa3b5);
+  const white = new THREE.Color(0xf3f6fc);
+  const wood = new THREE.Color(snow ? 0x5f6a8c : 0x7f9c94);
   const ridge = (a: number, k: number) =>
     0.55 + 0.25 * Math.sin(a * 3 + k) + 0.16 * Math.sin(a * 7.3 + k * 2) + 0.1 * Math.sin(a * 17.1) + 0.05 * Math.sin(a * 41);
   for (let r = 0; r <= rings; r++) {
@@ -166,20 +148,26 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
   const b = def.bounds;
   const r = new Rng(def.id.length * 97 + def.id.charCodeAt(0));
   const out: THREE.Object3D[] = [];
-  const TONES = [0xbfc1be, 0x9aa3aa, 0xcdbfa9, 0x7f8a94, 0xa8907e, 0xd9d8d2, 0x6e7780];
+  const TONES = [0xf4f6f7, 0xeaeff2, 0xf4f6f7, 0xdde6ec, 0xeef1f2, 0xd2dde5];
+  const accent = accentOf(def.id).main;
+  /** A tower: base, shaft and a set-back crown, now and then with a coloured core. */
+  const tower = (list: Block[], x: number, z: number, w: number, d: number, y0: number, h: number) => {
+    const c = r.pick(TONES);
+    const f = r.pick(FRONTS);
+    list.push({ x, z, w, d, y0, y1: y0 + h, c, f });
+    const k = r.next();
+    if (k < 0.45) list.push({ x, z, w: w * 0.66, d: d * 0.66, y0: y0 + h, y1: y0 + h * r.range(1.12, 1.32), c, f });
+    else if (k < 0.7) list.push({ x: x + w * 0.2, z, w: w * 0.24, d: d + 0.6, y0, y1: y0 + h + 3, c: k < 0.56 ? accent : 0xffffff });
+    if (h > 18) list.push({ x, z, w: w * 0.3, d: d * 0.3, y0: y0 + h, y1: y0 + h + 3, c: 0xdfe5e9 });
+  };
   const ring = (from: number, to: number, count: number, h: (d: number) => number, y0: number) => {
     const list: Block[] = [];
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + r.range(-0.08, 0.08);
       const d = r.range(from, to);
-      const w = r.range(11, 24);
-      const dd = r.range(11, 24);
       const x = Math.cos(a) * (d + (b.maxX - b.minX) / 2);
       const z = Math.sin(a) * (d + (b.maxZ - b.minZ) / 2);
-      const height = h(d);
-      const c = r.pick(TONES);
-      list.push({ x, z, w, d: dd, y0, y1: y0 + height, c });
-      if (r.next() < 0.5) list.push({ x, z, w: w * 0.6, d: dd * 0.6, y0: y0 + height, y1: y0 + height * r.range(1.1, 1.3), c });
+      tower(list, x, z, r.range(11, 24), r.range(11, 24), y0, h(d));
     }
     return list;
   };
@@ -187,31 +175,31 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
     case 'city': {
       if (def.id === 'skydeck') {
         // High above the streets: most roofs are below us
-        out.push(ground(0x4a4e52, -62));
+        out.push(ground(0xb4c2cc, -62));
         out.push(
           buildings([
-            { x: 0, z: 0, w: b.maxX - b.minX + 0.4, d: b.maxZ - b.minZ + 0.4, y0: -62, y1: -3.6, c: 0xa4adb4 },
-            ...ring(26, 60, 30, () => r.range(22, 58), -62),
-            ...ring(60, 150, 64, () => r.range(20, 96), -62),
+            { x: 0, z: 0, w: b.maxX - b.minX + 0.4, d: b.maxZ - b.minZ + 0.4, y0: -62, y1: -3.6, c: 0xf1f4f5, f: FRONTS[1] },
+            ...ring(30, 64, 26, () => r.range(20, 54), -62),
+            ...ring(70, 160, 60, () => r.range(20, 104), -62),
           ])
         );
       } else {
-        out.push(ground(0x74767a, -0.62));
+        out.push(ground(0xc3cbd0, -0.62));
         out.push(
-          buildings([...ring(16, 30, 22, () => r.range(9, 20), -0.6), ...ring(42, 130, 56, (d) => r.range(12, 26 + d * 0.32), -0.6)])
+          buildings([...ring(20, 34, 16, () => r.range(7, 15), -0.6), ...ring(50, 140, 54, (d) => r.range(12, 24 + d * 0.36), -0.6)])
         );
       }
       break;
     }
     case 'court':
-      out.push(ground(0x7b8a5e, -1.02));
+      out.push(ground(0xa9c187, -1.02));
       out.push(buildings(ring(70, 140, 40, () => r.range(12, 26), -1)));
       break;
     case 'harbour': {
-      const sea = ground(0x24485a, -2.4, 0.16, 0.2);
-      out.push(sea);
-      const list = ring(100, 170, 36, () => r.range(10, 44), -2).filter((x) => x.z < 10);
-      const steel = 0xc84a22;
+      out.push(ground(0x2f7fb0, -2.4, 0.14, 0.1));
+      const list = ring(100, 170, 36, () => r.range(10, 46), -2).filter((x) => x.z < 10);
+      const steel = 0xf2f4f5;
+      const blue = accent;
       // Quay cranes: two legs, a girder and a jib
       for (const [x, z] of [
         [-46, -44],
@@ -219,25 +207,27 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
         [50, -40],
       ]) {
         for (const dx of [-7, 7]) for (const dz of [-5, 5]) list.push({ x: x + dx, z: z + dz, w: 1.2, d: 1.2, y0: -2, y1: 26, c: steel });
-        list.push({ x, z, w: 16, d: 1.4, y0: 25, y1: 27, c: steel });
+        for (const dx of [-7, 7]) list.push({ x: x + dx, z, w: 1, d: 10, y0: 10, y1: 11.2, c: steel });
+        list.push({ x, z, w: 16, d: 1.4, y0: 25, y1: 27, c: blue });
         list.push({ x, z: z + 4, w: 1.6, d: 46, y0: 27, y1: 29, c: steel });
         list.push({ x, z, w: 1.4, d: 1.4, y0: 29, y1: 38, c: steel });
+        list.push({ x, z: z + 8, w: 3.4, d: 4, y0: 24, y1: 27, c: blue });
       }
       // Container ship alongside
-      list.push({ x: 0, z: 62, w: 104, d: 17, y0: -2.4, y1: 6, c: 0x243746 });
-      list.push({ x: 40, z: 62, w: 12, d: 13, y0: 6, y1: 24, c: 0xe8e8e4 });
-      const cargo = [0x2b5480, 0xe8501f, 0xd9dbd8, 0x3d7a5c, 0xcaa765];
+      list.push({ x: 0, z: 62, w: 104, d: 17, y0: -2.4, y1: 1.4, c: 0x14202b });
+      list.push({ x: 0, z: 62, w: 104.4, d: 17.4, y0: 1.4, y1: 6, c: blue });
+      list.push({ x: 40, z: 62, w: 12, d: 13, y0: 6, y1: 24, c: 0xf5f7f8, f: FRONTS[1] });
+      const cargo = [0xf2f4f5, 0xf2f4f5, blue, 0x4f8fe0, 0xb9c4cc, 0x14202b];
       for (let i = 0; i < 11; i++)
         for (let k = 0; k < 4; k++) {
           list.push({ x: -44 + i * 7, z: 56 + k * 4, w: 6.2, d: 3.4, y0: 6, y1: 6 + 3 * (1 + r.int(4)), c: r.pick(cargo) });
         }
-      const mesh = buildings(list);
-      out.push(mesh);
+      out.push(buildings(list));
       break;
     }
     case 'alps':
       out.push(mountains(true));
-      out.push(ground(0xdfe8f1, -30));
+      out.push(ground(0xe9eefb, -30));
       break;
     case 'none':
       break;

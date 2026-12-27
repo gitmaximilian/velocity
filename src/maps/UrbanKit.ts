@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../physics/CollisionWorld';
 import type { Surface } from '../core/types';
+import type { Accent } from './accents';
 import type { Fill, GeoSink, Paint } from './Baker';
 import type { MapPropDef, UrbanPropDef } from './MapTypes';
 
@@ -39,31 +40,31 @@ type BatchKey =
   | 'white';
 
 const PAINT: Record<BatchKey, Fill> = {
-  frame: { c: 0xf7f7f4, r: 0.6 },
-  glass: { c: 0x35424d, r: 0.08, m: 0.35 },
-  glassLit: { c: 0xffb65c, r: 0.15, m: 0.1, night: 1.6 },
-  recess: { c: 0x9a9588, r: 0.95 },
-  slab: { c: 0xd9d5ca, r: 0.9 },
-  parapetWhite: { c: 0xe9e8e2, r: 0.85 },
-  parapetGreen: { c: 0xb9c4ae, r: 0.85 },
+  frame: { c: 0xf7f8f8, r: 0.5 },
+  glass: { c: 0x4f7690, r: 0.07, m: 0.4 },
+  glassLit: { c: 0xf6dfb4, r: 0.3, night: 1.5 },
+  recess: { c: 0xd9cbb0, r: 0.9 },
+  slab: { c: 0xeeebe3, r: 0.8 },
+  parapetWhite: { c: 0xb7472f, r: 0.75 },
+  parapetGreen: { c: 0xf3dfbd, r: 0.75 },
   parapetBrick: 'brick',
   cloth: { c: 0xffffff, r: 0.95 },
-  steel: { c: 0xb4b8bc, r: 0.42, m: 0.75 },
-  darkSteel: { c: 0x3b4046, r: 0.5, m: 0.5 },
+  steel: { c: 0xc3cbd1, r: 0.36, m: 0.55 },
+  darkSteel: { c: 0x2c3742, r: 0.5, m: 0.25 },
   rawBlock: 'raw_block',
   wood: 'wood',
-  bark: { c: 0x6a5442, r: 1 },
+  bark: { c: 0x8a6a52, r: 1 },
   binBody: { c: 0xffffff, r: 0.6 },
   lamp: { c: 0xffe6b0, r: 0.5, glow: 0.2, night: 6 },
   blue: { c: 0x1f5fae, r: 0.45 },
-  red: { c: 0xc3261c, r: 0.45 },
+  red: { c: 0xb7472f, r: 0.45 },
   white: { c: 0xffffff, r: 0.7 },
 };
 const [STEEL, DARK, WHITE, RED, BLUE, BARK] = (['steel', 'darkSteel', 'white', 'red', 'blue', 'bark'] as const).map(
   (k) => PAINT[k] as Paint
 );
-const TIRE: Paint = { c: 0x17181a, r: 0.9 };
-const CAR_GLASS: Paint = { c: 0x1b2229, r: 0.06, m: 0.5 };
+const TIRE: Paint = { c: 0x1c242c, r: 0.85 };
+const CAR_GLASS: Paint = { c: 0x24333f, r: 0.05, m: 0.4 };
 const NO_SHADOW = new Set<BatchKey>(['glass', 'glassLit', 'recess', 'frame', 'lamp']);
 
 /** Cut-out textures for foliage, wire and the traffic sign. */
@@ -80,7 +81,7 @@ export function cardMaterial(kind: string): THREE.Material {
         const y = 128 + Math.sin(a) * r;
         const dir = a + (rand() - 0.5) * 1.5;
         const len = 18 + rand() * 26;
-        ctx.strokeStyle = ['#2f4a2a', '#3d5c33', '#4d6d3c', '#263e24', '#5f7a45'][Math.floor(rand() * 5)];
+        ctx.strokeStyle = ['#4c7a45', '#5d8f50', '#74a562', '#41703f', '#8cb974'][Math.floor(rand() * 5)];
         ctx.lineWidth = 1.6 + rand() * 1.6;
         ctx.beginPath();
         ctx.moveTo(x, y);
@@ -92,7 +93,7 @@ export function cardMaterial(kind: string): THREE.Material {
       for (let i = 0; i < 420; i++) {
         const a = rand() * Math.PI * 2;
         const r = Math.sqrt(rand()) * 112;
-        ctx.fillStyle = ['#4f7a31', '#6b9440', '#3d6128', '#83a94f', '#58853a'][Math.floor(rand() * 5)];
+        ctx.fillStyle = ['#5f9140', '#7bab50', '#4d7d36', '#99c465', '#6a9c48'][Math.floor(rand() * 5)];
         ctx.beginPath();
         ctx.ellipse(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 5 + rand() * 6, 3 + rand() * 3, rand() * 3, 0, 7);
         ctx.fill();
@@ -157,7 +158,8 @@ export class UrbanKit {
 
   constructor(
     private sink: GeoSink,
-    private world: CollisionWorld
+    private world: CollisionWorld,
+    private accent: Accent
   ) {}
 
   /** Returns false when the prop does not belong to this kit. */
@@ -282,7 +284,7 @@ export class UrbanKit {
               0.9,
               0.72,
               0.03,
-              [0xe2603a, 0x3f78b8, 0xe8c14a, 0xc9d8e6][Math.floor(rand() * 4)]
+              [0xb7472f, 0x7fb2d9, 0xf0cf72, 0xe3ecf2][Math.floor(rand() * 4)]
             );
           } else if (roll < 0.32) {
             // Glazed-in loggia
@@ -301,7 +303,7 @@ export class UrbanKit {
   }
 
   private paint(color: number): Paint {
-    return { c: color, r: 0.26, m: 0.35 };
+    return { c: color, r: 0.22, m: 0.15 };
   }
 
   private car(p: Extract<UrbanPropDef, { kind: 'car' }>): void {
@@ -408,8 +410,7 @@ export class UrbanKit {
     }
     const half = spec.len / 2;
     for (const sx of [-1, 1]) {
-      box(0.36, 0.13, 0.05, sx * (W / 2 - 0.3), 0.7, -half - 0.05, WHITE);
-      box(0.3, 0.15, 0.05, sx * (W / 2 - 0.26), 0.82, half + 0.05, RED);
+      box(0.42, 0.07, 0.05, sx * (W / 2 - 0.32), 0.72, -half - 0.05, WHITE);
       box(0.1, 0.1, 0.18, sx * (W / 2 + 0.07), 0.98, -half * 0.36, paint);
       for (const wz of [-half * 0.64, half * 0.62]) {
         const x = sx * (W / 2 - 0.09);
@@ -417,8 +418,8 @@ export class UrbanKit {
         parts.push(() => this.sink.geo(STEEL, new THREE.CylinderGeometry(0.19, 0.19, 0.235, 10), x, 0.33, wz, { rz: Math.PI / 2 }));
       }
     }
-    box(0.5, 0.12, 0.04, 0, 0.5, half + 0.08, WHITE);
-    box(0.5, 0.12, 0.04, 0, 0.48, -half - 0.08, WHITE);
+    box(W - 0.24, 0.07, 0.05, 0, 0.84, half + 0.05, RED);
+    for (const z of [-1, 1]) box(W - 0.2, 0.16, 0.08, 0, 0.42, z * (half + 0.05), TIRE);
     this.sink.at(p.x, 0.02, p.z, p.yaw, () => parts.forEach((f) => f()));
 
     const alongX = Math.abs(Math.sin(p.yaw)) > 0.5;
@@ -607,10 +608,10 @@ export class UrbanKit {
 
   private bins(p: Extract<UrbanPropDef, { kind: 'bins' }>): void {
     // Vienna's lid colours: residual waste, paper, plastics, organic
-    const lids = [0x3a3d40, 0xc2352b, 0xe6b820, 0x7a5a36];
+    const lids = [0x2c3742, 0xb7472f, 0xf0cf72, 0x8a6a52];
     for (let i = 0; i < p.count; i++) {
       const x = p.x + (i - (p.count - 1) / 2) * 1.5;
-      this.batch.add('binBody', x, 0.62, p.z, 1.32, 0.98, 1.0, {}, 0x6b7176);
+      this.batch.add('binBody', x, 0.62, p.z, 1.32, 0.98, 1.0, {}, 0xe6ebee);
       this.batch.add('binBody', x, 1.17, p.z, 1.36, 0.14, 1.06, { x: 0.06 }, lids[i % lids.length]);
       for (const wx of [-0.5, 0.5]) this.batch.add('darkSteel', x + wx, 0.09, p.z, 0.1, 0.16, 0.8);
     }
@@ -645,7 +646,7 @@ export class UrbanKit {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.7, bevelEnabled: false });
     geo.translate(0, 0, -0.85);
     if (p.axis === 'z') geo.rotateY(Math.PI / 2);
-    this.sink.geo(this.paint(0xd88a1c), geo, p.x, 0, p.z);
+    this.sink.geo(this.paint(this.accent.main), geo, p.x, 0, p.z);
     const rand = rng(41);
     for (let i = 0; i < 16; i++) {
       const a = (rand() - 0.5) * 3;

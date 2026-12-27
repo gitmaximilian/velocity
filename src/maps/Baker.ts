@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MaterialTag } from './MapTypes';
-import { glassMaterial, sharedPaint, surfaceMaterial, tileSize } from './Materials';
+import { glassMaterial, sharedPaint, sheetOf, surfaceMaterial, surfaceTint, tileSize } from './Materials';
 
 /** Plain painted surface. `glow` always shines, `night` only after dark. */
 export interface Paint {
@@ -47,6 +47,9 @@ export interface TextDecal {
   bg?: string;
   /** Lit from behind, like a sign box. */
   lit?: boolean;
+  align?: 'left' | 'right';
+  /** Slanted lettering of the show. Off for quiet signs. */
+  slant?: boolean;
 }
 
 export const NULL_SINK: GeoSink = {
@@ -61,114 +64,131 @@ export const NULL_SINK: GeoSink = {
   },
 };
 
-/** Box with cut edges, so light catches every corner. */
-export function bevelBox(w: number, h: number, d: number, b: number): THREE.BufferGeometry {
-  if (b <= 0 || b * 2.2 > Math.min(w, h, d)) return new THREE.BoxGeometry(w, h, d).toNonIndexed();
-  const X = w / 2;
-  const Y = h / 2;
-  const Z = d / 2;
-  const x = X - b;
-  const y = Y - b;
-  const z = Z - b;
-  const pos: number[] = [];
-  const nor: number[] = [];
+/** Corner signs, whether each axis is pulled in by the bevel, and the normal: 9 numbers per vertex. */
+function boxTemplate(bevel: boolean): Float32Array {
+  const out: number[] = [];
   const quad = (p: number[][], n: number[]) => {
     // Keep the winding consistent with the wanted normal
-    const [a, q, c, e] = p;
-    const ux = q[0] - a[0],
-      uy = q[1] - a[1],
-      uz = q[2] - a[2];
-    const vx = c[0] - a[0],
-      vy = c[1] - a[1],
-      vz = c[2] - a[2];
+    const pt = (q: number[]) => [q[0] * (1 - q[3] * 0.2), q[1] * (1 - q[4] * 0.2), q[2] * (1 - q[5] * 0.2)];
+    const [a, q, c] = p.map(pt);
+    const [ux, uy, uz] = [q[0] - a[0], q[1] - a[1], q[2] - a[2]];
+    const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const dot = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2];
-    const tri = e ? [a, q, c, a, c, e] : [a, q, c];
+    const tri = p[3] ? [p[0], p[1], p[2], p[0], p[2], p[3]] : [p[0], p[1], p[2]];
     if (dot < 0) tri.reverse();
-    for (const t of tri) pos.push(t[0], t[1], t[2]);
     const l = Math.hypot(n[0], n[1], n[2]);
-    for (let i = 0; i < tri.length; i++) nor.push(n[0] / l, n[1] / l, n[2] / l);
+    for (const t of tri) out.push(...t, n[0] / l, n[1] / l, n[2] / l);
   };
+  const i = bevel ? 1 : 0;
   for (const s of [-1, 1]) {
-    quad(
-      [
-        [s * X, -y, -z],
-        [s * X, y, -z],
-        [s * X, y, z],
-        [s * X, -y, z],
-      ],
-      [s, 0, 0]
-    );
-    quad(
-      [
-        [-x, s * Y, -z],
-        [x, s * Y, -z],
-        [x, s * Y, z],
-        [-x, s * Y, z],
-      ],
-      [0, s, 0]
-    );
-    quad(
-      [
-        [-x, -y, s * Z],
-        [x, -y, s * Z],
-        [x, y, s * Z],
-        [-x, y, s * Z],
-      ],
-      [0, 0, s]
-    );
+    for (let ax = 0; ax < 3; ax++) {
+      const at = (u: number, v: number) => {
+        const p = [0, 0, 0, i, i, i];
+        p[ax] = s;
+        p[ax + 3] = 0;
+        p[(ax + 1) % 3] = u;
+        p[(ax + 2) % 3] = v;
+        return p;
+      };
+      const n = [0, 0, 0];
+      n[ax] = s;
+      quad([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], n);
+    }
+    if (!bevel) continue;
     for (const t of [-1, 1]) {
       quad(
         [
-          [s * X, t * y, -z],
-          [s * X, t * y, z],
-          [s * x, t * Y, z],
-          [s * x, t * Y, -z],
+          [s, t, -1, 0, 1, 1],
+          [s, t, 1, 0, 1, 1],
+          [s, t, 1, 1, 0, 1],
+          [s, t, -1, 1, 0, 1],
         ],
         [s, t, 0]
       );
       quad(
         [
-          [s * X, -y, t * z],
-          [s * X, y, t * z],
-          [s * x, y, t * Z],
-          [s * x, -y, t * Z],
+          [s, -1, t, 0, 1, 1],
+          [s, 1, t, 0, 1, 1],
+          [s, 1, t, 1, 1, 0],
+          [s, -1, t, 1, 1, 0],
         ],
         [s, 0, t]
       );
       quad(
         [
-          [-x, s * Y, t * z],
-          [x, s * Y, t * z],
-          [x, s * y, t * Z],
-          [-x, s * y, t * Z],
+          [-1, s, t, 1, 0, 1],
+          [1, s, t, 1, 0, 1],
+          [1, s, t, 1, 1, 0],
+          [-1, s, t, 1, 1, 0],
         ],
         [0, s, t]
       );
-      for (const q of [-1, 1]) {
+      for (const q of [-1, 1])
         quad(
           [
-            [s * X, t * y, q * z],
-            [s * x, t * Y, q * z],
-            [s * x, t * y, q * Z],
+            [s, t, q, 0, 1, 1],
+            [s, t, q, 1, 0, 1],
+            [s, t, q, 1, 1, 0],
           ],
           [s, t, q]
         );
-      }
     }
   }
+  return new Float32Array(out);
+}
+const PLAIN = boxTemplate(false);
+const CUT = boxTemplate(true);
+
+/** Box with cut edges, so light catches every corner. */
+export function bevelBox(w: number, h: number, d: number, b: number): THREE.BufferGeometry {
+  const t = b <= 0 || b * 2.2 > Math.min(w, h, d) ? PLAIN : CUT;
+  const n = t.length / 9;
+  const pos = new Float32Array(n * 3);
+  const nor = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const o = i * 9;
+    pos[i * 3] = t[o] * (w / 2 - t[o + 3] * b);
+    pos[i * 3 + 1] = t[o + 1] * (h / 2 - t[o + 4] * b);
+    pos[i * 3 + 2] = t[o + 2] * (d / 2 - t[o + 5] * b);
+    nor[i * 3] = t[o + 6];
+    nor[i * 3 + 1] = t[o + 7];
+    nor[i * 3 + 2] = t[o + 8];
+  }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   return g;
 }
 
-interface Bucket {
-  pos: number[];
-  nor: number[];
-  uv: number[];
-  col: number[];
-  surf: number[];
-  shadow: boolean;
+/** Vertex data of one mesh, in arrays that grow. */
+class Bucket {
+  n = 0;
+  pos = new Float32Array(3 * 1024);
+  nor = new Float32Array(3 * 1024);
+  col = new Float32Array(3 * 1024);
+  /** Two numbers for surfaces, four for paint. */
+  ext: Float32Array;
+  constructor(
+    public tag: Fill,
+    public paint: boolean,
+    public shadow: boolean
+  ) {
+    this.ext = new Float32Array((paint ? 4 : 2) * 1024);
+  }
+  reserve(more: number): void {
+    const cap = this.pos.length / 3;
+    if (this.n + more <= cap) return;
+    const k = Math.max(2, Math.ceil((this.n + more) / cap));
+    const grow = (a: Float32Array) => {
+      const b = new Float32Array(a.length * k);
+      b.set(a);
+      return b;
+    };
+    this.pos = grow(this.pos);
+    this.nor = grow(this.nor);
+    this.col = grow(this.col);
+    this.ext = grow(this.ext);
+  }
 }
 
 const isTag = (f: Fill): f is MaterialTag => typeof f === 'string';
@@ -177,14 +197,12 @@ const isTag = (f: Fill): f is MaterialTag => typeof f === 'string';
 export class Baker implements GeoSink {
   private buckets = new Map<string, Bucket>();
   private cardLists = new Map<string, THREE.Matrix4[]>();
-  private texts: TextDecal[] = [];
+  private texts: { t: TextDecal; m: THREE.Matrix4 }[] = [];
   private base = new THREE.Matrix4();
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private v = new THREE.Vector3();
-  private n = new THREE.Vector3();
-  private nm = new THREE.Matrix3();
   private c = new THREE.Color();
   private static ONE = new THREE.Vector3(1, 1, 1);
 
@@ -197,52 +215,89 @@ export class Baker implements GeoSink {
     this.base.copy(keep);
   }
 
+  /** Bucket and placement for the next shape. */
+  private begin(f: Fill, x: number, y: number, z: number, p: Placement, count: number): Bucket {
+    const tag = isTag(f);
+    const shadow = p.shadow !== false;
+    const key = (tag ? sheetOf(f) : 'paint') + (shadow ? '' : '~');
+    let b = this.buckets.get(key);
+    if (!b) this.buckets.set(key, (b = new Bucket(f, !tag, shadow)));
+    b.reserve(count);
+    this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0, 'YXZ')), Baker.ONE);
+    this.m.premultiply(this.base);
+    this.c.setHex(tag ? (p.tint ?? surfaceTint(f)) : f.c);
+    return b;
+  }
+
   box(f: Fill, x: number, y: number, z: number, w: number, h: number, d: number, p: Placement = {}): void {
-    this.geo(f, bevelBox(w, h, d, p.bevel ?? 0), x, y, z, p);
+    if (f === 'signal_glut') f = FLARE;
+    const bev = p.bevel ?? 0;
+    const t = bev <= 0 || bev * 2.2 > Math.min(w, h, d) ? PLAIN : CUT;
+    const b = this.begin(f, x, y, z, p, t.length / 9);
+    const put = this.writer(b, f, p);
+    for (let o = 0; o < t.length; o += 9) {
+      put(
+        t[o] * (w / 2 - t[o + 3] * bev),
+        t[o + 1] * (h / 2 - t[o + 4] * bev),
+        t[o + 2] * (d / 2 - t[o + 5] * bev),
+        t[o + 6],
+        t[o + 7],
+        t[o + 8]
+      );
+    }
   }
 
   geo(f: Fill, src: THREE.BufferGeometry, x: number, y: number, z: number, p: Placement = {}): void {
     if (f === 'signal_glut') f = FLARE;
     const g = src.index ? src.toNonIndexed() : src;
     if (g !== src) src.dispose();
-    const shadow = p.shadow !== false;
-    const key = (isTag(f) ? f : 'paint') + (shadow ? '' : '~');
-    let b = this.buckets.get(key);
-    if (!b) this.buckets.set(key, (b = { pos: [], nor: [], uv: [], col: [], surf: [], shadow }));
-    this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0, 'YXZ')), Baker.ONE);
-    this.m.premultiply(this.base);
-    this.nm.getNormalMatrix(this.m);
-    const pos = g.attributes.position;
-    const nor = g.attributes.normal;
-    const turned = !!(p.rx || p.rz || p.ry);
-    this.c.setHex(isTag(f) ? (p.tint ?? 0xffffff) : f.c);
-    const scale = isTag(f) ? 1 / tileSize(f) : 1;
-    for (let i = 0; i < pos.count; i++) {
-      const lx = pos.getX(i);
-      const ly = pos.getY(i);
-      const lz = pos.getZ(i);
-      const nx = nor.getX(i);
-      const ny = nor.getY(i);
-      const nz = nor.getZ(i);
-      this.v.set(lx, ly, lz).applyMatrix4(this.m);
-      this.n.set(nx, ny, nz).applyMatrix3(this.nm).normalize();
-      b.pos.push(this.v.x, this.v.y, this.v.z);
-      b.nor.push(this.n.x, this.n.y, this.n.z);
-      b.col.push(this.c.r, this.c.g, this.c.b);
-      if (isTag(f)) {
-        // World mapping keeps joints aligned across blocks, turned parts use their own axes
-        const [px, py, pz, ax, ay] = turned
-          ? [lx, ly, lz, Math.abs(nx), Math.abs(ny)]
-          : [this.v.x, this.v.y, this.v.z, Math.abs(this.n.x), Math.abs(this.n.y)];
-        const az = Math.abs(turned ? nz : this.n.z);
-        if (ay >= ax && ay >= az) b.uv.push(px * scale, -pz * scale);
-        else if (ax >= az) b.uv.push(pz * scale, py * scale);
-        else b.uv.push(px * scale, py * scale);
-      } else {
-        b.surf.push(f.r ?? 0.7, f.m ?? 0, f.glow ?? 0, f.night ?? 0);
-      }
-    }
+    const pos = g.attributes.position.array;
+    const nor = g.attributes.normal.array;
+    const b = this.begin(f, x, y, z, p, pos.length / 3);
+    const put = this.writer(b, f, p);
+    for (let i = 0; i < pos.length; i += 3) put(pos[i], pos[i + 1], pos[i + 2], nor[i], nor[i + 1], nor[i + 2]);
     g.dispose();
+  }
+
+  private writer(b: Bucket, f: Fill, p: Placement): (x: number, y: number, z: number, nx: number, ny: number, nz: number) => void {
+    const m = this.m.elements;
+    const { r: cr, g: cg, b: cb } = this.c;
+    const turned = !!(p.rx || p.rz || p.ry);
+    const scale = isTag(f) ? 1 / tileSize(f) : 1;
+    const surf = isTag(f) ? null : [f.r ?? 0.7, f.m ?? 0, f.glow ?? 0, f.night ?? 0];
+    return (lx, ly, lz, nx, ny, nz) => {
+      const i = b.n++;
+      const k = i * 3;
+      const px = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
+      const py = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
+      const pz = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+      const wx = m[0] * nx + m[4] * ny + m[8] * nz;
+      const wy = m[1] * nx + m[5] * ny + m[9] * nz;
+      const wz = m[2] * nx + m[6] * ny + m[10] * nz;
+      b.pos[k] = px;
+      b.pos[k + 1] = py;
+      b.pos[k + 2] = pz;
+      b.nor[k] = wx;
+      b.nor[k + 1] = wy;
+      b.nor[k + 2] = wz;
+      b.col[k] = cr;
+      b.col[k + 1] = cg;
+      b.col[k + 2] = cb;
+      if (surf) {
+        b.ext.set(surf, i * 4);
+        return;
+      }
+      // World mapping keeps joints aligned across blocks, turned parts use their own axes
+      const ax = Math.abs(turned ? nx : wx);
+      const ay = Math.abs(turned ? ny : wy);
+      const az = Math.abs(turned ? nz : wz);
+      const ux = turned ? lx : px;
+      const uy = turned ? ly : py;
+      const uz = turned ? lz : pz;
+      const top = ay >= ax && ay >= az;
+      b.ext[i * 2] = (!top && ax >= az ? uz : ux) * scale;
+      b.ext[i * 2 + 1] = (top ? -uz : uy) * scale;
+    };
   }
 
   cards(kind: 'needle' | 'leaf' | 'fence' | 'sign', m: THREE.Matrix4): void {
@@ -251,29 +306,29 @@ export class Baker implements GeoSink {
     else this.cardLists.set(kind, [m]);
   }
   text(t: TextDecal): void {
-    this.texts.push(t);
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(t.x, t.y, t.z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(t.floor ? -Math.PI / 2 : 0, t.yaw, 0, 'YXZ')),
+      Baker.ONE
+    );
+    this.texts.push({ t, m: m.premultiply(this.base) });
   }
 
   flush(group: THREE.Group, hiRes: boolean, cardMaterial: (kind: string) => THREE.Material): void {
-    for (const [key, b] of this.buckets) {
-      const tag = key.replace('~', '');
+    for (const b of this.buckets.values()) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-      let mat: THREE.Material;
-      if (tag === 'paint') {
-        g.setAttribute('surf', new THREE.Float32BufferAttribute(b.surf, 4));
-        mat = sharedPaint();
-      } else {
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-        mat = tag === 'glass' ? glassMaterial() : surfaceMaterial(tag as 'concrete', hiRes);
-      }
+      g.setAttribute('position', new THREE.BufferAttribute(b.pos.slice(0, b.n * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(b.nor.slice(0, b.n * 3), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(b.col.slice(0, b.n * 3), 3));
+      const size = b.paint ? 4 : 2;
+      g.setAttribute(b.paint ? 'surf' : 'uv', new THREE.BufferAttribute(b.ext.slice(0, b.n * size), size));
+      const glass = b.tag === 'glass';
+      const mat = b.paint ? sharedPaint() : glass ? glassMaterial() : surfaceMaterial(b.tag as 'concrete', hiRes);
       const mesh = new THREE.Mesh(g, mat);
-      mesh.castShadow = b.shadow && tag !== 'glass';
+      mesh.castShadow = b.shadow && !glass;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
-      if (tag === 'glass') mesh.renderOrder = 2;
+      if (glass) mesh.renderOrder = 2;
       group.add(mesh);
     }
     this.buckets.clear();
@@ -293,11 +348,11 @@ export class Baker implements GeoSink {
   /** All lettering of a map shares one atlas. */
   private buildTexts(): THREE.Mesh[] {
     const W = 2048;
-    const rows: { t: TextDecal; x: number; y: number; w: number; h: number }[] = [];
+    const rows: { t: TextDecal; m: THREE.Matrix4; x: number; y: number; w: number; h: number }[] = [];
     let cx = 0;
     let cy = 0;
     let rowH = 0;
-    for (const t of [...this.texts].sort((a, b) => b.h / b.w - a.h / a.w)) {
+    for (const { t, m } of [...this.texts].sort((a, b) => b.t.h / b.t.w - a.t.h / a.t.w)) {
       const px = Math.min(300, 1500 / Math.max(t.w, t.h));
       const w = Math.min(W, Math.ceil(t.w * Math.min(px, 110)));
       const h = Math.min(1024, Math.ceil(t.h * Math.min(px, 110)));
@@ -306,7 +361,7 @@ export class Baker implements GeoSink {
         cy += rowH + 4;
         rowH = 0;
       }
-      rows.push({ t, x: cx, y: cy, w, h });
+      rows.push({ t, m, x: cx, y: cy, w, h });
       cx += w + 4;
       rowH = Math.max(rowH, h);
     }
@@ -319,7 +374,7 @@ export class Baker implements GeoSink {
       flat: { pos: [], nor: [], uv: [] },
       lit: { pos: [], nor: [], uv: [] },
     };
-    for (const { t, x, y, w, h } of rows) {
+    for (const { t, m, x, y, w, h } of rows) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, w, h);
@@ -329,18 +384,12 @@ export class Baker implements GeoSink {
         ctx.fillRect(x, y, w, h);
       }
       ctx.fillStyle = t.color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       const main = t.sub ? 0.66 : 1;
-      drawFitted(ctx, t.text, x + w / 2, y + (h * main) / 2 + (t.sub ? h * 0.04 : 0), w * 0.9, h * main * 0.86);
-      if (t.sub) drawFitted(ctx, t.sub, x + w / 2, y + h * 0.82, w * 0.86, h * 0.17);
+      const pad = t.bg ? 0.88 : 0.97;
+      drawFitted(ctx, t, t.text, x, y + (h * main) / 2 + (t.sub ? h * 0.05 : 0), w, w * pad, h * main * (t.bg ? 0.76 : 0.9));
+      if (t.sub) drawFitted(ctx, t, t.sub, x, y + h * 0.8, w, w * pad, h * 0.17);
       ctx.restore();
       const g = parts[t.lit ? 'lit' : 'flat'];
-      const m = new THREE.Matrix4().compose(
-        new THREE.Vector3(t.x, t.y, t.z),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(t.floor ? -Math.PI / 2 : 0, t.yaw, 0, 'YXZ')),
-        Baker.ONE
-      );
       const n = new THREE.Vector3(0, 0, 1).transformDirection(m);
       const u0 = x / W,
         u1 = (x + w) / W,
@@ -383,18 +432,34 @@ export class Baker implements GeoSink {
   }
 }
 
-function drawFitted(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, h: number): void {
-  const font = (px: number, s: string) => `${s} 900 ${px}px "Archivo Variable", "Arial Black", sans-serif`;
-  let px = h * 1.18;
-  ctx.font = font(px, 'normal');
-  const m = ctx.measureText(text).width;
-  // Wide letters are the house style: stretch short words, squeeze long ones
-  const sx = Math.min(1.5, Math.max(0.6, w / m));
-  if (m * sx > w) px *= w / (m * sx);
-  ctx.font = font(px, 'normal');
-  ctx.save();
-  ctx.translate(x, y + px * 0.04);
-  ctx.scale(sx, 1);
-  ctx.fillText(text, 0, 0);
-  ctx.restore();
+function drawFitted(
+  ctx: CanvasRenderingContext2D,
+  t: TextDecal,
+  text: string,
+  x: number,
+  y: number,
+  w: number,
+  fit: number,
+  h: number
+): void {
+  const style = t.slant === false ? 'normal' : 'italic';
+  // The width axis does the fitting: short words run wide, long ones narrow
+  const font = (px: number, wide: string) => `${style} 900 ${wide} ${px}px "Archivo Variable", "Arial Black", sans-serif`;
+  let px = h * 1.32;
+  let m = 0;
+  let wide = '';
+  for (wide of ['expanded', 'semi-expanded', 'normal', 'semi-condensed', 'condensed']) {
+    ctx.font = font(px, wide);
+    m = ctx.measureText(text).width;
+    if (m <= fit) break;
+  }
+  if (m > fit) {
+    px *= fit / m;
+    ctx.font = font(px, wide);
+    m = fit;
+  }
+  const gap = (w - fit) / 2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, t.align === 'left' ? x + gap : t.align === 'right' ? x + w - gap - m : x + (w - m) / 2, y + px * 0.345);
 }
