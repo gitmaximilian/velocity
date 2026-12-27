@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PressQueue } from '../src/core/InputManager';
 import type { MapDefinition } from '../src/maps/MapTypes';
+import { MAP_ACADEMY, COURSE } from '../src/maps/mapAcademy';
 import { World } from '../src/maps/World';
 import { PlayerController, type MovementModState } from '../src/player/PlayerController';
 
@@ -13,6 +14,7 @@ const flat: MapDefinition = {
   blocks: [
     { x: 0, y: -0.5, z: 0, w: 120, h: 1, d: 120, material: 'concrete' },
     { x: 20, y: 0.5, z: 0, w: 4, h: 1, d: 10, material: 'concrete' },
+    { x: 20, y: 0.95, z: 15, w: 4, h: 1.9, d: 8, material: 'concrete' },
     { x: 0, y: 3, z: 30, w: 40, h: 6, d: 1, material: 'concrete' },
   ],
   ramps: [],
@@ -35,9 +37,9 @@ const mods: MovementModState = {
   isDowned: false,
 };
 
-function sim(yaw = 0) {
+function sim(yaw = 0, map = flat) {
   const w = new World();
-  w.load(flat);
+  w.load(map);
   const p = new PlayerController();
   p.spawn(0, 0.05, 0, yaw);
   const q = new PressQueue();
@@ -50,7 +52,7 @@ function sim(yaw = 0) {
   };
   go(0.2);
   const forward = () => (input.moveY = 1);
-  return { p, q, forward, go };
+  return { p, q, input, forward, go };
 }
 
 describe('movement', () => {
@@ -100,5 +102,130 @@ describe('movement', () => {
     // It did reach the wall, and stayed in front of it
     expect(near).toBeGreaterThan(28.5);
     expect(near).toBeLessThan(29.2);
+  });
+
+  const speed = (p: PlayerController) => Math.hypot(p.velocity.x, p.velocity.z);
+  /** Holds jump and strafes: key and turn to the same side, swapped at the top of every hop. */
+  function strafe(turn: number, seconds: number) {
+    const s = sim();
+    s.p.position.z = 25;
+    s.forward();
+    s.q.press('sprint');
+    s.go(0.8);
+    s.q.press('jump');
+    s.go(0.1);
+    s.input.moveY = 0;
+    for (let t = 0; t < seconds; t += 1 / 120) {
+      const side = Math.floor(t / 0.34 + 0.5) % 2 ? 1 : -1;
+      s.input.moveX = turn ? side : 0;
+      s.p.look((-side * turn * Math.PI) / 180 / 120, 0);
+      s.go(1 / 120);
+      // An endless plane
+      s.p.position.x *= 0.98;
+      if (s.p.position.z < 0) s.p.position.z += 25;
+    }
+    return speed(s.p);
+  }
+  it('gains speed by strafing in the air, and only by that', () => {
+    const plain = strafe(0, 3);
+    const slow = strafe(60, 3);
+    const good = strafe(180, 3);
+    expect(plain).toBeLessThan(8.5);
+    expect(slow).toBeGreaterThan(plain + 1.5);
+    expect(good).toBeGreaterThan(slow + 3);
+    expect(strafe(240, 12)).toBeLessThan(34.5);
+  });
+  it('crouches while the slide key is held and gets up again', () => {
+    const { p, q, forward, go } = sim();
+    q.press('slide');
+    forward();
+    go(0.5);
+    expect(p.stance).toBe('crouch');
+    expect(p.currentHeight).toBeLessThan(1.1);
+    expect(speed(p)).toBeLessThan(3);
+    q.release('slide');
+    go(0.5);
+    expect(p.stance).toBe('stand');
+    expect(p.currentHeight).toBeCloseTo(1.8);
+  });
+  it('starts a slide on touchdown when it was pressed in the air', () => {
+    const { p, q, forward, go } = sim();
+    forward();
+    q.press('sprint');
+    go(0.8);
+    q.tap('jump');
+    go(0.3);
+    q.press('slide');
+    go(0.5);
+    expect(p.stance).toBe('slide');
+    expect(speed(p)).toBeGreaterThan(9);
+  });
+  it('keeps its speed over an edge', () => {
+    const { p, q, forward, go } = sim(-Math.PI / 2);
+    p.position.x = 10;
+    p.position.z = 15;
+    forward();
+    q.press('sprint');
+    for (let i = 0; i < 200 && p.position.x < 16.9; i++) go(0.01);
+    q.press('jump');
+    for (let i = 0; i < 100 && p.position.x < 24; i++) {
+      go(0.02);
+      if (p.lastVaultCount && p.grounded && p.position.y > 1.8) break;
+    }
+    expect(p.lastVaultCount).toBe(1);
+    expect(speed(p)).toBeGreaterThan(7);
+  });
+
+  /** Runs the course from a place, with a script of what to press where. */
+  function course(from: number, seconds: number, act: (s: ReturnType<typeof sim>, x: number) => void) {
+    const s = sim(-Math.PI / 2, MAP_ACADEMY);
+    s.p.position.set(from, 0.05, 0);
+    s.forward();
+    s.q.press('sprint');
+    for (let i = 0; i < seconds * 120; i++) {
+      act(s, s.p.position.x);
+      s.go(1 / 120);
+    }
+    return s.p;
+  }
+  it('clears the slide hop gap of the course', () => {
+    const p = course(21, 2, (s, x) => {
+      if (x > 26 && !s.p.slideCancelCount && s.p.stance !== 'slide') s.q.tap('slide');
+      if (x > 29.3 && s.p.stance === 'slide') s.q.tap('jump');
+    });
+    expect(p.slideCancelCount).toBe(1);
+    expect(p.position.x).toBeGreaterThan(COURSE.hop);
+    expect(p.position.y).toBeGreaterThan(-0.3);
+  });
+  it('dives through the low gate, where a slide gets stuck', () => {
+    const by = (key: 'dive' | 'slide') => {
+      let done = false;
+      return course(38.9, 2, (s, x) => {
+        if (x > 41 && !done) {
+          done = true;
+          s.q.tap(key);
+        }
+      }).position.x;
+    };
+    expect(by('dive')).toBeGreaterThan(COURSE.dive);
+    expect(by('slide')).toBeLessThan(47);
+  });
+  it('runs along one wall, kicks off and runs along the other', () => {
+    let runs = 0;
+    let was = false;
+    const p = course(59.5, 3.4, (s, x) => {
+      const run = s.p.wallRunning;
+      if (run && !was) runs++;
+      was = run;
+      s.input.moveX = s.p.lastWallKickCount ? 0.5 : -0.5;
+      if (x > 63.2 && !s.p.lastWallKickCount) s.q.press('jump');
+      if (x > 71 && !s.p.lastWallKickCount) {
+        s.q.release('jump');
+        s.q.press('jump');
+      }
+    });
+    expect(p.lastWallKickCount).toBeGreaterThan(0);
+    expect(runs).toBeGreaterThan(1);
+    expect(p.position.x).toBeGreaterThan(COURSE.kick);
   });
 });

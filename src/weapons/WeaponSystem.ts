@@ -205,12 +205,14 @@ export class WeaponSystem {
           ? 0.6
           : ctx.stance === 'slide' || ctx.stance === 'wallrun'
             ? 0.4
-            : Math.min(0.6, ctx.speed * 0.07);
+            : ctx.stance === 'crouch'
+              ? 0.1
+              : Math.min(0.6, ctx.speed * 0.07);
     const hip = st.hipDeg + moving + this.bloom + (ctx.grounded ? 0 : 0.5);
     const aimed = st.adsDeg + this.bloom * 0.05 + (ctx.grounded ? 0 : 0.35);
     const spread = lerp(hip, aimed, this.ads);
     this.bloom = Math.min(st.hipDeg * 0.9, this.bloom + st.hipDeg * 0.14);
-    const steady = 1 - this.ads * 0.18;
+    const steady = (1 - this.ads * 0.18) * (ctx.stance === 'crouch' ? 0.85 : 1);
     const shot: Shot = {
       weaponId: s.id,
       stats: st,

@@ -147,7 +147,22 @@ export class Play {
     if (d.cfg.mode === 'tutorial') {
       this.tutorial = new Tutorial();
       this.course = new Course(d.stage.world.def, null, null, null);
-      this.tut = { x: 0, y: 0, z: 0, stance: 'stand', turned: 0, hits: 0, reloaded: false, slot: 0, boom: null, evaded: false };
+      this.tut = {
+        x: 0,
+        y: 0,
+        z: 0,
+        stance: 'stand',
+        turned: 0,
+        hits: 0,
+        reloaded: false,
+        slot: 0,
+        boom: null,
+        evaded: false,
+        slideHops: 0,
+        kicks: 0,
+        chain: 0,
+        kmh: 0,
+      };
       d.stage.props.course(this.course);
     }
     this.wire();
@@ -1192,7 +1207,7 @@ export class Play {
     const p = this.player;
     const kmh = me.alive && !this.paused ? p.currentSpeedKmh : 0;
     a.motion(kmh, me.alive && p.stance === 'slide' && p.grounded, p.surface);
-    if (me.alive && (p.grounded || p.wallRunning) && p.stance !== 'slide' && kmh > 5) {
+    if (me.alive && (p.grounded || p.wallRunning) && p.stance !== 'slide' && kmh > (p.stance === 'crouch' ? 13 : 5)) {
       this.stepD += (kmh / 3.6) * dt;
       if (this.stepD > (kmh > 26 ? 2.5 : 2)) {
         this.stepD = 0;
@@ -1443,6 +1458,10 @@ export class Play {
     s.y = p.position.y;
     s.z = p.position.z;
     s.stance = p.stance;
+    s.slideHops = p.slideCancelCount;
+    s.kicks = p.lastWallKickCount;
+    s.chain = p.bhopChainCount;
+    s.kmh = p.currentSpeedKmh;
     if (T.update(s)) {
       this.stage.audio.ui(T.finished ? 'win' : 'ring');
       if (T.finished) {

@@ -13,14 +13,29 @@ const STAND_EYE = 1.62;
 const CROUCH_EYE = 0.9;
 const DIVE_EYE = 0.58;
 
-const WALK_SPEED = 6.4;
-const SPRINT_SPEED = 8.8;
-const TAC_SPRINT_SPEED = 10.6;
+/** Metres per second that are really reached. */
+const WALK_SPEED = 4.8;
+const SPRINT_SPEED = 6.7;
+const TAC_SPRINT_SPEED = 8.3;
 const SLIDE_IMPULSE_SPEED = 13.2;
+const SLIDE_TIME = 0.85;
+const SLIDE_DRAG = 1.15;
 const DIVE_HORIZ_SPEED = 12.4;
 const DIVE_UP_SPEED = 4.8;
 const JUMP_SPEED = 8.4;
 const EVADE_SPEED = 15.0;
+const CROUCH_SPEED = 2.7;
+/** Slides push up to here, faster players keep what they have. */
+const SLIDE_PUSH_MAX = 17;
+/** Air strafing as on the old bunny hop servers: only this much speed towards the keys, so all gain comes from turning. */
+const AIR_WISH = 2.1;
+const AIR_ACCEL = 60;
+/** Strafing gains in full up to the first value and nothing beyond the second. */
+const AIR_SOFT = 20;
+const AIR_MAX = 34;
+const WALL_RUN = 1.15;
+const WALL_KICKS = 3;
+const VAULT_TIME = 0.2;
 
 export interface MovementModState {
   weaponSpeedMult: number;
@@ -64,6 +79,9 @@ export class PlayerController {
   private vaultTimer = 0;
   private vaultStartY = 0;
   private vaultTargetY = 0;
+  private vaultTime = VAULT_TIME;
+  private vaultSpeed = 0;
+  private vaultDir = new THREE.Vector3();
 
   public evadeCooldown = 0;
   public evadeMaxCooldown = 3.0;
@@ -96,6 +114,13 @@ export class PlayerController {
   private wallNormal = new THREE.Vector3();
   private wallRunTimer = 0;
   private wallRunUsed = false;
+  /** The wall of the last run: a kick to another one starts a new run. */
+  private lastWall = new THREE.Vector3();
+  private lastKick = new THREE.Vector3();
+  /** Slide pressed in the air, starts on touchdown. */
+  private slideQueued = false;
+  /** Speed won by the last air strafe, per second. The HUD shows it. */
+  public strafeGain = 0;
   get wallRunning(): boolean {
     return this.wallRunTimer > 0 && !this.grounded;
   }
@@ -128,6 +153,8 @@ export class PlayerController {
     this.evadeActiveTimer = 0;
     this.wallRunTimer = 0;
     this.wallRunUsed = false;
+    this.slideQueued = false;
+    this.strafeGain = 0;
   }
 
   /** Angles in radians. */
@@ -169,15 +196,17 @@ export class PlayerController {
     // Active Ledge Vault / Mantle
     if (this.vaultActive) {
       this.vaultTimer += dt;
-      const t = Math.min(1, this.vaultTimer / 0.21);
+      const t = Math.min(1, this.vaultTimer / this.vaultTime);
       const eased = 1 - (1 - t) * (1 - t);
       this.position.y = THREE.MathUtils.lerp(this.vaultStartY, this.vaultTargetY + 0.04, eased);
-      this.position.x += this.forwardVec.x * 3.8 * dt;
-      this.position.z += this.forwardVec.z * 3.8 * dt;
+      this.position.x += this.vaultDir.x * 3.8 * dt;
+      this.position.z += this.vaultDir.z * 3.8 * dt;
       this.velocity.y = 0;
       if (t >= 1) {
         this.vaultActive = false;
         this.grounded = true;
+        this.velocity.x = this.vaultDir.x * this.vaultSpeed;
+        this.velocity.z = this.vaultDir.z * this.vaultSpeed;
       }
       this.updateSpeedMetrics();
       return;
@@ -217,18 +246,21 @@ export class PlayerController {
     }
 
     // 3. 360-Degree Omni-Slide & Slide-Cancel (KeyC or ControlLeft)
-    const wantsSlide = input.stepPressed('slide');
+    if (input.stepPressed('slide')) this.slideQueued = true;
+    else if (!input.isDown('slide')) this.slideQueued = false;
+    const wantsSlide = this.slideQueued;
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     if (wantsSlide && this.grounded && this.slideTimer <= 0 && this.diveTimer <= 0) {
+      this.slideQueued = false;
       if (horizSpeed > 6.2 && this.slideCooldown <= 0) {
         this.slideDir
           .copy(hasMoveInput ? this.wishDir : this.velocity)
           .setY(0)
           .normalize();
-        const boostSpeed = Math.max(horizSpeed * 1.12, SLIDE_IMPULSE_SPEED * speedBonus);
+        const boostSpeed = Math.max(horizSpeed, Math.min(horizSpeed * 1.12, SLIDE_PUSH_MAX), SLIDE_IMPULSE_SPEED * speedBonus);
         this.velocity.x = this.slideDir.x * boostSpeed;
         this.velocity.z = this.slideDir.z * boostSpeed;
-        this.slideTimer = 0.72;
+        this.slideTimer = SLIDE_TIME;
         this.slideCooldown = 1.0;
         this.stance = 'slide';
         this.onSlideStart?.();
@@ -269,14 +301,8 @@ export class PlayerController {
     } else if ((this.grounded && spaceHeld) || (this.coyoteTimer > 0 && freshJumpTap)) {
       // Classic Counter-Strike Bunnyhop: holding Space jumps on the exact landing tick
       // BEFORE ground friction runs, preserving 100% horizontal bhop speed!
-      if (this.groundContactTimer < 0.06 && Math.hypot(this.velocity.x, this.velocity.z) > 7.2) {
+      if (this.groundContactTimer < 0.06 && Math.hypot(this.velocity.x, this.velocity.z) > 6.5) {
         this.bhopChainCount++;
-        // Subtle CS momentum reward on clean chained hops up to cap
-        const curSpd = Math.hypot(this.velocity.x, this.velocity.z);
-        if (curSpd < 19.5) {
-          this.velocity.x *= 1.035;
-          this.velocity.z *= 1.035;
-        }
       } else {
         this.bhopChainCount = Math.max(1, this.bhopChainCount);
       }
@@ -287,18 +313,23 @@ export class PlayerController {
       this.diveRecoverTimer = 0;
       input.consumeBufferedJump();
       this.onJump?.();
-    } else if (freshJumpTap && this.wallKicksUsed < 2 && this.diveTimer <= 0 && !this.grounded) {
+    } else if (freshJumpTap && this.wallKicksUsed < WALL_KICKS && this.diveTimer <= 0 && !this.grounded) {
       // Tactical Wall-Kick off vertical wall (requires fresh Space tap in mid-air)
       const wallNormal = this.wallNormal;
-      if (world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65, wallNormal)) {
+      const found = world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65, wallNormal);
+      // One kick per wall: up is only possible between two of them
+      if (found && !(this.wallKicksUsed > 0 && wallNormal.dot(this.lastKick) > 0.3)) {
+        this.lastKick.copy(wallNormal);
         this.wallRunTimer = 0;
+        this.lastWall.copy(wallNormal);
         this.wallKicksUsed++;
         this.lastWallKickCount++;
         const tangentSpeed = Math.max(11.8 * speedBonus, Math.hypot(this.velocity.x, this.velocity.z));
-        const kickDirX = this.wishDir.lengthSq() > 0.01 ? this.wishDir.x : this.forwardVec.x;
-        const kickDirZ = this.wishDir.lengthSq() > 0.01 ? this.wishDir.z : this.forwardVec.z;
-        this.velocity.x = kickDirX * tangentSpeed * 0.8 + wallNormal.x * 5.8;
-        this.velocity.z = kickDirZ * tangentSpeed * 0.8 + wallNormal.z * 5.8;
+        const kick = hasMoveInput ? this.wishDir : this.forwardVec;
+        // Whoever leans into the wall still leaves it
+        const into = Math.min(0, kick.x * wallNormal.x + kick.z * wallNormal.z);
+        this.velocity.x = (kick.x - wallNormal.x * into) * tangentSpeed * 0.8 + wallNormal.x * 5.8;
+        this.velocity.z = (kick.z - wallNormal.z * into) * tangentSpeed * 0.8 + wallNormal.z * 5.8;
         this.velocity.y = 7.8;
         const rightDot = wallNormal.x * this.rightVec.x + wallNormal.z * this.rightVec.z;
         this.wallKickRoll = rightDot * 0.16;
@@ -308,6 +339,7 @@ export class PlayerController {
     }
 
     // 5. Horizontal velocity integration by movement state
+    let gain = 0;
     if (this.evadeActiveTimer > 0) {
       this.evadeActiveTimer -= dt;
       this.velocity.x = this.evadeDir.x * EVADE_SPEED;
@@ -334,7 +366,7 @@ export class PlayerController {
       // Gentle steering during 360° slide + smooth deceleration
       this.velocity.x += this.wishDir.x * 5.2 * dt;
       this.velocity.z += this.wishDir.z * 5.2 * dt;
-      const slideDrag = Math.exp(-1.85 * dt);
+      const slideDrag = Math.exp(-SLIDE_DRAG * dt);
       this.velocity.x *= slideDrag;
       this.velocity.z *= slideDrag;
       if (Math.hypot(this.velocity.x, this.velocity.z) < 4.5 || !this.grounded) {
@@ -363,8 +395,14 @@ export class PlayerController {
         this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + dt * 2.0);
       }
 
+      const low =
+        input.isDown('slide') || !world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS * 0.9, STAND_HEIGHT);
       let targetSpeed = WALK_SPEED * speedBonus;
-      if (mods.isAds) {
+      if (low) {
+        targetSpeed = CROUCH_SPEED * speedBonus;
+        this.stance = 'crouch';
+        this.tacSprintActive = false;
+      } else if (mods.isAds) {
         targetSpeed = WALK_SPEED * 0.62 * speedBonus;
         this.stance = 'stand';
       } else if (this.tacSprintActive && wantsSprint) {
@@ -377,43 +415,50 @@ export class PlayerController {
         this.stance = 'stand';
       }
 
-      // Ground friction + crisp acceleration
-      const friction = 9.5;
-      const drop = Math.exp(-friction * dt);
-      this.velocity.x *= drop;
-      this.velocity.z *= drop;
-
+      // Quick to start and to turn, slower to lose speed won by a slide or a hop
       if (hasMoveInput) {
-        const accel = 14.5;
-        this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, this.wishDir.x * targetSpeed, Math.min(1, accel * dt));
-        this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, this.wishDir.z * targetSpeed, Math.min(1, accel * dt));
+        const over = Math.hypot(this.velocity.x, this.velocity.z) > targetSpeed + 0.4;
+        const k = 1 - Math.exp(-(over ? 5.5 : 15) * dt);
+        this.velocity.x += (this.wishDir.x * targetSpeed - this.velocity.x) * k;
+        this.velocity.z += (this.wishDir.z * targetSpeed - this.velocity.z) * k;
+      } else {
+        const drop = Math.exp(-11 * dt);
+        this.velocity.x *= drop;
+        this.velocity.z *= drop;
       }
     } else {
       // Classic Counter-Strike PM_AirAccelerate:
       // Low wishSpeed cap + high air acceleration lets A/D + synchronized mouse turns build smooth bhop speed!
       if (hasMoveInput) {
-        const wishSpeed = 2.65;
+        const before = Math.hypot(this.velocity.x, this.velocity.z);
         const currentProj = this.velocity.x * this.wishDir.x + this.velocity.z * this.wishDir.z;
-        const addSpeed = wishSpeed - currentProj;
+        const addSpeed = AIR_WISH - currentProj;
         if (addSpeed > 0) {
-          const accelSpeed = Math.min(125 * dt * wishSpeed, addSpeed);
+          const accelSpeed = Math.min(AIR_ACCEL * dt * AIR_WISH, addSpeed);
           this.velocity.x += this.wishDir.x * accelSpeed;
           this.velocity.z += this.wishDir.z * accelSpeed;
         }
+        const after = Math.hypot(this.velocity.x, this.velocity.z);
+        const won = after - before;
+        if (won > 0 && before > AIR_SOFT) {
+          const keep = (before + won * Math.max(0, 1 - (before - AIR_SOFT) / (AIR_MAX - AIR_SOFT))) / after;
+          this.velocity.x *= keep;
+          this.velocity.z *= keep;
+        }
+        gain = Math.max(0, won) / dt;
       }
-      const airSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-      if (airSpeed > 24.0) {
-        const scale = 24.0 / airSpeed;
-        this.velocity.x *= scale;
-        this.velocity.z *= scale;
-      }
+      if (this.stance === 'crouch' && !input.isDown('slide')) this.stance = 'stand';
     }
 
+    this.strafeGain = THREE.MathUtils.lerp(this.strafeGain, this.grounded ? 0 : gain, Math.min(1, dt * 9));
+
     // 6. Gravity & Collision Resolution
+    const carry = Math.hypot(this.velocity.x, this.velocity.z);
     this.updateWallRun(dt, input, world);
     this.velocity.y -= GRAVITY * (this.wallRunTimer > 0 ? 0.16 : 1) * dt;
 
-    const targetHeight = this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' ? CROUCH_HEIGHT : STAND_HEIGHT;
+    const targetHeight =
+      this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' || this.stance === 'crouch' ? CROUCH_HEIGHT : STAND_HEIGHT;
     if (targetHeight > this.currentHeight) {
       if (world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS * 0.9, targetHeight)) {
         this.currentHeight = targetHeight;
@@ -443,6 +488,10 @@ export class PlayerController {
       this.vaultTimer = 0;
       this.vaultStartY = this.position.y;
       this.vaultTargetY = res.vaultY;
+      // Low edges cost less time, and speed survives the climb
+      this.vaultTime = VAULT_TIME * THREE.MathUtils.clamp((res.vaultY - this.position.y) / 1.2, 0.55, 1.1);
+      this.vaultSpeed = THREE.MathUtils.clamp(carry * 0.92, 4, 14);
+      this.vaultDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
       this.slideTimer = 0;
       this.diveTimer = 0;
       input.consumeBufferedJump();
@@ -472,7 +521,7 @@ export class PlayerController {
     }
 
     // Smooth eye height transition
-    const targetEye = this.stance === 'dive' ? DIVE_EYE : this.stance === 'slide' ? CROUCH_EYE : STAND_EYE;
+    const targetEye = this.stance === 'dive' ? DIVE_EYE : this.currentHeight < STAND_HEIGHT - 0.1 ? CROUCH_EYE : STAND_EYE;
     this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 15));
 
     // Lateral velocity projection for subtle Omnimovement camera banking
@@ -499,15 +548,17 @@ export class PlayerController {
       return;
     }
     if (this.stance === 'wallrun') this.stance = 'stand';
-    if (this.wallRunUsed || this.grounded || !input.isDown('jump') || this.velocity.y > 2.5 || this.velocity.y < -6) return;
+    if (this.grounded || !input.isDown('jump') || this.velocity.y > 2.5 || this.velocity.y < -6) return;
     if (this.diveTimer > 0 || this.evadeActiveTimer > 0) return;
-    if (Math.hypot(this.velocity.x, this.velocity.z) < 7.5) return;
+    if (Math.hypot(this.velocity.x, this.velocity.z) < 6.2) return;
     if (!world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.3, this.wallNormal)) return;
     const n = this.wallNormal;
+    if (this.wallRunUsed && n.dot(this.lastWall) > 0.3) return;
     const along = Math.abs(this.velocity.x * n.z - this.velocity.z * n.x);
-    if (along < 7) return;
+    if (along < 5.6) return;
     this.wallRunUsed = true;
-    this.wallRunTimer = 0.75;
+    this.wallRunTimer = WALL_RUN;
+    this.lastWall.copy(n);
     this.velocity.y = Math.max(this.velocity.y, 1.2);
   }
 

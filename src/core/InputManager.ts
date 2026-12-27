@@ -105,6 +105,7 @@ export class PressQueue {
   tap(a: Action): void {
     this.queued.add(a);
     this.frame.add(a);
+    if (a === 'jump') this.jumpBuffer = JUMP_BUFFER;
   }
   release(a: Action): void {
     this.down.delete(a);

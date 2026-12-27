@@ -7,7 +7,7 @@ import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
 export const PROTOCOL = 4;
 export const MAX_PLAYERS = 4;
-export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun'];
+export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
 export interface Member {
   id: string;

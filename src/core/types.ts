@@ -25,7 +25,7 @@ export type MapId = PlayableMapId | 'academy' | 'custom';
 export type ModeId = 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination' | 'zombies' | 'parcours' | 'tutorial';
 export type Difficulty = 'recruit' | 'mercenary' | 'veteran';
 export type TimeOfDay = 'day' | 'dusk' | 'night';
-export type Stance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'downed' | 'wallrun';
+export type Stance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'downed' | 'wallrun' | 'crouch';
 export type Surface = 'concrete' | 'metal' | 'wood' | 'glass' | 'grass' | 'tile' | 'snow' | 'flesh';
 export type Vec3 = [number, number, number];
 

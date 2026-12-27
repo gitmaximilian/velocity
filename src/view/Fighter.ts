@@ -366,7 +366,7 @@ export class Fighter {
     to('wall', a.stance === 'wallrun');
     to('ads', a.ads);
     to('air', !a.grounded && a.stance !== 'dive', 9);
-    to('crouch', a.height < 1.4 && a.stance === 'stand');
+    to('crouch', a.stance === 'crouch' || (a.height < 1.4 && a.stance === 'stand'));
     k.run = damp(k.run, clamp(speed / 5, 0, 1.5), 10, dt);
     this.phase += dt * (2.6 + speed * 1.25) * (this.zombie ? 0.9 : 1) * (speed > 0.2 ? 1 : 0);
     // Legs follow the direction of travel, the upper body keeps aiming
