@@ -96,6 +96,9 @@ export class PlayerController {
   private wallNormal = new THREE.Vector3();
   private wallRunTimer = 0;
   private wallRunUsed = false;
+  get wallRunning(): boolean {
+    return this.wallRunTimer > 0 && !this.grounded;
+  }
   public surface: Surface = 'concrete';
 
   spawn(x: number, y: number, z: number, yaw = 0): void {

@@ -207,7 +207,7 @@ export class Play {
     g.onChange = (s) => this.held(s);
     g.onReloadStage = (s) => {
       if (s === 'cancel') return;
-      a.reload(s);
+      a.reload(s, null, g.slot.id);
       if (s === 'seat') {
         this.rig.shake(0.05);
         if (this.tut) this.tut.reloaded = true;
@@ -729,7 +729,7 @@ export class Play {
         break;
       }
       case 'cloud':
-        audio.throwable(e.kind, e.p);
+        audio.throwable(e.kind, e.p, e.life);
         break;
       case 'stim':
         if (e.id === me.id) {
@@ -1192,7 +1192,7 @@ export class Play {
     const p = this.player;
     const kmh = me.alive && !this.paused ? p.currentSpeedKmh : 0;
     a.motion(kmh, me.alive && p.stance === 'slide' && p.grounded, p.surface);
-    if (me.alive && p.grounded && p.stance !== 'slide' && kmh > 5) {
+    if (me.alive && (p.grounded || p.wallRunning) && p.stance !== 'slide' && kmh > 5) {
       this.stepD += (kmh / 3.6) * dt;
       if (this.stepD > (kmh > 26 ? 2.5 : 2)) {
         this.stepD = 0;
