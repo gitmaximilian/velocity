@@ -363,6 +363,8 @@ export const de: Record<Key, string> = {
   b_promoted: 'Stufe {n}',
   b_demoted: 'Eine Stufe zurück',
   b_downed: '{name} ist am Boden',
+  you_down: 'Du bist am Boden',
+  s_cash: 'Punkte',
   b_revived: '{name} ist zurück',
   b_extract: 'Zum Ausgang',
   b_power: '{name}',

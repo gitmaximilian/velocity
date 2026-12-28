@@ -1056,6 +1056,10 @@ export class Play {
     else if (e.key === 'lead' || e.key === 'promoted' || e.key === 'quest_done' || e.key === 'revived') {
       tone = 'good';
       a.ui('level');
+    } else if (e.key === 'downed' && e.name === this.me.name) {
+      // The prompt in the middle already says it
+      a.ui('zoneLost');
+      return;
     } else if (e.key === 'lost_lead' || e.key === 'demoted' || e.key === 'downed') {
       tone = 'bad';
       a.ui('zoneLost');
@@ -1381,7 +1385,7 @@ export class Play {
       });
     } else if (me.downed)
       hud.dead({
-        title: t('b_downed', { name: me.name }),
+        title: t('you_down'),
         line: m.people().some((a) => a !== me && a.mobile) ? t('wait_help') : t('self_revive'),
       });
     else hud.dead(null);
@@ -1695,7 +1699,7 @@ export class Play {
     return {
       head: [
         t('s_name'),
-        z ? t('cost', { n: '' }).trim() : t('s_score'),
+        z ? t('s_cash') : t('s_score'),
         t('s_kills'),
         t('s_deaths'),
         t('s_assists'),

@@ -360,6 +360,8 @@ export const en = {
   b_promoted: 'Step {n}',
   b_demoted: 'One step back',
   b_downed: '{name} is down',
+  you_down: 'You are down',
+  s_cash: 'Points',
   b_revived: '{name} is back up',
   b_extract: 'To the exit',
   b_power: '{name}',

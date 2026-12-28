@@ -51,6 +51,13 @@ No work planned here, the numbers are the reason:
 - [x] **4.2 Challenges are hidden in the profile.** You never see them before or after a round. Fix: on the start screen and with progress on the result screen. *Effect high, effort small*
 - [x] **4.3 No reward for staying.** Fix: a winning streak gives more XP per round and is shown. *Effect medium, effort small*
 
+## 5. Second look, after everything above
+
+- [x] **5.1 "You are down" stood on the screen twice,** with your own name. Now once, and it talks to you.
+- [x] **5.2 Own muzzle flash burned a bright strip onto the top of the gun.** The light now sits above the barrel.
+- [x] **5.3 Result table cut off in low windows.** It gets the room, the list of tasks gets shorter.
+- [x] **5.4 Table heading in the night shift was written in small letters.**
+
 ## Left out on purpose
 
 - **More guns, maps or modes:** 22 guns, 6 maps and 8 modes are plenty. Balance and reasons to play help more.
