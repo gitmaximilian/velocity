@@ -57,7 +57,7 @@ Speed is something you build up, not something you switch on. The training cours
 
 Jump can be put on the mouse wheel in the settings.
 
-`3` draws the knife: Karambit, Flip or Butterfly in eight finishes. Left click cuts, right click stabs, both while running too. `F` inspects whatever you hold, every gun and every knife with its own moves. `Q` goes back to the last weapon.
+`3` draws the knife: Karambit, Flip or Butterfly in nine finishes, chosen for each class. Left click cuts, right click stabs, both while running too. `F` inspects whatever you hold, every gun and every knife with its own moves. `Q` goes back to the last weapon.
 
 Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 metres through walls. It is ready again after 14 seconds.
 

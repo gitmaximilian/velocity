@@ -12,11 +12,16 @@ import {
   loadProgress,
   loadSettings,
   sanitizeAttachments,
+  saveLoadout,
+  saveProgress,
 } from '../src/core/Storage';
 import type { WeaponAttachments, WeaponId } from '../src/core/types';
 import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
 import { computeStats, damageAt, timeToKill } from '../src/weapons/Gunsmith';
+import { defaultClasses, KNIFE_COUNT } from '../src/weapons/Kit';
+import { KNIVES } from '../src/view/Knife';
+import { KNIFE_SKINS } from '../src/view/KnifeFinish';
 import { defaultAttachments, WEAPON_DEFS, WEAPON_ORDER } from '../src/weapons/WeaponDefs';
 
 const box = new Map<string, string>();
@@ -218,6 +223,66 @@ describe('parts', () => {
     expect(l.classes[0].primary).toBe('pip');
     expect(l.classes[0].secondary).not.toBe('pip');
     expect([l.classes[1].primary, l.classes[1].secondary]).toEqual(['baron', 'trey']);
+  });
+});
+
+describe('a knife for each class', () => {
+  const knives = () => loadLoadout().classes.map((c) => c.knife);
+  const same = (kind: number, skin: number) => Array.from({ length: 5 }, () => ({ kind, skin }));
+  const old = () => defaultClasses().map(({ knife: _, ...c }) => c);
+
+  it('knows how many models and finishes there are', () => {
+    expect(KNIFE_COUNT).toEqual({ kind: KNIVES.length, skin: KNIFE_SKINS.length });
+  });
+  it('gives new players five different ones', () => {
+    expect(new Set(knives().map((k) => `${k.kind}.${k.skin}`)).size).toBe(5);
+    expect(new Set(knives().map((k) => k.kind)).size).toBe(KNIVES.length);
+    expect(cleanLoadout(null).classes.map((c) => c.knife)).toEqual(knives());
+  });
+  it('hands the one knife of an old save to every class and leaves the rest alone', () => {
+    box.set('velocity.classes.v1', JSON.stringify({ active: 2, classes: old().map((c) => ({ ...c, name: 'Mine', primary: 'hush' })) }));
+    box.set('velocity.progress.v1', JSON.stringify({ xp: 500, knife: { kind: 2, skin: 6 } }));
+    const l = loadLoadout();
+    expect(l.classes.map((c) => c.knife)).toEqual(same(2, 6));
+    expect([l.active, l.classes[3].name, l.classes[3].primary]).toEqual([2, 'Mine', 'hush']);
+    // Each class has its own copy
+    l.classes[0].knife.kind = 1;
+    expect(l.classes[1].knife.kind).toBe(2);
+  });
+  it('keeps the old knife when only the progress is saved afterwards', () => {
+    box.set('velocity.classes.v1', JSON.stringify({ active: 0, classes: old() }));
+    box.set('velocity.progress.v1', JSON.stringify({ xp: 500, knife: { kind: 1, skin: 4 } }));
+    loadLoadout();
+    const p = loadProgress();
+    expect(p.xp).toBe(500);
+    saveProgress(p);
+    expect(box.get('velocity.progress.v1')).not.toContain('knife');
+    expect(knives()).toEqual(same(1, 4));
+  });
+  it('takes the old knife over without stored classes and with the single loadout before them', () => {
+    box.set('velocity.progress.v1', JSON.stringify({ knife: { kind: 2, skin: 3 } }));
+    expect(knives()).toEqual(same(2, 3));
+    box.delete('velocity.classes.v1');
+    box.set('velocity.loadout.v2', JSON.stringify({ primary: 'hush', secondary: 'pip', book: {} }));
+    expect(knives()).toEqual(same(2, 3));
+    expect(loadLoadout().classes[0].primary).toBe('hush');
+  });
+  it('replaces broken values only', () => {
+    const d = defaultClasses().map((c) => c.knife);
+    const bad = [{ kind: 9, skin: 2 }, { kind: 1, skin: -1 }, { kind: '2', skin: 1.5 }, 'karambit', null];
+    const l = cleanLoadout({ classes: bad.map((knife) => ({ knife })) });
+    expect(l.classes.map((c) => c.knife)).toEqual([{ kind: d[0].kind, skin: 2 }, { kind: 1, skin: d[1].skin }, d[2], d[3], d[4]]);
+    box.set('velocity.progress.v1', JSON.stringify({ knife: { kind: 7, skin: 5 } }));
+    expect(knives()).toEqual(same(0, 5));
+  });
+  it('keeps a choice for each class, whatever an old save still says', () => {
+    box.set('velocity.progress.v1', JSON.stringify({ knife: { kind: 0, skin: 0 } }));
+    const l = loadLoadout();
+    l.classes[1].knife = { kind: 2, skin: 8 };
+    l.classes[4].knife.skin = 7;
+    saveLoadout(l);
+    const none = { kind: 0, skin: 0 };
+    expect(knives()).toEqual([none, { kind: 2, skin: 8 }, none, none, { kind: 0, skin: 7 }]);
   });
 });
 

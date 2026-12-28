@@ -27,6 +27,13 @@ export const STREAKS = Object.keys(STREAK_COST) as StreakId[];
 export const PERK_SLOTS = 2;
 export const STREAK_SLOTS = 3;
 
+/** Which knife, and its finish. Both count from 0, in the order of `KNIVES` and `KNIFE_SKINS`. */
+export interface KnifePick {
+  kind: number;
+  skin: number;
+}
+export const KNIFE_COUNT: KnifePick = { kind: 3, skin: 9 };
+
 export interface ClassSlot {
   name: string;
   primary: WeaponId;
@@ -35,6 +42,8 @@ export interface ClassSlot {
   book: Partial<Record<WeaponId, WeaponAttachments>>;
   lethal: LethalId;
   tactical: TacticalId;
+  /** Only its owner sees it, so it does not travel. */
+  knife: KnifePick;
   perks: PickPerk[];
   streaks: StreakId[];
 }
@@ -44,15 +53,16 @@ const slot = (
   secondary: WeaponId,
   lethal: LethalId,
   tactical: TacticalId,
+  [kind, skin]: [number, number],
   perks: PickPerk[],
   streaks: StreakId[]
-): ClassSlot => ({ name, primary, secondary, book: {}, lethal, tactical, perks, streaks });
+): ClassSlot => ({ name, primary, secondary, book: {}, lethal, tactical, knife: { kind, skin }, perks, streaks });
 export const defaultClasses = (): ClassSlot[] => [
-  slot('Assault', 'argon', 'pip', 'frag', 'stim', ['hands', 'scavenger'], ['radar', 'airstrike', 'overdrive']),
-  slot('Runner', 'zip', 'stump', 'sticky', 'flash', ['run', 'ghost'], ['radar', 'wingman', 'overdrive']),
-  slot('Support', 'torrent', 'trey', 'fire', 'smoke', ['padding', 'scavenger'], ['resupply', 'sentry', 'gunship']),
-  slot('Marksman', 'sparrow', 'stitch', 'frag', 'smoke', ['tracker', 'hands'], ['radar', 'jammer', 'airstrike']),
-  slot('Ghost', 'reel', 'baron', 'sticky', 'smoke', ['ghost', 'tracker'], ['jammer', 'sentry', 'wingman']),
+  slot('Assault', 'argon', 'pip', 'frag', 'stim', [0, 0], ['hands', 'scavenger'], ['radar', 'airstrike', 'overdrive']),
+  slot('Runner', 'zip', 'stump', 'sticky', 'flash', [2, 1], ['run', 'ghost'], ['radar', 'wingman', 'overdrive']),
+  slot('Support', 'torrent', 'trey', 'fire', 'smoke', [1, 3], ['padding', 'scavenger'], ['resupply', 'sentry', 'gunship']),
+  slot('Marksman', 'sparrow', 'stitch', 'frag', 'smoke', [1, 7], ['tracker', 'hands'], ['radar', 'jammer', 'airstrike']),
+  slot('Ghost', 'reel', 'baron', 'sticky', 'smoke', [0, 5], ['ghost', 'tracker'], ['jammer', 'sentry', 'wingman']),
 ];
 
 const pickFrom = <T extends string>(raw: unknown, all: readonly T[], n: number, fallback: readonly T[]): T[] => {
@@ -73,6 +83,14 @@ export function cleanPicks(raw: unknown, d: Pick<ClassSlot, 'lethal' | 'tactical
     perks: pickFrom(r.perks, PERKS, PERK_SLOTS, d.perks),
     streaks,
   };
+}
+export function cleanKnife(raw: unknown, d: KnifePick): KnifePick {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const pick = (k: keyof KnifePick): number => {
+    const v = r[k];
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < KNIFE_COUNT[k] ? v : d[k];
+  };
+  return { kind: pick('kind'), skin: pick('skin') };
 }
 export const cleanGun = (raw: unknown, slot: 'primary' | 'secondary', fallback: WeaponId): WeaponId =>
   one(raw, slot === 'primary' ? FIRST_IDS : SECONDARY_IDS, fallback);

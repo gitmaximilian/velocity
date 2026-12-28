@@ -96,6 +96,52 @@ test('class editor keeps a changed gun and the FPS counter can be switched on', 
   expect(errors).toEqual([]);
 });
 
+test('every class keeps its own knife, and a match uses the one of the class in play', async ({ page }) => {
+  const errors = await open(page);
+  const row = page.locator('.slots [data-k="knife"]');
+  const show = async (name: string) => {
+    await page.getByRole('button', { name: 'Classes', exact: true }).click();
+    await page.getByRole('radio', { name, exact: true }).click();
+  };
+  const choose = async (name: string, knife: string, finish: string) => {
+    await show(name);
+    await row.click();
+    await page.getByRole('radio', { name: knife, exact: true }).click();
+    await page.getByRole('radio', { name: finish, exact: true }).click();
+  };
+  await choose('Runner', 'Flip', 'Ruby Doppler');
+  await choose('Support', 'Butterfly', 'Vanilla');
+  await page.reload();
+  await show('Support');
+  await expect(row).toContainText('Butterfly');
+  await expect(row.locator('img')).toHaveAttribute('src', /knife2-8/);
+  await show('Runner');
+  await expect(row).toContainText('Flip');
+  await expect(row.locator('img')).toHaveAttribute('src', /knife1-2/);
+
+  await page.evaluate(() => window.velocity.start({ mode: 'tdm', mapId: 'yard', time: 'day', difficulty: 'recruit', bots: 1, seed: 3 }));
+  await live(page);
+  const held = () => page.evaluate(() => ({ ...window.velocity.stage.hands.pick, gun: window.velocity.play_.guns.slots[0].id }));
+  expect(await held()).toEqual({ kind: 1, skin: 2, gun: 'zip' });
+  await page.evaluate(() => window.velocity.play_.guns.drawKnife());
+  await expect(page.locator('.hud')).toContainText('Flip');
+  // In the middle of a life the new class waits, with its guns and its knife
+  await page.evaluate(() => {
+    window.velocity.play_.me.shield = 0;
+    window.velocity.takeClass(2, true);
+  });
+  await page.waitForTimeout(300);
+  expect(await held()).toEqual({ kind: 1, skin: 2, gun: 'zip' });
+  await page.evaluate(() => {
+    const { match, me } = window.velocity.play_;
+    match.kill(me, null, 'fall', false, [0, -1, 0]);
+  });
+  await expect.poll(held, { timeout: 15_000 }).toEqual({ kind: 2, skin: 8, gun: 'torrent' });
+  await page.evaluate(() => window.velocity.play_.guns.drawKnife());
+  await expect(page.locator('.hud')).toContainText('Butterfly');
+  expect(errors).toEqual([]);
+});
+
 test('editor builds a map that can be played', async ({ page }) => {
   const errors = await open(page);
   await page.getByRole('button', { name: 'Map editor' }).click();

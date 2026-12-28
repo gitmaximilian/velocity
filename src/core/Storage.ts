@@ -1,6 +1,6 @@
 import { WEAPON_ORDER, defaultAttachments } from '../weapons/WeaponDefs';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
-import { cleanGun, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit } from '../weapons/Kit';
+import { cleanGun, cleanKnife, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit, type KnifePick } from '../weapons/Kit';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
 import type { MapId, ModeId, WeaponAttachments, WeaponId } from './types';
@@ -104,8 +104,6 @@ export interface Progress {
   mastery: Partial<Record<WeaponId, number>>;
   /** The painting on each gun, 0 is the plain one. */
   skins: Partial<Record<WeaponId, number>>;
-  /** Which knife, and its finish. */
-  knife: { kind: number; skin: number };
   /** Colours of gloves and sleeves, see `OUTFITS`. */
   outfit: number;
   /** Wins in a row. */
@@ -310,8 +308,8 @@ export function loadSettings(): Settings {
 }
 export const saveSettings = (s: Settings): void => write(KEYS.settings, s);
 
-/** Fills gaps in stored classes, so an old or damaged file still gives five usable ones. */
-export function cleanLoadout(raw: unknown): Loadout {
+/** Fills gaps in stored classes, so an old or damaged file still gives five usable ones. `knife` is for classes without one. */
+export function cleanLoadout(raw: unknown, knife?: KnifePick): Loadout {
   const r = (raw && typeof raw === 'object' ? raw : {}) as { active?: unknown; classes?: unknown };
   const list = Array.isArray(r.classes) ? r.classes : [];
   const classes = defaultClasses().map((d, i) => {
@@ -324,6 +322,7 @@ export function cleanLoadout(raw: unknown): Loadout {
       primary,
       secondary: otherGun(primary, cleanGun(c.secondary, 'secondary', d.secondary)),
       book,
+      knife: cleanKnife(c.knife, knife ?? d.knife),
       ...cleanPicks(c, d),
     };
   });
@@ -331,11 +330,19 @@ export function cleanLoadout(raw: unknown): Loadout {
 }
 export function loadLoadout(): Loadout {
   const saved = read<Loadout>(KEYS.loadout);
-  if (saved) return cleanLoadout(saved);
+  // Earlier versions had one knife for all classes, stored with the progress
+  const was = read<{ knife: unknown }>(KEYS.progress)?.knife;
+  const knife = was && typeof was === 'object' ? cleanKnife(was, { kind: 0, skin: 0 }) : undefined;
+  const l = saved ? cleanLoadout(saved, knife) : firstLoadout(knife);
+  // Kept at once, because the progress loses that knife the next time it is saved
+  if (knife) saveLoadout(l);
+  return l;
+}
+function firstLoadout(knife?: KnifePick): Loadout {
   // The single loadout of earlier versions becomes the first class
-  const l = cleanLoadout(null);
+  const l = cleanLoadout(null, knife);
   const old = read<{ primary: WeaponId; secondary: WeaponId; book: ClassSlot['book'] }>('velocity.loadout.v2');
-  if (old) l.classes[0] = cleanLoadout({ classes: [old] }).classes[0];
+  if (old) l.classes[0] = cleanLoadout({ classes: [old] }, knife).classes[0];
   return l;
 }
 export const saveLoadout = (l: Loadout): void => write(KEYS.loadout, l);
@@ -345,7 +352,6 @@ export function emptyProgress(): Progress {
     xp: 0,
     mastery: {},
     skins: {},
-    knife: { kind: 0, skin: 0 },
     outfit: 0,
     series: 0,
     day: 0,
@@ -359,7 +365,9 @@ export function emptyProgress(): Progress {
   };
 }
 export function loadProgress(): Progress {
-  const p = { ...emptyProgress(), ...read<Progress>(KEYS.progress) };
+  const p: Progress & { knife?: unknown } = { ...emptyProgress(), ...read<Progress>(KEYS.progress) };
+  // Belongs to the classes now, see `loadLoadout`
+  delete p.knife;
   p.totals = { ...emptyProgress().totals, ...p.totals };
   const old = read<Record<string, { mpBestKills: number; zombiesBestRound: number }>>('mv_alpine_records_v1');
   if (old) {

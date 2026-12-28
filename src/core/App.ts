@@ -321,7 +321,7 @@ export class App implements MenuHost {
       return;
     }
     const id = this.menu.gun;
-    const { kind, skin } = this.progress.knife;
+    const { kind, skin } = classOf(this.loadout).knife;
     const { shows } = this.menu;
     const w = shows === 'gun' ? buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.skins[id] ?? 0) : null;
     const m = w ? w.group : shows === 'knife' ? buildKnife(kind, skin).group : buildSleeve(outfitOf(this.progress));
