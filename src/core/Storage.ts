@@ -274,6 +274,8 @@ export function loadSettings(): Settings {
     // The knife took 3, the streaks moved up by one
     if (saved.bindings && !saved.bindings.slot3 && s.bindings.streak1.includes('Digit3'))
       for (const k of ['streak1', 'streak2', 'streak3'] as const) s.bindings[k] = [...DEFAULT_BINDINGS[k]];
+    // Looking at the gun moved to F, where it takes turns with doors and stations
+    if (s.bindings.inspect.join() === 'KeyI' && s.bindings.use.includes('KeyF')) s.bindings.inspect = [...DEFAULT_BINDINGS.inspect];
     // The pulse moved to X, marking keeps the middle mouse button and gets H
     if (s.bindings.ping.includes('KeyX') && (!saved.bindings?.pulse || s.bindings.pulse.join() === 'KeyH')) {
       s.bindings.pulse = ['KeyX'];

@@ -71,7 +71,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   pause: ['KeyP', 'Pad9'],
   loadout: ['KeyB', 'Pad14'],
   skip: ['KeyN', 'Pad15'],
-  inspect: ['KeyI'],
+  inspect: ['KeyF', 'KeyI'],
 };
 
 /** What the movement code needs. Tests, the net code and the tutorial can feed it without a browser. */

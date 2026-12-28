@@ -464,6 +464,8 @@ function irons(g: Gun, s: Spec, pistol: boolean): Sight {
   const y = s.top + h;
   if (pistol) {
     // The slide carries them, so they move with it
+    // Barrels that tip open take the front one along
+    const tip = s.kind === 'break' ? g.swing : s.kind === 'pistol' ? g.bolt : g.b;
     const into = s.kind === 'pistol' ? g.bolt : g.b;
     g.slab(
       INK,
@@ -491,9 +493,9 @@ function irons(g: Gun, s: Spec, pistol: boolean): Sight {
         [front + 0.0065, s.top - 0.002],
       ],
       0.0042,
-      { bevel: 0.0006, into }
+      { bevel: 0.0006, into: tip }
     );
-    g.slab(TRITIUM, ring6(0, y - 0.0034, 0.0015), front - 0.0082, front - 0.0055, { bevel: 0, into });
+    g.slab(TRITIUM, ring6(0, y - 0.0034, 0.0015), front - 0.0082, front - 0.0055, { bevel: 0, into: tip });
     return { y, f: rear, glass: null };
   }
   const onRail = s.rail && rear > s.rail[0] - 0.01;

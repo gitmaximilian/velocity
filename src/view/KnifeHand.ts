@@ -66,6 +66,21 @@ const FREE = pose([-0.18, 0.005, -0.07], [0.32, -0.38, -1.72]);
 /** Seconds it takes to draw, and to look at. */
 const DRAW = [1, 0.85, 1.25];
 const LOOK = [4.6, 4.4, 5];
+/** When the steel can be heard, for the first and the second way to look at each knife. */
+const SNAPS = [
+  [
+    [0.1, 0.84],
+    [0.12, 0.5, 0.86],
+  ],
+  [
+    [0.33, 0.44],
+    [0.2, 0.3, 0.38, 0.58, 0.84],
+  ],
+  [
+    [0.1, 0.24, 0.42, 0.84],
+    [0.1, 0.3, 0.52, 0.84],
+  ],
+];
 /** Elbows, far enough behind the player that the sleeve never ends in the picture. */
 const ELBOW = new THREE.Vector3(0.26, -0.42, 0.55);
 const ELBOW_FREE = new THREE.Vector3(-0.46, -0.42, 0.45);
@@ -88,6 +103,9 @@ export class KnifeHand {
   private spread = -1;
   private drawT = 9;
   private lookT = 99;
+  /** Every other look is a different one. */
+  private other = true;
+  private snap: (() => void) | null = null;
   private cutT = 9;
   private heavy = false;
   /** Cuts go left and right in turn. */
@@ -143,8 +161,11 @@ export class KnifeHand {
   get busy(): boolean {
     return this.cutT < 0.42;
   }
-  look(): void {
-    if (this.lookT >= LOOK[this.kind] && this.drawT > DRAW[this.kind] * 0.8) this.lookT = 0;
+  look(snap: () => void): void {
+    if (this.lookT < LOOK[this.kind] || this.drawT <= DRAW[this.kind] * 0.8) return;
+    this.lookT = 0;
+    this.other = !this.other;
+    this.snap = snap;
   }
   cut(heavy: boolean): void {
     this.heavy = heavy;
@@ -186,6 +207,8 @@ export class KnifeHand {
     let fold = 0;
     let bend = 0;
     let open = 0;
+    /** Height of the knife above the hand while it flies. */
+    let toss = 0;
 
     const d = seg(this.drawT, 0, DRAW[this.kind]);
     if (d < 1) {
@@ -224,7 +247,37 @@ export class KnifeHand {
       e.x += Math.sin(l * 17) * 0.05 * over;
       e.z += Math.sin(l * 11 + 1) * 0.06 * over + far * 0.15;
       r.z += far * 0.05;
-      if (this.kind === 0) {
+      const before = (this.lookT - dt) / LOOK[this.kind];
+      if (SNAPS[this.kind][+this.other].some((s) => before < s && l >= s)) this.snap?.();
+      if (this.other) {
+        if (this.kind === 0) {
+          // Forwards, backwards, then once through the air
+          spin = (ease(seg(l, 0.09, 0.25)) * 3 - ease(seg(l, 0.28, 0.46)) * 3 + seg(l, 0.52, 0.66) * 2 + ease(seg(l, 0.84, 0.97))) * TURN;
+          toss = Math.sin(seg(l, 0.52, 0.66) * Math.PI) * 0.13;
+          open = Math.max(hump(l, 0.06, 0.1, 0.42, 0.47), hump(l, 0.48, 0.52, 0.65, 0.7), hump(l, 0.82, 0.86, 0.94, 0.98));
+          r.y -= hump(l, 0.47, 0.5, 0.51, 0.56) * 0.03 + hump(l, 0.64, 0.66, 0.67, 0.72) * 0.025;
+          e.z += Math.sin(seg(l, 0.09, 0.46) * Math.PI * 2) * 0.25;
+        } else if (this.kind === 1) {
+          // Shut and open twice from the wrist, then a full turn in the air
+          const flick = (a: number) => ease(seg(l, a, a + 0.055)) - snap(seg(l, a + 0.08, a + 0.17));
+          fold = (flick(0.15) + flick(0.33)) * Math.PI;
+          spin = seg(l, 0.55, 0.69) * -TURN;
+          toss = Math.sin(seg(l, 0.55, 0.69) * Math.PI) * 0.14;
+          open = Math.max(hump(l, 0.12, 0.16, 0.42, 0.5) * 0.55, hump(l, 0.51, 0.55, 0.68, 0.72));
+          e.z -= (hump(l, 0.21, 0.24, 0.25, 0.32) + hump(l, 0.39, 0.42, 0.43, 0.5)) * 0.5;
+          r.y -= hump(l, 0.5, 0.53, 0.54, 0.59) * 0.03 + hump(l, 0.67, 0.69, 0.7, 0.75) * 0.025;
+        } else {
+          // Both halves chase each other, open in the air, and shut again in the fist
+          const chase = (a: number, n: number, late: number) => ease(seg(l, a + late, a + 0.2 + late)) * TURN * n;
+          fold = chase(0.08, 2, 0) + chase(0.31, -2, 0) + chase(0.8, 1, 0);
+          bend = -(chase(0.08, 1, 0.03) + chase(0.31, -1, 0.03) + chase(0.8, 1, -0.01));
+          spin = seg(l, 0.56, 0.72) * TURN * 2;
+          toss = Math.sin(seg(l, 0.56, 0.72) * Math.PI) * 0.17;
+          open = Math.max(hump(l, 0.06, 0.1, 0.49, 0.54), hump(l, 0.52, 0.56, 0.71, 0.75), hump(l, 0.78, 0.82, 0.95, 0.99));
+          e.z += Math.sin(seg(l, 0.08, 0.54) * Math.PI * 4) * 0.3;
+          r.y -= hump(l, 0.51, 0.54, 0.55, 0.6) * 0.03 + hump(l, 0.7, 0.72, 0.73, 0.78) * 0.025;
+        }
+      } else if (this.kind === 0) {
         spin = ease(seg(l, 0.09, 0.36)) * TURN * 4 + ease(seg(l, 0.84, 0.97)) * TURN;
         open = Math.max(hump(l, 0.06, 0.11, 0.32, 0.37), hump(l, 0.82, 0.86, 0.94, 0.98));
       } else if (this.kind === 1) {
@@ -283,6 +336,10 @@ export class KnifeHand {
     r.z += lerp(h.idle.at.z, h.look.at.z, over);
     this.q.setFromAxisAngle(X, spin);
     this.hub.quaternion.copy(this.q).multiply(h.lie);
+    this.hub.position
+      .set(0, toss, toss * -0.2)
+      .applyQuaternion(this.q.copy(this.palm.quaternion).invert())
+      .add(h.at);
     if (blade) {
       blade.rotation.x = fold;
       // Folded, the point would stick out behind the handle of the flip knife

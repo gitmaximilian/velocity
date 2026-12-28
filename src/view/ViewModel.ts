@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
-import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
+import type { ReloadStage, WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
 import { lens } from './Lens';
 import { buildArm, buildItem, dress } from './Arms';
+import { ease, inspectGun, LOOK_CUES, lookTime, seg, turnAt } from './inspect';
 import { KnifeHand } from './KnifeHand';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 
@@ -11,8 +12,6 @@ import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 const LENS = Math.tan((54 * Math.PI) / 360);
 const HIP = new THREE.Vector3(0.125, -0.135, -0.36);
 const HIP_PISTOL = new THREE.Vector3(0.1, -0.13, -0.44);
-const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a), 0, 1);
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Damped spring in small steps, so it stays calm at low frame rates. */
 class Spring {
@@ -68,8 +67,12 @@ export class ViewModel {
   private boltT = 0;
   /** Seconds since the last shot, for pump and bolt action. */
   private cycle = 9;
-  private inspect = 0;
-  private quat = new THREE.Quaternion();
+  /** How far a look at the gun has come, from 0 to 1, and how much of it still shows after it was broken off. */
+  private lookT = 1;
+  private lookK = 0;
+  private looking = false;
+  /** Sounds of a look at the gun or the knife. */
+  public cue: ((stage: ReloadStage | 'knife') => void) | null = null;
   /** Quick actions of the left hand run from 1 to 0. */
   private knife = false;
   private act: 'none' | 'swing' | 'throw' | 'stim' = 'none';
@@ -121,7 +124,8 @@ export class ViewModel {
     this.held?.removeFromParent();
     this.held = null;
     this.act = 'none';
-    this.inspect = 0;
+    this.looking = false;
+    this.lookK = 0;
     this.cycle = 9;
     this.first = this.seen.has(slot) ? 0 : 1;
     this.seen.add(slot);
@@ -195,15 +199,18 @@ export class ViewModel {
     this.side.v += recoilH * 60;
     this.boltT = 1;
     this.cycle = 0;
-    this.inspect = 0;
+    this.looking = false;
     this.first = 0;
   }
   onLand(k: number): void {
     this.drop.v = Math.min(0.9, this.drop.v + k * 0.8);
   }
   startInspect(): void {
-    if (this.knife) this.blade.look();
-    else if (this.inspect <= 0) this.inspect = 1;
+    if (this.knife) this.blade.look(() => this.cue?.('knife'));
+    else if (!this.looking && this.lookK < 0.3 && this.act === 'none') {
+      this.looking = true;
+      this.lookT = 0;
+    }
   }
   punch(): void {
     this.begin('swing', null);
@@ -222,7 +229,7 @@ export class ViewModel {
   private begin(act: 'swing' | 'throw' | 'stim', item: ThrowId | 'stim' | null): void {
     this.act = act;
     this.actT = 1;
-    this.inspect = 0;
+    this.looking = false;
     this.held?.removeFromParent();
     this.held = null;
     if (!item || !this.left) return;
@@ -251,7 +258,7 @@ export class ViewModel {
     // A little overshoot when the gun comes up, exact as soon as it rests
     const ads = this.aim.to(goal, 5000 - slow * 1000, 120 - slow * 10, dt);
     const a = clamp(ads, 0, 1);
-    const free = !(w.knife && this.blade.busy) && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none';
+    const free = !(w.knife && this.blade.busy) && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none' && !this.looking;
     const running = free && (p.stance === 'sprint' || p.stance === 'tac_sprint');
     const run = this.run.to(running && p.stance === 'sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
     const tac = this.tac.to(running && p.stance === 'tac_sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
@@ -263,8 +270,8 @@ export class ViewModel {
     const kick = this.kick.to(0, 420, 27, dt);
     const rise = this.rise.to(0, 330, 25, dt);
     const side = this.side.to(0, 330, 25, dt);
-    if (!running && this.inspect > 0 && (w.reloading || w.ads > 0.1)) this.inspect = 0;
-    this.inspect = Math.max(0, this.inspect - dt / 2.8);
+    if (w.reloading || w.ads > 0.1 || w.raise < 0.9 || w.knife) this.looking = false;
+    this.lookK = clamp(this.lookK + (this.looking ? dt * 20 : -dt * 9), 0, 1);
 
     const moving = p.grounded ? clamp(p.speed / 8.8, 0, 1.3) : 0;
     this.bob += dt * (5.6 + p.speed * 0.95) * (moving > 0.05 ? 1 : 0);
@@ -288,18 +295,12 @@ export class ViewModel {
     e.z = lx * -1.6 * steady + lean * 0.36 * (1 - a) + run * 0.16 - tac * 0.2 + bx * 3;
 
     this.animateParts(dt, w, m);
-    if (this.inspect > 0) {
-      // Left side first, then the right one
-      const t = 1 - this.inspect;
-      const one = ease(seg(t, 0, 0.16)) * (1 - ease(seg(t, 0.42, 0.58)));
-      const two = ease(seg(t, 0.42, 0.58)) * (1 - ease(seg(t, 0.86, 1)));
-      e.y += one * -0.85 + two * 0.95;
-      e.x += one * 0.16 + two * 0.12;
-      e.z += one * -0.4 + two * 0.6;
-      r.x += one * -0.09 - two * 0.03;
-      r.y += (one + two) * 0.045;
-      r.z -= (one + two) * 0.04;
-      this.show(m, t);
+    if (this.lookK > 0) {
+      const from = this.lookT;
+      if (this.looking) this.lookT = Math.min(1, from + dt / lookTime(m.kind));
+      for (const [at, stage] of LOOK_CUES[m.kind]) if (from < at && this.lookT >= at) this.cue?.(stage);
+      inspectGun(this.handles, m, this.lookT, ease(this.lookK));
+      if (this.lookT >= 1) this.looking = false;
     }
     m.group.visible = !w.knife;
     this.blade.pick(this.pick.kind, this.pick.skin, this.outfit);
@@ -347,32 +348,20 @@ export class ViewModel {
     if (this.act !== 'none') this.action(dt, m, hand);
   }
 
-  /** What each kind of gun has to show while it is looked at. */
-  private show(m: WeaponModel, t: number): void {
-    const left = this.left!;
-    const peek = ease(seg(t, 0.2, 0.28)) * (1 - ease(seg(t, 0.36, 0.42)));
-    if (m.kind === 'cylinder') {
-      // Out with the cylinder, a look at the rounds, back in
-      turnAt(m.mag, m.hinge, 0, ease(seg(t, 0.6, 0.68)) * (1 - ease(seg(t, 0.8, 0.86))) * 1.35);
-    } else if (m.kind === 'break' && m.swing) {
-      const gap = ease(seg(t, 0.6, 0.68)) * (1 - ease(seg(t, 0.8, 0.87))) * -0.5;
-      turnAt(m.swing, m.hinge, gap, 0);
-      turnAt(m.mag, m.hinge, gap, 0);
-    } else if (m.kind === 'bolt') return this.boltAction(m, this.right!, seg(t, 0.56, 0.86));
-    else if (m.kind === 'pump') return this.pumpAction(m, left, seg(t, 0.62, 0.8) * 0.5);
-    else if (m.kind !== 'belt') m.bolt.position.z = peek * m.throw * 0.6;
-    if (!m.pistol || m.kind === 'pistol') return;
-    // Heavy sidearms turn once around the finger, the hands stay where they are
-    const turn = ease(seg(t, 0.06, 0.3)) * Math.PI * 2;
-    if (turn <= 0 || turn >= Math.PI * 2) return;
-    const c = this.tmp.set(0, m.grip.y - 0.012, m.grip.z - 0.062);
-    turnAt(m.group, c, turn, 0);
-    for (const h of [left, this.right!]) {
-      h.position.sub(c).applyAxisAngle(AXIS_X, -turn).add(c);
-      h.quaternion.premultiply(this.quat.setFromAxisAngle(AXIS_X, -turn));
-    }
-    left.position.y -= Math.sin(turn / 2) * 0.12;
-  }
+  /** What the look at a gun may move. */
+  private handles = ((v: ViewModel) => ({
+    get pose() {
+      return v.pose;
+    },
+    get left() {
+      return v.left!;
+    },
+    get right() {
+      return v.right!;
+    },
+    pump: (t: number) => v.pumpAction(v.model!, v.left!, t),
+    bolt: (t: number) => v.boltAction(v.model!, v.right!, t),
+  }))(this);
 
   private pumpAction(m: WeaponModel, hand: THREE.Group, t: number): void {
     if (t <= 0 || t >= 1 || !m.pump) return;
@@ -578,13 +567,6 @@ export class ViewModel {
   ejectPort(out: THREE.Vector3): THREE.Vector3 {
     return this.model ? this.model.group.localToWorld(out.copy(this.model.eject)) : this.root.getWorldPosition(out);
   }
-}
-
-/** Turns a part around an axis that is not its origin. */
-const AXIS_X = new THREE.Vector3(1, 0, 0);
-function turnAt(o: THREE.Object3D, c: THREE.Vector3, rx: number, rz: number): void {
-  o.rotation.set(rx, 0, rz);
-  o.position.copy(c).negate().applyEuler(o.rotation).add(c);
 }
 
 function flashGeometry(): THREE.BufferGeometry {

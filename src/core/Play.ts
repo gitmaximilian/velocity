@@ -129,12 +129,15 @@ export class Play {
   /** Who carries a sticky charge of ours. */
   private stuckTo = '';
   private pendingGear = false;
+  /** Something in reach waits for the use key. */
+  private usable = false;
 
   constructor(private d: PlayDeps) {
     this.stage = d.stage;
     this.hud = d.hud;
     this.stage.hands.pick = this.d.progress.knife;
     this.stage.hands.outfit = outfitOf(this.d.progress);
+    this.stage.hands.cue = (s) => (s === 'knife' ? d.stage.audio.knife() : d.stage.audio.reload(s, null, this.guns.slot.id, 0.55));
     this.rig = new CameraRig(d.stage.camera);
     const ses = d.session;
     const authority = !ses || ses.isHost;
@@ -374,7 +377,8 @@ export class Play {
     if (p('melee')) this.swing();
     if (p('pulse')) this.pulse();
     (['streak1', 'streak2', 'streak3'] as const).forEach((c, i) => p(c) && this.callStreak(i));
-    if (p('inspect')) this.stage.hands.startInspect();
+    // The same key opens doors and buys things, but only where there is something to use
+    if (p('inspect') && this.me.alive && !this.usable) this.stage.hands.startInspect();
     if (p('skip')) {
       if (this.replay.playing) this.stopReplay();
       else if (this.tutorial && !this.tutorial.finished) this.tutorial.skip();
@@ -1506,6 +1510,7 @@ export class Play {
       else if (gate) p = { key, label: t('use_gate'), k: 0, ...cost(gate.def.cost) };
       else if (sta) p = { key, label: tx(`use_${sta.kind}`), k: 0, ...cost(this.price(sta)) };
     }
+    this.usable = !!p;
     if (
       !p &&
       me.alive &&

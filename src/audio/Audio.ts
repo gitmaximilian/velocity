@@ -194,13 +194,13 @@ export class Audio {
   units(list: Unit[]): void {
     this.machines?.update(list);
   }
-  reload(stage: ReloadStage, at: Vec3 | null = null, id?: WeaponId): void {
+  reload(stage: ReloadStage, at: Vec3 | null = null, id?: WeaponId, soft = 1): void {
     // Light guns click higher than heavy ones
     const rate = id ? 1.14 - WEAPON_DEFS[id].inertia * 0.24 : 1;
     if (stage === 'start') this.drop(this.cycle, 0.03);
     this.play(stage === 'start' ? 'reload.start' : `reload.${actionOf(id)}.${makerOf(id)}.${stage}`, {
       at,
-      gain: at ? 0.5 : 0.6,
+      gain: (at ? 0.5 : 0.6) * soft,
       rate: rate * (0.98 + Math.random() * 0.04),
       wet: 0.06,
       ref: 2.5,

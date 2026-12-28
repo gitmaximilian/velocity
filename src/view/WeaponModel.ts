@@ -102,7 +102,11 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   const s = GUNS[id](g);
   const art = painted ? artOf(id, skin, frameOf(parts, s, pistol)) : null;
   for (const b of parts) b.coat = [];
+  // Barrels that tip open take whatever sits on the muzzle along
+  const frame = g.b;
+  if (s.kind === 'break') g.b = g.swing;
   const end = barrel(g, s, pistol);
+  g.b = frame;
   if (s.rail) g.rail(s.rail[0], s.rail[1], s.top);
   const sight = optic(g, s, pistol);
   const laser = underbarrel(g, s, pistol);
