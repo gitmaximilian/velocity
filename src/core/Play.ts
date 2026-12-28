@@ -1494,7 +1494,9 @@ export class Play {
     const pal = this.stage.cast.palette;
     let line: ScoreLine | null = null;
     if (this.desk) {
-      this.desk.show(keyFor(this.d.settings.bindings, 'skip', this.d.input.device === 'pad'), this.aimed);
+      const { device } = this.d.input;
+      const key = (a: Action) => (device === 'touch' ? '' : keyFor(this.d.settings.bindings, a, device === 'pad'));
+      this.desk.show({ market: key('loadout'), next: key('skip') }, this.aimed);
       return;
     }
     if (TEAM_MODES.has(mode)) {

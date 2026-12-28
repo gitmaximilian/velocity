@@ -5,7 +5,7 @@ import { accentOf } from '../maps/accents';
 import type { Session } from '../net/Session';
 import { cleanCode, roomCode, WebTransport } from '../net/Transport';
 import { Hud } from '../ui/Hud';
-import { Market } from '../ui/Market';
+import { cash, Market } from '../ui/Market';
 import { keyFor, readLayout } from '../ui/keys';
 import { Menu, type MenuHost, type Screen } from '../ui/Menu';
 import { Overlays } from '../ui/Overlays';
@@ -23,7 +23,7 @@ import { applyMatch, outfitOf, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
 import { decodeRun, encodeRun, type Rival } from './runLink';
 import { saveRun } from './runs';
-import { buyBranch, scrapOf, type Branch, type Tally } from './Workshop';
+import { BRANCHES, branchPrice, buyBranch, scrapOf, type Branch, type Tally } from './Workshop';
 import { restore, snapshot } from '../modes/nightSave';
 import {
   classOf,
@@ -518,8 +518,26 @@ export class App implements MenuHost {
   /** Ends the copy on this map, if there is one, and begins from the first round. */
   newRun(): void {
     const run = this.session ? null : this.savedOn(this.pick.mapId);
-    if (run) this.over.toast(t('n_paid', { n: fmt(this.settle(run.cfg.mapId, run.tally)) }));
-    this.play();
+    if (!run) return this.play();
+    this.over.toast(
+      t('n_new_sure', { n: run.round, s: fmt(scrapOf(run.tally).total) }),
+      {
+        label: t('n_new'),
+        run: () => {
+          // Another click, or a run that began meanwhile
+          if (this.play_ || this.busy || this.savedOn(run.cfg.mapId) !== run) return;
+          this.over.toast(t('n_paid', { n: fmt(this.settle(run.cfg.mapId, run.tally)) }));
+          this.play();
+        },
+      },
+      8000
+    );
+  }
+  /** The branch with the lowest price, when there is enough scrap for it. */
+  private cheapest(): Branch | null {
+    const { shop, scrap } = this.book;
+    const open = BRANCHES.map((b) => ({ b, cost: branchPrice(b, shop[b] ?? 0) ?? Infinity })).sort((x, y) => x.cost - y.cost)[0];
+    return open.cost <= scrap ? open.b : null;
   }
   forge(b: Branch): boolean {
     const next = buyBranch(this.book.scrap, this.book.shop, b);
@@ -687,7 +705,10 @@ export class App implements MenuHost {
               p.restartRun();
               this.resume();
             }
-          : () => void this.start({ ...p.match.cfg }),
+          : () => {
+              if (p.night) this.settle(p.match.cfg.mapId, p.night.report(false).tally);
+              void this.start({ ...p.match.cfg });
+            },
       loadout: this.canGear() ? () => this.chooseClass() : null,
       quit: () => this.quit(),
     });
@@ -774,7 +795,10 @@ export class App implements MenuHost {
       return;
     }
     saveRun(this.progress, r, this.daily);
+    const night = r.night;
+    if (night) Object.assign(r, { shift: night.tally.shifts, points: night.earned });
     reward = applyMatch(this.progress, r);
+    const scrap = night ? this.settle(cfg.mapId, night.tally) : 0;
     saveProgress(this.progress);
     const ses = this.session;
     const by = typeof r.winner === 'string' ? p.match.actors.get(r.winner)?.name : undefined;
@@ -782,7 +806,7 @@ export class App implements MenuHost {
       r.time !== null
         ? lap(r.time)
         : cfg.mode === 'zombies'
-          ? t(r.escaped ? 'escaped' : 'over')
+          ? t('nr_over', { n: r.round })
           : r.draw
             ? t('draw')
             : t(r.won ? 'win' : 'lose');
@@ -798,7 +822,7 @@ export class App implements MenuHost {
             ? t('new_best')
             : `${t('best')}: ${lap(this.bestTime(cfg))}`
           : cfg.mode === 'zombies'
-            ? t('b_round', { n: r.round })
+            ? t(r.escaped ? 'escaped' : 'over')
             : a + b > 0
               ? `${us ? b : a} : ${us ? a : b}`
               : by && !r.won
@@ -813,13 +837,18 @@ export class App implements MenuHost {
       progress: this.progress,
       ...p.table(),
       reward,
-      stats: [
-        [t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`],
-        [t('s_streak'), fmt(r.bestStreak)],
-        cfg.mode === 'zombies'
-          ? [t('s_best_round'), fmt(this.progress.maps[cfg.mapId]?.round ?? r.round)]
-          : [t('s_speed'), `${fmt(r.topSpeed)} km/h`],
-      ],
+      night: night && { ...night, scrap, can: this.cheapest() },
+      stats: night
+        ? [
+            [t('nr_earned'), cash(night.earned)],
+            [t('s_kills'), fmt(r.kills)],
+            [t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`],
+          ]
+        : [
+            [t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`],
+            [t('s_streak'), fmt(r.bestStreak)],
+            [t('s_speed'), `${fmt(r.topSpeed)} km/h`],
+          ],
       actions: guest
         ? [{ label: t('room_leave'), run: () => this.leaveRoom() }]
         : [
@@ -828,7 +857,8 @@ export class App implements MenuHost {
               lead: true,
               run: () => (ses ? this.play() : void this.start({ ...cfg, seed: this.daily ?? Math.floor(Math.random() * 1e9) })),
             },
-            ...(this.daily === null && cfg.mapId !== 'custom'
+            ...(night ? [{ label: t('workshop'), run: () => this.toMenu('workshop') }] : []),
+            ...(this.daily === null && cfg.mapId !== 'custom' && !night
               ? [
                   {
                     label: `${t('next_map')}: ${tx(`map_${next}`)}`,

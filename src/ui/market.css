@@ -3,7 +3,7 @@
   --m: max(2.25em, env(safe-area-inset-right));
   --line: rgb(83 106 126 / 0.2);
   position: absolute;
-  inset: 0 0 0 50%;
+  inset: 0 0 0 max(50%, calc(100% - 58em));
   display: grid;
   grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   padding: var(--m) var(--m) var(--m) 1.5em;

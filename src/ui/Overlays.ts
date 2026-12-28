@@ -7,6 +7,7 @@ import { table, type BoardRow } from './Hud';
 import { swatch } from './Classes';
 import { gunPicture } from './icons';
 import { goalRow, thumb } from './Menu';
+import { builtCard, scrapCard, type NightResult } from './Night';
 
 export interface ResultView {
   title: string;
@@ -18,6 +19,8 @@ export interface ResultView {
   rows: BoardRow[];
   reward: Reward | null;
   stats: [string, string][];
+  /** Only after a night shift. */
+  night?: NightResult | null;
   actions: { label: string; lead?: boolean; run: () => void }[];
 }
 
@@ -131,12 +134,20 @@ export class Overlays {
       'result',
       h(
         'div',
-        { class: `result ${v.tone}` },
+        { class: `result ${v.tone} ${v.night ? 'shiftend' : ''}` },
         h('div', { class: 'title' }, h('h1', null, v.title), h('p', null, v.sub)),
         h(
           'div',
           { class: 'cols' },
-          h('div', { class: 'left' }, h('div', { class: 'card scroll' }, table(v.head, v.rows)), r && this.next(v.progress)),
+          v.night
+            ? h(
+                'div',
+                { class: 'left' },
+                builtCard(v.night),
+                // Alone the table would only repeat the numbers on the right
+                v.rows.length > 1 && h('div', { class: 'card scroll' }, table(v.head, v.rows))
+              )
+            : h('div', { class: 'left' }, h('div', { class: 'card scroll' }, table(v.head, v.rows)), r && this.next(v.progress)),
           r && this.gain(r, v)
         ),
         h('div', { class: 'acts' }, ...v.actions.map((a) => h('button', { class: a.lead ? 'cta' : 'btn', onclick: a.run }, a.label)))
@@ -155,11 +166,13 @@ export class Overlays {
     return h(
       'div',
       { class: 'gain num scroll' },
+      v.night && scrapCard(v.night),
       h(
         'div',
         { class: 'card' },
         h('p', { class: 'xp' }, t('earned', { n: fmt(r.xp) })),
-        h('dl', null, ...r.parts.map(([k, n]) => h('div', null, h('dt', null, tx(`xp_${k}`, { n: r.series })), h('dd', null, fmt(n))))),
+        !v.night &&
+          h('dl', null, ...r.parts.map(([k, n]) => h('div', null, h('dt', null, tx(`xp_${k}`, { n: r.series })), h('dd', null, fmt(n))))),
         h('div', { class: 'meter', style: `--v:${l.into / l.need}` }),
         h(
           'p',

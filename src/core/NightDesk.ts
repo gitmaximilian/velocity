@@ -311,7 +311,7 @@ export class NightDesk {
     this.mood = damp(this.mood, goal, goal > this.mood ? 1.6 : 0.6, dt);
   }
 
-  show(skip: string, aimed: Actor | null): void {
+  show(keys: { market: string; next: string }, aimed: Actor | null): void {
     const { me, match: m } = this;
     const st = m.state;
     const fx = st.effects;
@@ -325,10 +325,11 @@ export class NightDesk {
       shift: (st.shift ?? 0) + 1,
       left: !st.round || rest ? '' : t('left', { n: st.left ?? 0 }),
       rules: rest ? [] : this.rules(),
+      market: { open: this.canShop, key: keys.market },
       rest: rest
         ? {
             t: Math.ceil(st.waitNext!),
-            key: skip,
+            key: keys.next,
             me: !!st.ready?.includes(me.id),
             n: st.ready?.length ?? 0,
             of: m.people().length,
@@ -356,7 +357,7 @@ export class NightDesk {
         .filter((a) => a !== me)
         .map((a) => ({ name: a.name, points: a.points, state: a.downed ? 'down' : a.alive ? '' : 'gone' })),
       bosses: this.bosses.map((b) => ({ name: bossName(b), k: clamp(b.hp / b.maxHp, 0, 1) })),
-      choice: leaving ? { shift: (st.shift ?? 0) + 2, pay: ((st.shift ?? 0) + 1) * SHIFT_PAY, k: q.k, key: skip, rest } : null,
+      choice: leaving ? { shift: (st.shift ?? 0) + 2, pay: ((st.shift ?? 0) + 1) * SHIFT_PAY, k: q.k, key: keys.next, rest } : null,
       aimed: aimed?.zombie ? traitsOf(aimed) : [],
     };
     if (fx && fx.double > 0) v.effects.push({ id: 'double', t: fx.double, k: fx.double / DOUBLE });

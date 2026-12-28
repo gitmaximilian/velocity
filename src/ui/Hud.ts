@@ -91,7 +91,9 @@ export interface NightHud {
   left: string;
   /** Names of the rules that only count this round. */
   rules: string[];
-  /** The break: seconds, the key for "ready", and who has pressed it. */
+  /** Whether the market is open, and its key. */
+  market: { open: boolean; key: string };
+  /** The break: seconds, the key for "ready", and who has pressed it. Keys are empty on a phone. */
   rest: { t: number; key: string; me: boolean; n: number; of: number } | null;
   contract: { name: string; k: number; need: number; prize: number; state: '' | 'done' | 'failed' } | null;
   effects: { id: 'double' | 'instakill'; k: number; t: number }[];
@@ -164,6 +166,10 @@ export class Hud {
   public readonly radar = new Radar();
   /** Told when a scorestreak slot changes, for the buttons on touch screens. */
   public onStreak: ((slot: number, id: StreakId, ready: boolean) => void) | null = null;
+
+  /** Told when the market opens or a break begins, for the same buttons. */
+  public onNight: ((market: boolean, rest: boolean) => void) | null = null;
+  private nightKey = '';
 
   private hp: Int;
   private vHp: Var;
@@ -440,6 +446,7 @@ export class Hud {
     this.perksKey = this.matesKey = this.restKey = this.choiceKey = this.contractKey = this.aimedKey = '';
     for (const e of [this.restEl, this.choiceEl, this.contractEl, this.armour, this.revives]) e.hidden = true;
     this.aimedEl.replaceChildren();
+    this.tellTouch(false, false);
     this.vPts = NaN;
     for (const e of [this.waveEl, this.perksEl, this.matesEl]) e.replaceChildren();
     this.subText.set('');
@@ -768,7 +775,8 @@ export class Hud {
     this.nRound.set(v.round || NaN);
     this.left.set([v.shift > 1 ? t('sh_shift', { n: v.shift }) : '', v.left].filter(Boolean).join(', '));
     this.rule.set(v.rules.join(', '));
-    this.rest(v.rest, !!v.choice);
+    this.rest(v.rest, v.market, !!v.choice);
+    this.tellTouch(v.market.open, !!v.rest);
     this.choice(v.choice);
     this.contract(v.contract);
     for (const e of this.fxEls) {
@@ -810,11 +818,11 @@ export class Hud {
     }
   }
   /** `bare` leaves the way on to the choice below, which says the same in more words. */
-  private rest(v: NightHud['rest'], bare: boolean): void {
+  private rest(v: NightHud['rest'], market: NightHud['market'], bare: boolean): void {
     if (this.restEl.hidden === !!v) this.restEl.hidden = !v;
     if (!v) return;
     this.nRest.set(v.t);
-    const key = [v.key, v.me, v.n, v.of, bare].join();
+    const key = [v.key, v.me, v.n, v.of, bare, market.open, market.key].join();
     if (key === this.restKey) return;
     this.restKey = key;
     toggle(this.restEl, 'on', v.me);
@@ -822,10 +830,18 @@ export class Hud {
       this.restEl,
       h('span', null, t('nx_break')),
       this.restT,
-      !bare && h('span', { class: 'keycap' }, v.key),
-      !bare && h('span', null, t('mk_ready')),
+      market.open && market.key && h('span', { class: 'keycap' }, market.key),
+      market.open && market.key && h('span', null, t('market')),
+      !bare && v.key && h('span', { class: 'keycap ready' }, v.key),
+      !bare && v.key && h('span', null, t('mk_ready')),
       v.of > 1 && h('span', { class: 'num' }, `${v.n}/${v.of}`)
     );
+  }
+  private tellTouch(market: boolean, rest: boolean): void {
+    const key = `${market}${rest}`;
+    if (key === this.nightKey) return;
+    this.nightKey = key;
+    this.onNight?.(market, rest);
   }
   private choice(v: NightHud['choice']): void {
     if (this.choiceEl.hidden === !!v) this.choiceEl.hidden = !v;
@@ -840,7 +856,7 @@ export class Hud {
       h(
         'div',
         { class: 'stay' },
-        h('b', null, t('dc_stay'), v.rest && h('span', { class: 'keycap' }, v.key)),
+        h('b', null, t('dc_stay'), v.rest && v.key && h('span', { class: 'keycap' }, v.key)),
         h('span', null, t('dc_stay_how', { n: v.shift, p: v.pay }))
       )
     );

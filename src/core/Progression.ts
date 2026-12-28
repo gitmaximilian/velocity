@@ -20,9 +20,12 @@ export interface MatchResult {
   slideKills: number;
   airKills: number;
   weaponKills: Partial<Record<WeaponId, number>>;
+  /** Night shift: shifts finished and points earned in this run. */
+  shift?: number;
+  points?: number;
 }
 type Part = 'kills' | 'help' | 'end' | 'time' | 'goals' | 'series';
-type RecordId = 'map' | 'streak' | 'speed' | 'round';
+type RecordId = 'map' | 'streak' | 'speed' | 'round' | 'shift' | 'points';
 export interface Reward {
   xp: number;
   /** Where the points come from, in the order they are shown. */
@@ -160,6 +163,10 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
     if (r.mode !== 'zombies' && old > 0 && r.kills > old) out.records.push('map');
     const top = p.maps[r.map]?.round ?? 0;
     if (r.mode === 'zombies' && top > 0 && r.round > top) out.records.push('round');
+    for (const k of ['shift', 'points'] as const) {
+      const old = p.maps[r.map]?.[k] ?? 0;
+      if (r.mode === 'zombies' && old > 0 && (r[k] ?? 0) > old) out.records.push(k);
+    }
     if (r.bestStreak > t.bestStreak) out.records.push('streak');
     if (Math.round(r.topSpeed) > t.topSpeed) out.records.push('speed');
   }
@@ -185,8 +192,10 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
   });
   p.history = p.history.slice(-30);
   const m = (p.maps[r.map] ??= { parcours: null, round: 0, kills: 0 });
-  if (r.mode === 'zombies') m.round = Math.max(m.round, r.round);
-  else m.kills = Math.max(m.kills, r.kills);
+  if (r.mode === 'zombies') {
+    m.round = Math.max(m.round, r.round);
+    for (const k of ['shift', 'points'] as const) if (r[k]) m[k] = Math.max(m[k] ?? 0, Math.floor(r[k]));
+  } else m.kills = Math.max(m.kills, r.kills);
   out.parts = (Object.entries(parts) as [Part, number][]).filter(([, n]) => n > 0);
   out.xp = out.parts.reduce((n, [, x]) => n + x, 0);
   p.xp += out.xp;

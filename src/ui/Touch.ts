@@ -114,6 +114,21 @@ export class Touch {
       streaks[i].setAttribute('aria-label', tx(`st_${id}`));
       streaks[i].replaceChildren(streakIcon(id));
     };
+    // Night shift: the market, and the next round during a break
+    const shift = (['loadout', 'skip'] as const).map((a, i) => {
+      const k = h(
+        'button',
+        { class: `stop shiftkey k${i}`, hidden: true, 'aria-label': t(i ? 'mk_ready' : 'market') },
+        sign(i ? 'next' : 'market')
+      );
+      k.addEventListener('click', () => {
+        input.press(a);
+        input.release(a);
+      });
+      this.el.append(k);
+      return k;
+    });
+    hud.onNight = (market, rest) => [market, rest].forEach((on, i) => (shift[i].hidden = !on));
     const p = h('button', { class: 'stop', 'aria-label': t('k_pause') }, sign('pause'));
     p.addEventListener('click', () => input.press('pause'));
     p.addEventListener('pointerup', () => input.release('pause'));
