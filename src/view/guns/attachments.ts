@@ -44,7 +44,8 @@ export function barrel(g: Gun, s: Spec, pistol: boolean): number {
   ];
   if (muzzle === 'suppressor') {
     const l = pistol ? 0.115 : 0.165;
-    const R = Math.max(pistol ? 0.0145 : 0.0175, r * 1.75);
+    // As thick on a heavy barrel as on any other, or it would rise into low sights
+    const R = Math.max(pistol ? 0.0145 : 0.0175, r0 * 1.75);
     const e = end + l;
     g.turn(
       POLY,
