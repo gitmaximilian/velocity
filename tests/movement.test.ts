@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PressQueue } from '../src/core/InputManager';
 import type { MapDefinition } from '../src/maps/MapTypes';
 import { MAP_ACADEMY, COURSE } from '../src/maps/mapAcademy';
+import { MAPS } from '../src/maps';
 import { World } from '../src/maps/World';
 import { PlayerController, type MovementModState } from '../src/player/PlayerController';
 
@@ -28,6 +29,7 @@ const flat: MapDefinition = {
   parcoursRings: [],
   parcoursTargets: [],
 };
+const RIDGE_Y = 6.45;
 const mods: MovementModState = {
   weaponSpeedMult: 1,
   isAds: false,
@@ -241,6 +243,36 @@ describe('movement', () => {
     const down = slide({ ...flat, ramps: [slope] }, 11.5);
     expect(down).toBeGreaterThan(14);
     expect(down).toBeGreaterThan(slide(flat, 0.05) + 4);
+  });
+
+  it.each([
+    ['yard', 'wagons', -26, 0.05, -28, 26],
+    ['yard', 'container roofs', -23, 3.05, 28, 24],
+    ['skydeck', 'plant room lids', -28, 0.05, -32.6, 28],
+    ['pier', 'pontoons', -24, 0.05, -29.8, 22],
+    ['metro', 'trolleys', -38, 0.05, -22.5, 38],
+    ['summit', 'south run', 44, RIDGE_Y, 31.5, -30],
+  ] as const)('keeps its pace on %s: %s', (id, _name, x, y, z, to) => {
+    const dir = Math.sign(to - x);
+    // A hop has a fixed length, so the run-up decides whether it fits. At least one run-up in four has to
+    let clean = 0;
+    for (let k = 0; k < 16; k++) {
+      const { p, q, forward, go } = sim(0, MAPS[id]);
+      p.spawn(x + dir * k * 0.5, y, z, dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+      p.velocity.x = dir * 13;
+      forward();
+      q.press('jump');
+      const from = p.position.x;
+      let t = 0;
+      let low = 9;
+      while (t < 9 && (to - p.position.x) * dir > 0) {
+        go(0.05);
+        t += 0.05;
+        low = Math.min(low, p.position.y);
+      }
+      if (Math.abs(to - from) / t > 9.5 && low > -0.5 && Math.abs(p.position.z - z) < 0.5) clean++;
+    }
+    expect(clean).toBeGreaterThanOrEqual(4);
   });
 
   /** Runs the course from a place, with a script of what to press where. */

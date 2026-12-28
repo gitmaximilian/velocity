@@ -105,12 +105,23 @@ export class NavGrid {
               cost += 1 - dh * 0.35;
             } else continue;
             if (!this.passable(world, n, (cx + dx) * CELL, f.y, (cz + dz) * CELL, kind)) continue;
+            if (f.ramp && !here?.ramp && kind === 0 && dh > 0) {
+              // Never across the corner of a ramp: half a step beside the line it is a wall
+              if ((dx && dz && dh > 0.25) || !this.climbs(world, n, (cx + dx) * CELL, f.y, (cz + dz) * CELL)) continue;
+            }
             const to = add(cx + dx, cz + dz, f.y);
             if (to !== id) this.edges[id].push({ to, cost, kind });
           }
         }
       }
     }
+  }
+
+  /** A ramp is entered at its foot. From the side it is a wall as soon as it is higher than a step. */
+  private climbs(world: CollisionWorld, a: P3, x: number, y: number, z: number): boolean {
+    let h = a.y;
+    for (let t = 0.125; t <= 1; t += 0.125) h = world.getRampHeightAt(a.x + (x - a.x) * t, a.z + (z - a.z) * t, h) ?? h;
+    return Math.abs(h - y) < 0.15;
   }
 
   private passable(world: CollisionWorld, a: P3, x: number, y: number, z: number, kind: EdgeKind): boolean {
@@ -430,6 +441,7 @@ function sweepFree(a: P3, b: P3, world: CollisionWorld): boolean {
   const len = Math.hypot(b.x - a.x, b.z - a.z);
   if (Math.abs(b.y - a.y) > 0.6 + len * 0.7) return false;
   const steps = Math.ceil(len / 0.4);
+  let ground = a.y;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const x = a.x + (b.x - a.x) * t;
@@ -437,7 +449,9 @@ function sweepFree(a: P3, b: P3, world: CollisionWorld): boolean {
     const y = a.y + (b.y - a.y) * t;
     if (!world.hasHeadroom(x, y + 0.5, z, 0.4, 1.2)) return false;
     const f = world.floorBelow(x, y + 0.6, z, 1.4);
-    if (f === null) return false;
+    // The side of a ramp is a wall, even if the line to a point on it is free
+    if (f === null || f - ground > 0.5) return false;
+    ground = f;
   }
-  return true;
+  return Math.abs(ground - b.y) < 0.4;
 }

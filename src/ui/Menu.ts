@@ -41,7 +41,7 @@ const accentCss = (m: MapId): string => `#${accentOf(m).main.toString(16).padSta
 export const thumb = (m: MapId): string => `${import.meta.env.BASE_URL}maps/${m}.webp`;
 
 /** The name of the game gets wider letter by letter, like something picking up speed. */
-function wordmark(): HTMLElement {
+export function wordmark(): HTMLElement {
   const w = 'Velocity';
   return h(
     'span',

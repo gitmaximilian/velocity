@@ -1,20 +1,46 @@
+import { both, hops, launch, pierced, rim, runWall, withParts } from './flow';
+import { span } from './helpers';
 import type { DressDef, MapDefinition } from './MapTypes';
 
-// Cargo Docks 2.0: Corrugated Container Terminal, Overhead Port Gantry Crane & Rooftop Parkour
-export const MAP_PIER: MapDefinition = {
+const X = 44;
+const Z = 37;
+/** Bed of the two harbour basins. Shallow: whoever falls in climbs out. */
+const BED = -1.6;
+
+// Container terminal under a gantry crane, with a harbour basin on each long side to cross on pontoons
+const PIER: MapDefinition = {
   id: 'pier',
   backdrop: 'harbour',
-  bounds: { minX: -29, maxX: 29, minZ: -24, maxZ: 24 },
+  bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -12,
-  previewCamera: { radius: 36, height: 19, lookY: 3.5 },
+  previewCamera: { radius: 50, height: 25, lookY: 2.6 },
   blocks: [
-    // Concrete Dockyard Slab
-    { x: 0, y: -0.5, z: 0, w: 60, h: 1, d: 50, material: 'floor_tile', minimap: false },
-    // Low Harbor Sea-Wall / Terminal Perimeter (reveals 360° city skyline & cranes!)
-    { x: 0, y: 2.2, z: -24.5, w: 60, h: 4.4, d: 1, material: 'arch_white', vaultable: false },
-    { x: 0, y: 2.2, z: 24.5, w: 60, h: 4.4, d: 1, material: 'arch_white', vaultable: false },
-    { x: -29.5, y: 2.2, z: 0, w: 1, h: 4.4, d: 50, material: 'arch_white', vaultable: false },
-    { x: 29.5, y: 2.2, z: 0, w: 1, h: 4.4, d: 50, material: 'arch_white', vaultable: false },
+    span(-X - 1, X + 1, -1, 0, -26.5, 26.5, 'floor_tile', { minimap: false }),
+    ...[-1, 1].flatMap((k) => [
+      span(-X - 1, X + 1, -1, 0, Math.min(k * 33, k * (Z + 1)), Math.max(k * 33, k * (Z + 1)), 'floor_tile', { minimap: false }),
+      span(-34, 34, BED - 0.6, BED, Math.min(k * 26, k * 33.5), Math.max(k * 26, k * 33.5), 'tile', { tint: 0x2f86c4, minimap: false }),
+      ...[-1, 1].map((q) =>
+        span(
+          Math.min(q * 34, q * (X + 1)),
+          Math.max(q * 34, q * (X + 1)),
+          -1,
+          0,
+          Math.min(k * 26.5, k * 33),
+          Math.max(k * 26.5, k * 33),
+          'floor_tile',
+          {
+            minimap: false,
+          }
+        )
+      ),
+      ...[26.6, 32.9].map((z) => span(-34, 34, BED, -0.02, k * z - 0.1, k * z + 0.1, 'concrete', { vaultable: true, minimap: false })),
+      ...[-33.9, 33.9].map((x) =>
+        span(x - 0.1, x + 0.1, BED, -0.02, Math.min(k * 26.7, k * 32.8), Math.max(k * 26.7, k * 32.8), 'concrete', {
+          vaultable: true,
+          minimap: false,
+        })
+      ),
+    ]),
 
     // Massive Port Gantry Crane Superstructure spanning North Yard (y = 5.4 sniper catwalk + 13m portal!)
     { x: 0, y: 5.2, z: -18.5, w: 34, h: 0.45, d: 4.2, material: 'arch_white', trim: 'main', vaultable: false },
@@ -64,10 +90,10 @@ export const MAP_PIER: MapDefinition = {
     { kind: 'crates', x: 8.6, y: 0, z: 4.6, cols: 2, rows: 2, axis: 'z' },
 
     // Dockyard Floodlight Towers & VELOCITY Banners
-    { kind: 'floodlight_tower', x: -27.5, y: 0, z: -22.5, yaw: Math.PI * 0.25, height: 13 },
-    { kind: 'floodlight_tower', x: 27.5, y: 0, z: -22.5, yaw: -Math.PI * 0.25, height: 13 },
-    { kind: 'floodlight_tower', x: -27.5, y: 0, z: 22.5, yaw: Math.PI * 0.75, height: 13 },
-    { kind: 'floodlight_tower', x: 27.5, y: 0, z: 22.5, yaw: -Math.PI * 0.75, height: 13 },
+    { kind: 'floodlight_tower', x: -42.6, y: 0, z: -35.6, yaw: Math.PI * 0.25, height: 13 },
+    { kind: 'floodlight_tower', x: 42.6, y: 0, z: -35.6, yaw: -Math.PI * 0.25, height: 13 },
+    { kind: 'floodlight_tower', x: -42.6, y: 0, z: 35.6, yaw: Math.PI * 0.75, height: 13 },
+    { kind: 'floodlight_tower', x: 42.6, y: 0, z: 35.6, yaw: -Math.PI * 0.75, height: 13 },
     { kind: 'arena_banner', x: -16, y: 9.2, z: -17.6, yaw: 0, label: 'CRANE', subLabel: 'WEST' },
     { kind: 'arena_banner', x: 16, y: 9.2, z: -17.6, yaw: 0, label: 'CRANE', subLabel: 'EAST' },
   ],
@@ -77,12 +103,8 @@ export const MAP_PIER: MapDefinition = {
     { x: 0, y: 2.4, z: 23.95, yaw: Math.PI, text: 'PIER 9', w: 11, h: 2.4 },
   ],
   dress: [
-    { k: 'wall', x: 0, y: 0, z: -24, yaw: 0, w: 58, h: 4.4, c: 'main', every: 6.4, lamp: true },
-    { k: 'wall', x: 0, y: 0, z: 24, yaw: Math.PI, w: 58, h: 4.4, c: 'main', every: 6.4, lamp: true },
-    { k: 'wall', x: -29, y: 0, z: 0, yaw: Math.PI / 2, w: 48, h: 4.4, c: 'main', every: 6.4, lamp: true },
-    { k: 'wall', x: 29, y: 0, z: 0, yaw: -Math.PI / 2, w: 48, h: 4.4, c: 'main', every: 6.4, lamp: true },
     { k: 'paint', x: 0, y: 2.25, z: 24, yaw: Math.PI, w: 15, h: 3.8, c: 'main', skew: 0.35 },
-    { k: 'stripes', x: -18, y: 2.25, z: 24, yaw: Math.PI, w: 9, h: 3.8, c: 'main', n: 6 },
+    { k: 'stripes', x: -18.4, y: 2.25, z: 24, yaw: Math.PI, w: 7, h: 3.8, c: 'main', n: 5 },
     { k: 'paint', x: -29, y: 2.25, z: 9, yaw: Math.PI / 2, w: 11, h: 3.8, c: 'main', skew: 0.35 },
     { k: 'paint', x: 29, y: 2.25, z: -9, yaw: -Math.PI / 2, w: 11, h: 3.8, c: 'main', skew: 0.35 },
     { k: 'stripes', x: -16, y: 0, z: 0, yaw: Math.PI / 2, w: 14, h: 0.8, c: 'main', n: 14, floor: true },
@@ -96,8 +118,8 @@ export const MAP_PIER: MapDefinition = {
       { k: 'paint', x: 0, y: 0, z: 15.4 + s * 0.6, yaw: 0, w: 34, h: 0.2, c: 'main', floor: true },
     ]),
     { k: 'paint', x: 0, y: 0, z: -15, yaw: 0, w: 30, h: 1.4, c: 'main', floor: true },
-    { k: 'screen', x: 0, y: 8.6, z: 29, yaw: Math.PI, w: 11, h: 3.6, text: 'BIG JUMP', sub: 'SPONSOR OF PIER 9', legs: 7 },
-    { k: 'camera', x: 10, y: 4, z: 24, yaw: Math.PI },
+    { k: 'screen', x: 0, y: 9.6, z: 42, yaw: Math.PI, w: 11, h: 3.6, text: 'BIG JUMP', sub: 'SPONSOR OF PIER 9', legs: 7 },
+    { k: 'camera', x: 18, y: 4, z: 24, yaw: Math.PI },
   ],
   movers: [{ kind: 'load', x: -19, y: 3.12, z: 16.2, w: 4.4, h: 1.1, d: 2.4, tx: 19, ty: 3.12, tz: 16.2, travel: 13, rest: 4 }],
   zones: [
@@ -115,17 +137,21 @@ export const MAP_PIER: MapDefinition = {
     { x: 0, y: 0, z: 13.0, radius: 1.35, boostY: 10.5, boostX: 0, boostZ: -3.5 },
   ],
   playerSpawns: [
-    { x: -25.5, y: 0.1, z: 0, yaw: -Math.PI * 0.5, team: 0 },
-    { x: -25.5, y: 0.1, z: 16, yaw: -Math.PI * 0.6, team: 0 },
-    { x: -25.5, y: 0.1, z: -14, yaw: -Math.PI * 0.4, team: 0 },
-    { x: -12, y: 0.1, z: 20, yaw: Math.PI, team: 0 },
+    { x: -41.4, y: 3.9, z: 13.5, yaw: Math.PI * -0.5, team: 0 },
+    { x: -41.4, y: 3.9, z: -13.5, yaw: Math.PI * -0.5, team: 0 },
+    { x: -41.4, y: 3.9, z: 17, yaw: Math.PI * -0.5, team: 0 },
+    { x: -41.4, y: 3.9, z: -17, yaw: Math.PI * -0.5, team: 0 },
+    { x: -38, y: 0.1, z: 29.5, yaw: Math.PI * -0.5, team: 0 },
+    { x: -25.5, y: 0.1, z: 0, yaw: Math.PI * -0.5, team: 0 },
   ],
   enemySpawns: [
+    { x: 41.4, y: 3.9, z: -13.5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 41.4, y: 3.9, z: 13.5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 41.4, y: 3.9, z: -17, yaw: Math.PI * 0.5, team: 1 },
+    { x: 41.4, y: 3.9, z: 17, yaw: Math.PI * 0.5, team: 1 },
+    { x: 38, y: 0.1, z: -29.5, yaw: Math.PI * 0.5, team: 1 },
     { x: 25.5, y: 0.1, z: 0, yaw: Math.PI * 0.5, team: 1 },
-    { x: 25.5, y: 0.1, z: -14, yaw: Math.PI * 0.4, team: 1 },
-    { x: 25.5, y: 0.1, z: 16, yaw: Math.PI * 0.6, team: 1 },
-    { x: 0, y: 5.6, z: -18.5, yaw: 0, team: 1 },
-    { x: 12, y: 0.1, z: 20, yaw: Math.PI, team: 1 },
+    { x: 0, y: 5.6, z: -18.5, yaw: Math.PI * 0, team: 1 },
     { x: 4.3, y: 3.2, z: 0, yaw: Math.PI * 0.5, team: 1 },
   ],
   zombieStations: [
@@ -164,3 +190,107 @@ export const MAP_PIER: MapDefinition = {
     { x: 18, y: 1.4, z: 18 },
   ],
 };
+
+export const MAP_PIER = withParts(
+  PIER,
+  rim(X, Z, 5),
+  ...both((s) =>
+    pierced(
+      'x',
+      s * 24.4,
+      s < 0
+        ? [
+            [-27, -19],
+            [-12, 12],
+            [19, 27],
+          ]
+        : [
+            [-22, -14.8],
+            [-7.5, 7.5],
+            [14.8, 22],
+          ],
+      { h: 4.4, every: 99 }
+    )
+  ),
+  // Two slopes on each side, the wall between them keeps the middle covered
+  ...both((s) =>
+    pierced(
+      'z',
+      s * 29.4,
+      [
+        [-24.8, -20],
+        [-7, 7],
+        [20, 24.8],
+      ],
+      { h: 4.4 }
+    )
+  ),
+  ...both((s) => launch(s, { x: 38, back: X, foot: 30.4, z: 5.4, y: 3.8, at: 13.5 })),
+  ...both((s) => launch(s, { x: 38, back: X, foot: 30.4, z: 5.4, y: 3.8, at: -13.5 })),
+  ...both((s) => ({
+    blocks: [
+      ...[-1, 1].map((k) =>
+        span(s * 29.4 - 0.45, s * 29.4 + 0.45, 4.3, 7, Math.min(k * 6.6, k * 20.4), Math.max(k * 6.6, k * 20.4), 'arch_white', {
+          tone: 'main',
+          trim: 'dark',
+        })
+      ),
+      // Crossings at the ends, the middle has to be jumped
+      ...[-1, 1].map((k) => span(s * 22 - 1.6, s * 22 + 1.6, -0.3, 0, Math.min(k * 26.4, k * 33.1), Math.max(k * 26.4, k * 33.1), 'steel')),
+    ],
+    graphics: [-1, 1].flatMap((k) => [
+      { x: s * 29.9, y: 5.65, z: k * 13.5, yaw: (s * Math.PI) / 2, text: 'PIER 9', w: 11, h: 2 },
+      { x: s * 28.9, y: 5.65, z: k * 13.5, yaw: (-s * Math.PI) / 2, text: 'PIER 9', w: 11, h: 2 },
+    ]),
+    props: [
+      { kind: 'iso_container', x: s * 39, y: 0, z: 0, axis: 'z', theme: s < 0 ? 'white' : 'navy', openThrough: true },
+      { kind: 'jersey_barrier', x: s * 33.6, y: 0, z: 0, axis: 'z', length: 4 },
+      { kind: 'crates', x: s * 40, y: 0, z: 23.6, cols: 2, rows: 2, axis: 'z' },
+      { kind: 'crates', x: s * 40, y: 0, z: -23.6, cols: 2, rows: 2, axis: 'z' },
+    ],
+    dress: [
+      ...[-34.5, -9.4, 9.4, 34.5].map((x): DressDef => ({
+        k: 'chevrons',
+        x,
+        y: 2.5,
+        z: s * Z,
+        yaw: s < 0 ? 0 : Math.PI,
+        h: 1.9,
+        c: 'main',
+        n: 4,
+      })),
+      { k: 'paint', x: s * X, y: 2.5, z: 28, yaw: (-s * Math.PI) / 2, w: 13, h: 4.4, c: 'main', skew: 0.35 },
+      { k: 'stripes', x: s * X, y: 2.5, z: -28, yaw: (-s * Math.PI) / 2, w: 13, h: 4.4, c: 'main', n: 8 },
+      { k: 'stripes', x: 0, y: 0, z: s * 26.1, yaw: 0, w: 66, h: 0.5, c: 'route', n: 56, floor: true },
+      { k: 'stripes', x: 0, y: 0, z: s * 33.4, yaw: 0, w: 66, h: 0.5, c: 'route', n: 56, floor: true },
+      { k: 'chevrons', x: -38, y: 0, z: s * 29.5, yaw: 0, h: 2, c: 'main', n: 4, floor: true },
+      { k: 'chevrons', x: 38, y: 0, z: s * 29.5, yaw: Math.PI, h: 2, c: 'main', n: 4, floor: true },
+    ],
+  })),
+  // Pontoons: a straight row in the north, a zigzag with walls to run along in the south
+  hops(
+    'x',
+    -29.8,
+    3.6,
+    0.35,
+    [
+      [-18, -9],
+      [-4.5, 4.5],
+      [9, 18],
+    ],
+    { foot: BED, tone: 'dark', paint: 'main' }
+  ),
+  hops(
+    'x',
+    28.6,
+    2.8,
+    0.35,
+    [
+      [-16, -9],
+      [9, 16],
+    ],
+    { foot: BED, tone: 'dark', paint: 'main' }
+  ),
+  hops('x', 31.2, 2.8, 0.35, [[-3.5, 3.5]], { foot: BED, tone: 'dark', paint: 'main' }),
+  ...both((s) => runWall('x', 31.4, s < 0 ? -17 : 8, s < 0 ? -8 : 17, { h: 5.6, y: BED, thick: 0.5 }))
+);

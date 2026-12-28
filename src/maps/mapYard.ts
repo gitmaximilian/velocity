@@ -232,7 +232,7 @@ export const MAP_YARD = withParts(
       [-3.6, 3.6],
       [7.6, 20.4],
     ],
-    { h: 4.6 }
+    { h: 4.6, every: 99 }
   ),
   ...both((s) =>
     pierced(
@@ -261,9 +261,9 @@ export const MAP_YARD = withParts(
     3.4,
     0.7,
     [
-      [-17.6, -10.4],
-      [-3.6, 3.6],
-      [10.4, 17.6],
+      [-18.4, -9.4],
+      [-4.5, 4.5],
+      [9.4, 18.4],
     ],
     { foot: PIT + 0.4, material: 'corrugated', tone: 'dark', paint: 'main' }
   ),
@@ -295,7 +295,7 @@ export const MAP_YARD = withParts(
       { kind: 'crates', x: s * 39.6, y: 0, z: -14.6, cols: 2, rows: 2, axis: 'z' },
     ],
     dress: [
-      ...[-30, -10, 10, 30].map((x): DressDef => ({
+      ...[-32.2, -12.9, 12.9, 32.2].map((x): DressDef => ({
         k: 'chevrons',
         x,
         y: 2.5,

@@ -1,30 +1,36 @@
+import { both, hops, runWall, withParts } from './flow';
 import { border, span } from './helpers';
-import type { MapDefinition } from './MapTypes';
+import type { DressDef, MapDefinition, MapPropDef } from './MapTypes';
 
-// Summit: a mountain hut between two cable-car platforms, high ground to the east.
+// Summit: a mountain hut between two cable-car platforms, high ground to the east. Two pistes run down past it.
 const HIGH = 2.4;
 const UP = 3.2;
+const X = 48;
+const Z = 37;
+/** Inner edge of the pistes and the ridge both start from. */
+const PISTE = 26;
+const RIDGE = 6.4;
 
-export const MAP_SUMMIT: MapDefinition = {
+const SUMMIT: MapDefinition = {
   id: 'summit',
   backdrop: 'alps',
   weather: { dusk: 'snow', night: 'snow' },
   sun: [-30, 34, 26],
-  bounds: { minX: -32, maxX: 32, minZ: -24, maxZ: 24 },
+  bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -14,
-  previewCamera: { radius: 36, height: 15, lookY: 3 },
+  previewCamera: { radius: 50, height: 21, lookY: 2.6 },
   blocks: [
-    span(-34, 14, -3, 0, -26, 26, 'snow', { minimap: false }),
-    span(14, 34, -3, HIGH, -26, 26, 'snow', { minimap: false }),
+    span(-X - 1, X + 1, -3, 0, -Z - 1, Z + 1, 'snow', { minimap: false }),
+    span(14, 40, -2, HIGH, -PISTE, PISTE, 'snow', { minimap: false }),
     // Rock face below the plateau, broken up by ledges
-    span(13.2, 14, 0, HIGH - 0.1, -24, -13, 'rock', { minimap: false }),
+    span(13.2, 14, 0, HIGH - 0.1, -PISTE, -13, 'rock', { minimap: false }),
     span(13.2, 14, 0, HIGH - 0.1, -7, 5, 'rock', { minimap: false }),
     span(12.2, 13.2, 0, 1.2, -4, 2, 'rock', { vaultable: true }),
-    span(13.2, 14, 0, HIGH - 0.1, 17.6, 24, 'rock', { minimap: false }),
-    border(-33, 33, -25, -24),
-    border(-33, 33, 24, 25),
-    border(-33, -32, -24, 24),
-    border(32, 33, -24, 24),
+    span(13.2, 14, 0, HIGH - 0.1, 17.6, PISTE, 'rock', { minimap: false }),
+    border(-X - 1, X + 1, -Z - 1, -Z),
+    border(-X - 1, X + 1, Z, Z + 1),
+    border(-X - 1, -X, -Z, Z),
+    border(X, X + 1, -Z, Z),
 
     // Hut, ground floor: stone base with openings, inner walls of boards
     span(-7, -2, 0, UP - 0.2, -8.2, -7.8, 'rock'),
@@ -139,18 +145,22 @@ export const MAP_SUMMIT: MapDefinition = {
     { x: -11.4, y: 0, z: 6.6, radius: 1.3, boostY: 12, boostX: 6, boostZ: -3 },
   ],
   playerSpawns: [
-    { x: -28, y: 0.1, z: -8, yaw: -Math.PI / 2, team: 0 },
-    { x: -28, y: 0.1, z: -1.6, yaw: -Math.PI / 2, team: 0 },
-    { x: -26, y: 0.1, z: 19, yaw: -Math.PI / 2, team: 0 },
-    { x: -21, y: 0.1, z: -20, yaw: -Math.PI / 2, team: 0 },
+    { x: -45.4, y: 4.1, z: 0, yaw: Math.PI * -0.5, team: 0 },
+    { x: -45.4, y: 4.1, z: -3.4, yaw: Math.PI * -0.5, team: 0 },
+    { x: -45.4, y: 4.1, z: 3.4, yaw: Math.PI * -0.5, team: 0 },
+    { x: -42, y: 0.1, z: -31, yaw: Math.PI * -0.5, team: 0 },
+    { x: -42, y: 0.1, z: 31, yaw: Math.PI * -0.5, team: 0 },
+    { x: -28, y: 0.1, z: -8, yaw: Math.PI * -0.5, team: 0 },
   ],
   enemySpawns: [
-    { x: 29, y: HIGH + 0.1, z: -9, yaw: Math.PI / 2, team: 1 },
-    { x: 29, y: HIGH + 0.1, z: -1.6, yaw: Math.PI / 2, team: 1 },
-    { x: 28, y: HIGH + 0.1, z: 19, yaw: Math.PI / 2, team: 1 },
-    { x: 24, y: HIGH + 0.1, z: -18.4, yaw: Math.PI, team: 1 },
-    { x: 0, y: 0.1, z: 20.5, yaw: 0, team: 1 },
-    { x: -9, y: 0.1, z: -20, yaw: Math.PI, team: 1 },
+    { x: 45.4, y: RIDGE + 0.1, z: 0, yaw: Math.PI * 0.5, team: 1 },
+    { x: 45.4, y: RIDGE + 0.1, z: -5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 45.4, y: RIDGE + 0.1, z: 5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 45.4, y: RIDGE + 0.1, z: -31, yaw: Math.PI * 0.5, team: 1 },
+    { x: 45.4, y: RIDGE + 0.1, z: 31, yaw: Math.PI * 0.5, team: 1 },
+    { x: 28, y: HIGH + 0.1, z: 19, yaw: Math.PI * 0.5, team: 1 },
+    { x: 24, y: HIGH + 0.1, z: -18.4, yaw: Math.PI * 1, team: 1 },
+    { x: -9, y: 0.1, z: -20, yaw: Math.PI * 1, team: 1 },
   ],
   zones: [
     { x: -21, y: 0, z: -7, r: 3.8 },
@@ -202,3 +212,131 @@ export const MAP_SUMMIT: MapDefinition = {
     { x: -18, y: 1.5, z: 12 },
   ],
 };
+
+const PINES: MapPropDef[] = [
+  [-46, -22, 9.4],
+  [-45.6, 21.6, 8.6],
+  [-39.4, -15, 7.6],
+  [-39, 16.4, 8],
+  [-46.4, -11, 8.2],
+  [-46.4, 11.4, 7.4],
+  [-34, 22.4, 7],
+  [-35, -22, 8.4],
+  [30, -23.4, 7.4],
+  [31.4, 23, 8],
+  [37, -20, 7.2],
+  [37.4, 19, 7.8],
+].map(([x, z, height], i) => ({ kind: 'fir', x, z, height, seed: 21 + i }));
+
+export const MAP_SUMMIT = withParts(
+  SUMMIT,
+  {
+    blocks: [
+      // Ridge in the east with three ways down
+      span(42, X + 1, 0, RIDGE, -Z - 1, Z + 1, 'snow', { minimap: false }),
+      span(40, 42, 0, RIDGE, -PISTE, -8, 'rock', { minimap: false }),
+      span(40, 42, 0, RIDGE, 8, PISTE, 'rock', { minimap: false }),
+      // Banks show where the area ends
+      ...[-1, 1].map((k) =>
+        span(-X - 1, X + 1, 0, 1.2, Math.min(k * Z, k * (Z + 1.6)), Math.max(k * Z, k * (Z + 1.6)), 'snow', { minimap: false })
+      ),
+      span(-X - 1.6, -X, 0, 1.2, -Z, Z, 'snow', { minimap: false }),
+      span(X, X + 1.6, RIDGE, RIDGE + 1.2, -Z, Z, 'snow', { minimap: false }),
+      // Start house in the valley, as high as the slope needs
+      span(-X, -43, 0, 4, -6, 6, 'timber', { tone: 'main' }),
+      span(-X, -47.6, 4, 7.2, -6, 6, 'timber', { tone: 'main', minimap: false }),
+      span(-X, -42.6, 7.2, 7.4, -6.4, 6.4, 'steel', { minimap: false }),
+      span(-X, -42.6, 7.4, 7.75, -6.4, 6.4, 'snow', { minimap: false }),
+      ...[-5.8, 5.8].map((z) => span(-43.3, -43, 4, 7.2, z - 0.15, z + 0.15, 'steel', { minimap: false })),
+    ],
+    ramps: [
+      { minX: -43, maxX: -34, minZ: -5, maxZ: 5, yStart: 4, yEnd: 0, axis: 'x', material: 'snow' },
+      { minX: 33, maxX: 42, minZ: -7, maxZ: 7, yStart: HIGH, yEnd: RIDGE, axis: 'x', material: 'snow' },
+    ],
+    props: PINES,
+    graphics: [
+      { x: -47.58, y: 5.7, z: 0, yaw: Math.PI / 2, text: 'START', w: 7, h: 1.8, color: '#f5f7f8' },
+      { x: 42.2, y: 8.9, z: 0, yaw: -Math.PI / 2, text: 'RIDGE', w: 8, h: 1.7, color: '#f5f7f8', bg: '#14202b', lit: true },
+    ],
+    dress: [
+      ...[-5, 5].map((z): DressDef => ({ k: 'box', x: 42.4, y: 8, z, w: 0.16, h: 3.4, d: 0.16, c: 'steel' })),
+      ...[-1, 1].map((k): DressDef => ({
+        k: 'stripes',
+        x: -10,
+        y: 0.7,
+        z: k * Z,
+        yaw: k > 0 ? Math.PI : 0,
+        w: 72,
+        h: 0.5,
+        c: 'route',
+        n: 48,
+      })),
+    ],
+  },
+  // Pistes: long slope from the ridge, a wave to take off from, ice walls to run along
+  ...both((s) => {
+    const [a, b] = [Math.min(s * PISTE, s * Z), Math.max(s * PISTE, s * Z)];
+    return {
+      blocks: [
+        // Snow bank along the hut side, open towards the valley and at two passages
+        span(-33, -20, 0, 1.7, Math.min(s * 25, s * PISTE), Math.max(s * 25, s * PISTE), 'snow', { vaultable: true }),
+        span(-12, 4, 0, 1.7, Math.min(s * 25, s * PISTE), Math.max(s * 25, s * PISTE), 'snow', { vaultable: true }),
+        // Take-off of the wave
+        span(4.4, 5, 0, 1.5, s * 31.5 - 3.4, s * 31.5 + 3.4, 'snow', { vaultable: true, minimap: false }),
+      ],
+      ramps: [
+        { minX: 22, maxX: 42, minZ: a, maxZ: b, yStart: 0, yEnd: RIDGE, axis: 'x', material: 'snow' },
+        { minX: 5, maxX: 12, minZ: s * 31.5 - 3.4, maxZ: s * 31.5 + 3.4, yStart: 1.5, yEnd: 0, axis: 'x', material: 'snow' },
+        { minX: -3, maxX: 4.4, minZ: s * 31.5 - 3.4, maxZ: s * 31.5 + 3.4, yStart: 0, yEnd: 1.5, axis: 'x', material: 'snow' },
+      ],
+      props: [
+        { kind: 'boulder', x: -27, z: s * 22.4, r: 1.3, seed: 31 + s },
+        { kind: 'logs', x: -38.6, y: 0, z: s * 27.6, axis: 'z' },
+      ],
+      dress: [
+        ...[-30, -8, 15].map((x): DressDef => ({
+          k: 'chevrons',
+          x,
+          y: 0.01,
+          z: s * 31.5,
+          yaw: Math.PI,
+          h: 2.2,
+          c: 'main',
+          n: 4,
+          floor: true,
+        })),
+        // Gate over the start of the piste
+        { k: 'box', x: 41.6, y: 9.6, z: s * 31.5, w: 0.3, h: 1.1, d: 11, c: 'main' },
+        { k: 'box', x: 41.6, y: 8, z: s * 26.2, w: 0.2, h: 3.6, d: 0.2, c: 'steel' },
+        { k: 'box', x: 41.6, y: 8, z: s * 36.8, w: 0.2, h: 3.6, d: 0.2, c: 'steel' },
+      ],
+      graphics: [
+        { x: 41.42, y: 9.6, z: s * 31.5, yaw: -Math.PI / 2, text: s < 0 ? 'NORTH RUN' : 'SOUTH RUN', w: 9, h: 0.8, color: '#f5f7f8' },
+      ],
+    };
+  }),
+  runWall('x', -35.4, -26, -8, { h: 4, thick: 0.6 }),
+  runWall('x', 35.4, -26, -8, { h: 4, thick: 0.6 }),
+  hops(
+    'x',
+    -30.4,
+    3.4,
+    1,
+    [
+      [-27, -21],
+      [-15, -9],
+    ],
+    { material: 'timber' }
+  ),
+  hops(
+    'x',
+    30.4,
+    3.4,
+    1,
+    [
+      [-27, -21],
+      [-15, -9],
+    ],
+    { material: 'timber' }
+  )
+);

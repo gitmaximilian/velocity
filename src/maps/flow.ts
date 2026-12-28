@@ -36,6 +36,8 @@ interface WallLook {
   thick?: number;
   c?: Tone;
   material?: Material;
+  /** Distance of the uprights. */
+  every?: number;
 }
 /** Wall in pieces along `axis`, dressed on both sides. */
 export function pierced(axis: 'x' | 'z', at: number, pieces: readonly Pair[], o: WallLook): Part {
@@ -52,7 +54,7 @@ export function pierced(axis: 'x' | 'z', at: number, pieces: readonly Pair[], o:
     for (const s of [-1, 1]) {
       const yaw = axis === 'x' ? (s > 0 ? 0 : Math.PI) : (s * Math.PI) / 2;
       const [x, z] = axis === 'x' ? [(a + b) / 2, at + s * t] : [at + s * t, (a + b) / 2];
-      dress.push({ k: 'wall', x, y, z, yaw, w: b - a, h: o.h, c, every: 6 });
+      dress.push({ k: 'wall', x, y, z, yaw, w: b - a, h: o.h, c, every: o.every ?? 6 });
     }
   }
   return { blocks, dress };
@@ -94,7 +96,7 @@ export function runWall(axis: 'x' | 'z', at: number, from: number, to: number, o
           : { k: 'chevrons', x: at + s * t, y: y + h * 0.52, z: u, yaw: (s * Math.PI) / 2, h: 1.5, c: o.c ?? 'main', n: 3 }
       );
   }
-  const wall = pierced(axis, at, [[from, to]], { ...o, h, thick });
+  const wall = pierced(axis, at, [[from, to]], { ...o, h, thick, every: 99 });
   return { blocks: wall.blocks, dress: [...wall.dress!, ...dress] };
 }
 

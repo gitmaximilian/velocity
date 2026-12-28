@@ -34,7 +34,7 @@ No work planned here, the numbers are the reason:
 - [x] **2.2 Distance hardly matters.** Hammer, Triton, Mule, Anvil and Pike kill equally fast at 5 and at 60 m, no map is longer than that. The choice of gun is a matter of taste instead of a decision. Fixed together with 2.1. *Effect high, effort small*
 - [x] **2.3 Pike beats everything from the middle on:** 200 ms with two hits, one hit to the head. Fix: slower second shot. *Effect medium, effort small*
 - [x] **2.4 Muzzle flash hides the target.** From the hip the flash sits right beside the crosshair and outshines it, the barrel glows along its whole length. *Effect medium, effort small*
-- [ ] **2.5 Bots on Terminus stand still more often** (4.8 % in Elimination, others under 1 %). Found: they push against the low side of the four ramps (x ±14, z ±10), the grid links the floor to the ramp there. Put off: 48 seconds in four minutes shared by seven bots, and a change to the grid touches every map. *Effect small, effort medium*
+- [x] **2.5 Bots on Terminus stand still more often.** Found: they cut corners across the side of the four ramps, where the ramp is a wall. The grid now lets nobody onto a ramp from the side and the corner cutting checks the height of every step: 49 seconds of standing still in four minutes with seven bots became 7. *Done with the bigger maps*
 
 ## 3. Looks and interface
 
