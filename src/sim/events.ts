@@ -79,7 +79,7 @@ export type WonderEvent =
   | { k: 'arc'; to: Vec3[] }
   | { k: 'beam'; by: string; to: Vec3[] }
   | { k: 'glass'; z: string; s: number }
-  | { k: 'shatter'; p: Vec3; r: number }
+  | { k: 'shatter'; z: string; p: Vec3; r: number }
   | { k: 'ball'; n: number; by: string; p: Vec3; d: Vec3; tier: number }
   /** From `p` on to the next place, after `s` hits. */
   | { k: 'hop'; n: number; p: Vec3; to: Vec3; s: number; on: 'free' | 'hop' | 'back' | 'lies' }

@@ -5,8 +5,9 @@ import type { ModeState, SimEvent } from '../sim/events';
 import type { WareId, Wares } from '../modes/goods';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
+import { WONDER_IDS } from '../weapons/WonderDefs';
 
-export const PROTOCOL = 10;
+export const PROTOCOL = 11;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -121,7 +122,9 @@ export const FLAG = {
 } as const;
 /** Four more bits say what a zombie is doing, as an index into DOING. */
 export const DOING_AT = 4096;
-export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
-export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'argon';
+/** The guns of the box stand behind all others. */
+const CODES: readonly WeaponId[] = [...WEAPON_ORDER, ...WONDER_IDS];
+export const weaponIndex = (id: WeaponId): number => CODES.indexOf(id);
+export const weaponAt = (i: number): WeaponId => CODES[i] ?? 'argon';
 export const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 export const isVec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(num);

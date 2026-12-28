@@ -288,6 +288,9 @@ export class Session {
     const g = e.t === 'grant' ? this.guests.get(e.id) : undefined;
     // A full weapon starts counting its shots again
     if (g) g.fired = 0;
+    // A caught ball goes back into the magazine
+    const c = e.t === 'wonder' && e.k === 'catch' ? this.guests.get(e.by) : undefined;
+    if (c) c.fired = Math.max(0, c.fired - 1);
     if (local) this.onEvent?.(e);
   }
 

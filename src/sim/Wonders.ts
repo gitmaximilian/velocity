@@ -402,7 +402,7 @@ export class Wonders {
     if (!z.alive) return;
     const at: Vec3 = [z.x, chest(z), z.z];
     const r = GLASS.splinter * wider(g.pull.tier);
-    this.tell({ k: 'shatter', p: cm(at), r });
+    this.tell({ k: 'shatter', z: z.id, p: cm(at), r });
     for (const o of this.zombies()) {
       const d = Math.hypot(o.x - z.x, o.y - z.y, o.z - z.z);
       if (o === z || d > r || !this.sees(at, o)) continue;
@@ -536,9 +536,11 @@ export class Wonders {
   }
   /** What a guest sees of it: from one end of the news to the other. */
   private shadow(b: Ball, dt: number): boolean {
+    // On the ground the time runs down as it does for the host
+    if (b.state === 'lies') return (b.t -= dt) > -1;
     b.t += dt;
     if (b.state === 'free') for (const i of [0, 1, 2] as const) b.p[i] += b.d[i] * BALL.speed * dt;
-    else if (b.state !== 'lies') glide(b.p, b.to, (b.state === 'back' ? BALL.back : BALL.speed) * dt);
+    else glide(b.p, b.to, (b.state === 'back' ? BALL.back : BALL.speed) * dt);
     return b.t < 8;
   }
 
@@ -656,7 +658,10 @@ export class Wonders {
       if (authority) this.play(e);
       if (e.age > e.track.length / ECHO.hz) this.echoes.splice(this.echoes.indexOf(e), 1);
     }
-    if (!authority) return;
+    if (!authority) {
+      for (const z of this.zombies()) if (z.glass > 0) z.glass = Math.max(0.01, z.glass - dt);
+      return;
+    }
     if (this.cold.size > 60) this.cold.clear();
     if (!this.glass.size) return;
     const runners = this.m.people().filter((p) => p.mobile && Math.hypot(p.vx, p.vz) > GLASS.run);
@@ -694,6 +699,11 @@ export class Wonders {
         if (z) z.glass = e.s;
         break;
       }
+      case 'shatter': {
+        const z = this.m.actors.get(e.z);
+        if (z) z.glass = 0;
+        break;
+      }
       case 'ball':
         this.balls.push({
           ...pull('pinball', e.tier, e.by),
@@ -715,7 +725,7 @@ export class Wonders {
         ball.p = [...e.p];
         ball.state = e.on;
         ball.k = e.s;
-        ball.t = 0;
+        ball.t = e.on === 'lies' ? BALL.lies * wider(ball.tier) : 0;
         if (e.on === 'free') ball.d = [...e.to];
         else ball.to = e.to;
         break;
@@ -730,7 +740,9 @@ export class Wonders {
   }
   /** The next host goes on with what it knows. A ball in the air lost its aim and starts anew. */
   adopt(): void {
-    for (const b of this.balls) if (b.state === 'hop' || b.state === 'free') [b.state, b.t, b.prey] = ['free', 0, null];
+    for (const b of this.balls)
+      if (b.state === 'back') b.t = 3;
+      else if (b.state !== 'lies') [b.state, b.t, b.prey] = ['free', 0, null];
     for (const z of this.zombies())
       if (z.glass > 0) this.glass.set(z, { pull: { by: '', tier: 0, w: 'firstfrost', hit: true }, crack: 0, due: z.glass });
   }
