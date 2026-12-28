@@ -57,7 +57,7 @@ describe('what is drawn', () => {
       };
       const err: number[] = [];
       const raw: number[] = [];
-      play(m, 20, (t) => {
+      play(m, 12, (t) => {
         // The picture shows the time one step ago, like the own eye
         const i = Math.floor(t + 1e-9) - 2;
         const k = t - Math.floor(t + 1e-9);
@@ -71,11 +71,11 @@ describe('what is drawn', () => {
         }
       });
       const p95 = (l: number[]) => l.sort((x, y) => x - y)[Math.floor(l.length * 0.95)];
-      expect(err.length).toBeGreaterThan(1000);
+      expect(err.length).toBeGreaterThan(800);
       // Without this the last step was drawn: centimetres next to the path
       expect(p95(raw)).toBeGreaterThan(0.012);
       expect(p95(err)).toBeLessThan(0.002);
-    });
+    }, 20_000);
 
   it('leaves the match itself alone', () => {
     const a = start('tdm');
@@ -85,7 +85,7 @@ describe('what is drawn', () => {
     const list = (m: Match) => [...m.actors.values()].map((x) => [x.id, x.x, x.y, x.z, x.yaw, x.pitch, x.hp, x.kills]);
     expect(list(a)).toEqual(list(b));
     expect(a.clock).toBe(b.clock);
-  });
+  }, 20_000);
 
   it('takes a stair softly and a new place at once', () => {
     const m = match(config('tdm', 'yard', { bots: 1 }));

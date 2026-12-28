@@ -20,6 +20,8 @@ interface Envelope {
   n: number;
   m: Msg;
 }
+/** Milliseconds between two attempts to reach the host directly. */
+const REDIAL = 8000;
 /** Number and largest message of the lane for positions. */
 const LANE = 77;
 const LANE_MAX = 16_000;
@@ -113,15 +115,26 @@ export class WebTransport implements Transport {
             }
         });
       };
-      peer.on('connection', wire);
-      peer.on('open', () => {
-        if (this.host) return;
+      // The host may not be there yet, and a line can break. The relay is slow, so it is worth trying again
+      let dialling = false;
+      const dial = () => {
+        if (this.closed || peer.destroyed) return;
+        window.setTimeout(dial, REDIAL);
+        if (peer.disconnected || [...this.conns.values()].some((c) => c.open)) return;
         const c = peer.connect(hostId, { reliable: true, serialization: 'json' });
+        if (!c) return;
         c.on('open', () => {
           this.conns.set('*', c);
           this.onStatus?.('direct');
         });
         wire(c);
+        window.setTimeout(() => !c.open && c.close(), REDIAL - 500);
+      };
+      peer.on('connection', wire);
+      peer.on('open', () => {
+        if (this.host || dialling) return;
+        dialling = true;
+        dial();
       });
       peer.on('error', () => {});
       peer.on(

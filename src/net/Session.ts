@@ -28,7 +28,9 @@ import { Playout } from './Playout';
 import type { Transport } from './Transport';
 
 /** Seconds others are shown behind the host at least. A worse line gets more. */
-const LEAST = 0.07;
+const LEAST = 0.05;
+/** With more figures than this their places are sent less often. */
+const CROWD = 24;
 const GRAVITY = 24.5;
 const HOST_TIMEOUT = 4;
 const AWAY_LIMIT = 40;
@@ -792,7 +794,9 @@ export class Session {
     }
     if (gone.length) this.transport.send(null, { t: 'meta', list: [], gone }, true);
     if (this.snapT <= 0) {
-      this.snapT = this.people.some((x) => this.transport.linkOf(x.id) === 'relay') ? 0.085 : 0.05;
+      const relay = this.people.some((x) => this.transport.linkOf(x.id) === 'relay');
+      // Counted on, so that uneven pictures do not make fewer of them
+      this.snapT = Math.max(0, this.snapT + (relay ? 0.085 : m.actors.size > CROWD ? 0.05 : 0.033));
       const sc = this.scoreT <= 0;
       if (sc) this.scoreT = 0.4;
       this.transport.send(

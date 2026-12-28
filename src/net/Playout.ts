@@ -1,11 +1,14 @@
 import { clamp } from '../core/Rng';
 
-const KEEP = 80;
+const KEEP = 120;
 /** Share of the packets that may come too late. The rest is worth the wait. */
 const LATE = 0.05;
 const LONGEST = 0.4;
-/** The time shown runs this much faster or slower at most, which nobody sees. */
-const SLEW = 0.08;
+/** The time shown runs this much slower at most to wait for a worse line, and this much faster when it got better. */
+const WAIT = 0.08;
+const HASTE = 0.02;
+/** Seconds more than needed that are not worth a change. */
+const SPARE = 0.02;
 
 /**
  * Decides which moment of the other side is shown. Packets come unevenly, so the picture stays a little behind the
@@ -58,8 +61,8 @@ export class Playout {
   tick(dt: number, now: number): void {
     if (this.offset === null) return;
     const to = now + this.offset;
-    this.clock = follow(this.clock + dt, to, dt);
-    this.at = follow(this.at + dt, to - this.behind, dt);
+    this.clock = follow(this.clock + dt, to, dt, 0.004);
+    this.at = follow(this.at + dt, to - this.behind, dt, SPARE);
   }
   /** Starts with a time that is already known. */
   set(clock: number, now: number): void {
@@ -77,9 +80,11 @@ export class Playout {
     this.offset = null;
   }
 }
-function follow(v: number, to: number, dt: number): number {
+function follow(v: number, to: number, dt: number, spare: number): number {
   const d = to - v;
-  // After a real hold-up it may be seen for a moment, that is better than staying behind for long
-  const most = SLEW * (Math.abs(d) > 0.2 ? 3 : 1);
-  return Math.abs(d) > 0.5 ? to : v + clamp(d * 2, -most, most) * dt;
+  // The other side slept: nothing to follow. After a hold-up it may be seen for a moment, better than staying behind
+  if (Math.abs(d) > 0.5) return to;
+  const k = Math.abs(d) > 0.2 ? 3 : 1;
+  if (d < 0) return v + Math.max(d * 4, -WAIT * k) * dt;
+  return d > spare ? v + Math.min((d - spare) * 2, HASTE * k * k) * dt : v;
 }
