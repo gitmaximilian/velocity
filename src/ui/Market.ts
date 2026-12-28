@@ -296,8 +296,9 @@ export class Market {
       level,
       price
     );
-    el.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse') this.select(i);
+    // Only a mouse that moves selects. A list that appears below a resting one must not
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && this.sel !== i && (e.movementX || e.movementY)) this.select(i);
     });
     this.press(el, () => o.id);
     return { id: o.id, el, line: new Txt(line), level, price: new Txt(price), key: '' };

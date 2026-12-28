@@ -23,6 +23,7 @@ const key = async (page: Page, code: string, ms: number) => {
 
 test('plays a team match: run, shoot, pause, leave', async ({ page }) => {
   const errors = await open(page);
+  await page.getByRole('radio', { name: 'Team match' }).click();
   await page.getByRole('radio', { name: 'Yard' }).click();
   await page.getByRole('button', { name: 'Play' }).last().click();
   await live(page);
@@ -331,6 +332,7 @@ test('Escape opens the pause menu and the settings without a captured mouse', as
 test('Escape that releases the mouse opens the pause menu once, and playing on gets the mouse back', async ({ page }) => {
   await strictMouse(page);
   await open(page);
+  await page.getByRole('radio', { name: 'Team match' }).click();
   await page.getByRole('radio', { name: 'Yard' }).click();
   await page.getByRole('button', { name: 'Play' }).last().click();
   await live(page);
@@ -363,4 +365,83 @@ test('inside a frame the plain mouse plays, until a click gets it after all', as
   await page.evaluate(() => ((window as any).framed = false));
   await page.mouse.click(550, 200);
   await expect.poll(() => mouse(page)).toMatchObject({ locked: true, free: false });
+});
+
+test('the market opens, sells and closes, and the mouse is captured again', async ({ page }) => {
+  await strictMouse(page);
+  const errors = await open(page);
+  // New players find the night shift first
+  await expect(page.getByRole('radio', { name: 'Night shift' })).toBeChecked();
+  await page.getByRole('button', { name: 'Play' }).last().click();
+  await live(page);
+  // Loading may take longer than the browser remembers the click on "Play"
+  await page.mouse.click(550, 200);
+  await expect.poll(async () => (await mouse(page)).locked).toBe(true);
+  await page.evaluate(() => {
+    const { match, me } = window.velocity.play_;
+    match.mode.update = () => {
+      match.state.market = true;
+      match.state.waitNext = 12;
+    };
+    me.points = 9000;
+  });
+  const market = page.getByRole('dialog', { name: 'Market' });
+  const pause = page.getByRole('button', { name: 'Keep playing' });
+  const back = async () => {
+    await expect(market).toBeHidden();
+    await expect.poll(() => mouse(page)).toMatchObject({ locked: true, free: false });
+    await expect(pause).toBeHidden();
+  };
+  const points = () => page.evaluate(() => window.velocity.play_.me.points as number);
+  const walk = () => page.evaluate(() => window.velocity.play_.player.position.toArray() as number[]);
+
+  await expect.poll(() => page.evaluate(() => window.velocity.play_.canShop)).toBe(true);
+  await page.keyboard.press('KeyB');
+  await expect(market).toBeVisible();
+  expect((await mouse(page)).locked).toBe(false);
+  await expect(pause).toBeHidden();
+  // One click buys one level, and no shot is fired by it
+  const { mag } = await mouse(page);
+  await page.keyboard.press('Digit3');
+  await market.getByRole('button', { name: /^Plate vest/ }).first().click();
+  await expect.poll(points).toBeLessThan(9000);
+  await expect.poll(() => page.evaluate(() => window.velocity.play_.me.wares.perk_plates)).toBe(1);
+  // Walking goes on
+  const a = await walk();
+  await key(page, 'KeyS', 500);
+  const b = await walk();
+  expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeGreaterThan(0.5);
+  expect((await mouse(page)).mag).toBe(mag);
+  // Holding a key buys several
+  await page.keyboard.press('Digit4');
+  await page.keyboard.press('ArrowDown');
+  await key(page, 'Enter', 900);
+  expect(await page.evaluate(() => window.velocity.play_.me.wares.power)).toBeGreaterThan(1);
+  await page.keyboard.press('KeyB');
+  await back();
+
+  // Escape closes it as well, and only it
+  await page.keyboard.press('KeyB');
+  await expect(market).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await back();
+
+  // A hit closes it for whoever wants that
+  const hit = () =>
+    page.evaluate(() => {
+      const { match, me } = window.velocity.play_;
+      match.emit({ t: 'hurt', id: me.id, by: 'z', dmg: 5, at: [me.x, me.y, me.z], from: [me.x + 1, me.y, me.z], head: false });
+    });
+  await page.keyboard.press('KeyB');
+  await expect(market).toBeVisible();
+  await hit();
+  await back();
+  await page.evaluate(() => (window.velocity.settings.marketShut = false));
+  await page.keyboard.press('KeyB');
+  await expect(market).toBeVisible();
+  await hit();
+  await page.waitForTimeout(300);
+  await expect(market).toBeVisible();
+  expect(errors).toEqual([]);
 });
