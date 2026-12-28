@@ -133,18 +133,7 @@ export class Props {
     for (const p of m.powers) {
       let g = this.powers.get(p.id);
       if (!g) {
-        g = new THREE.Group();
-        const c = new THREE.Color(POWER_COLOR[p.kind]);
-        const core = new THREE.Mesh(
-          this.powerGeo,
-          new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.25 })
-        );
-        const halo = new THREE.Mesh(this.haloGeo, new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) }));
-        halo.rotation.x = Math.PI / 2;
-        const beam = new THREE.Mesh(this.wallGeo, glow(POWER_COLOR[p.kind], 0.35));
-        beam.scale.set(0.5, 5, 0.5);
-        beam.position.y = -0.8;
-        g.add(core, halo, beam);
+        g = this.power(POWER_COLOR[p.kind]);
         this.powers.set(p.id, g);
         this.group.add(g);
       }
@@ -186,6 +175,25 @@ export class Props {
         g.rotation.y = Math.atan2(cam.position.x - g.position.x, cam.position.z - g.position.z);
       });
     }
+  }
+  private power(color: number): THREE.Group {
+    const g = new THREE.Group();
+    const c = new THREE.Color(color);
+    const core = new THREE.Mesh(
+      this.powerGeo,
+      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.25 })
+    );
+    const halo = new THREE.Mesh(this.haloGeo, new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) }));
+    halo.rotation.x = Math.PI / 2;
+    const beam = new THREE.Mesh(this.wallGeo, glow(color, 0.35));
+    beam.scale.set(0.5, 5, 0.5);
+    beam.position.y = -0.8;
+    g.add(core, halo, beam);
+    return g;
+  }
+  /** Things that only turn up later, to be drawn once before the match. */
+  samples(): THREE.Object3D[] {
+    return [this.power(0xffffff)];
   }
   clear(): void {
     for (const g of [this.stations, this.fuse]) {

@@ -17,6 +17,12 @@
 .hud > div {
   position: absolute;
 }
+/* Every block is a picture of its own. A new number then never redraws the whole screen, which used to cost frames.
+   For the same reason nothing in here has a filter. */
+.hud::before,
+.hud > div:not(.pain, .blind, .scope, .marks) {
+  will-change: transform;
+}
 /* Blue shade in the corners keeps thin type readable on white walls */
 .hud::before {
   content: '';
@@ -33,7 +39,6 @@
   width: 1.75em;
   height: 1.75em;
   flex: none;
-  filter: drop-shadow(0 0 1px rgb(20 32 43 / 0.9)) drop-shadow(0 1px 2px rgb(20 32 43 / 0.55));
 }
 .hud b {
   font-weight: inherit;
@@ -215,10 +220,6 @@
   display: flex;
   align-items: flex-end;
   gap: 1em;
-}
-.guns2,
-.mark2 {
-  filter: drop-shadow(0 0 1px rgb(20 32 43 / 0.8)) drop-shadow(0 1px 3px rgb(20 32 43 / 0.5));
 }
 .guns2 .other {
   width: 4em;
@@ -489,7 +490,6 @@
 .mark2 .ic {
   width: 1.45em;
   height: 1.45em;
-  filter: none;
 }
 @keyframes inr {
   from {

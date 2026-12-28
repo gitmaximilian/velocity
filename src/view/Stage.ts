@@ -95,8 +95,8 @@ export class Stage {
     this.renderer.render(this.scene, this.camera, this.map.preset);
   }
   /** Prepares every shader before the first frame, so the match starts without a hitch. */
-  async warm(): Promise<void> {
-    this.camera.updateMatrixWorld();
-    await this.renderer.gl.compileAsync(this.scene, this.camera).catch(() => undefined);
+  async warm(extra: THREE.Object3D[] = []): Promise<void> {
+    this.scene.updateMatrixWorld();
+    await this.renderer.warm(this.scene, this.camera, this.map.preset, extra);
   }
 }

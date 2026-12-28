@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TimeOfDay } from '../core/types';
+import { measure } from './shading';
 
 export interface LightPreset {
   zenith: number;
@@ -118,7 +119,10 @@ export class Sky {
   private pmrem: THREE.PMREMGenerator;
   private env: THREE.WebGLRenderTarget | null = null;
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  /** The soft light of the sky. */
+  public readonly probe = new THREE.LightProbe();
+
+  constructor(private renderer: THREE.WebGLRenderer) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.mesh = new THREE.Mesh(
       new THREE.SphereGeometry(100, 32, 24),
@@ -142,7 +146,8 @@ export class Sky {
       })
     );
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -10;
+    // After everything solid, so that only the free pixels are painted
+    this.mesh.renderOrder = 5;
   }
 
   /** Sets colours and bakes reflections from the same sky. */
@@ -174,6 +179,7 @@ export class Sky {
     } else {
       s.add(this.mesh.clone());
     }
+    measure(this.renderer, s, this.probe);
     this.env?.dispose();
     this.env = this.pmrem.fromScene(s, 0.02, 0.1, 300);
     return this.env.texture;

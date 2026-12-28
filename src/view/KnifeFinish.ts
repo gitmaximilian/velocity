@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STUDIO } from './guns/forge';
 
 /** Swatch colours for the menu; the finish itself is painted below, in the same order. */
 export const KNIFE_SKINS: { stops: string[] }[] = [
@@ -81,12 +82,12 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
   {
     at: (u, v) => ramp(fade, u * 1.02 + (v - 0.5) * 0.2 + (cloud(u * 3, v * 2) - 0.5) * 0.05),
     rough: 0.2,
-    metal: 0.55,
+    metal: 0.8,
     coat: 0.6,
     edge: true,
   },
-  { at: doppler(hex('#010d09'), hex('#0b9a59'), hex('#7dffc6'), hex('#075fae'), 3.1), rough: 0.12, metal: 0.5, coat: 1, edge: true },
-  { at: doppler(hex('#3a0009'), hex('#d8062b'), hex('#ff7a83'), hex('#8c0420'), 5.7), rough: 0.12, metal: 0.5, coat: 1, edge: true },
+  { at: doppler(hex('#010d09'), hex('#0b9a59'), hex('#7dffc6'), hex('#075fae'), 3.1), rough: 0.12, metal: 0.75, coat: 1, edge: true },
+  { at: doppler(hex('#3a0009'), hex('#d8062b'), hex('#ff7a83'), hex('#8c0420'), 5.7), rough: 0.12, metal: 0.75, coat: 1, edge: true },
   {
     at: (u, v) => {
       const gold = mix(hex('#e9971a'), hex('#ffd45c'), cloud(u * 5, v * 2 + 3));
@@ -101,7 +102,7 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
       return mix(gold, hex('#4d2203'), d * 0.88);
     },
     rough: 0.2,
-    metal: 0.55,
+    metal: 0.8,
     coat: 0.7,
     edge: true,
   },
@@ -137,7 +138,7 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
       return mix(c, hex('#5a6675'), step(0.72, 0.8, noise(u * 90, v * 14)) * step(0.1, 0, v) * 0.7);
     },
     rough: 0.3,
-    metal: 0.55,
+    metal: 0.8,
     coat: 0.25,
     edge: true,
   },
@@ -147,7 +148,7 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
       return ramp(marble, (n - 0.24) * 1.9);
     },
     rough: 0.14,
-    metal: 0.5,
+    metal: 0.75,
     coat: 1,
     edge: true,
   },
@@ -163,6 +164,50 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
     bump: true,
   },
 ];
+
+/** Lights that travel with the camera, so that a turning blade flashes. */
+export function studio(m: THREE.Material): void {
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', STUDIO);
+  };
+  m.customProgramCacheKey = () => 'studio';
+}
+
+/** Where the bevel starts, from the back (0) to the edge (1). Every blade is ground at the same height. */
+export const GRIND = 0.44;
+/** Milled groove along the flat, from 0 outside to 1 in the middle. */
+function groove(u: number, v: number): number {
+  const du = Math.max(0, Math.abs(u - 0.42) - 0.25) * 4.6;
+  return 1 - step(0.6, 1, Math.hypot(du, v - 0.29) / 0.062);
+}
+/** Three speed marks at the root, the sign of the maker. */
+function mark(u: number, v: number): number {
+  const x = (u - 0.055) * 4.6 + Math.abs(v - 0.29) * 0.55;
+  if (Math.abs(v - 0.29) > 0.06 || x < 0 || x > 0.2) return 0;
+  return step(0.028, 0.02, Math.abs((x % 0.068) - 0.034));
+}
+let relief: THREE.CanvasTexture | null = null;
+/** Height of the steel, the same under every finish: groove, mark, grinding lines and small nicks. */
+function reliefMap(): THREE.CanvasTexture {
+  if (relief) return relief;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 224;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(c.width, c.height);
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++) {
+      const u = x / (c.width - 1);
+      const v = y / (c.height - 1);
+      const lines = v < GRIND ? noise(x * 0.02, y * 1.7) : noise(x * 1.9 + y * 0.5, y * 0.03 + 60);
+      const h = 0.72 - groove(u, v) * 0.42 - mark(u, v) * 0.22 + (lines - 0.5) * 0.035 - step(0.93, 0.98, noise(u * 70, v * 16 + 9)) * 0.03;
+      img.data.set([h * 255, h * 255, h * 255, 255], (y * c.width + x) * 4);
+    }
+  g.putImageData(img, 0, 0);
+  relief = new THREE.CanvasTexture(c);
+  relief.anisotropy = 8;
+  return relief;
+}
 
 /** Paints a finish and wraps it into a lacquered metal. */
 export function paintFinish(i: number): THREE.Material {
@@ -181,8 +226,24 @@ export function paintFinish(i: number): THREE.Material {
       const v = y / (H - 1);
       let c = at(u, v);
       // Polished lengthwise, so the streaks run along the blade
-      const grain = 0.95 + 0.1 * noise(x * 0.018, y * 1.3 + 40);
-      if (edge && v > 0.925) c = mix(c, bare, step(0.925, 0.945, v));
+      const flat = v < GRIND;
+      let grain = 0.92 + 0.16 * (flat ? noise(x * 0.018, y * 1.3 + 40) : noise(x * 1.6 + y * 0.45, y * 0.04));
+      // The bevel looks away from the light a little, the line between both catches it
+      grain *= flat ? 1.04 - 0.1 * step(0.16, 0, v) : 0.86 + 0.16 * step(GRIND, 0.9, v);
+      const ridge = 1 - step(0.004, 0.016, Math.abs(v - GRIND));
+      const g0 = groove(u, v);
+      const lip = Math.max(0, groove(u, v + 0.02) - g0) - Math.max(0, groove(u, v - 0.02) - g0);
+      c = mix(c, [1, 1, 1], ridge * 0.24 + Math.max(0, -lip) * 0.35);
+      c = mix(c, [0, 0, 0], g0 * 0.22 + Math.max(0, lip) * 0.4 + mark(u, v) * 0.55);
+      if (edge) {
+        // Paint is gone where the steel was sharpened, and in small patches along the back and at the tip
+        const rub = noise(u * 34, v * 9 + 77) * 0.6 + noise(u * 110, v * 30) * 0.4;
+        const worn = Math.max(
+          step(0.925, 0.94, v),
+          step(0.93, 1, rub + step(0.05, 0, v) * 0.3 + step(0.93, 1, u) * 0.35 + step(0.86, 0.93, v) * 0.2)
+        );
+        c = mix(c, bare, worn * 0.92);
+      }
       const o = (y * W + x) * 4;
       for (let k = 0; k < 3; k++) img.data[o + k] = Math.min(255, c[k] * grain * 255);
       img.data[o + 3] = 255;
@@ -191,16 +252,19 @@ export function paintFinish(i: number): THREE.Material {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  return new THREE.MeshPhysicalMaterial({
+  const m = new THREE.MeshPhysicalMaterial({
     map,
     roughness: rough,
     metalness: metal,
     clearcoat: coat,
-    clearcoatRoughness: 0.07,
+    clearcoatRoughness: 0.05,
     // Keeps the colour alive indoors, where a mirror only sees dark walls
     emissive: 0xffffff,
     emissiveMap: map,
-    emissiveIntensity: 0.22,
-    ...(bump ? { bumpMap: map, bumpScale: 0.6 } : {}),
+    emissiveIntensity: 0.12,
+    bumpMap: reliefMap(),
+    bumpScale: bump ? 5 : 3.5,
   });
+  studio(m);
+  return m;
 }

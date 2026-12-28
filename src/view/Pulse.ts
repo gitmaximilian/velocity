@@ -71,18 +71,22 @@ export class Pulse {
         now.add(a.id);
         if (this.lit.get(a.id)?.f === f) continue;
         this.off(a.id);
-        const mesh = new THREE.SkinnedMesh(f.mesh.geometry, this.body);
-        mesh.bind(f.mesh.skeleton, f.mesh.bindMatrix);
-        mesh.frustumCulled = false;
-        mesh.renderOrder = 8;
-        // In front of the world, behind the gun
-        mesh.onBeforeRender = (q) => q.getContext().depthRange(0.06, 0.1);
-        mesh.onAfterRender = (q) => q.getContext().depthRange(0, 1);
-        f.mesh.add(mesh);
+        const mesh = this.wrap(f);
         this.lit.set(a.id, { f, mesh });
       }
     for (const id of [...this.lit.keys()]) if (!now.has(id)) this.off(id);
     if (this.t >= PULSE.time) this.t = -1;
+  }
+  wrap(f: Fighter): THREE.SkinnedMesh {
+    const mesh = new THREE.SkinnedMesh(f.mesh.geometry, this.body);
+    mesh.bind(f.mesh.skeleton, f.mesh.bindMatrix);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 8;
+    // In front of the world, behind the gun
+    mesh.onBeforeRender = (q) => q.getContext().depthRange(0.06, 0.1);
+    mesh.onAfterRender = (q) => q.getContext().depthRange(0, 1);
+    f.mesh.add(mesh);
+    return mesh;
   }
   private off(id: string): void {
     this.lit.get(id)?.mesh.removeFromParent();

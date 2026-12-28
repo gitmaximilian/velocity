@@ -115,6 +115,11 @@ export class Supports {
     }
   }
 
+  /** One of each machine, to be drawn once before the match. */
+  samples(): THREE.Object3D[] {
+    return [...(['sentry', 'wingman', 'gunship'] as const).map((k) => build(k).root), buildJet()];
+  }
+
   /** A shot of a machine starts at its barrel. */
   muzzle(id: number, fallback: Vec3, kick = true): THREE.Vector3 {
     const o = this.models.get(id);
@@ -125,19 +130,7 @@ export class Supports {
   }
   /** Two seconds before the first blast the plane is already on its way. */
   jet(p: Vec3, dir: number): void {
-    const o = new THREE.Group();
-    const b = new Baker();
-    b.geo(WHITE, new THREE.CylinderGeometry(0.75, 0.95, 9, 14), 0, 0, 0, { rx: Math.PI / 2 });
-    b.geo(WHITE, new THREE.ConeGeometry(0.75, 3.6, 14), 0, 0, -6.3, { rx: -Math.PI / 2 });
-    b.geo(DARK, new THREE.CylinderGeometry(0.7, 0.6, 0.6, 14), 0, 0, 4.7, { rx: Math.PI / 2 });
-    b.box(DARK, 0, 0.7, -2.7, 0.9, 0.7, 2.4, { bevel: 0.25 });
-    for (const s of [-1, 1]) {
-      b.box(WHITE, s * 3.3, 0, 1.2, 5.6, 0.16, 2.5, { ry: s * -0.42, bevel: 0.05 });
-      b.box(FLARE, s * 5.7, 0, 2.4, 0.5, 0.2, 2.2, { bevel: 0.05 });
-      b.box(WHITE, s * 1.7, 0, 4.2, 2.3, 0.14, 1.3, { ry: s * -0.4, bevel: 0.05 });
-      b.box(WHITE, s * 0.8, 1.2, 4, 0.14, 2.1, 1.5, { rz: s * -0.24, bevel: 0.05 });
-    }
-    b.flush(o, false, () => new THREE.MeshBasicMaterial());
+    const o = buildJet();
     o.rotation.y = dir;
     const d = new THREE.Vector3(-Math.sin(dir), 0, -Math.cos(dir));
     const from = new THREE.Vector3(p[0], Math.max(p[1], 0) + 38, p[2]).addScaledVector(d, -105 * 1.75);
@@ -160,7 +153,24 @@ export class Supports {
   }
 }
 
-const free = (g: THREE.Object3D): void => g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+export const free = (g: THREE.Object3D): void => g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+
+function buildJet(): THREE.Group {
+  const o = new THREE.Group();
+  const b = new Baker();
+  b.geo(WHITE, new THREE.CylinderGeometry(0.75, 0.95, 9, 14), 0, 0, 0, { rx: Math.PI / 2 });
+  b.geo(WHITE, new THREE.ConeGeometry(0.75, 3.6, 14), 0, 0, -6.3, { rx: -Math.PI / 2 });
+  b.geo(DARK, new THREE.CylinderGeometry(0.7, 0.6, 0.6, 14), 0, 0, 4.7, { rx: Math.PI / 2 });
+  b.box(DARK, 0, 0.7, -2.7, 0.9, 0.7, 2.4, { bevel: 0.25 });
+  for (const s of [-1, 1]) {
+    b.box(WHITE, s * 3.3, 0, 1.2, 5.6, 0.16, 2.5, { ry: s * -0.42, bevel: 0.05 });
+    b.box(FLARE, s * 5.7, 0, 2.4, 0.5, 0.2, 2.2, { bevel: 0.05 });
+    b.box(WHITE, s * 1.7, 0, 4.2, 2.3, 0.14, 1.3, { ry: s * -0.4, bevel: 0.05 });
+    b.box(WHITE, s * 0.8, 1.2, 4, 0.14, 2.1, 1.5, { rz: s * -0.24, bevel: 0.05 });
+  }
+  b.flush(o, false, () => new THREE.MeshBasicMaterial());
+  return o;
+}
 
 function build(kind: UnitKind): Model {
   const root = new THREE.Group();

@@ -40,7 +40,7 @@ export class MapView {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
     this.setShadow(2048, 34);
-    scene.add(this.group, this.sky.mesh, this.sun, this.sun.target, this.hemi);
+    scene.add(this.group, this.sky.mesh, this.sun, this.sun.target, this.hemi, this.sky.probe);
   }
 
   setShadow(size: number, span: number): void {
@@ -151,7 +151,7 @@ export class MapView {
     const s = def.sun ?? [26, 46, 22];
     this.sunDir.set(s[0], s[1] * p.low, s[2]).normalize();
     this.scene.environment = this.sky.apply(p, this.sunDir, overcast, !!def.indoor);
-    this.scene.environmentIntensity = def.indoor ? 0.6 : p.env;
+    this.scene.environmentIntensity = this.sky.probe.intensity = def.indoor ? 0.6 : p.env;
     this.sky.mesh.visible = !def.indoor;
     this.scene.background = def.indoor ? new THREE.Color(0x0c1116) : null;
     this.sun.color.setHex(p.sun);

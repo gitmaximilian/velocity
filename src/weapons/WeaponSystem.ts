@@ -309,7 +309,7 @@ export class WeaponSystem {
   }
 }
 
-function makeSlot(id: WeaponId, att?: WeaponAttachments): WeaponSlot {
+export function makeSlot(id: WeaponId, att?: WeaponAttachments): WeaponSlot {
   const stats = computeStats(id, att ?? defaultAttachments(id));
   return { id, stats, mag: stats.magSize, reserve: stats.magSize * WEAPON_DEFS[id].reserveMags, tier: 0 };
 }

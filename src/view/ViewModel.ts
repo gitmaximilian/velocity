@@ -28,6 +28,13 @@ class Spring {
   }
 }
 
+interface Built {
+  m: WeaponModel;
+  left: THREE.Group;
+  right: THREE.Group;
+}
+const ITEMS: (ThrowId | 'stim')[] = ['frag', 'sticky', 'fire', 'flash', 'smoke', 'stim'];
+
 /** The weapon in front of the camera: weight, recoil, and a reload you can read step by step. */
 export class ViewModel {
   public readonly root = new THREE.Group();
@@ -36,6 +43,8 @@ export class ViewModel {
   /** Chosen knife and finish; the model follows by itself. */
   public pick = { kind: 0, skin: 0 };
   private blade = new KnifeHand((o) => this.inFront(o));
+  /** Guns stay built, so changing weapons costs nothing in the middle of a fight. */
+  private rack = new Map<string, Built>();
   private left: THREE.Group | null = null;
   private right: THREE.Group | null = null;
   private laser: THREE.Mesh;
@@ -99,19 +108,12 @@ export class ViewModel {
   }
 
   equip(slot: WeaponSlot, camo: number): void {
-    if (this.model) {
-      disposeModel(this.model.group);
-      this.pose.remove(this.model.group);
-    }
-    for (const a of [this.left, this.right]) if (a) disposeModel(a);
-    const m = buildWeapon(slot.id, slot.stats.attachments, camo);
+    if (this.model) this.pose.remove(this.model.group);
+    const { m, left, right } = this.built(slot, camo);
     this.model = m;
-    this.right = buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
-    this.left = m.pistol
-      ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
-      : buildArm(-1, new THREE.Vector3(-0.17, -0.27, 0.3), ...m.hold);
-    this.right.position.copy(m.grip);
-    m.group.add(this.right, this.left, this.flash, this.laser);
+    this.left = left;
+    this.right = right;
+    m.group.add(this.flash, this.laser);
     this.held?.removeFromParent();
     this.held = null;
     this.act = 'none';
@@ -124,7 +126,47 @@ export class ViewModel {
     if (m.laser) this.laser.position.copy(m.laser);
     this.pose.add(m.group);
     this.inertia = slot.stats.base.inertia;
-    this.inFront(this.root);
+    this.inFront(this.flash);
+    this.inFront(this.laser);
+  }
+  private built(slot: WeaponSlot, camo: number): Built {
+    const key = `${slot.id}.${camo}.${Object.values(slot.stats.attachments).join('.')}`;
+    let b = this.rack.get(key);
+    if (!b) {
+      const m = buildWeapon(slot.id, slot.stats.attachments, camo);
+      const right = buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
+      const left = m.pistol
+        ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
+        : buildArm(-1, new THREE.Vector3(-0.17, -0.27, 0.3), ...m.hold);
+      right.position.copy(m.grip);
+      m.group.add(right, left);
+      this.inFront(m.group);
+      b = { m, left, right };
+    }
+    // Used last goes to the end, the oldest ones make room
+    this.rack.delete(key);
+    this.rack.set(key, b);
+    for (const [k, old] of this.rack) {
+      if (this.rack.size <= 26) break;
+      if (old.m === this.model || old === b) continue;
+      disposeModel(old.m.group);
+      this.rack.delete(k);
+    }
+    return b;
+  }
+  /** Builds everything the hands may need during a match. Returns it, so that it can be drawn once in advance. */
+  prepare(slots: WeaponSlot[], camo: (id: WeaponSlot['id']) => number): THREE.Object3D[] {
+    this.blade.pick(this.pick.kind, this.pick.skin);
+    const guns = slots.map((s) => this.built(s, camo(s.id)).m.group);
+    return [...guns, ...ITEMS.map((k) => this.item(k))];
+  }
+  private item(kind: ThrowId | 'stim'): THREE.Group {
+    let o = this.items.get(kind);
+    if (!o) {
+      this.items.set(kind, (o = buildItem(kind)));
+      this.inFront(o);
+    }
+    return o;
   }
   /** Draws in front of the world without touching the depth order inside the weapon. */
   private inFront(root: THREE.Object3D): void {
@@ -179,11 +221,7 @@ export class ViewModel {
     this.held?.removeFromParent();
     this.held = null;
     if (!item || !this.left) return;
-    let o = this.items.get(item);
-    if (!o) {
-      this.items.set(item, (o = buildItem(item)));
-      this.inFront(o);
-    }
+    const o = this.item(item);
     this.held = o;
     this.left.add(o);
     o.position.set(0, this.model?.pistol ? 0.004 : -0.004, -0.004);

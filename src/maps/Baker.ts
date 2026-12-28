@@ -9,6 +9,8 @@ export interface Paint {
   m?: number;
   glow?: number;
   night?: number;
+  /** In the hands only: 1 is cloth, 2 is wood. */
+  kind?: 1 | 2;
 }
 export type Fill = MaterialTag | Paint;
 export interface Placement {
@@ -264,7 +266,7 @@ export class Baker implements GeoSink {
     const { r: cr, g: cg, b: cb } = this.c;
     const turned = !!(p.rx || p.rz || p.ry);
     const scale = isTag(f) ? 1 / tileSize(f) : 1;
-    const surf = isTag(f) ? null : [f.r ?? 0.7, f.m ?? 0, f.glow ?? 0, f.night ?? 0];
+    const surf = isTag(f) ? null : [f.r ?? 0.7, f.m ?? 0, f.glow ?? 0, f.kind ? -f.kind : (f.night ?? 0)];
     return (lx, ly, lz, nx, ny, nz) => {
       const i = b.n++;
       const k = i * 3;
@@ -343,6 +345,11 @@ export class Baker implements GeoSink {
     this.cardLists.clear();
     if (this.texts.length) group.add(...this.buildTexts());
     this.texts = [];
+  }
+
+  /** Everything painted so far, three points for each triangle. */
+  painted(): { pos: Float32Array; col: Float32Array; ext: Float32Array; n: number } {
+    return this.buckets.get('paint') ?? { pos: new Float32Array(), col: new Float32Array(), ext: new Float32Array(), n: 0 };
   }
 
   /** All lettering of a map shares one atlas. */

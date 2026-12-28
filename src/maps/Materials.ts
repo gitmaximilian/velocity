@@ -56,6 +56,15 @@ function joint(t: number, n: number, w: number): number {
   const d = Math.min(f, 1 - f) / n;
   return d >= w ? 1 : d / w;
 }
+/** Round holes of the formwork, four in each cast panel: 0 in the hole, 1 on the face. */
+function anchor(u: number, v: number, n: number, r: number): number {
+  const x = Math.abs(((u * n * 2) % 1) - 0.5) / (n * 2);
+  const y = Math.abs(((v * n * 2) % 1) - 0.5) / (n * 2);
+  const d = Math.hypot(x, y) / r;
+  return d >= 1 ? 1 : d < 0.72 ? 0.15 : 0.15 + ((d - 0.72) / 0.28) * 0.85;
+}
+/** Tiny air bubbles in cast concrete. */
+const pores = (u: number, v: number, f: number, seed: number): number => (noise(u, v, f, seed) > 0.93 ? 0.55 : 1);
 const grey = (o: Px, k: number, h: number, rough: number) => {
   o.r = o.g = o.b = k;
   o.h = h;
@@ -116,8 +125,16 @@ const SHEETS: Record<Sheet, Recipe> = {
     bump: 0.7,
     px: (u, v, o) => {
       const j = Math.min(joint(u, 2, 0.0014), joint(v, 2, 0.0014));
-      const tone = 0.975 + hash(Math.floor(u * 2) + 5, Math.floor(v * 2) + 2) * 0.025;
-      grey(o, tone * (0.66 + 0.34 * j), j * 0.6 + noise(u, v, 128, 2) * 0.035, 0.5 + noise(u, v, 6, 3) * 0.08);
+      const tone = 0.965 + hash(Math.floor(u * 2) + 5, Math.floor(v * 2) + 2) * 0.035;
+      const a = anchor(u, v, 2, 0.0062);
+      const p = pores(u, v, 170, 6);
+      const cloud = noise(u, v, 5, 11) * 0.6 + noise(u, v, 13, 4) * 0.4;
+      grey(
+        o,
+        tone * (0.6 + 0.4 * j) * (0.8 + 0.2 * a) * (0.965 + cloud * 0.035) * (0.95 + 0.05 * p),
+        j * 0.6 * (0.5 + 0.5 * a) + noise(u, v, 128, 2) * 0.035 + p * 0.03,
+        0.44 + cloud * 0.16
+      );
     },
   },
   slab: {
@@ -125,8 +142,12 @@ const SHEETS: Record<Sheet, Recipe> = {
     bump: 0.7,
     px: (u, v, o) => {
       const j = Math.min(joint(u, 2, 0.0014), joint(v, 2, 0.0014));
-      const tone = 0.955 + hash(Math.floor(u * 2) + 1, Math.floor(v * 2) + 7) * 0.03 + noise(u, v, 5, 13) * 0.015;
-      grey(o, tone * (0.64 + 0.36 * j), j * 0.6 + noise(u, v, 128, 7) * 0.07, 0.66 + noise(u, v, 7, 4) * 0.1);
+      const tone = 0.935 + hash(Math.floor(u * 2) + 1, Math.floor(v * 2) + 7) * 0.045 + noise(u, v, 5, 13) * 0.02;
+      // Fine aggregate, and long polished traces where people walk
+      const s = noise(u, v, 200, 8);
+      const chip = s > 0.86 ? 0.955 : s < 0.12 ? 1.03 : 1;
+      const walked = noise(u, v, 7, 4) * 0.6 + noise(u * 0.5, v, 24, 3) * 0.4;
+      grey(o, tone * (0.6 + 0.4 * j) * chip * (0.98 + walked * 0.02), j * 0.6 + noise(u, v, 128, 7) * 0.07, 0.5 + walked * 0.34);
     },
   },
   plaster: {
@@ -134,7 +155,9 @@ const SHEETS: Record<Sheet, Recipe> = {
     bump: 0.8,
     px: (u, v, o) => {
       const g = noise(u, v, 128, 5);
-      grey(o, 0.97 + noise(u, v, 4, 9) * 0.02 + g * 0.01, g * 0.16 + noise(u, v, 60, 3) * 0.08, 0.86);
+      // Trowel strokes
+      const t = noise(u * 0.5 + noise(u, v, 6, 2) * 0.06, v, 34, 7);
+      grey(o, 0.955 + noise(u, v, 4, 9) * 0.025 + g * 0.012 + t * 0.01, g * 0.16 + noise(u, v, 60, 3) * 0.08 + t * 0.12, 0.8 + t * 0.12);
     },
   },
   stone: {
@@ -162,7 +185,17 @@ const SHEETS: Record<Sheet, Recipe> = {
     bump: 0.9,
     px: (u, v, o) => {
       const g = noise(u, v, 128, 1);
-      grey(o, 0.9 + g * 0.08 + noise(u, v, 4, 15) * 0.03, g * 0.5, 0.86);
+      const s = noise(u, v, 210, 5);
+      const stone = s > 0.8 ? 1.12 : 1;
+      // Thin cracks, sealed with tar
+      const w = noise(u, v, 5, 21) + noise(u, v, 17, 12) * 0.22;
+      const crack = Math.abs(w - 0.62) < 0.0035 ? 0.62 : 1;
+      grey(
+        o,
+        (0.86 + g * 0.08 + noise(u, v, 4, 15) * 0.05) * stone * crack,
+        g * 0.5 * crack + (s > 0.8 ? 0.2 : 0),
+        crack < 1 ? 0.5 : 0.86 - (s > 0.8 ? 0.2 : 0)
+      );
     },
   },
   turf: {
@@ -363,6 +396,12 @@ float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(v
         `#include <map_fragment>
 float rough0 = diffuseColor.a, puddle = 0.;
 diffuseColor.a = 1.;
+// Slow changes across whole walls and squares hide the repeat, rain leaves faint runs on walls
+vec2 wide = vUp > .5 ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y);
+float slow = vn(wide * .19);
+diffuseColor.rgb *= .945 + slow * .075;
+rough0 += (slow - .5) * .12;
+if (abs(vUp) < .3) diffuseColor.rgb *= 1. - .05 * smoothstep(.55, .95, vn(vec2(wide.x * 4.5, wide.y * .22)));
 if (uWet > 0.) {
   puddle = uWet * clamp(vUp, 0., 1.) * smoothstep(.46, .66, vn(vWPos.xz * .33) * .7 + vn(vWPos.xz * 1.1) * .3);
   diffuseColor.rgb *= 1. - uWet * .2 - puddle * .2;
@@ -379,6 +418,8 @@ if (puddle > 0.) normal = normalize(mix(normal, nonPerturbedNormal, puddle * .9)
   mat.customProgramCacheKey = () => 'sheet';
 }
 
+/** Sheets that cover most of what one sees close up. */
+const FINE = new Set<Sheet>(['panel', 'slab', 'plaster', 'asphalt', 'brick']);
 const cache = new Map<Sheet, THREE.MeshStandardMaterial>();
 
 export function tileSize(tag: MaterialTag): number {
@@ -395,7 +436,7 @@ export function surfaceMaterial(tag: SheetTag, hiRes = true): THREE.MeshStandard
   let m = cache.get(sheet);
   if (m) return m;
   const r = SHEETS[sheet];
-  const t = bake(r, hiRes ? 512 : 256);
+  const t = bake(r, !hiRes ? 256 : FINE.has(sheet) ? 1024 : 512);
   m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughness: 1, metalness: r.metal ?? 0, vertexColors: true });
   finish(m);
   cache.set(sheet, m);
@@ -428,7 +469,7 @@ export function paintMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nuniform float uNight;\nuniform float uWet;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vSurf.x, vSurf.x * .6, uWet);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.z + uNight * vSurf.w);');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.z + uNight * max(0., vSurf.w));');
   };
   m.customProgramCacheKey = () => 'paint';
   return m;

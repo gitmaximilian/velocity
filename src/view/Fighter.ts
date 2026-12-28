@@ -232,7 +232,7 @@ const heldCache = new Map<WeaponId, HeldWeapon>();
 export function heldWeapon(id: WeaponId): HeldWeapon {
   let h = heldCache.get(id);
   if (h) return h;
-  const m = buildWeapon(id, defaultAttachments(id));
+  const m = buildWeapon(id, defaultAttachments(id), 0, true);
   m.group.updateMatrixWorld(true);
   const at: Record<'position' | 'normal' | 'color' | 'surf', number[]> = { position: [], normal: [], color: [], surf: [] };
   m.group.traverse((o) => {
@@ -246,6 +246,12 @@ export function heldWeapon(id: WeaponId): HeldWeapon {
   h = { geo, fore: m.fore, muzzle: m.muzzle, pistol: WEAPON_DEFS[id].slot === 'secondary' };
   heldCache.set(id, h);
   return h;
+}
+
+/** Bodies and guns that can turn up later in a match are made while it loads. */
+export function prepareFighters(night: boolean): void {
+  for (const id of Object.keys(WEAPON_DEFS) as WeaponId[]) heldWeapon(id);
+  if (night) for (const k of ['walker', 'runner', 'brute', 'spitter', 'bomber', 'boss'] as const) rigGeometry(k, 0);
 }
 
 /** Everybody else's knife looks the same. */
@@ -264,6 +270,12 @@ function warmMaterial(): THREE.MeshStandardMaterial {
     );
   };
   m.customProgramCacheKey = () => 'warm';
+  return m;
+}
+export const heldKnife = (): THREE.Object3D => (blade ??= buildKnife(1, 5).group).clone();
+export function heldMesh(id: WeaponId): THREE.Mesh {
+  const m = new THREE.Mesh(heldWeapon(id).geo, (mat ??= warmMaterial()));
+  m.castShadow = true;
   return m;
 }
 const v1 = new THREE.Vector3();
@@ -468,11 +480,7 @@ export class Fighter {
       this.gunId = id;
       this.held = heldWeapon(a.weapon);
       if (this.gun) b.chest.remove(this.gun);
-      if (a.blade) this.gun = (blade ??= buildKnife(1, 5).group).clone();
-      else {
-        this.gun = new THREE.Mesh(this.held.geo, mat!);
-        this.gun.castShadow = true;
-      }
+      this.gun = a.blade ? heldKnife() : heldMesh(a.weapon);
       b.chest.add(this.gun);
     }
     const pitch = clamp(a.pitch, -1.2, 1.2) * (1 - lie);

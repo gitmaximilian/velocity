@@ -25,8 +25,10 @@ import { keyFor } from '../ui/keys';
 import type { Blip } from '../ui/Radar';
 import { Replay } from '../view/Replay';
 import type { Stage } from '../view/Stage';
+import { free } from '../view/Supports';
+import { prepareFighters } from '../view/Fighter';
 import { LADDER, PRIMARY_IDS, WEAPON_DEFS } from '../weapons/WeaponDefs';
-import { WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
+import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import type { Action, InputManager } from './InputManager';
 import type { MatchResult } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
@@ -180,6 +182,22 @@ export class Play {
   /** Host and solo: puts everyone on the map. Guests wait for the first events. */
   begin(): void {
     this.match.begin();
+  }
+  /** Builds and draws everything once behind the loading screen, so that nothing has to be made in the middle of a fight. */
+  async prime(): Promise<void> {
+    const { mode } = this.d.cfg;
+    const book = classOf(this.d.loadout).book;
+    const night = mode === 'zombies';
+    prepareFighters(night);
+    // Modes that hand out guns may bring any of them
+    const more = mode === 'gunladder' ? LADDER.map((id) => makeSlot(id, undefined)) : [];
+    const extra = this.stage.hands.prepare([...this.guns.slots, ...more], (id) => this.d.progress.camo[id] ?? 0);
+    if (night) for (const id of PRIMARY_IDS) this.stage.hands.prepare([makeSlot(id, book[id])], (k) => this.d.progress.camo[k] ?? 0);
+    this.guard(() => this.view(0, 0));
+    const { supports, props, cast } = this.stage;
+    const units = supports.samples();
+    await this.stage.warm([...extra, ...units, ...props.samples(), ...cast.samples()]);
+    units.forEach(free);
   }
   private startCourse(): void {
     const { cfg, daily, progress, stage, rival } = this.d;

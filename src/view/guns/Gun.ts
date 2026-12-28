@@ -3,8 +3,8 @@ import { Baker, bevelBox, type Paint } from '../../maps/Baker';
 import { cornered, plate, print, skin, turned, type PlateOptions, type Pt, type V3 } from './Mesher';
 
 export const INK: Paint = { c: 0x14171b, r: 0.8 };
-export const POLY: Paint = { c: 0x262b31, r: 0.62 };
-export const METAL: Paint = { c: 0x3a4149, r: 0.4, m: 0.6 };
+export const POLY: Paint = { c: 0x30363d, r: 0.62 };
+export const METAL: Paint = { c: 0x4a525b, r: 0.4, m: 0.6 };
 export const STEEL: Paint = { c: 0x7c858d, r: 0.32, m: 0.9 };
 export const BRIGHT: Paint = { c: 0xc6ccd1, r: 0.22, m: 0.95 };
 export const CHALK: Paint = { c: 0xe4e8ea, r: 0.55 };
@@ -213,10 +213,19 @@ export class Gun {
     const s = (f1 - f0 - 0.004) / n;
     for (let i = 0; i < n; i++) this.box(p, 0, y + 0.0068, f0 + 0.002 + s * (i + 0.5), w * 0.9, 0.0034, s * 0.58, { bevel: 0.0008 });
   }
-  print(text: string, f: number, y: number, x: number, h = 0.008, p: Paint = this.accent, side: 1 | -1 | 0 = 0): void {
+  print(
+    text: string,
+    f: number,
+    y: number,
+    x: number,
+    h = 0.008,
+    p: Paint = this.accent,
+    side: 1 | -1 | 0 = 0,
+    into: Baker = this.b
+  ): void {
     if (!this.fine) return;
-    if (side >= 0) print(this.b, p, text, 1, x + 0.0003, f, y, h);
-    if (side <= 0) print(this.b, p, text, -1, x + 0.0003, f, y, h);
+    if (side >= 0) print(into, p, text, 1, x + 0.0003, f, y, h);
+    if (side <= 0) print(into, p, text, -1, x + 0.0003, f, y, h);
   }
 
   /** Pistol grip with palm swell, texture and floor plate. Returns its place for the hand. */

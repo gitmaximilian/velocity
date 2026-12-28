@@ -57,7 +57,7 @@ export class Effects {
       blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uTime, clear: { value: 0 }, star: { value: flashTexture() } },
       // p0.w birth, v0.w life, sz: start size, end size, gravity, kind
-      vertexShader: `attribute vec4 p0, v0, sz, col; uniform float uTime; varying vec2 vUv; varying vec4 vC; varying float vK, vT;
+      vertexShader: `attribute vec4 p0, v0, sz, col; uniform float uTime; varying vec2 vUv, vLit; varying vec4 vC; varying float vK, vT;
 void main(){
   float a = uTime - p0.w, t = a / max(v0.w, .001);
   vUv = position.xy; vK = sz.w; vT = t; vC = col;
@@ -75,14 +75,21 @@ void main(){
     mv = viewMatrix * vec4(p + vec3(position.x, 0., position.y) * s, 1.);
   } else {
     float r = p0.x * 7. + p0.z * 3. + (sz.w < .5 ? a * .4 : 0.); vec2 o = position.xy * s;
-    mv.xy += vec2(o.x * cos(r) - o.y * sin(r), o.x * sin(r) + o.y * cos(r));
+    vec2 w = vec2(o.x * cos(r) - o.y * sin(r), o.x * sin(r) + o.y * cos(r)); mv.xy += w;
+    vLit = vec2(w.y / max(s, .001), p0.x * 3. + p0.z * 5. + v0.x * 7.);
   }
   gl_Position = projectionMatrix * mv;
 }`,
-      fragmentShader: `varying vec2 vUv; varying vec4 vC; varying float vK, vT; uniform sampler2D star; uniform float clear;
+      fragmentShader: `varying vec2 vUv, vLit; varying vec4 vC; varying float vK, vT; uniform sampler2D star; uniform float clear;
+float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main(){
   float r = length(vUv), a; vec3 c = vC.rgb;
-  if (vK < .5) { if (clear > .5) discard; a = smoothstep(1., .1, r); a *= a * vC.a * (1. - vT) * min(1., vT * 14.); gl_FragColor = vec4(c * a, a); return; }
+  if (vK < .5) { if (clear > .5) discard; 
+    // Billows: noise eats into the edge as the cloud ages, light comes from above
+    float b = n(vUv * 2.1 + vLit.y) * .65 + n(vUv * 5.3 + vLit.y) * .35;
+    a = smoothstep(1., .15, r + (b - .35) * (.55 + vT * .5)); a *= vC.a * (1. - vT) * min(1., vT * 14.);
+    c *= .72 + .42 * smoothstep(-.8, .8, vLit.x + (b - .5) * 1.3); gl_FragColor = vec4(c * a, a); return; }
   if (vK < 1.5) { a = (1. - abs(vUv.x)) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   if (vK < 2.5) { a = pow(max(0., 1. - r), 2.) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   if (vK < 3.5) { a = texture2D(star, vUv * .5 + .5).a * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
@@ -336,6 +343,12 @@ void main(){
         i % 3 ? 0x3a3734 : 0x8d8378,
         0.62
       );
+    // Dust that runs away over the ground
+    for (let i = 0; i < 12 * this.amount; i++) {
+      const a = (i / 12) * 6.28 + r() * 0.4;
+      const v = (9 + Math.random() * 4) * k;
+      this.sprite('smoke', p[0], p[1] + 0.15, p[2], Math.cos(a) * v, 0.4, Math.sin(a) * v, 0.9, 0.3 * k, 1.5 * k, 0xcfc9bf, 0.42);
+    }
     for (let i = 0; i < 8; i++)
       this.sprite(
         'glow',

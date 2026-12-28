@@ -4,6 +4,8 @@ import type { Baker, Paint } from '../maps/Baker';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { GUNS } from './guns';
 import { barrel, optic, underbarrel } from './guns/attachments';
+import { dress } from './guns/dress';
+import { detail } from './guns/forge';
 import { CHALK, Gun, POLY, type ReloadKind } from './guns/Gun';
 
 export interface WeaponModel {
@@ -39,11 +41,14 @@ const CAMO: Paint[] = [
   { c: 0xd9a83a, r: 0.2, m: 1 },
 ];
 
+/** Guns whose furniture is wood as long as nobody paints it. */
+const WOOD: WeaponId[] = ['hammer', 'breaker', 'stub'];
+
 const skins = new Map<WeaponId, Paint>();
 function skinOf(id: WeaponId, camo: number): Paint {
   if (camo > 0) return CAMO[camo - 1];
   let p = skins.get(id);
-  if (!p) skins.set(id, (p = { c: WEAPON_DEFS[id].accent, r: 0.5, m: 0.05 }));
+  if (!p) skins.set(id, (p = { c: WEAPON_DEFS[id].accent, r: 0.5, m: 0.05, kind: WOOD.includes(id) ? 2 : undefined }));
   return p;
 }
 const bright = (c: number) => ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1 > 130;
@@ -73,6 +78,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
   if (s.rail) g.rail(s.rail[0], s.rail[1], s.top);
   const sight = optic(g, s, pistol);
   const laser = underbarrel(g, s, pistol);
+  if (!far) dress(g, pistol ? g.bolt : g.b, id, pistol);
   const group = new THREE.Group();
   const part = (b: Baker): THREE.Group => {
     const o = new THREE.Group();
@@ -87,6 +93,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
   const bolt = part(g.bolt);
   const pump = some(part(g.pump));
   const swing = some(part(g.swing));
+  if (!far) detail(group, true);
   if (sight.glass) {
     const [w, h] = sight.glass;
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2), glassMat);
@@ -127,6 +134,11 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
 
 export function disposeModel(o: THREE.Object3D): void {
   o.traverse((m) => {
-    if (m instanceof THREE.Mesh) m.geometry.dispose();
+    if (!(m instanceof THREE.Mesh)) return;
+    m.geometry.dispose();
+    const vol = (m.material as THREE.Material).userData.volume as THREE.Texture | undefined;
+    if (!vol) return;
+    vol.dispose();
+    (m.material as THREE.Material).dispose();
   });
 }

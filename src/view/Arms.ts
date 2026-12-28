@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { Baker, bevelBox, type Paint } from '../maps/Baker';
+import { detail } from './guns/forge';
 import { cornered, skin, type V3 } from './guns/Mesher';
 
-const GLOVE: Paint = { c: 0x23292f, r: 0.75 };
-const PAD: Paint = { c: 0x46505a, r: 0.55 };
+const GLOVE: Paint = { c: 0x39424b, r: 0.75, kind: 1 };
+const PAD: Paint = { c: 0x59646f, r: 0.5 };
 const PANEL: Paint = { c: 0xe4e8ea, r: 0.6 };
-const SLEEVE: Paint = { c: 0x1d2b3a, r: 0.9 };
-const FOLD: Paint = { c: 0x172330, r: 0.95 };
-const STRAP: Paint = { c: 0xff4b1f, r: 0.65 };
+const SLEEVE: Paint = { c: 0x2d3f52, r: 0.9, kind: 1 };
+const FOLD: Paint = { c: 0x243445, r: 0.95, kind: 1 };
+const STRAP: Paint = { c: 0xff4b1f, r: 0.65, kind: 1 };
 
 const P = new THREE.Vector3();
 const U = new THREE.Vector3();
@@ -170,6 +171,7 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
   const g = new THREE.Group();
   b.flush(g, false, () => new THREE.MeshBasicMaterial());
   for (const m of g.children) m.matrixAutoUpdate = true;
+  detail(g);
   return g;
 }
 
@@ -203,5 +205,6 @@ export function buildItem(kind: 'frag' | 'sticky' | 'fire' | 'flash' | 'smoke' |
   const g = new THREE.Group();
   b.flush(g, false, () => new THREE.MeshBasicMaterial());
   for (const m of g.children) m.matrixAutoUpdate = true;
+  detail(g);
   return g;
 }

@@ -231,7 +231,8 @@ export class Renderer {
     const w = c.clientWidth || innerWidth;
     const h = c.clientHeight || innerHeight;
     const pr = Math.min(devicePixelRatio || 1, 2);
-    this.gl.setPixelRatio(pr);
+    // The last pass reads every pixel many times. A little above the size of the scene is enough for it
+    this.gl.setPixelRatio(Math.min(pr, Math.max(1, this.tier.scale * 1.2)));
     this.gl.setSize(w, h, false);
     const k = Math.min(pr, this.tier.scale) * this.scale;
     const W = Math.max(2, Math.round(w * k));
@@ -251,12 +252,19 @@ export class Renderer {
     this.mips = Array.from(
       { length: LEVELS },
       (_, i) =>
-        new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 2)), Math.max(2, H >> (i + 2)), { type: THREE.HalfFloatType, depthBuffer: false })
+        new THREE.WebGLRenderTarget(Math.max(2, W >> (i + 2)), Math.max(2, H >> (i + 2)), {
+          type: THREE.HalfFloatType,
+          format: THREE.RGBFormat,
+          internalFormat: 'R11F_G11F_B10F',
+          depthBuffer: false,
+        })
     );
   }
 
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
     this.quad.material = m;
+    // Clearing tells the graphics card that it need not fetch the old picture first
+    this.gl.autoClear = m.blending === THREE.NoBlending;
     this.gl.setRenderTarget(to);
     this.gl.render(this.quadScene, this.quadCam);
   }
@@ -265,14 +273,15 @@ export class Renderer {
     const gl = this.gl;
     gl.info.reset();
     gl.autoClear = true;
-    // Shadows at half the rate: nobody sees it, and the graphics card draws the city once less
-    if (this.level === 'ultra' || this.frame++ % 2 === 0) gl.shadowMap.needsUpdate = true;
+    // Shadows and glow take turns: nobody sees it, and every frame has the same amount of work
+    const even = this.frame++ % 2 === 0;
+    const all = this.level === 'ultra' || this.frame < 3;
+    if (all || even) gl.shadowMap.needsUpdate = true;
     gl.setRenderTarget(this.target);
     gl.render(scene, cam);
     this.stats.calls = gl.info.render.calls;
     this.stats.tris = gl.info.render.triangles;
     const { width: W, height: H } = this.target;
-    gl.autoClear = false;
     if (this.tier.ao) {
       const u = this.mAo.uniforms;
       u.tDepth.value = this.target.depthTexture;
@@ -287,7 +296,7 @@ export class Renderer {
       b.nf.value.set(cam.near, cam.far);
       this.pass(this.mBlur, this.ao2);
     }
-    if (this.tier.bloom) {
+    if (this.tier.bloom && (all || !even)) {
       let src: THREE.WebGLRenderTarget = this.target;
       this.mips.forEach((m, i) => {
         this.mDown.uniforms.t.value = src.texture;
@@ -322,6 +331,42 @@ export class Renderer {
     f.px.value.set(1 / W, 1 / H);
     this.pass(this.mFinal, null);
     gl.autoClear = true;
+  }
+
+  /**
+   * Compiles every shader and draws everything once, hidden things too, while the loading screen is up.
+   * Shaders depend on where they draw to, so the scene's own target has to be set.
+   */
+  async warm(scene: THREE.Scene, cam: THREE.PerspectiveCamera, light: LightPreset, extra: THREE.Object3D[]): Promise<void> {
+    const gl = this.gl;
+    // What already has its place, like the gun in the hands, stays there
+    const loose = extra.filter((o) => !o.parent);
+    for (const o of loose) cam.add(o);
+    gl.setRenderTarget(this.target);
+    const done = gl.compileAsync(scene, cam);
+    gl.setRenderTarget(null);
+    await done.catch(() => undefined);
+    const back: (() => void)[] = [];
+    scene.traverse((o) => {
+      const { visible, frustumCulled } = o;
+      const lamp = o instanceof THREE.Light;
+      if ((visible || lamp) && !frustumCulled) return;
+      back.push(() => {
+        o.visible = visible;
+        o.frustumCulled = frustumCulled;
+      });
+      // A lamp more would mean other shaders
+      if (!lamp) o.visible = true;
+      o.frustumCulled = false;
+    });
+    this.frame = 0;
+    this.render(scene, cam, light);
+    for (const f of back) f();
+    for (const o of loose) cam.remove(o);
+    this.frame = 0;
+    this.render(scene, cam, light);
+    // Waits until the graphics card is really through
+    gl.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4));
   }
 
   /** Keeps the frame time by giving up sharpness first, in small steps. */

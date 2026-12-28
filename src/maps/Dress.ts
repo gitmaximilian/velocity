@@ -73,7 +73,8 @@ export class Dress {
     const top = b.y + b.h / 2;
     const ring = (f: Fill, y: number, h: number, out: number) => s.box(f, b.x, y, b.z, b.w + out * 2, h, b.d + out * 2, { bevel: 0.012 });
     if (b.trim) {
-      ring(this.tone('dark'), b.y - b.h / 2 + 0.07, 0.14, 0.012);
+      // Ends just above the underside: on roofs both would flicker in the same plane
+      ring(this.tone('dark'), b.y - b.h / 2 + 0.076, 0.136, 0.012);
       ring(this.tone(b.trim), top - 0.05, 0.13, 0.03);
     }
     if (b.ledge) ring(FLARE, top - 0.06, 0.128, 0.02);

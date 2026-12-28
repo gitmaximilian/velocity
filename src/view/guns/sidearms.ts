@@ -2,7 +2,13 @@ import type { Pt } from './Mesher';
 import { BRASS, CHALK, INK, METAL, POLY, STEEL, type Gun, type Spec } from './Gun';
 
 /** Frame, slide and magazine shared by the self-loading pistols. */
-function pistol(g: Gun, l: number, slide: Pt[], name: string, o: { guard?: Pt[]; mag: number; p: typeof POLY; w: number }): Spec['grip'] {
+function pistol(
+  g: Gun,
+  l: number,
+  slide: Pt[],
+  name: string,
+  o: { guard?: Pt[]; at?: number; mag: number; p: typeof POLY; w: number }
+): Spec['grip'] {
   g.prof(
     POLY,
     [
@@ -30,7 +36,7 @@ function pistol(g: Gun, l: number, slide: Pt[], name: string, o: { guard?: Pt[];
   );
   g.box(METAL, -o.w / 2, 0.018, 0.012, 0.003, 0.004, 0.034);
   g.disc(METAL, -1, 0.012, -0.004, 0.0165, 0.004);
-  g.print(name, 0.08, 0.014, (o.w - 0.003) / 2, 0.006, CHALK);
+  g.print(name, o.at ?? 0.08, 0.014, (o.w - 0.003) / 2, 0.006, CHALK);
   g.guardBow(0.016, 0.004, 0.058, 0.036, POLY, 0.012);
   const grip = g.grip(-0.014, 0.006, 0.26, POLY, 0.1);
   // The magazine follows the lean of the grip, its floor plate closes it
@@ -268,7 +274,7 @@ export function jay(g: Gun): Spec {
       [0.15, 0.022],
     ],
     'JB-3',
-    { mag: 0.01, p: g.skin, w: 0.028 }
+    { at: 0.062, mag: 0.01, p: g.skin, w: 0.028 }
   );
   g.prof(
     CHALK,

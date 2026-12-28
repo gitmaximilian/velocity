@@ -326,7 +326,7 @@ export class App implements MenuHost {
     this.gunSpin = damp(this.gunSpin, this.gunDrag, 9, dt);
     const c = this.stage.camera;
     // Fill the space between the two lists, whatever the window looks like
-    const w = Math.max(0.3, (this.gun.userData.size as number) * 1.06);
+    const w = Math.max(this.menu.blade ? 0.3 : 0.4, (this.gun.userData.size as number) * 1.06);
     const free = 0.44;
     const z = w / (2 * Math.tan((c.fov * Math.PI) / 360) * c.aspect * free);
     const drift = this.settings.reducedMotion ? 0 : Math.sin(this.stage.time * 0.5) * 0.09;
@@ -365,6 +365,7 @@ export class App implements MenuHost {
     await this.build(cfg);
     this.play_!.begin();
     if (ses?.isHost) ses.launch(this.play_!.match);
+    await this.prime();
     this.enter();
   }
   private async build(cfg: MatchConfig): Promise<void> {
@@ -395,7 +396,10 @@ export class App implements MenuHost {
       rival: this.rivalFor(cfg),
       onOver: (r) => this.finished(r),
     });
-    await this.stage.warm();
+  }
+  /** Preparing only saves time. If it fails, the match starts all the same. */
+  private async prime(): Promise<void> {
+    await this.play_!.prime().catch((e) => console.error(e));
   }
   private enter(): void {
     this.over.loading(null);
@@ -637,6 +641,8 @@ export class App implements MenuHost {
       await this.build(sync.cfg);
       if (this.session !== s) return;
       s.follow(this.play_!.match);
+      await this.prime();
+      if (this.session !== s || !this.play_) return;
       this.enter();
     };
     s.onLobby = () => this.toMenu('room');

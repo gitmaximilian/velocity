@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KNIFE_SKINS, paintFinish } from './KnifeFinish';
+import { GRIND, KNIFE_SKINS, paintFinish, studio } from './KnifeFinish';
 
 export const KNIVES = ['Karambit', 'Flip', 'Butterfly'] as const;
 
@@ -129,6 +129,7 @@ function materials() {
     dark: new THREE.MeshStandardMaterial({ color: 0x0c0e11, roughness: 0.6, metalness: 0.4 }),
     scale: new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.62, metalness: 0.05, bumpMap: weave, bumpScale: 0.7 }),
   };
+  for (const m of Object.values(shared)) studio(m);
   return shared;
 }
 
@@ -144,6 +145,32 @@ function screw(to: THREE.Object3D, x: number, y: number, r: number, half: number
   }
 }
 
+/** Notches for the thumb along the back, between two points. */
+function notches(to: THREE.Object3D, a: P2, b: P2, n: number, w: number): void {
+  const m = materials();
+  for (let i = 0; i < n; i++) {
+    const k = i / (n - 1);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(w, 0.0016, 0.0011), m.dark);
+    t.position.set(0, THREE.MathUtils.lerp(a[1], b[1], k), -THREE.MathUtils.lerp(a[0], b[0], k));
+    t.rotation.x = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    to.add(t);
+  }
+}
+
+const tints = new Map<number, THREE.Material>();
+/** Anodised metal in the main colour of the finish, for liners and rings. */
+function tinted(skin: number): THREE.Material {
+  const i = skin in KNIFE_SKINS ? skin : 0;
+  let m = tints.get(i);
+  if (!m) {
+    const s = KNIFE_SKINS[i].stops;
+    m = new THREE.MeshStandardMaterial({ color: s[s.length >> 1], roughness: 0.3, metalness: 0.85 });
+    studio(m);
+    tints.set(i, m);
+  }
+  return m;
+}
+
 const finishes = new Map<number, THREE.Material>();
 function finish(skin: number): THREE.Material {
   const i = skin in KNIFE_SKINS ? skin : 0;
@@ -156,6 +183,7 @@ export function buildKnife(kind: number, skin: number): Knife {
   const group = new THREE.Group();
   const m = materials();
   const steel = finish(skin);
+  const tint = tinted(skin);
 
   if (kind === 0) {
     group.add(
@@ -178,7 +206,7 @@ export function buildKnife(kind: number, skin: number): Knife {
             [0.149, -0.062],
           ],
           0.0023,
-          0.44,
+          GRIND,
           0,
           0
         ),
@@ -208,10 +236,15 @@ export function buildKnife(kind: number, skin: number): Knife {
       );
     for (const s of [1, -1]) group.add(plate(body(0), 0.0062, 0.0021, m.scale, s * 0.0048));
     // Full tang between the two scales, it ends in the ring
-    group.add(plate(body(0.0007), 0.0042, 0.0005, m.metal, 0, 1));
+    group.add(plate(body(0.0009), 0.0042, 0.0005, tint, 0, 1));
+    notches(group, [0.046, 0.0174], [0.022, 0.0199], 8, 0.0086);
     const ring = new THREE.Shape().absarc(-0.0755, -0.0045, 0.0195, 0, Math.PI * 2, false);
     ring.holes.push(hole(-0.0755, -0.0045, 0.0128));
     group.add(plate(ring, 0.0066, 0.0019, m.metal));
+    // Coloured band inside the ring
+    const band = new THREE.Shape().absarc(-0.0755, -0.0045, 0.0133, 0, Math.PI * 2, false);
+    band.holes.push(hole(-0.0755, -0.0045, 0.0122));
+    group.add(plate(band, 0.0072, 0.0003, tint, 0, 1));
     screw(group, 0.042, 0.0015, 0.0032, 0.0081);
     screw(group, 0.004, 0.0076, 0.0026, 0.0081);
     screw(group, -0.04, 0.0014, 0.0026, 0.0081);
@@ -240,7 +273,7 @@ export function buildKnife(kind: number, skin: number): Knife {
             [0.186, 0.019],
           ],
           0.0018,
-          0.42,
+          GRIND,
           px,
           0.0008
         ),
@@ -277,10 +310,11 @@ export function buildKnife(kind: number, skin: number): Knife {
       // Three slots show the steel liner below
       scale.holes.push(slot(-0.042, -0.032, 0.0014, 0.0022), slot(-0.02, -0.01, 0.0014, 0.0022), slot(0.002, 0.012, 0.0014, 0.0022));
       group.add(plate(scale, 0.0044, 0.0014, m.scale, s * 0.0054));
-      group.add(plate(body(0.0005), 0.0013, 0.0003, m.metal, s * 0.0027, 1));
+      group.add(plate(body(0.0008), 0.0013, 0.0003, tint, s * 0.0027, 1));
     }
     // Back spacer, open towards the edge so that the blade fits in
     group.add(plate(outline([[0.02, 0.0122], [-0.03, 0.0126], [-0.06, 0.0078]], [[-0.06, -0.006], [-0.052, 0.003], [-0.03, 0.0082], [0.02, 0.0084]]), 0.0042, 0.0004, m.dark, 0, 1)); // prettier-ignore
+    notches(group, [0.05, 0.0142], [0.03, 0.0147], 7, 0.0106);
     screw(group, px, 0.0008, 0.0052, 0.0077);
     screw(group, 0.028, 0.0075, 0.0021, 0.0077);
     screw(group, -0.054, -0.002, 0.0021, 0.0077);
@@ -308,7 +342,7 @@ export function buildKnife(kind: number, skin: number): Knife {
           [0.194, -0.0022],
         ],
         0.0021,
-        0.46,
+        GRIND,
         px,
         py
       ),
@@ -341,7 +375,7 @@ export function buildKnife(kind: number, skin: number): Knife {
     const g = new THREE.Group();
     // Two walls with a gap for the blade
     for (const z of [1, -1]) g.add(plate(bar(s), 0.0036, 0.0011, m.metal, z * 0.0041));
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(0.0046, 0.0014, 0.088), m.dark);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(0.0046, 0.0014, 0.088), tint);
     floor.position.set(0, s * 0.0124, 0.016);
     g.add(floor);
     screw(g, px, s * py, 0.0038, 0.0061);

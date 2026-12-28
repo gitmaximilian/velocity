@@ -3,7 +3,7 @@ import type { Vec3 } from '../core/types';
 import { Pulse } from './Pulse';
 import type { Actor, ZombieKind } from '../sim/Actor';
 import type { Effects } from './Effects';
-import { Fighter, type Look } from './Fighter';
+import { Fighter, heldKnife, heldMesh, type Look } from './Fighter';
 
 export interface Palette {
   ally: number;
@@ -129,6 +129,13 @@ export class Cast {
     f.die(new THREE.Vector3(...dir));
     if (head && !['rusher', 'flanker', 'anchor'].includes(f.look)) f.limb('head');
     this.dying.push(f);
+  }
+  /** Bodies, guns and the thermal look, to be drawn once before the match. */
+  samples(): THREE.Object3D[] {
+    const f = new Fighter('rusher', this.palette.foe);
+    f.root.add(heldMesh('kestrel'), heldKnife());
+    this.sight.wrap(f);
+    return [f.root];
   }
   private drop(id: string): void {
     this.map.get(id)?.dispose();
