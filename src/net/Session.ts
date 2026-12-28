@@ -24,9 +24,12 @@ import {
   type Score,
   type Sync,
 } from './protocol';
+import { Playout } from './Playout';
 import type { Transport } from './Transport';
 
-const INTERP = 0.1;
+/** Seconds others are shown behind the host at least. A worse line gets more. */
+const LEAST = 0.07;
+const GRAVITY = 24.5;
 const HOST_TIMEOUT = 4;
 const AWAY_LIMIT = 40;
 /** Fastest anybody gets, in metres per second: a hop at full pace that hits a jump pad. */
@@ -58,17 +61,35 @@ interface Guest {
   drawn: Vec3;
   gap: Vec3;
   moving: boolean;
+  /** What the guest reported lately, and the moment of it that is shown. */
+  past: Report[];
+  play: Playout;
+}
+interface Report {
+  c: number;
+  p: Vec3;
+  yaw: number;
+  pitch: number;
+}
+export interface Shown {
+  p: Vec3;
+  yaw: number;
+  pitch: number;
+  /** Nothing newer has come yet, so this place is a guess. */
+  guess: boolean;
 }
 interface Frame {
   c: number;
   rows: Map<string, Row>;
 }
-const place = (): Pick<Guest, 'room' | 'at' | 'drawn' | 'gap' | 'moving'> => ({
+const place = (): Pick<Guest, 'room' | 'at' | 'drawn' | 'gap' | 'moving' | 'past' | 'play'> => ({
   room: CATCH_UP,
   at: [0, 0, 0],
   drawn: [NaN, 0, 0],
   gap: [0, 0, 0],
   moving: false,
+  past: [],
+  play: new Playout(),
 });
 
 /** Lobby and match traffic. The host decides everything; guests send what they press and where they stand. */
@@ -93,7 +114,9 @@ export class Session {
   private guests = new Map<string, Guest>();
   private frames: Frame[] = [];
   private time = 0;
-  private offset: number | null = null;
+  /** Guests: which moment of the host is shown. */
+  private play = new Playout(LEAST);
+  private guess = false;
   private heard = 0;
   private snapT = 0;
   private inT = 0;
@@ -266,10 +289,10 @@ export class Session {
 
   /** Host clock as well as we know it. */
   get hostClock(): number {
-    return this.isHost ? (this.match?.clock ?? 0) : this.offset === null ? 0 : this.time + this.offset;
+    return this.isHost ? (this.match?.clock ?? 0) : this.play.clock;
   }
   get renderClock(): number {
-    return this.hostClock - INTERP;
+    return this.isHost ? this.hostClock : this.play.at;
   }
 
   // ---- traffic ---------------------------------------------------------------
@@ -389,6 +412,8 @@ export class Session {
     if (!a.alive) return;
     const m = this.match!;
     const b = m.world.def.bounds;
+    const c = num(i.c) ? i.c : this.time;
+    if (!g.play.push(c, this.time)) return;
     this.found(g, a);
     const far = Math.hypot(i.p[0] - g.at[0], i.p[2] - g.at[2], Math.max(0, i.p[1] - g.at[1]));
     g.room = Math.min(CATCH_UP, g.room + TOP_PACE * dt);
@@ -403,6 +428,8 @@ export class Session {
     g.room -= far;
     g.at = i.p;
     g.moving = true;
+    g.past.push({ c, p: i.p, yaw: wrapAngle(i.y), pitch: clamp(i.x, -1.6, 1.6) });
+    if (g.past.length > 24) g.past.shift();
     const gap = [a.x - i.p[0], a.y - i.p[1], a.z - i.p[2]] as Vec3;
     g.gap = Math.hypot(...gap) < 4 ? gap : [0, 0, 0];
     [a.vx, a.vy, a.vz] = i.v;
@@ -437,18 +464,41 @@ export class Session {
     g.drawn = [a.x, a.y, a.z];
     g.gap = [0, 0, 0];
     g.moving = false;
+    g.past = [];
   }
   /** Guests report thirty times a second at best. In between they go on the way they went, otherwise fast ones jump from place to place. */
   private glide(g: Guest, a: Actor, dt: number): void {
     this.found(g, a);
     if (!g.moving || !a.alive) return;
-    const t = Math.min(0.1, this.time - g.lastIn);
+    // Measured by the clock of the guest, so a late packet does not throw anybody back
+    const t = clamp(g.play.clock - g.past[g.past.length - 1].c, 0, 0.12);
     const k = Math.exp(-14 * dt);
     g.gap = [g.gap[0] * k, g.gap[1] * k, g.gap[2] * k];
     a.x = g.at[0] + a.vx * t + g.gap[0];
-    a.y = g.at[1] + (a.grounded ? 0 : a.vy * t) + g.gap[1];
+    a.y = g.at[1] + (a.grounded ? 0 : (a.vy - GRAVITY * 0.5 * t) * t) + g.gap[1];
     a.z = g.at[2] + a.vz * t + g.gap[2];
     g.drawn = [a.x, a.y, a.z];
+  }
+  /** Where the picture shows somebody who is only known by reports. Null for everybody else. */
+  shown(a: Actor): Shown | null {
+    if (!this.isHost) return { p: [a.x, a.y, a.z], yaw: a.yaw, pitch: a.pitch, guess: this.guess };
+    // As host the rules want the newest place of a guest, but the eye an even way between two that are known
+    const g = this.guests.get(a.id);
+    if (!g?.moving || g.past.length < 2 || a.x !== g.drawn[0] || a.y !== g.drawn[1] || a.z !== g.drawn[2]) return null;
+    const t = g.play.at;
+    let i = g.past.length - 1;
+    while (i > 0 && g.past[i].c > t) i--;
+    const p = g.past[i];
+    const q = g.past[Math.min(i + 1, g.past.length - 1)];
+    const k = p === q ? 0 : clamp((t - p.c) / (q.c - p.c), 0, 1);
+    const ahead = p === q ? clamp(t - p.c, 0, 0.12) : 0;
+    const mix = (n: 0 | 1 | 2) => p.p[n] + (q.p[n] - p.p[n]) * k;
+    return {
+      guess: p === q,
+      p: [mix(0) + a.vx * ahead, mix(1) + (a.grounded ? 0 : (a.vy - GRAVITY * 0.5 * ahead) * ahead), mix(2) + a.vz * ahead],
+      yaw: p.yaw + wrapAngle(q.yaw - p.yaw) * k,
+      pitch: p.pitch + (q.pitch - p.pitch) * k,
+    };
   }
   private owns(g: Guest, w: WeaponId): boolean {
     const mode = this.match!.cfg.mode;
@@ -510,10 +560,11 @@ export class Session {
       this.error = m.why;
       this.onRefuse?.();
     } else if (m.t === 'start') {
-      this.frames = [];
-      this.offset = m.sync.clock - this.time;
+      // In a running match only something was missing, the clock goes on
       if (this.live && this.match) this.apply(m.sync);
       else {
+        this.frames = [];
+        this.play.set(m.sync.clock, this.time);
         this.live = true;
         this.cfg = m.sync.cfg;
         const sync = m.sync;
@@ -523,7 +574,7 @@ export class Session {
           void built.then(() => {
             const list = this.held ?? [];
             this.held = null;
-            this.offset = null;
+            this.play.reset();
             if (this.match) this.apply(sync);
             for (const [f, x] of list) this.receive(f, x);
           });
@@ -551,13 +602,10 @@ export class Session {
 
   private snapshot(m: Extract<Msg, { t: 'snap' }>): void {
     const match = this.match!;
-    const off = m.c - this.time;
-    // The quickest packets show the true distance between the clocks
-    this.offset = this.offset === null || off > this.offset ? off : this.offset + (off - this.offset) * 0.02;
-    const last = this.frames[this.frames.length - 1];
-    if (last && m.c <= last.c) return;
+    // Overtaken by a newer one
+    if (!this.play.push(m.c, this.time)) return;
     this.frames.push({ c: m.c, rows: new Map(m.rows.map((r) => [r[0], r])) });
-    if (this.frames.length > 24) this.frames.shift();
+    if (this.frames.length > 40) this.frames.shift();
     if (m.state) match.state = m.state;
     for (const s of m.sc ?? []) {
       const a = match.actors.get(s[0]);
@@ -565,13 +613,12 @@ export class Session {
       [, a.kills, a.deaths, a.assists, a.score, a.level, a.points, a.grenades, a.tier, a.streak, a.tacticals, a.run] = s;
       a.bank = s.slice(12) as number[];
     }
+    let unknown = false;
     for (const r of m.rows) {
       const a = match.actors.get(r[0]);
       if (!a) {
-        if (this.time > this.needT) {
-          this.needT = this.time + 1.5;
-          this.toHost({ t: 'need' });
-        }
+        // Positions overtake the news about who has come. Ask only when those stay away
+        unknown = true;
         continue;
       }
       a.hp = r[12];
@@ -585,6 +632,11 @@ export class Session {
       a.suppressed = !!(f & FLAG.quiet);
       a.ghost = !!(f & FLAG.ghost);
     }
+    if (!unknown) this.needT = this.time + 0.6;
+    else if (this.time > this.needT) {
+      this.needT = this.time + 1.5;
+      this.toHost({ t: 'need' });
+    }
   }
   /** Guests: place everyone else between two known positions. */
   private interpolate(): void {
@@ -597,16 +649,21 @@ export class Session {
     const b = fr[Math.min(i + 1, fr.length - 1)];
     const k = b === a ? 0 : clamp((t - a.c) / (b.c - a.c), 0, 1);
     const ahead = b === a ? clamp(t - a.c, 0, 0.15) : 0;
+    this.guess = b === a;
     for (const [id, rb] of b.rows) {
       if (id === this.id) continue;
       const x = this.match!.actors.get(id);
       if (!x) continue;
       const ra = a.rows.get(id) ?? rb;
-      const jump = Math.hypot(rb[1] - ra[1], rb[3] - ra[3]) > 5 + Math.hypot(rb[4], rb[6]) * (b.c - a.c);
+      const lives = !!(rb[9] & FLAG.alive);
+      // Back already, but this picture is from before: stay at the new place
+      if (x.alive && !lives) continue;
+      const jump =
+        lives !== !!(ra[9] & FLAG.alive) || Math.hypot(rb[1] - ra[1], rb[3] - ra[3]) > 5 + Math.hypot(rb[4], rb[6]) * (b.c - a.c);
       const q = jump ? 1 : k;
       const mix = (n: number) => (ra[n] as number) + ((rb[n] as number) - (ra[n] as number)) * q;
       x.x = mix(1) + rb[4] * ahead;
-      x.y = mix(2);
+      x.y = mix(2) + (rb[9] & FLAG.grounded ? 0 : (rb[5] - GRAVITY * 0.5 * ahead) * ahead);
       x.z = mix(3) + rb[6] * ahead;
       x.vx = rb[4];
       x.vy = rb[5];
@@ -694,6 +751,7 @@ export class Session {
       const s = a && g.stats.get(a.weapon);
       const rate = s ? (s.rpm / 60) * (a.perks.has('tempo') || a.over > 0 ? 1.6 : 1.12) : 12;
       g.budget = Math.min(3.5, g.budget + rate * dt);
+      g.play.tick(dt, this.time);
       if (m && a) {
         this.glide(g, a, dt);
         m.use(a, g.use, dt);
@@ -741,7 +799,7 @@ export class Session {
         null,
         {
           t: 'snap',
-          c: Math.round(m.clock * 1000) / 1000,
+          c: Math.round(m.clock * 1e4) / 1e4,
           rows: [...m.actors.values()].map(rowOf),
           state: m.state,
           sc: sc ? [...m.actors.values()].filter((a) => a.kind !== 'zombie').map(scoreOf) : undefined,
@@ -762,6 +820,7 @@ export class Session {
     if (this.hostId && this.time - this.heard > HOST_TIMEOUT) this.replaceHost();
     const m = this.match;
     if (!m || this.isHost) return;
+    this.play.tick(dt, this.time);
     m.clock = this.hostClock;
     this.interpolate();
     this.inT -= dt;
@@ -770,7 +829,21 @@ export class Session {
       this.inT = 0.033;
       const r = rowOf(a);
       this.toHost(
-        { t: 'in', i: { p: [r[1], r[2], r[3]], v: [r[4], r[5], r[6]], y: r[7], x: r[8], f: r[9], s: r[10], w: r[11], h: r[13], use } },
+        {
+          t: 'in',
+          i: {
+            p: [r[1], r[2], r[3]],
+            v: [r[4], r[5], r[6]],
+            y: r[7],
+            x: r[8],
+            f: r[9],
+            s: r[10],
+            w: r[11],
+            h: r[13],
+            use,
+            c: Math.round(this.time * 1e4) / 1e4,
+          },
+        },
         false
       );
     }
@@ -816,7 +889,7 @@ export class Session {
     } else {
       // Send loadout and position to the new host
       this.joinT = 0;
-      this.offset = null;
+      this.play.reset();
       this.frames = [];
       this.transport.send(next.id, { t: 'join', v: PROTOCOL, name: this.name, gear: this.gear }, true);
       this.onRoster?.();
@@ -870,9 +943,9 @@ function rowOf(a: Actor): Row {
     (a.doing ? DOING.indexOf(a.doing) * DOING_AT : 0);
   return [
     a.id,
-    r2(a.x),
-    r2(a.y),
-    r2(a.z),
+    r3(a.x),
+    r3(a.y),
+    r3(a.z),
     r2(a.vx),
     r2(a.vy),
     r2(a.vz),

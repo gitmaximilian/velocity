@@ -1,4 +1,5 @@
 import type { Actor } from '../sim/Actor';
+import type { Shown } from '../net/Session';
 import type { Match } from '../sim/Match';
 import { wrapAngle } from './Rng';
 
@@ -33,6 +34,8 @@ interface Trail extends Path {
   yawV: number;
   pitch: number;
   pitchV: number;
+  /** The last picture was a guess. */
+  guess: boolean;
   /** True values while the picture shows others. */
   real: { x: number; y: number; z: number; yaw: number; pitch: number; attackT: number; height: number };
   shown: Spot;
@@ -71,6 +74,8 @@ export class Between {
   private shown = false;
   private clock = 0;
   private clockShown = 0;
+  /** Somebody who is only known by reports: where the picture shows them instead. */
+  public elsewhere?: (a: Actor) => Shown | null;
   private own: { a: Actor; real: Spot; shown: Spot } | null = null;
 
   /** Right before a step. */
@@ -148,6 +153,18 @@ export class Between {
     if (l > LEAP) t.off.x = t.off.y = t.off.z = 0;
   }
 
+  /** New reports can prove a guess wrong. What the speed does not explain is made good little by little. */
+  private corrected(t: Trail, a: Actor, dt: number): void {
+    const x = a.x - t.last.x - a.vx * dt;
+    const z = a.z - t.last.z - a.vz * dt;
+    const y = a.y - t.last.y - (a.grounded ? 0 : a.vy * dt);
+    if (Math.hypot(x, y, z) < 0.03 + Math.hypot(a.vx, a.vz) * dt * 0.6) return;
+    t.off.x -= x;
+    t.off.y -= y;
+    t.off.z -= z;
+    if (Math.hypot(t.off.x, t.off.y, t.off.z) > LEAP) t.off.x = t.off.y = t.off.z = 0;
+  }
+
   /** `alpha` is how far the time has got from the last step to the next, `dt` the length of this picture. */
   show(m: Match, alpha: number, step: number, dt: number, me: Actor | null): void {
     this.hide(m);
@@ -172,6 +189,13 @@ export class Between {
       off.x *= fade;
       off.y *= fade;
       off.z *= fade;
+      const e = this.elsewhere?.(a);
+      if (e) {
+        [a.x, a.y, a.z] = e.p;
+        a.yaw = e.yaw;
+        a.pitch = e.pitch;
+        t.line = true;
+      }
       if (!t.line && same(a, t.to)) {
         a.x = lerp(t.from.x, a.x, alpha);
         a.y = lerp(t.from.y, a.y, alpha);
@@ -182,9 +206,10 @@ export class Between {
       } else {
         t.line = true;
         if (far(t.last, a) > LEAP) this.settle(a, t);
-        else this.sudden(t, a, t.last, a, Math.max(dt, step), false);
+        else if (e?.guess || t.guess) this.corrected(t, a, dt);
+        copy(t.last, a);
+        t.guess = !!e?.guess;
       }
-      copy(t.last, r);
       a.x += off.x;
       a.y += off.y;
       a.z += off.z;
@@ -273,6 +298,7 @@ function fresh(a: Actor): Trail {
     doing: a.doing,
     grounded: a.grounded,
     line: false,
+    guess: false,
     off: { x: 0, y: 0, z: 0 },
     yaw: a.yaw,
     yawV: 0,

@@ -152,6 +152,7 @@ export class Play {
     this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout)));
     if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
+      this.between.elsewhere = (a) => ses.shown(a);
       ses.onEvent = (e) => this.guard(() => this.on(e));
       ses.onPlace = (p) => {
         this.player.position.set(...p);

@@ -56,6 +56,8 @@ export interface InputRow {
   w: number;
   h: number;
   use: boolean;
+  /** Clock of the guest at this moment. */
+  c?: number;
 }
 
 export type Msg =
