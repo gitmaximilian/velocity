@@ -2,8 +2,8 @@ import { both, hops, pierced, runWall, withParts } from './flow';
 import { span } from './helpers';
 import type { DressDef, MapDefinition } from './MapTypes';
 
-const X = 44;
-const Z = 36;
+const X = 47;
+const Z = 39;
 /** Edge of the main roof and of the roofs next door: five metres of nothing in between. */
 const EDGE = 23;
 const NEXT = 28;
@@ -16,7 +16,7 @@ const SKYDECK: MapDefinition = {
   backdrop: 'city',
   bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -10,
-  previewCamera: { radius: 50, height: 25, lookY: 2.5 },
+  previewCamera: { radius: 53, height: 26, lookY: 2.5 },
   blocks: [
     // East & West Skyscraper Decks (with central sunken tunnel cutout)
     { x: -22.75, y: -0.5, z: 0, w: 14.5, h: 1, d: 46, material: 'floor_tile', minimap: false },
@@ -103,8 +103,8 @@ const SKYDECK: MapDefinition = {
     { kind: 'glass_canopy', x: 17.5, y: 0, z: 0, w: 4.8, d: 10.0, height: 3.6 },
 
     // Floodlight Masts & VELOCITY Rooftop Banners
-    { kind: 'floodlight_tower', x: -42.6, y: 0, z: -34.6, yaw: Math.PI * 0.25, height: 11 },
-    { kind: 'floodlight_tower', x: 42.6, y: 0, z: -34.6, yaw: -Math.PI * 0.25, height: 11 },
+    { kind: 'floodlight_tower', x: -45.6, y: 0, z: -37.6, yaw: Math.PI * 0.25, height: 11 },
+    { kind: 'floodlight_tower', x: 45.6, y: 0, z: -37.6, yaw: -Math.PI * 0.25, height: 11 },
     { kind: 'arena_banner', x: -28.8, y: 5.2, z: -15, yaw: Math.PI * 0.5, label: 'WEST', subLabel: 'PENTHOUSE' },
     { kind: 'arena_banner', x: 28.8, y: 5.2, z: -15, yaw: -Math.PI * 0.5, label: 'EAST', subLabel: 'PENTHOUSE' },
   ],
@@ -131,7 +131,7 @@ const SKYDECK: MapDefinition = {
     ]),
     { k: 'stripes', x: 0, y: 0, z: -11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
     { k: 'stripes', x: 0, y: 0, z: 11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
-    { k: 'screen', x: 0, y: 9, z: -41, yaw: 0, w: 12, h: 3.8, text: 'PLUM AIR', sub: 'NEXT STOP: EVERYWHERE', legs: 9 },
+    { k: 'screen', x: 0, y: 9, z: -44, yaw: 0, w: 12, h: 3.8, text: 'PLUM AIR', sub: 'NEXT STOP: EVERYWHERE', legs: 9 },
     { k: 'camera', x: -29.4, y: 6.5, z: 13, yaw: Math.PI / 2 },
   ],
   movers: [
@@ -156,19 +156,19 @@ const SKYDECK: MapDefinition = {
     { x: 0, y: 0, z: -20.0, radius: 1.35, boostY: 11.4, boostX: 0, boostZ: 4.5 },
   ],
   playerSpawns: [
-    { x: -40, y: UP + 0.1, z: 0, yaw: Math.PI * -0.5, team: 0 },
-    { x: -40, y: UP + 0.1, z: -3.4, yaw: Math.PI * -0.5, team: 0 },
-    { x: -40, y: UP + 0.1, z: 3.4, yaw: Math.PI * -0.5, team: 0 },
-    { x: -37, y: 0.1, z: 25, yaw: Math.PI * -0.75, team: 0 },
-    { x: -37, y: 0.1, z: -25, yaw: Math.PI * -0.25, team: 0 },
+    { x: -43, y: UP + 0.1, z: 0, yaw: Math.PI * -0.5, team: 0 },
+    { x: -43, y: UP + 0.1, z: -3.4, yaw: Math.PI * -0.5, team: 0 },
+    { x: -43, y: UP + 0.1, z: 3.4, yaw: Math.PI * -0.5, team: 0 },
+    { x: -39, y: 0.1, z: 25, yaw: Math.PI * -0.75, team: 0 },
+    { x: -39, y: 0.1, z: -25, yaw: Math.PI * -0.25, team: 0 },
     { x: -24, y: UP + 0.1, z: -4, yaw: Math.PI * -0.5, team: 0 },
   ],
   enemySpawns: [
-    { x: 40, y: UP + 0.1, z: 0, yaw: Math.PI * 0.5, team: 1 },
-    { x: 40, y: UP + 0.1, z: -3.4, yaw: Math.PI * 0.5, team: 1 },
-    { x: 40, y: UP + 0.1, z: 3.4, yaw: Math.PI * 0.5, team: 1 },
-    { x: 37, y: 0.1, z: -25, yaw: Math.PI * 0.25, team: 1 },
-    { x: 37, y: 0.1, z: 25, yaw: Math.PI * 0.75, team: 1 },
+    { x: 43, y: UP + 0.1, z: 0, yaw: Math.PI * 0.5, team: 1 },
+    { x: 43, y: UP + 0.1, z: -3.4, yaw: Math.PI * 0.5, team: 1 },
+    { x: 43, y: UP + 0.1, z: 3.4, yaw: Math.PI * 0.5, team: 1 },
+    { x: 39, y: 0.1, z: -25, yaw: Math.PI * 0.25, team: 1 },
+    { x: 39, y: 0.1, z: 25, yaw: Math.PI * 0.75, team: 1 },
     { x: 24, y: UP + 0.1, z: 4, yaw: Math.PI * 0.5, team: 1 },
     { x: 0, y: 2.0, z: 0, yaw: Math.PI * 0.5, team: 1 },
     { x: 0, y: 5.0, z: 17.5, yaw: Math.PI * 1, team: 1 },
@@ -223,7 +223,7 @@ export const MAP_SKYDECK = withParts(
         [5, 6.8],
         [11.6, EDGE],
       ],
-      { h: 7.2 }
+      { h: 7.2, every: 99 }
     )
   ),
   ...both((s) => ({
@@ -240,10 +240,10 @@ export const MAP_SKYDECK = withParts(
     ramps: both((k) => ({
       ramps: [
         {
-          minX: Math.min(s * 32, s * 43),
-          maxX: Math.max(s * 32, s * 43),
-          minZ: Math.min(k * 6, k * 15),
-          maxZ: Math.max(k * 6, k * 15),
+          minX: Math.min(s * 33, s * 46),
+          maxX: Math.max(s * 33, s * 46),
+          minZ: Math.min(k * 6, k * 16),
+          maxZ: Math.max(k * 6, k * 16),
           yStart: k < 0 ? 0 : UP,
           yEnd: k < 0 ? UP : 0,
           axis: 'z',
@@ -252,14 +252,14 @@ export const MAP_SKYDECK = withParts(
       ],
     })).flatMap((p) => p.ramps!),
     dress: [
-      { k: 'wall', x: s * (X - 0.4), y: 0, z: 0, yaw: (-s * Math.PI) / 2, w: Z * 2, h: 6.4, c: 'main', every: 6.4, lamp: true },
-      { k: 'paint', x: s * (X - 0.4), y: 3.2, z: 24, yaw: (-s * Math.PI) / 2, w: 14, h: 5.4, c: 'main', skew: 0.35 },
-      { k: 'stripes', x: s * (X - 0.4), y: 3.2, z: -24, yaw: (-s * Math.PI) / 2, w: 14, h: 5.4, c: 'main', n: 8 },
+      { k: 'wall', x: s * (X - 0.4), y: 0, z: 0, yaw: (-s * Math.PI) / 2, w: Z * 2, h: 6.4, c: 'main', every: 11.4, lamp: true },
+      { k: 'paint', x: s * (X - 0.4), y: 3.2, z: 22.2, yaw: (-s * Math.PI) / 2, w: 14, h: 5.4, c: 'main', skew: 0.35 },
+      { k: 'stripes', x: s * (X - 0.4), y: 3.2, z: -22.2, yaw: (-s * Math.PI) / 2, w: 14, h: 5.4, c: 'main', n: 8 },
       ...both((k) => ({
         dress: [
           {
             k: 'chevrons',
-            x: s * 37.5,
+            x: s * 39,
             y: UP + 0.01,
             z: k * 3.4,
             yaw: k > 0 ? -Math.PI / 2 : Math.PI / 2,
@@ -274,7 +274,7 @@ export const MAP_SKYDECK = withParts(
     ],
     graphics: [
       { x: s * (X - 0.42), y: 5.1, z: 0, yaw: (-s * Math.PI) / 2, text: s < 0 ? 'WEST' : 'EAST', w: 8, h: 1.9, color: '#0a5c80' },
-      { x: s * (X - 0.44), y: 3.2, z: 24, yaw: (-s * Math.PI) / 2, text: 'SKYDECK', w: 10, h: 2.4, color: '#14202b' },
+      { x: s * (X - 0.44), y: 3.2, z: 22.2, yaw: (-s * Math.PI) / 2, text: 'SKYDECK', w: 10, h: 2.4, color: '#14202b' },
     ],
   })),
   // The roofs next door, bridges, and railings that leave the best places to jump open
@@ -284,13 +284,15 @@ export const MAP_SKYDECK = withParts(
         minimap: false,
       }),
       span(-X, X, 0, 2.2, s * Z - 0.18, s * Z + 0.18, 'glass'),
+      span(-9, 9, 0, 1.2, s * (NEXT + 0.24) - 0.18, s * (NEXT + 0.24) + 0.18, 'glass'),
       ...[-24.2, 24.2, 0].map((x) => span(x - (x ? 5.4 : 9), x + (x ? 5.4 : 9), 0, 1.8, s * 22.8 - 0.18, s * 22.8 + 0.18, 'glass')),
       ...[-14, 14].map((x) => span(x - 1.7, x + 1.7, -0.3, 0, Math.min(s * EDGE, s * NEXT), Math.max(s * EDGE, s * NEXT), 'steel')),
     ],
     dress: [
+      { k: 'box', x: 0, y: 1.24, z: s * (NEXT + 0.24), w: 18, h: 0.08, d: 0.42, c: 'white' },
       { k: 'box', x: 0, y: 2.24, z: s * Z, w: X * 2, h: 0.08, d: 0.42, c: 'white' },
       ...[-24.2, 24.2, 0].map((x): DressDef => ({ k: 'box', x, y: 1.84, z: s * 22.8, w: x ? 10.8 : 18, h: 0.08, d: 0.42, c: 'white' })),
-      { k: 'stripes', x: 0, y: 0, z: s * (NEXT + 0.45), yaw: 0, w: 58, h: 0.6, c: 'route', n: 48, floor: true },
+      { k: 'stripes', x: 0, y: 0, z: s * (NEXT + 0.85), yaw: 0, w: 58, h: 0.6, c: 'route', n: 48, floor: true },
       ...[-14, 14].map((x): DressDef => ({ k: 'stripes', x, y: 0, z: s * 22.3, yaw: 0, w: 9, h: 0.6, c: 'route', n: 9, floor: true })),
       { k: 'chevrons', x: -33, y: 0, z: s * 32, yaw: 0, h: 2, c: 'main', n: 4, floor: true },
       { k: 'chevrons', x: 33, y: 0, z: s * 32, yaw: Math.PI, h: 2, c: 'main', n: 4, floor: true },
@@ -307,6 +309,14 @@ export const MAP_SKYDECK = withParts(
     [18, 25],
   ]),
   runWall('x', 32.4, -9, 9, { h: 4.6 }),
+  // Second lane along the edge: walls over the gaps of the lids in the north, lids of its own in the south
+  ...both((s) => runWall('x', -36.4, s * 15 - 5, s * 15 + 5, { h: 4.2, thick: 0.6 })),
+  hops('x', 36.3, 2.6, 1.1, [
+    [-28, -20.5],
+    [-12, -4],
+    [4, 12],
+    [20.5, 28],
+  ]),
   {
     jumpPads: [-16, 16].map((x) => ({ x, y: 0, z: 32, radius: 1.35, boostY: 16.2, boostX: x < 0 ? 5 : -5, boostZ: -14.5 })),
   }

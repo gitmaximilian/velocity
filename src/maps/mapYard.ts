@@ -1,9 +1,9 @@
 import { both, hops, launch, pierced, rim, runWall, withParts } from './flow';
 import { span } from './helpers';
-import type { DressDef, MapDefinition } from './MapTypes';
+import type { DressDef, MapDefinition, MapPropDef } from './MapTypes';
 
-const X = 42;
-const Z = 33;
+const X = 45;
+const Z = 36;
 /** Depth of the siding in the north lane. */
 const PIT = -1.5;
 
@@ -13,7 +13,7 @@ const YARD: MapDefinition = {
   backdrop: 'city',
   bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -12,
-  previewCamera: { radius: 46, height: 23, lookY: 2.6 },
+  previewCamera: { radius: 49, height: 24, lookY: 2.6 },
   blocks: [
     // Arena Court Slab + Subtle Center Tactical Court Markings
     span(-X - 1, X + 1, -1, 0, -25.5, Z + 1, 'floor_tile', { minimap: false }),
@@ -74,8 +74,8 @@ const YARD: MapDefinition = {
 
     { kind: 'crates', x: -11.5, y: 0, z: 4.6, cols: 3, rows: 2, axis: 'x' },
     { kind: 'crates', x: 11.5, y: 0, z: -4.6, cols: 3, rows: 2, axis: 'x' },
-    { kind: 'crates', x: -22.5, y: 0, z: -15.2, cols: 2, rows: 2, axis: 'z' },
-    { kind: 'crates', x: 22.5, y: 0, z: -15.2, cols: 2, rows: 2, axis: 'z' },
+    { kind: 'crates', x: -21, y: 0, z: -19.6, cols: 2, rows: 2, axis: 'z' },
+    { kind: 'crates', x: 21, y: 0, z: -19.6, cols: 2, rows: 2, axis: 'z' },
 
     // Mid-lane Jersey Sniper Mounts & Tactical Cover
     { kind: 'jersey_barrier', x: -17.5, y: 0, z: 0, axis: 'z', length: 4.4 },
@@ -93,10 +93,10 @@ const YARD: MapDefinition = {
     { kind: 'hvac_cluster', x: 21.5, y: 0, z: 9.5 },
 
     // Stadium Floodlight Towers & THE FINALS-style VELOCITY Arena Banners
-    { kind: 'floodlight_tower', x: -40.6, y: 0, z: -31.6, yaw: Math.PI * 0.25, height: 13 },
-    { kind: 'floodlight_tower', x: 40.6, y: 0, z: -31.6, yaw: -Math.PI * 0.25, height: 13 },
-    { kind: 'floodlight_tower', x: -40.6, y: 0, z: 31.6, yaw: Math.PI * 0.75, height: 13 },
-    { kind: 'floodlight_tower', x: 40.6, y: 0, z: 31.6, yaw: -Math.PI * 0.75, height: 13 },
+    { kind: 'floodlight_tower', x: -43.6, y: 0, z: -34.6, yaw: Math.PI * 0.25, height: 13 },
+    { kind: 'floodlight_tower', x: 43.6, y: 0, z: -34.6, yaw: -Math.PI * 0.25, height: 13 },
+    { kind: 'floodlight_tower', x: -43.6, y: 0, z: 34.6, yaw: Math.PI * 0.75, height: 13 },
+    { kind: 'floodlight_tower', x: 43.6, y: 0, z: 34.6, yaw: -Math.PI * 0.75, height: 13 },
     { kind: 'arena_banner', x: -15, y: 6.4, z: -21.8, yaw: 0, label: 'NORTH', subLabel: 'OFFICE' },
     { kind: 'arena_banner', x: 15, y: 6.4, z: -21.8, yaw: 0, label: 'NORTH', subLabel: 'OFFICE' },
     { kind: 'arena_banner', x: 0, y: 6.4, z: 21.8, yaw: Math.PI, label: 'SOUTH', subLabel: 'CONTAINERS' },
@@ -129,7 +129,7 @@ const YARD: MapDefinition = {
     ]),
     { k: 'stripes', x: 0, y: 0, z: 8.2, yaw: 0, w: 7.4, h: 0.7, c: 'main', n: 9, floor: true },
     { k: 'chevrons', x: -8, y: 1.3, z: -14.5, yaw: -Math.PI / 2, h: 1.2, c: 'main', n: 4 },
-    { k: 'screen', x: 0, y: 9.8, z: -38, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },
+    { k: 'screen', x: 0, y: 9.8, z: -41, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },
     { k: 'truss', x: 0, y: 6.1, z: 21, axis: 'x', length: 30, spots: 6 },
     { k: 'camera', x: -13, y: 4.2, z: -22, yaw: 0 },
     { k: 'camera', x: 10, y: 4.2, z: 22, yaw: Math.PI },
@@ -156,19 +156,19 @@ const YARD: MapDefinition = {
     { x: 18.5, y: 0, z: 14.5, radius: 1.35, boostY: 11.2, boostX: -3.4, boostZ: 0 },
   ],
   playerSpawns: [
-    { x: -39.5, y: 3.7, z: 0, yaw: -Math.PI * 0.5, team: 0 },
-    { x: -39.5, y: 3.7, z: -5, yaw: -Math.PI * 0.5, team: 0 },
-    { x: -39.5, y: 3.7, z: 5, yaw: -Math.PI * 0.5, team: 0 },
-    { x: -36, y: 0.1, z: 24.5, yaw: -Math.PI * 0.5, team: 0 },
-    { x: -36, y: 0.1, z: -24, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -42.5, y: 3.7, z: 0, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -42.5, y: 3.7, z: -5, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -42.5, y: 3.7, z: 5, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -39, y: 0.1, z: 24.5, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -39, y: 0.1, z: -24, yaw: -Math.PI * 0.5, team: 0 },
     { x: -24, y: 0.1, z: -6.5, yaw: -Math.PI * 0.45, team: 0 },
   ],
   enemySpawns: [
-    { x: 39.5, y: 3.7, z: 0, yaw: Math.PI * 0.5, team: 1 },
-    { x: 39.5, y: 3.7, z: -5, yaw: Math.PI * 0.5, team: 1 },
-    { x: 39.5, y: 3.7, z: 5, yaw: Math.PI * 0.5, team: 1 },
-    { x: 36, y: 0.1, z: -24, yaw: Math.PI * 0.5, team: 1 },
-    { x: 36, y: 0.1, z: 24.5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 42.5, y: 3.7, z: 0, yaw: Math.PI * 0.5, team: 1 },
+    { x: 42.5, y: 3.7, z: -5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 42.5, y: 3.7, z: 5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 39, y: 0.1, z: -24, yaw: Math.PI * 0.5, team: 1 },
+    { x: 39, y: 0.1, z: 24.5, yaw: Math.PI * 0.5, team: 1 },
     { x: 24, y: 0.1, z: 6.5, yaw: Math.PI * 0.55, team: 1 },
     { x: 0, y: 3.9, z: -14.5, yaw: 0, team: 1 },
     { x: 0, y: 0.1, z: 24.6, yaw: Math.PI, team: 1 },
@@ -179,8 +179,8 @@ const YARD: MapDefinition = {
     { kind: 'arsenal', x: 24, y: 0, z: -17.5, yaw: -Math.PI * 0.25 },
     { kind: 'perk_plates', x: -25.5, y: 0, z: 17, yaw: Math.PI * 0.5 },
     { kind: 'perk_hands', x: 25.5, y: 0, z: 17, yaw: -Math.PI * 0.5 },
-    { kind: 'perk_tempo', x: -11.5, y: 0, z: -6.5, yaw: 0 },
-    { kind: 'perk_run', x: 11.5, y: 0, z: -6.5, yaw: 0 },
+    { kind: 'perk_tempo', x: -11.5, y: 0, z: -8.2, yaw: 0 },
+    { kind: 'perk_run', x: 11.5, y: 0, z: -8.2, yaw: 0 },
   ],
   parcoursRings: [
     { x: -18, y: 1.5, z: 0 },
@@ -253,7 +253,7 @@ export const MAP_YARD = withParts(
       { x: s * 27.85, y: 6, z: 0, yaw: (-s * Math.PI) / 2, text: s < 0 ? 'WEST' : 'EAST', w: 10, h: 2.6, color: '#14202b' },
     ],
   })),
-  ...both((s) => launch(s, { x: 36.6, back: X, foot: 29.4, z: 8, y: 3.6 })),
+  ...both((s) => launch(s, { x: 39.4, back: X, foot: 32.2, z: 8, y: 3.6 })),
   // North: wagons in a siding, one clean hop apart
   hops(
     'x',
@@ -291,8 +291,8 @@ export const MAP_YARD = withParts(
       { kind: 'iso_container', x: s * 6.6, y: 0, z: 28, axis: 'x', theme: 'glut', openThrough: true },
       { kind: 'jersey_barrier', x: s * 33, y: 0, z: -18, axis: 'x', length: 3.6 },
       { kind: 'jersey_barrier', x: s * 33, y: 0, z: 18, axis: 'x', length: 3.6 },
-      { kind: 'crates', x: s * 39.6, y: 0, z: 14.6, cols: 2, rows: 2, axis: 'z' },
-      { kind: 'crates', x: s * 39.6, y: 0, z: -14.6, cols: 2, rows: 2, axis: 'z' },
+      { kind: 'crates', x: s * 42.6, y: 0, z: 14.6, cols: 2, rows: 2, axis: 'z' },
+      { kind: 'crates', x: s * 42.6, y: 0, z: -14.6, cols: 2, rows: 2, axis: 'z' },
     ],
     dress: [
       ...[-32.2, -12.9, 12.9, 32.2].map((x): DressDef => ({
@@ -312,5 +312,39 @@ export const MAP_YARD = withParts(
       { k: 'stripes', x: 0, y: 0, z: s < 0 ? -25 : 25.6, yaw: 0, w: 42, h: 0.5, c: 'main', n: 42, floor: true },
     ],
   })),
-  runWall('x', 31.2, -8, 8, { y: 3.4, h: 3.6, thick: 0.5 })
+  runWall('x', 31.2, -8, 8, { y: 3.4, h: 3.6, thick: 0.5 }),
+  // Behind the siding: crates one hop apart, a wall over the longest gap
+  hops(
+    'x',
+    -33.7,
+    2.4,
+    1.05,
+    [
+      [-28, -21.5],
+      [-13.5, -7],
+      [7, 13.5],
+      [21.5, 28],
+    ],
+    { tone: 'dark', paint: 'main' }
+  ),
+  runWall('x', -31.7, -6.5, 6.5, { h: 4.4, thick: 0.6 }),
+  // Behind the containers: under two gates at a slide, over the block between them
+  hops('x', 33.9, 2.6, 1.05, [[-5, 5]]),
+  {
+    props: [-1, 1].flatMap((s): MapPropDef[] => [
+      { kind: 'slide_gate', x: s * 14, y: 0, z: 33.9, axis: 'z', width: 4.1 },
+      { kind: 'jersey_barrier', x: s * 25, y: 0, z: 33.6, axis: 'x', length: 3.6 },
+    ]),
+    dress: [-1, 1].map((s): DressDef => ({
+      k: 'chevrons',
+      x: s * 20,
+      y: 0,
+      z: 33.9,
+      yaw: s < 0 ? 0 : Math.PI,
+      h: 1.8,
+      c: 'main',
+      n: 4,
+      floor: true,
+    })),
+  }
 );

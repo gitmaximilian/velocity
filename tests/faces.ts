@@ -225,11 +225,11 @@ export class FaceSink implements GeoSink {
       let cut = 0;
       let free = 0;
       let all = 0;
-      for (let a = -5; a <= 5; a++)
+      for (let a = -20; a <= 20; a++)
         for (let b = -3; b <= 3; b++) {
           // Without a ground of its own only the letters count, they keep off the edge
           const k = t.bg ? 0.098 : 0.09;
-          const p = new THREE.Vector3(a * t.w * k, (b * t.h * k) / 0.6, 0).applyMatrix4(m);
+          const p = new THREE.Vector3((a * t.w * k) / 4, (b * t.h * k) / 0.6, 0).applyMatrix4(m);
           all++;
           if (this.inside(p.clone().addScaledVector(n, 0.004), 0.002)) cut++;
           else if (!this.inside(p.clone().addScaledVector(n, -0.09)) && !this.inside(p.clone().addScaledVector(n, -0.045))) free++;
