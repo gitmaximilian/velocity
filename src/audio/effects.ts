@@ -452,6 +452,88 @@ const effects: Recipes = {
       s.loud(-10)
     ),
   },
+  // Something heavy fills its lungs: the slam that follows can be jumped over
+  'zombie.warn': {
+    sec: 1.1,
+    paint: (s) => (
+      s.throat(0, 1.05, 62, 1.7, 1).noise(0, 1.05, 240, 1300, 0.6, { q: 0.7, attack: 0.85 }).tone(0, 1.05, 48, 96, 0.5, 0.7).drive(1.8),
+      s.loud(-12)
+    ),
+  },
+  // Swells until it bursts
+  'zombie.swell': {
+    sec: 0.66,
+    takes: 2,
+    paint: (s) => (
+      s.throat(0, 0.62, s.rng.range(110, 130), 2.1, 0.9).tone(0, 0.62, 180, 620, 0.35, 0.3).noise(0, 0.62, 500, 2600, 0.5, { q: 1.2, attack: 0.5 }),
+      s.loud(-13)
+    ),
+  },
+  // Earth and plaster give way
+  'zombie.rise': {
+    sec: 1,
+    takes: 3,
+    paint: (s) => (
+      s.noise(0, 0.85, 260, 180, 0.8, { type: 'low', attack: 0.12 }).grains(0, 0.8, 22, 380, 1700, 0.5, 0.03),
+      s.throat(0.3, 0.6, s.rng.range(80, 105), 1.3, 0.5),
+      s.loud(-17)
+    ),
+  },
+  'boom.slam': signal(1.1, -10, (s) => {
+    s.tone(0, 0.7, 96, 30, 1.4).noise(0, 0.5, 300, 90, 1, { type: 'low' }).noise(0, 0.06, 1500, 700, 0.8);
+    s.grains(0.05, 0.6, 16, 400, 1600, 0.5, 0.03);
+  }),
+  // Moments of a round. Same bars as the interface, slower and deeper
+  'night.start': signal(3.2, -13.5, (s) => {
+    warn(s, 0, F3 / 4, 2.6, 0.8);
+    warn(s, 0, F3 / 2, 2.4, 0.5);
+    s.tone(0, 0.5, 88, 36, 1.2).noise(0, 2.2, 240, 700, 0.3, { q: 0.6, attack: 0.9 });
+    bars(s, 0.5, [F4, Ab4, C5], 0.34, 0.9, 0.2);
+  }),
+  'night.end': signal(2.4, -16, (s) => {
+    for (const f of [Ab4 / 2, Eb5 / 2, Ab4]) bar(s, 0, f, 1.7, 0.3);
+    bars(s, 0.3, [C5, Eb5, Ab5], 0.16, 1.1, 0.24);
+  }),
+  'night.boss': signal(3.4, -11.5, (s) => {
+    for (const t of [0, 0.62, 1.24]) s.tone(t, 0.42, 84, 32, 1.3).noise(t, 0.05, 900, 400, 0.7);
+    warn(s, 1.24, Gb4 / 4, 2, 0.8);
+    warn(s, 1.24, F3 / 4, 2, 0.7);
+  }),
+  'night.job': signal(1.2, -16, (s) => bars(s, 0, [F4, Ab4, C5, F5], 0.09, 0.6, 0.36)),
+  // The box: lid, a roll that slows down, the lid again
+  'box.open': signal(3.1, -17, (s) => {
+    s.strike(0, 190, 0.25, 0.8, HOLLOW).noise(0.02, 0.4, 400, 1800, 0.5, { q: 1, attack: 0.2 });
+    const row = [F4, Ab4, C5, Eb5, F5, Eb5, C5, Ab4];
+    let t = 0.3;
+    for (let i = 0; t < 2.55; i++) {
+      bar(s, t, row[i % 8] * (i % 16 > 7 ? 2 : 1), 0.12, 0.26);
+      t += 0.075 + (t / 2.6) ** 3 * 0.2;
+    }
+  }),
+  'box.ready': signal(1.3, -15, (s) => {
+    for (const f of [F4, C5, F5, Ab5]) bar(s, 0, f, 0.9, 0.28);
+    sweep(s, 0, 0.3, 900, 4400, 0.25).tone(0, 0.25, 110, 55, 0.6);
+  }),
+  'box.close': signal(0.5, -18, (s) => s.strike(0.05, 150, 0.3, 0.9, HOLLOW).noise(0, 0.06, 900, 400, 0.6)),
+  // A better gun: charge, hit, open chord
+  'station.overclock': signal(1.9, -13, (s) => {
+    sweep(s, 0, 0.5, 260, 5200, 0.5).tone(0, 0.5, 87, 349, 0.4, 0.3);
+    s.tone(0.48, 0.45, 120, 40, 1.3).noise(0.48, 0.05, 1800, 800, 0.8);
+    for (const f of [F3, F4, C5, F5, Ab5]) bar(s, 0.48, f, 1.2, 0.28);
+  }),
+  'station.perk': signal(1.3, -15, (s) => {
+    s.noise(0, 0.35, 1500, 5200, 0.45, { q: 1.4, attack: 0.02 }).tone(0.02, 0.16, 300, 620, 0.4);
+    bars(s, 0.22, [C5, Eb5, Ab5], 0.07, 0.7, 0.34);
+  }),
+  'station.ammo': signal(0.8, -15, (s) => {
+    for (const t of [0, 0.1, 0.2]) s.strike(t, 420 + t * 500, 0.08, 0.7, HOLLOW).noise(t, 0.03, 1600, 900, 0.6);
+    bars(s, 0.26, [F5, C6], 0.05, 0.3, 0.3);
+  }),
+  'power.drop': signal(0.9, -20, (s) => bars(s, 0, [C6, Eb6, F6], 0.08, 0.5, 0.26)),
+  extract: signal(3, -14, (s) => {
+    s.tone(0, 2.9, 58, 175, 0.5, 2).noise(0, 2.8, 300, 3200, 0.45, { q: 0.6, attack: 2.2 });
+    for (const f of [Ab4, C5, Eb5]) s.tone(0.4, 2.4, f, f, 0.12, 1.8);
+  }),
   'planks.fix': signal(0.32, -15, (s) => {
     for (const t of [0, 0.13]) s.noise(t, 0.05, 1500, 700, 0.8).strike(t, 260, 0.07, 0.7, HOLLOW);
   }),

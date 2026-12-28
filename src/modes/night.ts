@@ -32,6 +32,8 @@ export const BOX_WAIT = 9;
 export const PAUSE = 9;
 const LEAD_IN = 2.4;
 const EXTRACT_TIME = 20;
+/** Seconds between two kills that still count as one chain. */
+export const CHAIN = 3.5;
 const MUTATORS = ['fog', 'sprint', 'headhunter', 'volatile', 'bounty', 'fragile'] as const;
 export type Mutator = (typeof MUTATORS)[number];
 const POWERUPS: PowerupKind[] = ['max_ammo', 'nuke', 'double', 'instakill', 'repair'];
@@ -171,18 +173,23 @@ export class Night implements Mode {
     } else this.pauseT = 0;
   }
 
-  onKill(m: Match, v: Actor, k: Actor | null, head: boolean): void {
+  /** Worth more for the head, and a little more for each kill of a chain. */
+  reward(m: Match, v: Actor, k: Actor, head: boolean): number {
+    const s = m.state;
+    if (v.kind !== 'zombie') return 0;
+    const c = this.chain.get(k.id);
+    const n = c && m.clock - c.t < CHAIN ? c.n + 1 : 0;
+    this.chain.set(k.id, { n, t: m.clock });
+    const mult = (s.effects!.double > 0 ? 2 : 1) * (s.mutator === 'bounty' ? 1.5 : 1);
+    const pts = Math.round((ZOMBIES[v.zombie!].points + (head ? 40 : 0) + Math.min(n, 10) * 5) * mult);
+    k.points += pts;
+    k.score = k.kills;
+    return pts;
+  }
+  onKill(m: Match, v: Actor, k: Actor | null): void {
     if (v.kind !== 'zombie') return;
     const s = m.state;
     const kind = v.zombie!;
-    if (k) {
-      const mult = (s.effects!.double > 0 ? 2 : 1) * (s.mutator === 'bounty' ? 1.5 : 1);
-      const c = this.chain.get(k.id);
-      const n = c && m.clock - c.t < 3.5 ? c.n + 1 : 0;
-      this.chain.set(k.id, { n, t: m.clock });
-      k.points += Math.round((ZOMBIES[kind].points + (head ? 40 : 0) + Math.min(n, 10) * 5) * mult);
-      k.score = k.kills;
-    }
     if (kind === 'bomber' || s.mutator === 'volatile') {
       // Points of a chain go to whoever set it off
       m.explode([v.x, v.y + 0.8, v.z], kind === 'bomber' ? 4.6 : 2.8, kind === 'bomber' ? 420 : 160, k, 'bomber', 0.16);

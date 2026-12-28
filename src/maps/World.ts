@@ -36,6 +36,13 @@ export interface Barricade {
   planks: number;
 }
 export const MAX_PLANKS = 5;
+/** Width, height and depth of the solid part of each machine. */
+const STATION_SIZE: Record<string, [number, number, number]> = {
+  overclock: [1.7, 2.3, 0.7],
+  ammo: [1.4, 0.8, 0.75],
+  arsenal: [2.1, 0.8, 0.8],
+  perk: [1.0, 2.2, 0.66],
+};
 const HP: Record<BreakKind, number> = { glass: 1, panel: 70, crate: 110 };
 
 /** Everything about a map that changes during a match, without any graphics. */
@@ -162,6 +169,21 @@ export class World {
       });
       this.barricades.push({ id, def: b, box, planks: 0 });
     });
+  }
+
+  /** The machines of the night shift are solid. Other modes leave them out. */
+  addStations(): void {
+    for (const s of this.def.zombieStations) {
+      const [w, h, d] = STATION_SIZE[s.kind] ?? STATION_SIZE.perk;
+      // Boxes here never turn, so a machine that stands at an angle gets one around its middle
+      const c = Math.abs(Math.cos(s.yaw));
+      const n = Math.abs(Math.sin(s.yaw));
+      const skew = Math.min(c, n) > 0.2 ? 0.72 : 1;
+      const x = ((w * c + d * n) / 2) * skew;
+      const z = ((w * n + d * c) / 2) * skew;
+      const box = { minX: s.x - x, maxX: s.x + x, minY: s.y, maxY: s.y + h, minZ: s.z - z, maxZ: s.z + z };
+      this.col.addBox({ ...box, vaultable: false, surface: 'metal' });
+    }
   }
 
   private addBreakable(kind: BreakKind, box: BoxCollider, sink: BoxCollider = box): Breakable {

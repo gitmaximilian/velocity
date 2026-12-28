@@ -15,6 +15,8 @@ export interface Mode {
   /** Continue from `m.state` after the host changed. */
   resume?(m: Match): void;
   onKill?(m: Match, victim: Actor, killer: Actor | null, head: boolean): void;
+  /** Pays for a kill and tells how much it was. Without it a kill counts what it always does. */
+  reward?(m: Match, victim: Actor, killer: Actor, head: boolean): number;
   /** Seconds until a respawn, or null when there is none. */
   respawn(m: Match, a: Actor): number | null;
   spawn?(m: Match, a: Actor): SpawnPoint | null;

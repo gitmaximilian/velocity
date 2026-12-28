@@ -1779,7 +1779,7 @@ export class Play {
 }
 
 /** Which recorded blast stands for which cause. */
-const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke'> = {
+const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke' | 'slam'> = {
   frag: 'grenade',
   sticky: 'grenade',
   strike: 'bomber',
@@ -1788,7 +1788,7 @@ const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke'> = {
   bomber: 'bomber',
   spit: 'spit',
   nuke: 'nuke',
-  slam: 'bomber',
+  slam: 'slam',
 };
 
 /** Input of someone who may not move yet. */

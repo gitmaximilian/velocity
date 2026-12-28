@@ -58,6 +58,7 @@ export class Match {
   ) {
     this.rng = new Rng(cfg.seed);
     const def = world.def;
+    if (cfg.mode === 'zombies') world.addStations();
     this.nav = NavGrid.build(world.col, [...def.playerSpawns, ...def.enemySpawns]);
     for (const g of world.gates) this.nav.addGate(g.def.id, g.box);
     this.nav.closedGates.clear();
@@ -392,7 +393,7 @@ export class Match {
       by.kills++;
       if (head) by.headshots++;
       by.streak++;
-      pts = head ? 150 : 100;
+      pts = this.mode.reward?.(this, v, by, head) ?? (head ? 150 : 100);
       if (v.kind !== 'zombie') {
         const every = by.perks.has('scavenger') ? 1 : 3;
         if (by.streak % every === 0) {

@@ -232,7 +232,7 @@ export class Audio {
   whizz(at: Vec3): void {
     this.play('whizz', { at, gain: 0.6, rate: 0.9 + Math.random() * 0.2, wet: 0, ref: 1.5, prio: PRIO.shot });
   }
-  boom(kind: 'grenade' | 'bomber' | 'spit' | 'nuke', at: Vec3): void {
+  boom(kind: 'grenade' | 'bomber' | 'spit' | 'nuke' | 'slam', at: Vec3): void {
     const spit = kind === 'spit';
     this.play(`boom.${kind}`, {
       at,
@@ -348,8 +348,18 @@ export class Audio {
 
   // ---- night shift and world -------------------------------------------------
 
-  zombie(kind: 'groan' | 'attack' | 'die' | 'roar' | 'spit', at: Vec3, size = 1): void {
-    const roar = kind === 'roar';
+  /** Moments of the night shift that belong to everybody. */
+  night(kind: 'start' | 'end' | 'boss' | 'job'): void {
+    this.play(`night.${kind}`, { pool: 'ui', gain: 0.9, prio: PRIO.vital });
+    this.mix?.duck('bed', 0.45, 1.6);
+  }
+  /** Machines, the weapon box and drops, heard where they stand. */
+  station(kind: 'overclock' | 'perk' | 'ammo' | 'open' | 'ready' | 'close' | 'drop' | 'extract', at: Vec3): void {
+    const key = kind === 'open' || kind === 'ready' || kind === 'close' ? `box.${kind}` : kind === 'drop' ? 'power.drop' : kind;
+    this.play(key === 'extract' || key.includes('.') ? key : `station.${key}`, { at, gain: 0.95, wet: 0.3, ref: 6, prio: PRIO.event });
+  }
+  zombie(kind: 'groan' | 'attack' | 'die' | 'roar' | 'spit' | 'warn' | 'swell' | 'rise', at: Vec3, size = 1): void {
+    const roar = kind === 'roar' || kind === 'warn';
     const rate = clamp((0.92 + Math.random() * 0.16) / Math.sqrt(size), 0.5, 1.6);
     const s = this.play(`zombie.${kind}`, { at, gain: roar ? 1.1 : 0.7, rate, ref: roar ? 14 : 4, prio: roar ? PRIO.event : PRIO.shot });
     if (s) this.say(roar ? 'boss' : 'zombie', at);
