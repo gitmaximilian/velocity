@@ -1,6 +1,6 @@
 import { KNIVES } from '../view/Knife';
 import { KNIFE_SKINS } from '../view/KnifeFinish';
-import { camoTier, CAMO_STEPS } from '../core/Progression';
+import { camoTier, CAMO_STEPS, levelOf, outfitOf, OUTFITS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
 import type { WeaponAttachments, WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
@@ -9,12 +9,19 @@ import { computeStats, ratings, timeToKill } from '../weapons/Gunsmith';
 import { LETHALS, otherGun, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS } from '../weapons/Kit';
 import { FIRST_IDS, SECONDARY_IDS, WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
 import { fill, h, svg } from './dom';
-import { causeMark, equipmentIcon, gunName, gunPicture, perkIcon, sign, streakIcon } from './icons';
+import { equipmentIcon, gunName, gunPicture, knifePicture, perkIcon, sign, streakIcon } from './icons';
 import type { MenuHost } from './Menu';
 
 type Slot = keyof WeaponAttachments;
-type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'perks' | 'streaks' | 'camo' | Slot;
+type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'outfit' | 'perks' | 'streaks' | 'camo' | Slot;
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
+const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+/** Sleeve, strap and glove side by side. */
+export const swatch = (i: number): HTMLElement => {
+  const o = OUTFITS[i];
+  const [a, b, c] = [o.sleeve, o.strap, o.glove].map(css);
+  return h('i', { class: 'swatch', style: `background:linear-gradient(90deg,${a} 58%,${b} 58% 70%,${c} 70%)` });
+};
 /** Three above the gun, three below, each from the muzzle to the stock. */
 const PINS: Slot[] = ['muzzle', 'barrel', 'optic', 'underbarrel', 'magazine', 'trigger'];
 const CAMO_COLOR = ['#8a939b', '#5a7382', '#2a2d31', '#ff4b1f', '#d9a83a'];
@@ -165,14 +172,15 @@ export class ClassEditor {
       row('secondary', t('secondary'), gunName(c.secondary), gunPicture(c.secondary)),
       row('lethal', t('lethal'), tx(`t_${c.lethal}`), equipmentIcon(c.lethal)),
       row('tactical', t('tactical'), tx(`t_${c.tactical}`), equipmentIcon(c.tactical)),
-      row('knife', t('knife'), KNIVES[this.g.progress.knife.kind], causeMark('melee')),
+      row('knife', t('knife'), KNIVES[this.g.progress.knife.kind], knifePicture(this.g.progress.knife.kind, this.g.progress.knife.skin)),
+      row('outfit', t('outfit'), tx(`outfit_${outfitOf(this.g.progress)}`), swatch(outfitOf(this.g.progress))),
       row('perks', t('perks'), c.perks.map((p) => tx(`perk_${p}`)).join(', '), ...c.perks.map(perkIcon)),
       row('streaks', t('streaks'), c.streaks.map((s) => tx(`st_${s}`)).join(', '), ...c.streaks.map(streakIcon))
     );
   }
-  /** The knife lies on the bench instead of the gun. */
-  get blade(): boolean {
-    return this.page === 'knife';
+  /** What lies on the bench. */
+  get shows(): 'gun' | 'knife' | 'outfit' {
+    return this.page === 'knife' || this.page === 'outfit' ? this.page : 'gun';
   }
   private bench(): HTMLElement {
     const att = partsOf(classOf(this.g.loadout), this.gun);
@@ -180,12 +188,15 @@ export class ClassEditor {
     const part = (p: Page, label: string, value: string) =>
       h('button', { 'data-k': p, 'aria-pressed': String(p === this.page), onclick: () => this.open(p) }, h('small', null, label), value);
     const knife = this.g.progress.knife;
-    if (this.blade) {
+    if (this.shows !== 'gun') {
+      const worn = outfitOf(this.g.progress);
       this.pinEls = [];
       return h(
         'div',
         { class: 'bench' },
-        h('div', { class: 'name' }, h('h1', null, KNIVES[knife.kind]), h('p', null, tx(`skin_${knife.skin}`))),
+        this.shows === 'knife'
+          ? h('div', { class: 'name' }, h('h1', null, KNIVES[knife.kind]), h('p', null, tx(`skin_${knife.skin}`)))
+          : h('div', { class: 'name' }, h('h1', null, tx(`outfit_${worn}`)), h('p', null, t('outfit_note'))),
         this.space
       );
     }
@@ -359,13 +370,31 @@ export class ClassEditor {
       title = t('knife');
       kids = [
         h('h3', null, t('knife_all')),
-        ...KNIVES.map((name, i) => this.option(`knife${i}`, k.kind === i, () => (k.kind = i), [h('span', null, name)])),
+        ...KNIVES.map((name, i) =>
+          this.option(`knife${i}`, k.kind === i, () => (k.kind = i), [h('span', null, name), knifePicture(i, k.skin)])
+        ),
         h('h3', null, t('camo')),
         ...KNIFE_SKINS.map((f, i) =>
           this.option(`skin${i}`, k.skin === i, () => (k.skin = i), [
             h('i', { class: 'swatch', style: `background:linear-gradient(90deg,${f.stops.join(',')})` }),
             h('span', null, tx(`skin_${i}`)),
           ])
+        ),
+      ];
+    } else if (p === 'outfit') {
+      const P = this.g.progress;
+      const { level } = levelOf(P.xp);
+      title = t('outfit');
+      kids = [
+        h('h3', null, t('knife_all')),
+        ...OUTFITS.map((o, i) =>
+          this.option(
+            `outfit${i}`,
+            outfitOf(P) === i,
+            () => (P.outfit = i),
+            [swatch(i), o.level > level ? text(tx(`outfit_${i}`), t('from_level', { n: o.level })) : h('span', null, tx(`outfit_${i}`))],
+            { disabled: o.level > level }
+          )
         ),
       ];
     } else if (p === 'camo') {

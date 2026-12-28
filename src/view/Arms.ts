@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Baker, bevelBox, type Paint } from '../maps/Baker';
+import { OUTFITS } from '../core/Progression';
 import { detail } from './guns/forge';
 import { cornered, skin, type V3 } from './guns/Mesher';
 
@@ -9,6 +10,22 @@ const PANEL: Paint = { c: 0xe4e8ea, r: 0.6 };
 const SLEEVE: Paint = { c: 0x2d3f52, r: 0.9, kind: 1 };
 const FOLD: Paint = { c: 0x243445, r: 0.95, kind: 1 };
 const STRAP: Paint = { c: 0xff4b1f, r: 0.65, kind: 1 };
+const WHITE: Paint = { c: 0xe4e8ea, r: 0.6 };
+const GREY: Paint = { c: 0x59646f, r: 0.5 };
+const BAND: Paint = { c: 0xff4b1f, r: 0.65 };
+const T = new THREE.Color();
+const shade = (c: number, k: number) => T.setHex(c).multiplyScalar(k).getHex();
+
+/** Colours for all arms built from now on. */
+export function dress(outfit: number): void {
+  const o = OUTFITS[outfit] ?? OUTFITS[0];
+  GLOVE.c = o.glove;
+  PAD.c = shade(o.glove, o.glove > 0x808080 ? 0.6 : 2.4);
+  SLEEVE.c = o.sleeve;
+  FOLD.c = shade(o.sleeve, 0.62);
+  PANEL.c = o.panel;
+  STRAP.c = o.strap;
+}
 
 const P = new THREE.Vector3();
 const U = new THREE.Vector3();
@@ -75,6 +92,11 @@ export function buildForearm(length: number): THREE.Group {
   return finish(b);
 }
 
+/** Hand and forearm in the colours of an outfit, to look at. */
+export function buildSleeve(outfit: number): THREE.Group {
+  dress(outfit);
+  return buildArm(1, new THREE.Vector3(WRIST[0], WRIST[1] - 0.02, WRIST[2] + 0.3), undefined, undefined, 'open');
+}
 /**
  * Gloved hand around something `w` wide and `h` high (half sizes) at the origin, forearm towards `reach`.
  * Right: pistol grip, index on the trigger. A `fist` holds a knife, `open` is the same with three fingers stretched,
@@ -241,24 +263,24 @@ export function buildItem(kind: 'frag' | 'sticky' | 'fire' | 'flash' | 'smoke' |
   const body: Paint = { c: 0x2d353d, r: 0.55, m: 0.2 };
   if (kind === 'frag') {
     b.geo(body, new THREE.SphereGeometry(0.031, 18, 12), 0, 0, 0);
-    cyl(STRAP, 0.0316, -0.004, 0.004);
-    cyl(PAD, 0.012, 0.026, 0.046);
+    cyl(BAND, 0.0316, -0.004, 0.004);
+    cyl(GREY, 0.012, 0.026, 0.046);
   } else if (kind === 'sticky') {
     cyl(body, 0.036, -0.012, 0.01, 0.031);
     cyl({ c: 0xff4b1f, glow: 1.5 }, 0.012, 0.01, 0.014);
   } else if (kind === 'fire') {
     cyl({ c: 0xffa52a, r: 0.12, glow: 0.2 }, 0.026, -0.05, 0.025);
     cyl({ c: 0xffa52a, r: 0.12 }, 0.026, 0.025, 0.045, 0.011);
-    cyl(PANEL, 0.0115, 0.045, 0.07);
+    cyl(WHITE, 0.0115, 0.045, 0.07);
   } else if (kind === 'stim') {
-    cyl(PANEL, 0.013, -0.045, 0.03);
+    cyl(WHITE, 0.013, -0.045, 0.03);
     cyl({ c: 0x36d39a, glow: 1.1 }, 0.0135, -0.018, 0.012);
-    cyl(PAD, 0.009, 0.03, 0.045);
-    cyl(PAD, 0.0025, -0.066, -0.045);
+    cyl(GREY, 0.009, 0.03, 0.045);
+    cyl(GREY, 0.0025, -0.066, -0.045);
   } else {
-    cyl(kind === 'flash' ? PANEL : body, 0.0215, -0.045, 0.036);
-    cyl(kind === 'flash' ? { c: 0x2f5bff, r: 0.5 } : PANEL, 0.022, 0.008, 0.02);
-    cyl(PAD, 0.012, 0.036, 0.052);
+    cyl(kind === 'flash' ? WHITE : body, 0.0215, -0.045, 0.036);
+    cyl(kind === 'flash' ? { c: 0x2f5bff, r: 0.5 } : WHITE, 0.022, 0.008, 0.02);
+    cyl(GREY, 0.012, 0.036, 0.052);
   }
   const g = new THREE.Group();
   b.flush(g, false, () => new THREE.MeshBasicMaterial());

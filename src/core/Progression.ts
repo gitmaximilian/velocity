@@ -1,6 +1,7 @@
 import { Rng } from './Rng';
 import type { MapId, ModeId, WeaponId } from './types';
 import { type Goal, type Progress } from './Storage';
+import { isPvp } from './types';
 
 export interface MatchResult {
   map: MapId;
@@ -20,8 +21,17 @@ export interface MatchResult {
   airKills: number;
   weaponKills: Partial<Record<WeaponId, number>>;
 }
+type Part = 'kills' | 'help' | 'end' | 'time' | 'goals' | 'series';
+type RecordId = 'map' | 'streak' | 'speed';
 export interface Reward {
   xp: number;
+  /** Where the points come from, in the order they are shown. */
+  parts: [Part, number][];
+  /** Wins in a row, this one included. */
+  series: number;
+  /** Outfits that came with the new level. */
+  outfits: number[];
+  records: RecordId[];
   level: number;
   levelsUp: number;
   goals: string[];
@@ -40,6 +50,22 @@ export function levelOf(xp: number): { level: number; into: number; need: number
   }
   return { level, into: rest, need };
 }
+/** What the arms wear. The first one is for everybody, the others come with the levels. */
+export const OUTFITS = [
+  { level: 1, glove: 0x39424b, sleeve: 0x2d3f52, panel: 0xe4e8ea, strap: 0xff4b1f },
+  { level: 3, glove: 0x2b333b, sleeve: 0xdfe5e8, panel: 0x22303c, strap: 0x2f5bff },
+  { level: 6, glove: 0x20282f, sleeve: 0x2450dc, panel: 0xf1f4f5, strap: 0xf1f4f5 },
+  { level: 10, glove: 0x2b333b, sleeve: 0xff4b1f, panel: 0x22303c, strap: 0xf1f4f5 },
+  { level: 15, glove: 0x22303c, sleeve: 0xffc21a, panel: 0x22303c, strap: 0x22303c },
+  { level: 20, glove: 0xe4e8ea, sleeve: 0x12a877, panel: 0xe4e8ea, strap: 0x0b5f49 },
+  { level: 30, glove: 0x181d22, sleeve: 0x20262c, panel: 0xff3fa4, strap: 0xff3fa4 },
+  { level: 40, glove: 0x181d22, sleeve: 0xe9ecee, panel: 0xd9a531, strap: 0xd9a531 },
+] as const;
+/** The outfit that is worn, or the first one if the level does not allow it. */
+export const outfitOf = (p: Progress): number => (levelOf(p.xp).level >= (OUTFITS[p.outfit]?.level ?? Infinity) ? p.outfit : 0);
+/** Every win in a row is worth a tenth more, up to half. */
+export const seriesBonus = (series: number): number => Math.min(0.5, Math.max(0, series - 1) * 0.1);
+
 /** Kills for the finishes: painted, carbon, signal, gold. */
 export const CAMO_STEPS = [25, 75, 180, 400];
 export const camoTier = (kills: number): number => CAMO_STEPS.filter((n) => kills >= n).length;
@@ -95,9 +121,18 @@ export function refreshGoals(p: Progress, now = new Date()): void {
 export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Reward {
   refreshGoals(p, now);
   const before = levelOf(p.xp).level;
-  let xp =
-    r.kills * (r.mode === 'zombies' ? 12 : 50) + r.assists * 25 + r.heads * 15 + (r.won ? 400 : 120) + Math.min(600, Math.round(r.seconds));
-  const out: Reward = { xp: 0, level: 0, levelsUp: 0, goals: [], camos: [] };
+  // Only rounds against opponents count for the series, a quiet run does not end it
+  if (isPvp(r.mode)) p.series = r.won ? p.series + 1 : 0;
+  const parts: Record<Part, number> = {
+    kills: r.kills * (r.mode === 'zombies' ? 12 : 50),
+    help: r.assists * 25 + r.heads * 15,
+    end: r.won ? 400 : 120,
+    time: Math.min(600, Math.round(r.seconds)),
+    goals: 0,
+    series: 0,
+  };
+  if (isPvp(r.mode) && r.won) parts.series = Math.round((parts.kills + parts.help + parts.end + parts.time) * seriesBonus(p.series));
+  const out: Reward = { xp: 0, parts: [], series: p.series, outfits: [], records: [], level: 0, levelsUp: 0, goals: [], camos: [] };
   const add: Record<Key, number> = {
     kills: r.kills,
     heads: r.heads,
@@ -116,7 +151,7 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
     if (g.n >= g.need) {
       g.n = g.need;
       g.done = true;
-      xp += d.xp;
+      parts.goals += d.xp;
       out.goals.push(g.id);
     }
   }
@@ -129,6 +164,13 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
     }
   }
   const t = p.totals;
+  // The first round ever is no record
+  if (t.matches > 0) {
+    const old = p.maps[r.map]?.kills ?? 0;
+    if (r.mode !== 'zombies' && old > 0 && r.kills > old) out.records.push('map');
+    if (r.bestStreak > t.bestStreak) out.records.push('streak');
+    if (Math.round(r.topSpeed) > t.topSpeed) out.records.push('speed');
+  }
   t.kills += r.kills;
   t.deaths += r.deaths;
   t.heads += r.heads;
@@ -153,9 +195,11 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
   const m = (p.maps[r.map] ??= { parcours: null, round: 0, kills: 0 });
   if (r.mode === 'zombies') m.round = Math.max(m.round, r.round);
   else m.kills = Math.max(m.kills, r.kills);
-  p.xp += xp;
-  out.xp = xp;
+  out.parts = (Object.entries(parts) as [Part, number][]).filter(([, n]) => n > 0);
+  out.xp = out.parts.reduce((n, [, x]) => n + x, 0);
+  p.xp += out.xp;
   out.level = levelOf(p.xp).level;
   out.levelsUp = out.level - before;
+  out.outfits = OUTFITS.flatMap((o, i) => (o.level > before && o.level <= out.level ? [i] : []));
   return out;
 }

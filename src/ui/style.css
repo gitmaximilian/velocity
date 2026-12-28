@@ -1022,10 +1022,60 @@ input[type='range']::-moz-range-thumb {
   grid-column: 1 / -1;
 }
 .gain {
-  display: grid;
-  grid-template-rows: 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   min-height: 0;
+}
+.gain > *,
+.result .left > .next {
+  flex: none;
+}
+.result .tbl :is(th, td) {
+  padding-block: 5px;
+}
+.result .left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.result h2 {
+  font-size: 17px;
+}
+.gain dl {
+  margin: 0;
+  display: grid;
+  gap: 3px;
+}
+.gain dl div {
+  display: flex;
+  justify-content: space-between;
+}
+.gain dt {
+  color: var(--fog);
+}
+.gain dd {
+  margin: 0;
+  font-weight: 700;
+}
+.gain li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--sodium);
+}
+.result .soon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.result .swatch {
+  width: 42px;
+  height: 20px;
+  flex: none;
+  transform: skewX(-12deg);
 }
 .gain .tiles {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1516,4 +1566,52 @@ input[type='range']::-moz-range-thumb {
 .crosses .cross {
   --gap: 5px;
   position: absolute;
+}
+/* On a phone the result is one page with a single scroll bar */
+@media (max-width: 900px) {
+  .result .cols {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .result .cols > * {
+    flex: none;
+  }
+  .result .cols .scroll {
+    overflow: visible;
+  }
+  .result .gain {
+    order: -1;
+  }
+}
+/* Tasks of the day above the start button */
+.today {
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px 16px;
+  background: rgb(20 32 43 / 0.62);
+  font-size: 15px;
+}
+.today h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 17px;
+}
+.today h2 span {
+  font-size: 14px;
+  color: var(--sodium);
+}
+.today .meter {
+  height: 4px;
+}
+@media (max-height: 700px) and (min-width: 640px) {
+  .today {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .today {
+    order: 1;
+  }
 }

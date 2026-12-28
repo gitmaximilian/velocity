@@ -38,18 +38,18 @@ No work planned here, the numbers are the reason:
 
 ## 3. Looks and interface
 
-- [ ] **3.1 The result screen has nothing to say.** Table on the left, a mostly empty box on the right. No best moment, no goal, no reason to go on. Fix: what you achieved, what is nearly done, what comes next. *Effect high, effort medium*
-- [ ] **3.2 Empty floors on Yard, Skydeck and Pier.** Large white areas without any mark, all three look alike when you look down. Fix: markings in the colour of the map. *Effect medium, effort medium*
-- [ ] **3.3 Settings hang on the left,** the right third is empty. Fix: centre them. *Effect small, effort small*
-- [ ] **3.4 Knives without a picture** in the class editor, while all guns have one. *Effect small, effort small*
-- [ ] **3.5 Crosshair without a preview** in the settings. *Effect small, effort small*
-- [ ] **3.6 "Mit Freunden" breaks into two lines** in the phone menu. *Effect small, effort small*
+- [x] **3.1 The result screen has nothing to say.** Table on the left, a mostly empty box on the right. No best moment, no goal, no reason to go on. Fix: what you achieved, what is nearly done, what comes next. *Effect high, effort medium*
+- [x] **3.2 Empty floors on Yard, Skydeck and Pier.** Large white areas without any mark, all three look alike when you look down. Fix: markings in the colour of the map. *Effect medium, effort medium*
+- [x] **3.3 Settings hang on the left.** Looked at again and measured: the rows stand in the middle of the window, only the tabs are on the left. My first impression was wrong, nothing changed.
+- [x] **3.4 Knives without a picture** in the class editor, while all guns have one. *Effect small, effort small*
+- [x] **3.5 Crosshair without a preview** in the settings. *Effect small, effort small*
+- [x] **3.6 "Mit Freunden" breaks into two lines** in the phone menu. *Effect small, effort small*
 
 ## 4. Reasons for a second round
 
-- [ ] **4.1 Levels give nothing.** Level 21 looks the same as level 1, nothing is ever unlocked by it. Fix: gloves and sleeves in colours that come with levels, visible in every second of the game. Nothing that was free so far gets locked. *Effect high, effort medium*
-- [ ] **4.2 Challenges are hidden in the profile.** You never see them before or after a round. Fix: on the start screen and with progress on the result screen. *Effect high, effort small*
-- [ ] **4.3 No reward for staying.** Fix: a winning streak gives more XP per round and is shown. *Effect medium, effort small*
+- [x] **4.1 Levels give nothing.** Level 21 looks the same as level 1, nothing is ever unlocked by it. Fix: gloves and sleeves in colours that come with levels, visible in every second of the game. Nothing that was free so far gets locked. *Effect high, effort medium*
+- [x] **4.2 Challenges are hidden in the profile.** You never see them before or after a round. Fix: on the start screen and with progress on the result screen. *Effect high, effort small*
+- [x] **4.3 No reward for staying.** Fix: a winning streak gives more XP per round and is shown. *Effect medium, effort small*
 
 ## Left out on purpose
 

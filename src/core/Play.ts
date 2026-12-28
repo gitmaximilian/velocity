@@ -30,7 +30,7 @@ import { prepareFighters } from '../view/Fighter';
 import { LADDER, PRIMARY_IDS, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import type { Action, InputManager } from './InputManager';
-import type { MatchResult } from './Progression';
+import { type MatchResult, outfitOf } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
 import type { Rival } from './runLink';
 import { classOf, kitOf, type Loadout, type Progress, type Settings } from './Storage';
@@ -132,6 +132,8 @@ export class Play {
   constructor(private d: PlayDeps) {
     this.stage = d.stage;
     this.hud = d.hud;
+    this.stage.hands.pick = this.d.progress.knife;
+    this.stage.hands.outfit = outfitOf(this.d.progress);
     this.rig = new CameraRig(d.stage.camera);
     const ses = d.session;
     const authority = !ses || ses.isHost;
@@ -525,6 +527,7 @@ export class Play {
       !['tac_sprint'].includes(this.player.stance);
     if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing(!input.isDown('fire'));
     this.stage.hands.pick = this.d.progress.knife;
+    this.stage.hands.outfit = outfitOf(this.d.progress);
     if (this.guns.knife && !this.hadKnife) this.stage.audio.knife();
     this.hadKnife = this.guns.knife;
     const once = this.onceFrame;

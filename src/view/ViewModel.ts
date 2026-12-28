@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
 import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
-import { buildArm, buildItem } from './Arms';
+import { buildArm, buildItem, dress } from './Arms';
 import { KnifeHand } from './KnifeHand';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 
@@ -42,6 +42,8 @@ export class ViewModel {
   private model: WeaponModel | null = null;
   /** Chosen knife and finish; the model follows by itself. */
   public pick = { kind: 0, skin: 0 };
+  /** Colours of gloves and sleeves. */
+  public outfit = 0;
   private blade = new KnifeHand((o) => this.inFront(o));
   /** Guns stay built, so changing weapons costs nothing in the middle of a fight. */
   private rack = new Map<string, Built>();
@@ -130,10 +132,11 @@ export class ViewModel {
     this.inFront(this.laser);
   }
   private built(slot: WeaponSlot, camo: number): Built {
-    const key = `${slot.id}.${camo}.${Object.values(slot.stats.attachments).join('.')}`;
+    const key = `${this.outfit}.${slot.id}.${camo}.${Object.values(slot.stats.attachments).join('.')}`;
     let b = this.rack.get(key);
     if (!b) {
       const m = buildWeapon(slot.id, slot.stats.attachments, camo);
+      dress(this.outfit);
       const right = buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
       const left = m.pistol
         ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
@@ -156,7 +159,7 @@ export class ViewModel {
   }
   /** Builds everything the hands may need during a match. Returns it, so that it can be drawn once in advance. */
   prepare(slots: WeaponSlot[], camo: (id: WeaponSlot['id']) => number): THREE.Object3D[] {
-    this.blade.pick(this.pick.kind, this.pick.skin);
+    this.blade.pick(this.pick.kind, this.pick.skin, this.outfit);
     const guns = slots.map((s) => this.built(s, camo(s.id)).m.group);
     return [...guns, ...ITEMS.map((k) => this.item(k))];
   }
@@ -295,7 +298,7 @@ export class ViewModel {
       r.z -= (one + two) * 0.04;
     }
     m.group.visible = !w.knife;
-    this.blade.pick(this.pick.kind, this.pick.skin);
+    this.blade.pick(this.pick.kind, this.pick.skin, this.outfit);
     const t = 1 - this.actT;
     this.blade.update(dt, w.knife, this.act === 'throw' ? t : null, this.act === 'stim' ? t : null);
     this.knife = w.knife;

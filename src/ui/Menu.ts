@@ -50,6 +50,16 @@ function wordmark(): HTMLElement {
   );
 }
 
+/** One task with its way so far. */
+export const goalRow = (x: Goal): HTMLElement =>
+  h(
+    'div',
+    { class: `goal${x.done ? ' done' : ''}` },
+    h('span', null, tx(`g_${x.id}`, { n: x.need })),
+    h('span', { class: 'num' }, x.done ? `+${goalDef(x.id)?.xp ?? 0}` : `${x.n}/${x.need}`),
+    h('div', { class: 'meter', style: `--v:${x.n / x.need}` })
+  );
+
 export class Menu {
   public readonly el: HTMLElement;
   public screen: Screen = 'home';
@@ -84,8 +94,8 @@ export class Menu {
       if (b && !b.contains(e.relatedTarget as Node | null)) g.sound('hover');
     });
   }
-  get blade(): boolean {
-    return this.editor.blade;
+  get shows(): 'gun' | 'knife' | 'outfit' {
+    return this.editor.shows;
   }
   /** The gun that lies on the bench of the class editor. */
   get gun(): WeaponId {
@@ -270,6 +280,7 @@ export class Menu {
       h(
         'div',
         { class: 'go' },
+        this.today(),
         about,
         extra,
         h(
@@ -292,20 +303,23 @@ export class Menu {
     );
   }
 
+  /** The three tasks of the day, and what the current series is worth. */
+  private today(): HTMLElement {
+    const P = this.g.progress;
+    return h(
+      'section',
+      { class: 'today' },
+      h('h2', null, t('daily'), P.series > 0 && h('span', { class: 'num' }, t(P.series > 1 ? 'series' : 'series_one', { n: P.series }))),
+      ...P.daily.map(goalRow)
+    );
+  }
+
   // ---- profile ----------------------------------------------------------------
 
   private profile(): HTMLElement {
     const P = this.g.progress;
     const l = levelOf(P.xp);
     const T = P.totals;
-    const goal = (x: Goal) =>
-      h(
-        'div',
-        { class: `goal${x.done ? ' done' : ''}` },
-        h('span', null, tx(`g_${x.id}`, { n: x.need })),
-        h('span', { class: 'num' }, x.done ? `+${goalDef(x.id)?.xp ?? 0}` : `${x.n}/${x.need}`),
-        h('div', { class: 'meter', style: `--v:${x.n / x.need}` })
-      );
     const best = Object.entries(P.maps).filter(([k]) => k !== 'academy');
     const hist = [...P.history].reverse().slice(0, 7);
     const used = (Object.entries(P.mastery) as [WeaponId, number][])
@@ -351,8 +365,8 @@ export class Menu {
           ] as const
         ).map(([k, v]) => h('div', null, h('b', null, v), h('span', null, t(k))))
       ),
-      card(t('daily'), ...P.daily.map(goal)),
-      card(t('weekly'), ...P.weekly.map(goal)),
+      card(t('daily'), ...P.daily.map(goalRow)),
+      card(t('weekly'), ...P.weekly.map(goalRow)),
       used.length > 0 &&
         card(
           t('most_used'),

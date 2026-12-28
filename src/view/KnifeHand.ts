@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../core/Rng';
-import { buildArm, buildForearm, WRIST } from './Arms';
+import { buildArm, buildForearm, dress, WRIST } from './Arms';
 import { buildKnife, type Knife } from './Knife';
 import { disposeModel } from './WeaponModel';
 
@@ -101,9 +101,10 @@ export class KnifeHand {
     this.root.add(this.palm, this.arm, this.free, this.freeArm);
   }
 
-  pick(kind: number, skin: number): void {
-    const key = `${kind}.${skin}`;
+  pick(kind: number, skin: number, outfit = 0): void {
+    const key = `${kind}.${skin}.${outfit}`;
     if (key === this.key) return;
+    dress(outfit);
     this.key = key;
     this.kind = kind in HOLDS ? kind : 0;
     for (const g of [this.palm, this.arm, this.free, this.freeArm]) {

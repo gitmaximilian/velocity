@@ -1,23 +1,22 @@
-import type { Reward } from '../core/Progression';
-import type { Loadout } from '../core/Storage';
+import { goalDef, levelOf, OUTFITS, type Reward } from '../core/Progression';
+import type { Loadout, Progress } from '../core/Storage';
 import type { MapId } from '../core/types';
-import { t, tx } from '../i18n';
-import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { fmt, t, tx } from '../i18n';
 import { fill, h } from './dom';
 import { table, type BoardRow } from './Hud';
-import { gunPicture } from './icons';
-import { thumb } from './Menu';
+import { swatch } from './Classes';
+import { gunName, gunPicture } from './icons';
+import { goalRow, thumb } from './Menu';
 
 export interface ResultView {
   title: string;
   sub: string;
   tone: 'won' | 'lost' | '';
-  /** Level after the match and the way to the next one in 0..1. */
-  level: { n: number; k: number } | null;
+  /** State after the round. */
+  progress: Progress;
   head: string[];
   rows: BoardRow[];
   reward: Reward | null;
-  goals: string[];
   stats: [string, string][];
   actions: { label: string; lead?: boolean; run: () => void }[];
 }
@@ -137,32 +136,58 @@ export class Overlays {
         h(
           'div',
           { class: 'cols' },
-          h('div', { class: 'card scroll' }, table(v.head, v.rows)),
-          r &&
-            h(
-              'div',
-              { class: 'gain num' },
-              h(
-                'div',
-                { class: 'card' },
-                h('p', { class: 'xp' }, t('earned', { n: r.xp })),
-                v.level && h('div', { class: 'meter', style: `--v:${v.level.k}` }),
-                v.level &&
-                  h('p', { class: 'lv' }, h('span', null, t('level', { n: v.level.n })), h('span', null, t('level', { n: v.level.n + 1 }))),
-                h(
-                  'ul',
-                  null,
-                  r.levelsUp > 0 && h('li', null, t('level_up', { n: r.level })),
-                  ...v.goals.map((g) => h('li', null, t('goal_done', { name: g }))),
-                  ...r.camos.map((c) =>
-                    h('li', null, t('camo_new', { name: WEAPON_DEFS[c.id].name.split(' ')[1], camo: tx(`camo_${c.tier}`) }))
-                  )
-                )
-              ),
-              h('div', { class: 'tiles' }, ...v.stats.map(([k, x]) => h('div', null, h('b', null, x), h('span', null, k))))
-            )
+          h('div', { class: 'left' }, h('div', { class: 'card scroll' }, table(v.head, v.rows)), r && this.next(v.progress)),
+          r && this.gain(r, v)
         ),
         h('div', { class: 'acts' }, ...v.actions.map((a) => h('button', { class: a.lead ? 'cta' : 'btn', onclick: a.run }, a.label)))
+      )
+    );
+  }
+  /** What the round was worth, what it brought, and what is next. */
+  private gain(r: Reward, v: ResultView): HTMLElement {
+    const P = v.progress;
+    const l = levelOf(P.xp);
+    const news: (string | Node)[][] = [
+      ...r.outfits.map((i) => [swatch(i), t('outfit_new', { name: tx(`outfit_${i}`) })]),
+      ...r.camos.map((c) => [t('camo_new', { name: gunName(c.id), camo: tx(`camo_${c.tier}`) })]),
+      ...r.records.map((k) => [t(`record_${k}`)]),
+      ...r.goals.map((g) => [t('goal_done', { name: tx(`g_${g}`, { n: goalDef(g)?.need ?? 0 }) })]),
+    ];
+    return h(
+      'div',
+      { class: 'gain num scroll' },
+      h(
+        'div',
+        { class: 'card' },
+        h('p', { class: 'xp' }, t('earned', { n: fmt(r.xp) })),
+        h('dl', null, ...r.parts.map(([k, n]) => h('div', null, h('dt', null, tx(`xp_${k}`, { n: r.series })), h('dd', null, fmt(n))))),
+        h('div', { class: 'meter', style: `--v:${l.into / l.need}` }),
+        h(
+          'p',
+          { class: 'lv' },
+          h('span', null, t(r.levelsUp > 0 ? 'level_up' : 'level', { n: l.level })),
+          h('span', null, t('xp_left', { n: fmt(l.need - l.into) }))
+        ),
+        h('ul', null, ...news.map((x) => h('li', null, ...x)))
+      ),
+      h('div', { class: 'tiles' }, ...v.stats.map(([k, x]) => h('div', null, h('b', null, x), h('span', null, k))))
+    );
+  }
+  /** The tasks closest to done and the outfit that comes next. */
+  private next(P: Progress): HTMLElement | false {
+    const next = OUTFITS.findIndex((o) => o.level > levelOf(P.xp).level);
+    const open = [...P.daily, ...P.weekly]
+      .filter((g) => !g.done)
+      .sort((a, b) => b.n / b.need - a.n / a.need)
+      .slice(0, 2);
+    return (
+      (open.length > 0 || next > 0) &&
+      h(
+        'div',
+        { class: 'card next num' },
+        h('h2', null, t('up_next')),
+        ...open.map(goalRow),
+        next > 0 && h('p', { class: 'soon' }, swatch(next), t('outfit_soon', { name: tx(`outfit_${next}`), n: OUTFITS[next].level }))
       )
     );
   }

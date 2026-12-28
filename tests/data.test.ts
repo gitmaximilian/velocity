@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyMatch, levelOf, refreshGoals, type MatchResult } from '../src/core/Progression';
+import { applyMatch, levelOf, OUTFITS, outfitOf, refreshGoals, seriesBonus, type MatchResult } from '../src/core/Progression';
 import { decodeRun, encodeRun } from '../src/core/runLink';
 import {
   classOf,
@@ -90,6 +90,45 @@ describe('progress', () => {
     airKills: 0,
     weaponKills: { kestrel: 30 },
   };
+  it('pays more for every win in a row and starts again after a loss', () => {
+    const p = emptyProgress();
+    const part = (x: Partial<MatchResult>) => applyMatch(p, { ...r, ...x }).parts.find(([k]) => k === 'series')?.[1] ?? 0;
+    expect(part({})).toBe(0);
+    const second = part({});
+    const third = part({});
+    expect(second).toBeGreaterThan(0);
+    expect(third).toBeGreaterThan(second);
+    // A run against the clock has nothing to do with it
+    part({ mode: 'parcours', won: false });
+    expect(p.series).toBe(3);
+    part({ won: false });
+    expect(p.series).toBe(0);
+    expect(part({})).toBe(0);
+    expect(seriesBonus(50)).toBe(0.5);
+  });
+  it('adds up what it shows', () => {
+    const w = applyMatch(emptyProgress(), r);
+    expect(w.parts.reduce((n, [, x]) => n + x, 0)).toBe(w.xp);
+  });
+  it('hands out outfits with the levels and never before', () => {
+    const p = emptyProgress();
+    expect(outfitOf(p)).toBe(0);
+    p.outfit = 1;
+    expect(outfitOf(p)).toBe(0);
+    let got: number[] = [];
+    for (let i = 0; i < 20 && !got.length; i++) got = applyMatch(p, r).outfits;
+    expect(got).toEqual([1]);
+    expect(outfitOf(p)).toBe(1);
+    p.outfit = 99;
+    expect(outfitOf(p)).toBe(0);
+    expect(OUTFITS[0].level).toBe(1);
+  });
+  it('reports a record only when there was something to beat', () => {
+    const p = emptyProgress();
+    expect(applyMatch(p, r).records).toEqual([]);
+    expect(applyMatch(p, r).records).toEqual([]);
+    expect(applyMatch(p, { ...r, kills: 20, bestStreak: 9 }).records).toEqual(['map', 'streak']);
+  });
   it('rewards a match and unlocks camos', () => {
     const p = emptyProgress();
     refreshGoals(p);

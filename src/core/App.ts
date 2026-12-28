@@ -10,11 +10,12 @@ import { Overlays } from '../ui/Overlays';
 import { Touch } from '../ui/Touch';
 import { Stage } from '../view/Stage';
 import { Studio } from '../view/Studio';
+import { buildSleeve } from '../view/Arms';
 import { buildKnife } from '../view/Knife';
 import { buildWeapon, disposeModel } from '../view/WeaponModel';
 import { InputManager } from './InputManager';
 import type { Play, PlayResult } from './Play';
-import { applyMatch, goalDef, levelOf, refreshGoals, type Reward } from './Progression';
+import { applyMatch, outfitOf, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
 import { decodeRun, encodeRun, type Rival } from './runLink';
 import { saveRun } from './runs';
@@ -316,8 +317,9 @@ export class App implements MenuHost {
     }
     const id = this.menu.gun;
     const { kind, skin } = this.progress.knife;
-    const w = this.menu.blade ? null : buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0);
-    const m = w ? w.group : buildKnife(kind, skin).group;
+    const { shows } = this.menu;
+    const w = shows === 'gun' ? buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0) : null;
+    const m = w ? w.group : shows === 'knife' ? buildKnife(kind, skin).group : buildSleeve(outfitOf(this.progress));
     const box = new THREE.Box3().setFromObject(m);
     const c = box.getCenter(new THREE.Vector3());
     const mag = new THREE.Box3();
@@ -359,7 +361,7 @@ export class App implements MenuHost {
     const r = this.menu.view();
     const tan = Math.tan((c.fov * Math.PI) / 360);
     const half = innerHeight / 2;
-    const w = Math.max(this.menu.blade ? 0.3 : 0.4, size.z * 1.1);
+    const w = Math.max(this.menu.shows === 'gun' ? 0.4 : 0.3, size.z * 1.1);
     const z = Math.max((w * half) / (tan * r.width), (size.y * 1.32 * half) / (tan * r.height));
     const x = (r.left + r.width / 2 - innerWidth / 2) / half;
     const y = 1 - (r.top + r.height / 2) / half;
@@ -576,7 +578,6 @@ export class App implements MenuHost {
     saveRun(this.progress, r, this.daily);
     reward = applyMatch(this.progress, r);
     saveProgress(this.progress);
-    const now = levelOf(this.progress.xp);
     const ses = this.session;
     const by = typeof r.winner === 'string' ? p.match.actors.get(r.winner)?.name : undefined;
     const title =
@@ -611,10 +612,9 @@ export class App implements MenuHost {
       title,
       sub: extra ? `${where}. ${extra}` : where,
       tone: r.time !== null || r.draw ? '' : r.won || r.escaped ? 'won' : 'lost',
-      level: { n: now.level, k: now.into / now.need },
+      progress: this.progress,
       ...p.table(),
       reward,
-      goals: reward.goals.map((g) => tx(`g_${g}`, { n: goalDef(g)?.need ?? 0 })),
       stats: [
         [t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`],
         [t('s_streak'), fmt(r.bestStreak)],

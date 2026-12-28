@@ -79,6 +79,10 @@ export interface Progress {
   camo: Partial<Record<WeaponId, number>>;
   /** Which knife, and its finish. */
   knife: { kind: number; skin: number };
+  /** Colours of gloves and sleeves, see `OUTFITS`. */
+  outfit: number;
+  /** Wins in a row. */
+  series: number;
   day: number;
   week: number;
   daily: Goal[];
@@ -313,6 +317,8 @@ export function emptyProgress(): Progress {
     mastery: {},
     camo: {},
     knife: { kind: 0, skin: 0 },
+    outfit: 0,
+    series: 0,
     day: 0,
     week: 0,
     daily: [],
