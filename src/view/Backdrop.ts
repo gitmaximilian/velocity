@@ -180,8 +180,17 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
           buildings([
             { x: 0, z: 0, w: 60, d: 46.2, y0: -62, y1: -3.6, c: 0xf1f4f5, f: FRONTS[1] },
             ...[-1, 1].flatMap((k) => [
-              { x: k * 37.2, z: 0, w: 14.2, d: 55.6, y0: -62, y1: -0.98, c: 0xeaeff2, f: FRONTS[0] },
-              { x: 0, z: k * 32.2, w: b.maxX - b.minX + 0.6, d: 8.3, y0: -62, y1: -0.98, c: 0xf4f6f7, f: FRONTS[1] },
+              { x: k * (b.maxX - 6.8), z: 0, w: 14.2, d: 55.6, y0: -62, y1: -0.98, c: 0xeaeff2, f: FRONTS[0] },
+              {
+                x: 0,
+                z: k * (28.05 + (b.maxZ - 27.6) / 2),
+                w: b.maxX - b.minX + 0.6,
+                d: b.maxZ - 27.7,
+                y0: -62,
+                y1: -0.98,
+                c: 0xf4f6f7,
+                f: FRONTS[1],
+              },
             ]),
             ...ring(30, 64, 26, () => r.range(20, 54), -62),
             ...ring(70, 160, 60, () => r.range(20, 104), -62),
@@ -206,9 +215,9 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       const blue = accent;
       // Quay cranes: two legs, a girder and a jib
       for (const [x, z] of [
-        [-46, -44],
-        [6, -52],
-        [50, -40],
+        [-46, -47],
+        [6, -55],
+        [53, -43],
       ]) {
         for (const dx of [-7, 7]) for (const dz of [-5, 5]) list.push({ x: x + dx, z: z + dz, w: 1.2, d: 1.2, y0: -2, y1: 26, c: steel });
         for (const dx of [-7, 7]) list.push({ x: x + dx, z, w: 1, d: 10, y0: 10, y1: 11.2, c: steel });
@@ -218,13 +227,13 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
         list.push({ x, z: z + 8, w: 3.4, d: 4, y0: 24, y1: 27, c: blue });
       }
       // Container ship alongside
-      list.push({ x: 0, z: 62, w: 104, d: 17, y0: -2.4, y1: 1.4, c: 0x14202b });
-      list.push({ x: 0, z: 62, w: 104.4, d: 17.4, y0: 1.4, y1: 6, c: blue });
-      list.push({ x: 40, z: 62, w: 12, d: 13, y0: 6, y1: 24, c: 0xf5f7f8, f: FRONTS[1] });
+      list.push({ x: 0, z: 65, w: 104, d: 17, y0: -2.4, y1: 1.4, c: 0x14202b });
+      list.push({ x: 0, z: 65, w: 104.4, d: 17.4, y0: 1.4, y1: 6, c: blue });
+      list.push({ x: 40, z: 65, w: 12, d: 13, y0: 6, y1: 24, c: 0xf5f7f8, f: FRONTS[1] });
       const cargo = [0xf2f4f5, 0xf2f4f5, blue, 0x4f8fe0, 0xb9c4cc, 0x14202b];
       for (let i = 0; i < 11; i++)
         for (let k = 0; k < 4; k++) {
-          list.push({ x: -44 + i * 7, z: 56 + k * 4, w: 6.2, d: 3.4, y0: 6, y1: 6 + 3 * (1 + r.int(4)), c: r.pick(cargo) });
+          list.push({ x: -44 + i * 7, z: 59 + k * 4, w: 6.2, d: 3.4, y0: 6, y1: 6 + 3 * (1 + r.int(4)), c: r.pick(cargo) });
         }
       out.push(buildings(list));
       break;
