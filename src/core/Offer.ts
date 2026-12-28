@@ -1,28 +1,15 @@
-import { GOODS, goodPrice, gunPrice, type Good, type GoodId, type Shelf, type WareId, type Wares } from '../modes/goods';
-import { computeStats } from '../weapons/Gunsmith';
+import { goodOf, GOODS, type Good, type GoodId, type Shelf, type WareId } from '../modes/goods';
+import { gunOf, quote } from '../modes/nightMarket';
+import { grenadeCap } from '../modes/nightPerks';
+import { armourAt } from '../modes/nightWorks';
+import type { Actor } from '../sim/Actor';
+import type { Match } from '../sim/Match';
+import { computeStats, tierMult } from '../weapons/Gunsmith';
 import { defaultAttachments, WEAPON_ORDER } from '../weapons/WeaponDefs';
 import type { WeaponId } from './types';
 
-/** Everything about a player that decides what the market shows. */
-export interface Buyer {
-  points: number;
-  round: number;
-  /** Own goods, those of the gun in the hands, and those of the team. */
-  wares: Wares;
-  gun: Wares;
-  team: Wares;
-  weapon: WeaponId;
-  guns: readonly WeaponId[];
-  /** Part of every price that is taken off, from the workshop. */
-  rebate: number;
-  /** Ammunition left for the gun in the hands, 0..1. */
-  ammo: number;
-  /** Kits and armour that are still there. */
-  kits: number;
-  armour: number;
-}
 /** `ok` can be bought now, `poor` costs too much, `full` has no next level, `own` is carried already, `later` comes with a round. */
-export type OfferState = 'ok' | 'poor' | 'full' | 'own' | 'later';
+export type OfferState = 'ok' | 'poor' | 'full' | 'own' | 'later' | 'shut';
 export interface Offer {
   id: WareId;
   shelf: Shelf;
@@ -38,86 +25,86 @@ export interface Offer {
   next: number | null;
 }
 
-const line =
-  (first: number, step: number) =>
-  (level: number): number =>
-    first + step * (level - 1);
-/** What a level is worth, in the unit of its text (`gd_` and the id). Goods without an entry have no number to show. */
-export const EFFECT: Partial<Record<GoodId, (level: number) => number>> = {
-  overclock: (n) => 1 + 0.85 * n,
-  mod_fire: line(20, 20),
-  mod_frost: line(20, 10),
-  mod_shock: line(1, 1),
-  mod_blast: line(10, 5),
-  perk_plates: (n) => 100 + 50 * n,
-  perk_hands: line(20, 15),
-  perk_tempo: line(10, 7),
-  perk_run: line(4, 4),
-  perk_leech: line(3, 3),
-  perk_magnet: line(5, 4),
-  perk_scavenger: line(10, 10),
-  perk_deadeye: line(20, 20),
-  perk_hangtime: line(25, 25),
-  perk_shove: line(80, 80),
-  perk_luck: line(25, 25),
-  perk_grenadier: line(1, 1),
-  perk_thorns: line(60, 60),
-  power: line(8, 8),
-  vital: line(10, 10),
-  greed: line(10, 10),
-  reflex: line(5, 5),
-  armour: () => 100,
-  fence: line(40, 40),
-  mender: (n) => 12 - 3 * n,
-  sentry: line(1, 1),
+const each =
+  (step: number, base = 0) =>
+  (n: number): number =>
+    base + step * n;
+const grown = (f: number) => (n: number) => Math.round((Math.pow(f, n) - 1) * 100);
+/**
+ * What a level is worth, in the unit of its text (`gd_` and the id). The rules work with the same numbers, see nightPerks and
+ * nightWorks; the tests hold both together. Goods without an entry have no number to show.
+ */
+export const EFFECT: Partial<Record<GoodId, (level: number, round: number) => number>> = {
+  overclock: tierMult,
+  mod_fire: each(20),
+  mod_frost: each(10, 20),
+  mod_shock: each(1, 1),
+  mod_blast: each(7, 15),
+  perk_plates: each(40, 60),
+  perk_hands: each(15, 20),
+  perk_tempo: each(10, 15),
+  perk_run: each(5, 5),
+  perk_leech: each(5),
+  perk_magnet: each(2.5, 1.5),
+  perk_scavenger: each(20, 30),
+  perk_deadeye: each(20),
+  perk_hangtime: each(25),
+  perk_shove: each(30),
+  perk_luck: each(60),
+  perk_grenadier: each(2, 4),
+  perk_thorns: each(40),
+  power: grown(1.12),
+  vital: each(10),
+  greed: grown(1.08),
+  reflex: each(5),
+  armour: (_, round) => armourAt(round),
+  fence: each(28),
+  mender: each(1),
 };
 
-/** A discount keeps prices round. */
-export const priced = (price: number, rebate: number): number =>
-  rebate > 0 ? Math.max(50, Math.round((price * (1 - rebate)) / 50) * 50) : price;
-export const levelIn = (g: Good, b: Pick<Buyer, 'wares' | 'gun' | 'team'>): number =>
-  (g.team ? b.team[g.id] : g.gun ? b.gun[g.id] : b.wares[g.id]) ?? 0;
-
-function good(g: Good, b: Buyer): Offer {
-  const level = levelIn(g, b);
-  const price = priced(goodPrice(g, level), b.rebate);
-  const from = g.from ?? 1;
-  const e = EFFECT[g.id];
-  const full = g.max !== undefined && level >= g.max;
-  return {
-    id: g.id,
-    shelf: g.shelf,
-    level,
-    max: g.max,
-    spent: !!g.spent,
-    price,
-    from,
-    state: full ? 'full' : b.round < from ? 'later' : b.points < price ? 'poor' : 'ok',
-    now: e && level > 0 && !g.spent ? e(level) : null,
-    next: e ? e(full ? level : level + 1) : null,
-  };
-}
 /** Damage a second with every shot on target. The one number that makes guns comparable. */
 export function gunPower(id: WeaponId): number {
   const s = computeStats(id, defaultAttachments(id));
   return Math.round((s.damage * s.base.pellets * s.rpm) / 60);
 }
-function gun(id: WeaponId, b: Buyer): Offer {
-  const price = priced(gunPrice(id), b.rebate);
+const POWER = new Map(WEAPON_ORDER.map((id) => [id, gunPower(id)]));
+
+function offer(m: Match, a: Actor, id: WareId): Offer {
+  const q = quote(m, a, id);
+  const gun = gunOf(id);
+  const g: Good | undefined = gun ? undefined : goodOf(id as GoodId);
+  const e = EFFECT[id as GoodId];
+  const last = g?.max !== undefined && q.level >= g.max;
+  const { round } = m.state;
   return {
-    id: `gun_${id}`,
-    shelf: 'guns',
-    level: 0,
-    spent: false,
-    price,
-    from: 1,
-    state: b.guns.includes(id) ? 'own' : b.points < price ? 'poor' : 'ok',
-    now: null,
-    next: gunPower(id),
+    id,
+    shelf: g?.shelf ?? 'guns',
+    level: g?.spent ? 0 : q.level,
+    max: g?.max,
+    spent: !!g?.spent,
+    price: q.price,
+    from: g?.from ?? 1,
+    state:
+      q.why === null
+        ? 'ok'
+        : q.why === 'points'
+          ? 'poor'
+          : q.why === 'max'
+            ? 'full'
+            : q.why === 'owned'
+              ? gun
+                ? 'own'
+                : 'full'
+              : q.why === 'early'
+                ? 'later'
+                : 'shut',
+    now: e && q.level > 0 && !g?.spent ? e(q.level, round) : null,
+    next: gun ? POWER.get(gun)! : e ? e(last ? q.level : q.level + 1, round) : null,
   };
 }
-/** The whole market as one player sees it, in the order of the shelves. */
-export const offers = (b: Buyer): Offer[] => [...WEAPON_ORDER.map((id) => gun(id, b)), ...GOODS.map((g) => good(g, b))];
+const WARES: WareId[] = [...WEAPON_ORDER.map((id): WareId => `gun_${id}`), ...GOODS.map((g) => g.id)];
+/** The whole market as one player sees it, in the order of the shelves. Prices come from the rules themselves. */
+export const offers = (m: Match, a: Actor): Offer[] => WARES.map((id) => offer(m, a, id));
 
 /** How useful one level is, roughly. Goods with endless levels stay useful, everything else fades with each level. */
 const WORTH: Partial<Record<GoodId, number>> = {
@@ -143,14 +130,16 @@ const WORTH: Partial<Record<GoodId, number>> = {
 };
 /**
  * Up to three things that help most right now, never two from one shelf. What is missing comes first: ammunition, a kit
- * to get up, armour. If nothing can be paid, it is what comes within reach next.
+ * to get up, armour. If nothing can be paid, it is what comes within reach next. `ammo` is what the gun in the hands has
+ * left, 0..1.
  */
-export function suggest(list: readonly Offer[], b: Buyer): Offer[] {
+export function suggest(list: readonly Offer[], a: Actor, ammo: number): Offer[] {
   const score = (o: Offer): number => {
     const id = o.id as GoodId;
-    if (id === 'refill') return b.ammo < 0.35 ? 20 : 0;
-    if (id === 'phoenix' && b.kits > 0) return 0;
-    if (id === 'armour' && b.armour > 0) return 0;
+    if (id === 'refill') return ammo < 0.35 ? 20 : 0;
+    if (id === 'phoenix' && a.phoenix > 0) return 0;
+    if (id === 'armour' && a.armour > 0) return 0;
+    if (id === 'grenades') return a.grenades < Math.min(2, grenadeCap(a)) ? 3 : 0;
     const w = WORTH[id] ?? 0;
     // Levels cost more than they add, so the first ones are the best buy
     return o.max === undefined ? w / (1 + o.level * 0.12) : w / (1 + o.level * 0.5);

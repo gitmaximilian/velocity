@@ -6,8 +6,10 @@ import { fmt, t, tx } from '../i18n';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
+import type { AmmoMod, WareId } from '../modes/goods';
 import { BOX_GUNS, boxSkin, CHAIN } from '../modes/night';
-import { readyStub, sellStub } from '../modes/nightStub';
+import { headStart } from '../modes/nightMarket';
+import { airJumps, fireRate, handSpeed, loot, paceOf, tierOf } from '../modes/nightPerks';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
 import { lens, type LensKind } from '../view/Lens';
@@ -27,16 +29,16 @@ import { Replay } from '../view/Replay';
 import type { Stage } from '../view/Stage';
 import { free } from '../view/Supports';
 import { prepareFighters } from '../view/Fighter';
+import { tierShown } from '../weapons/Gunsmith';
 import { LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import type { Action, InputManager } from './InputManager';
 import { NightDesk, type NightReport } from './NightDesk';
-import type { WareId } from '../modes/goods';
 import type { MarketView } from '../ui/Market';
 import { type MatchResult, outfitOf } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
 import type { Rival } from './runLink';
-import type { Shop } from './Workshop';
+import { headOf, type Shop } from './Workshop';
 import { classOf, kitOf, type Loadout, type Progress, type Settings } from './Storage';
 import { TEAM_MODES, type MatchConfig, type StreakId, type Surface, type ThrowId, type Vec3, type WeaponId } from './types';
 
@@ -132,7 +134,6 @@ export class Play {
   private f = new THREE.Vector3();
   private lastLook = { x: 0, y: 0 };
   private onceFrame = new Set<Action>();
-  private wasDowned = false;
   private preShot = 0;
   /** Hands are throwing or striking, seconds left. */
   private busy = 0;
@@ -204,6 +205,17 @@ export class Play {
   begin(): void {
     this.match.begin();
   }
+  /** A new night shift begins with what everybody built in the own workshop. Prices and breaks follow the host's. */
+  openShift(): void {
+    const { match: m, me } = this;
+    if (!this.desk || !m.authority) return;
+    for (const a of [...m.people().filter((x) => x !== me), me])
+      headStart(
+        m,
+        a,
+        headOf(a.kit?.shop, (n) => m.rng.int(n))
+      );
+  }
   /** Builds and draws everything once behind the loading screen, so that nothing has to be made in the middle of a fight. */
   async prime(): Promise<void> {
     const { mode } = this.d.cfg;
@@ -247,6 +259,10 @@ export class Play {
     const p = this.player;
     const at = (): Vec3 => [p.position.x, p.position.y, p.position.z];
     p.onJump = () => a.move('jump');
+    p.onAirJump = () => {
+      a.move('jump', 1.3);
+      this.stage.fx.dust(...at(), 5, 0xdfe6ea);
+    };
     p.onSlideStart = () => {
       a.move('land', 0.4);
       this.stage.fx.dust(...at(), 3);
@@ -296,7 +312,28 @@ export class Play {
     // A copy: what the class editor changes during a life counts with the guns, not before
     this.stage.hands.pick = { ...l.knife };
     if (this.d.cfg.mode === 'gunladder') this.guns.equip([LADDER[Math.min(this.me.level, LADDER.length - 1)]], {});
-    else this.guns.equip([l.primary, l.secondary], l.book);
+    else if (this.me.guns.length) {
+      // The night shift keeps what was bought. Only the guns of the class come with their own parts
+      const own = this.me.guns;
+      const book = { [l.primary]: l.book[l.primary], [l.secondary]: l.book[l.secondary] };
+      this.guns.equip(
+        own.map((g) => g.id),
+        book
+      );
+      own.forEach((g, i) => (this.guns.slots[i].skin = g.skin));
+      this.tiers();
+      this.guns.refill();
+      this.held(this.guns.slot);
+    } else this.guns.equip([l.primary, l.secondary], l.book);
+  }
+  /** Night shift: the tier of a gun is what its owner paid for. */
+  private tiers(): void {
+    for (const s of this.guns.slots) s.tier = tierOf(this.me, s.id);
+  }
+  /** Orders something from the market. The answer comes as an event: `ware` or `deny`. */
+  buy(ware: WareId): void {
+    if (this.match.authority) this.match.mode.buy?.(this.match, this.me, ware);
+    else this.d.session?.buy(ware);
   }
   /** The loadout screen was used during the match. */
   gearChanged(): void {
@@ -427,20 +464,13 @@ export class Play {
   stall(): MarketView {
     return this.desk!.stall();
   }
-  buy(ware: WareId): void {
-    const { match: m, me } = this;
-    if (!m.authority) this.d.session!.buy(ware);
-    else if (m.mode.buy) m.mode.buy(m, me, ware);
-    else sellStub(m, me, ware);
-  }
   /** Ready for the next round, or not after all. */
   next(): void {
     const { match: m, me } = this;
     if (!this.desk?.resting) return;
     const on = !m.state.ready?.includes(me.id);
-    if (!m.authority) this.d.session!.next(on);
-    else if (m.mode.ready) m.mode.ready(m, me, on);
-    else readyStub(m, me, on);
+    if (m.authority) m.mode.ready?.(m, me, on);
+    else this.d.session?.next(on);
     this.stage.audio.ui('click');
   }
 
@@ -534,6 +564,8 @@ export class Play {
       overdrive: this.me.over > 0 || this.me.haste > 0,
       autoTacSprint: s.autoTacSprint,
       isDowned: this.me.downed,
+      airJumps: airJumps(this.me),
+      pace: paceOf(this.me),
     });
     if (p.lastWallKickCount > kicks) this.stage.audio.move('wall');
     if (p.lastVaultCount > vaults) this.stage.audio.move('vault');
@@ -565,14 +597,10 @@ export class Play {
     a.reloading = g.reloading;
     a.blade = g.knife;
     if (this.d.cfg.mode !== 'gunladder' || !this.match.authority) a.weapon = g.slot.id;
+    if (this.desk) this.tiers();
     a.tier = g.slot.tier;
     a.suppressed = g.stats.suppressed;
     a.scoped = g.scoped && g.stats.attachments.optic === 'scope';
-    if (a.downed && !this.wasDowned) {
-      a.perks.clear();
-      a.maxHp = 100;
-    }
-    this.wasDowned = a.downed;
   }
 
   private shoot(dt: number): void {
@@ -608,6 +636,7 @@ export class Play {
           speed: Math.hypot(this.player.velocity.x, this.player.velocity.z),
           fastHands: this.me.perks.has('hands'),
           rapidFire: this.me.perks.has('tempo') || this.me.over > 0,
+          ...(this.desk ? { hands: handSpeed(this.me), rate: fireRate(this.me) } : {}),
           overdrive: this.me.over > 0,
           infiniteReserve: !!this.course || this.d.cfg.mode === 'gunladder',
           canFire: can || (this.preShot > 0.07 && this.busy <= 0 && m.state.phase === 'live'),
@@ -637,17 +666,17 @@ export class Play {
     hands.fire(s.recoilV, s.recoilH, big);
     this.stage.camera.updateMatrixWorld(true);
     const mz = hands.muzzle(this.v);
-    fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[s.tier] : undefined);
+    fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined);
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
     fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
-    this.stage.audio.shot(s.weaponId, s.stats.suppressed, s.tier, null);
+    this.stage.audio.shot(s.weaponId, s.stats.suppressed, tierShown(s.tier), null);
     if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null);
     else {
       // Show the shot at once; whether it hit is decided by the host
       const targets = [...this.match.actors.values()].filter((a) => a.alive && this.match.hostile(this.me, a));
       for (const d of dirs) {
         const r = trace(this.stage.world, targets, this.me, eye, d, s.stats, s.tier, null);
-        this.trail(mz, r.end.p, r.end.n, r.end.s, s.tier);
+        this.trail(mz, r.end.p, r.end.n, r.end.s, tierShown(s.tier));
       }
       session!.fire(eye, dirs, s.weaponId);
     }
@@ -730,8 +759,9 @@ export class Play {
   }
   private callStreak(i: number): void {
     const { me, match: m } = this;
-    const kind: StreakId | undefined = me.kit?.streaks[i];
-    if (!kind || !this.free() || !(me.bank[i] > 0)) return;
+    // Bought ones wait in the order they were bought
+    const kind: StreakId | undefined = this.desk ? (Object.keys(me.calls) as StreakId[])[i] : me.kit?.streaks[i];
+    if (!kind || !this.free() || !(this.desk || me.bank[i] > 0)) return;
     const c = this.stage.camera;
     c.getWorldDirection(this.v);
     const o = c.position;
@@ -885,11 +915,18 @@ export class Play {
         const u = m.arsenal.units.find((x) => x.id === e.id);
         if (!u) break;
         const from = stage.supports.muzzle(e.id, e.from).clone();
+        if (u.kind === 'mine') break;
         fx.muzzle(from, false, u.kind !== 'wingman');
         for (const x of e.ends) this.trail(from, x.p, x.n, u.kind === 'gunship' ? null : x.s, 0);
         audio.unitShot(u.kind, e.from);
         break;
       }
+      case 'spark':
+        this.spark(e);
+        break;
+      case 'ware':
+        if (e.id === me.id && e.cost > 0) audio.ui('buy');
+        break;
       case 'unithit':
         if (e.by === me.id) {
           hud.hit('body');
@@ -1008,6 +1045,43 @@ export class Play {
         break;
     }
   }
+  /** Special rounds and electricity: short, bright, and gone. */
+  private spark(e: Extract<SimEvent, { t: 'spark' }>): void {
+    const { fx, audio, camera } = this.stage;
+    const [x, y, z] = e.from;
+    const c = SPARK[e.kind];
+    if (e.kind === 'blast') {
+      fx.boom(e.from, 2, 'shell');
+      audio.boom('grenade', e.from);
+      return;
+    }
+    // Far away nobody sees more than the lines
+    const n = camera.position.distanceTo(this.v.set(x, y, z)) < 30 ? 9 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283;
+      const up = e.kind === 'fire' ? 2.6 : e.kind === 'frost' ? 0.6 : 1.6;
+      fx.sprite(
+        e.kind === 'fire' ? 'glow' : 'spark',
+        x,
+        y,
+        z,
+        Math.cos(a) * 1.9,
+        up,
+        Math.sin(a) * 1.9,
+        0.45,
+        e.kind === 'fire' ? 0.5 : 0.035,
+        0.01,
+        c,
+        4,
+        4
+      );
+    }
+    for (const p of e.to) {
+      this.v2.set(x, y, z);
+      fx.tracer(this.v2, p, c);
+      fx.sprite('glow', p[0], p[1], p[2], 0, 0, 0, 0.18, 0.9, 0.3, c, 4);
+    }
+  }
   private winner: { w: string | number | null; won?: boolean } = { w: null };
   private finished: { time: number; best: boolean } | null = null;
 
@@ -1040,7 +1114,7 @@ export class Play {
       stage.audio.hit('kill');
       this.hold = 0.05;
       // Ammunition has to stay worth something against a horde
-      this.guns.scavenge(z ? 0.3 : 1);
+      this.guns.scavenge(z ? (m.state.rules?.includes('scarce') ? 0.1 : loot(me)) : 1);
       this.multi = this.multiT > 0 ? this.multi + 1 : 1;
       this.multiT = z ? CHAIN : 4;
       this.heat = 1;
@@ -1086,14 +1160,14 @@ export class Play {
     if (e.cost > 0 && !this.desk) audio.ui('buy');
     if (e.what === 'weapon' && e.weapon) {
       g.replaceActive(e.weapon, {}, e.skin);
+      if (e.tier) g.overclock(e.tier);
       return;
     }
     if (e.what === 'refill' || e.what === 'ammo') g.refill();
     else if (e.what === 'overclock') {
-      g.overclock();
+      g.overclock(e.tier);
       this.stage.hands.forged();
     } else if (e.what.startsWith('perk_')) {
-      this.me.perks.add(e.what.slice(5) as 'run');
       this.stage.hands.stim();
       this.busy = 0.45;
     }
@@ -1256,7 +1330,9 @@ export class Play {
       const o = m.actors.get(id);
       return o ? stage.cast.color(o, me) : 0xffffff;
     });
-    stage.audio.units(m.arsenal.units.map((u) => ({ id: u.id, kind: u.kind, p: m.arsenal.unitAt(u, [0, 0, 0]) })));
+    stage.audio.units(
+      m.arsenal.units.flatMap((u) => (u.kind === 'mine' ? [] : { id: u.id, kind: u.kind, p: m.arsenal.unitAt(u, [0, 0, 0]) }))
+    );
     this.hurtFx = Math.max(0, this.hurtFx - dt * 1.7);
     const low = me.alive ? clamp(1 - me.hp / (me.maxHp * 0.45), 0, 1) : 0;
     fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
@@ -1391,10 +1467,10 @@ export class Play {
         maxHp: me.maxHp,
         lethal: { id: kit.lethal, n: me.grenades },
         tactical: { id: kit.tactical, n: me.tacticals },
-        streaks: (m.arsenal.streaksOn ? kit.streaks : []).map((id, i) => ({
+        streaks: (this.desk ? (Object.keys(me.calls) as StreakId[]).slice(0, 3) : m.arsenal.streaksOn ? kit.streaks : []).map((id, i) => ({
           id,
-          k: clamp(me.run / STREAK_COST[id], 0, 1),
-          n: me.bank[i] ?? 0,
+          k: this.desk ? 1 : clamp(me.run / STREAK_COST[id], 0, 1),
+          n: this.desk ? (me.calls[id] ?? 0) : (me.bank[i] ?? 0),
           key: keyFor(s.bindings, `streak${i + 1}` as Action, false),
         })),
         run: me.run,
@@ -1625,7 +1701,8 @@ export class Play {
         });
       }
       m.world.def.zones.forEach((z, i) => {
-        const s = m.state.zones?.[i];
+        // A contract of the night shift may ask for kills out of one of them
+        const s = m.state.zones?.[i] ?? (this.desk?.zone === i ? { owner: me.team } : null);
         if (!s) return;
         const p = this.project(z.x, z.y + 2.6, z.z, true);
         if (p)
@@ -1824,7 +1901,10 @@ const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke' | 'slam'> = 
   spit: 'spit',
   nuke: 'nuke',
   slam: 'slam',
+  mine: 'grenade',
+  phoenix: 'nuke',
 };
+const SPARK: Record<AmmoMod, number> = { fire: 0xff7a1f, frost: 0x9fe8ff, shock: 0x7db4ff, blast: 0xffb050 };
 
 /** Shots of an upgraded gun by its tier. */
 const TIER_COLOR = [0xffc27a, 0xffc21a, 0x4f9bff, 0xff5a2a];

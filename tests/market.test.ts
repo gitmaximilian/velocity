@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { offers, priced, suggest, type Buyer } from '../src/core/Offer';
+import { EFFECT, offers, suggest } from '../src/core/Offer';
 import { applyMatch, type MatchResult } from '../src/core/Progression';
 import { cleanNight, emptyProgress, loadNight, loadPick, saveNight, savePick } from '../src/core/Storage';
-import { BRANCH, BRANCHES, branchPrice, buyBranch, cleanShop, noTally, scrapOf, startOf } from '../src/core/Workshop';
+import { BRANCH, BRANCHES, branchPrice, buyBranch, cleanShop, headOf, noTally, scrapOf, startOf } from '../src/core/Workshop';
 import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
-import { GOODS, goodPrice, gunPrice, SHELVES } from '../src/modes/goods';
+import { GOODS, SHELVES, type GoodId, type WareId } from '../src/modes/goods';
+import { headStart, sell } from '../src/modes/nightMarket';
+import { fireRate, grenadeCap, greedOf, handSpeed, loot, maxHpOf, powerOf, reachOf, tierOf } from '../src/modes/nightPerks';
+import type { Actor } from '../src/sim/Actor';
+import type { Match } from '../src/sim/Match';
 import { goodIcon, shelfIcon, shopIcon } from '../src/ui/icons';
 import { cash, wareLine, wareName } from '../src/ui/Market';
 import { branchLine } from '../src/ui/Night';
+import { config, match } from './helpers';
 
 const box = new Map<string, string>();
 beforeEach(() => {
@@ -19,65 +24,88 @@ beforeEach(() => {
     removeItem: (k: string) => void box.delete(k),
   });
 });
-const buyer = (o: Partial<Buyer> = {}): Buyer => ({
-  points: 5000,
-  round: 5,
-  wares: {},
-  gun: {},
-  team: {},
-  weapon: 'argon',
-  guns: ['argon', 'pip'],
-  rebate: 0,
-  ammo: 1,
-  kits: 0,
-  armour: 0,
-  ...o,
-});
-const of = (id: string, b: Buyer) => offers(b).find((x) => x.id === id)!;
+/** A night in its break, where the market is open everywhere. */
+function stall(points = 5000, round = 5): { m: Match; a: Actor } {
+  const m = match(config('zombies', 'yard', { bots: 0, seed: 5 }));
+  const a = m.addPlayer('p', 'P');
+  m.begin();
+  Object.assign(m.state, { phase: 'live', round, market: true, waitNext: 20 });
+  a.points = points;
+  return { m, a };
+}
+const of = (id: string, { m, a }: { m: Match; a: Actor }) => offers(m, a).find((x) => x.id === id)!;
 
 describe('the market', () => {
-  it('shows the price that the rules take, for every level', () => {
-    for (const g of GOODS)
-      for (const level of [0, 1, 2, 9]) {
-        if (g.max !== undefined && level >= g.max) continue;
-        const w = { [g.id]: level };
-        const o = of(g.id, buyer({ wares: g.gun || g.team ? {} : w, gun: g.gun ? w : {}, team: g.team ? w : {}, round: 99 }));
-        expect(o.price, g.id).toBe(goodPrice(g, level));
-        expect(o.level).toBe(level);
+  it('shows the price that is really taken, for the first levels of everything', () => {
+    const n = stall(1e9, 99);
+    const floor = n.m.nav.nodes.filter((_, i) => n.m.nav.open[i]);
+    for (const id of [...GOODS.map((g) => g.id), 'gun_karst'] as WareId[]) {
+      n.a.grenades = 0;
+      for (let i = 0; i < 3; i++) {
+        // Mines and sentries need floor around them, and one place only has so much of it
+        const p = floor[(i * 60) % floor.length];
+        n.a.revive(p.x, p.y, p.z, 0);
+        const o = of(id, n);
+        if (o.state !== 'ok') break;
+        const before = n.a.points;
+        expect(sell(n.m, n.a, id), id).toBe(true);
+        expect(before - n.a.points, id).toBe(o.price);
+        if (!o.spent && o.shelf !== 'guns') expect(of(id, n).level, id).toBe(o.level + 1);
       }
-    expect(of('gun_karst', buyer()).price).toBe(gunPrice('karst'));
-  });
-  it('knows what can be bought', () => {
-    expect(of('gun_argon', buyer()).state).toBe('own');
-    expect(of('perk_plates', buyer({ points: 0 })).state).toBe('poor');
-    expect(of('perk_plates', buyer({ points: 1e9 })).state).toBe('ok');
-    for (const g of GOODS) {
-      if (g.max !== undefined) {
-        const w = { [g.id]: g.max };
-        expect(of(g.id, buyer({ wares: w, gun: w, team: w, points: 1e12, round: 99 })).state).toBe('full');
-      }
-      if ((g.from ?? 1) > 1) expect(of(g.id, buyer({ points: 1e12, round: 1 })).state).toBe('later');
     }
   });
-  it('takes the discount off and keeps prices round', () => {
-    expect(priced(2000, 0)).toBe(2000);
-    expect(priced(2000, 0.1)).toBe(1800);
-    for (const o of offers(buyer({ rebate: 0.14 }))) expect(o.price % 50).toBe(0);
+  it('knows what can be bought', () => {
+    expect(of(`gun_${stall().a.weapon}`, stall()).state).toBe('own');
+    expect(of('perk_plates', stall(0)).state).toBe('poor');
+    expect(of('perk_plates', stall(1e9)).state).toBe('ok');
+    const full = stall(1e9, 99);
+    full.a.wares.perk_plates = 5;
+    expect(of('perk_plates', full).state).toBe('full');
+    expect(of('call_gunship', stall(1e9, 2))).toMatchObject({ state: 'later', from: 10 });
+  });
+  it('takes the discount of the workshop off', () => {
+    const n = stall();
+    const { price } = of('power', n);
+    n.m.state.terms = { cheaper: startOf({ rebate: 5 }).rebate };
+    expect(of('power', n).price).toBe(Math.round(price * 0.9));
+  });
+  it('says what the goods really do', () => {
+    const { m, a } = stall();
+    const at = (id: GoodId, n: number) => {
+      a.wares = { [id]: n };
+      return EFFECT[id]!(n, 5);
+    };
+    for (const n of [1, 2, 3]) {
+      expect(100 + at('perk_plates', n)).toBe(maxHpOf(a));
+      expect(1 + at('perk_hands', n) / 100).toBeCloseTo(handSpeed(a));
+      expect(1 + at('perk_tempo', n) / 100).toBeCloseTo(fireRate(a));
+      expect(at('perk_magnet', n)).toBeCloseTo(reachOf(a));
+      expect(at('perk_scavenger', n) / 100).toBeCloseTo(loot(a));
+      expect(at('perk_grenadier', n)).toBe(grenadeCap(a));
+      expect(100 + at('vital', n)).toBe(maxHpOf(a));
+      expect(Math.abs(1 + at('power', n) / 100 - powerOf(a))).toBeLessThan(0.006);
+      expect(Math.abs(1 + at('greed', n) / 100 - greedOf(a))).toBeLessThan(0.006);
+      expect(1 + at('reflex', n) / 100).toBeCloseTo(handSpeed(a));
+    }
+    a.armour = 0;
+    a.points = 1e6;
+    expect(sell(m, a, 'armour')).toBe(true);
+    expect(a.armour).toBe(EFFECT.armour!(1, m.state.round));
   });
   it('suggests three things from different shelves, and ammunition first when it runs out', () => {
-    const b = buyer({ points: 20_000 });
-    const s = suggest(offers(b), b);
+    const { m, a } = stall(20_000);
+    const s = suggest(offers(m, a), a, 1);
     expect(s).toHaveLength(3);
     expect(new Set(s.map((o) => o.shelf)).size).toBe(3);
     expect(s.every((o) => o.state === 'ok')).toBe(true);
-    const dry = buyer({ points: 20_000, ammo: 0.1 });
-    expect(suggest(offers(dry), dry)[0].id).toBe('refill');
-    const poor = buyer({ points: 0 });
-    expect(suggest(offers(poor), poor).every((o) => o.state === 'poor')).toBe(true);
+    expect(suggest(offers(m, a), a, 0.1)[0].id).toBe('refill');
+    a.points = 0;
+    expect(suggest(offers(m, a), a, 1).every((o) => o.state === 'poor')).toBe(true);
   });
   it('has a name, a line and a sign for everything, in both languages', () => {
     vi.stubGlobal('document', { createElementNS: () => ({ setAttribute: () => {}, innerHTML: '' }) });
-    for (const o of offers(buyer({ round: 99 }))) {
+    const { m, a } = stall(5000, 99);
+    for (const o of offers(m, a)) {
       expect(wareName(o.id), o.id).not.toMatch(/_/);
       expect(wareLine(o), o.id).not.toMatch(/_|\{|undefined|NaN/);
     }
@@ -124,7 +152,7 @@ describe('the workshop', () => {
     expect(cleanShop(null)).toEqual({});
     expect(cleanShop({ purse: 1e9, rebate: -3, luck: 'x', craft: 2.9, gun: NaN, foo: 4 })).toEqual({ purse: BRANCH.purse.max, craft: 2 });
     expect(startOf({ rebate: 99 }).rebate).toBeLessThanOrEqual(0.2);
-    expect(startOf(undefined)).toMatchObject({ points: 500, perks: 0, tier: 0, contracts: 1, luck: 1, bonus: 1 });
+    expect(startOf(undefined)).toMatchObject({ points: 500, perks: 0, tier: 0, contracts: 1, luck: 0, bonus: 1 });
   });
   it('pays more for later rounds and shifts, and nothing for nothing', () => {
     expect(scrapOf(noTally())).toEqual({ total: 0, parts: [] });
@@ -138,6 +166,35 @@ describe('the workshop', () => {
     expect(branchLine('purse', 0)).toBe('Begin with 750 points');
     expect(branchLine('purse', 1)).toBe('Begin with 750 → 1,000 points');
     expect(branchLine('luck', BRANCH.luck.max!)).not.toContain('→');
+  });
+});
+
+describe('the start of a run', () => {
+  it('begins with what was built, and only with that', () => {
+    const n = stall(500, 1);
+    headStart(
+      n.m,
+      n.a,
+      headOf({ purse: 2, perk: 2, gun: 1, rebate: 5, pause: 2, contract: 1, luck: 3 }, () => 0)
+    );
+    expect(n.a.points).toBe(1000);
+    expect(Object.values(n.a.wares)).toEqual([1, 1]);
+    expect(tierOf(n.a)).toBe(1);
+    expect(n.m.state.terms).toEqual({ cheaper: 0.1, rest: 6, luck: 3, second: true });
+    const plain = stall(500, 1);
+    headStart(
+      plain.m,
+      plain.a,
+      headOf(undefined, () => 0)
+    );
+    expect(plain.a).toMatchObject({ points: 500, wares: {} });
+    expect(tierOf(plain.a)).toBe(0);
+  });
+  it('pays more for every level of craft', () => {
+    const { m, a } = stall();
+    const plain = m.mode.pay!(m, a, 1000);
+    a.kit = { ...a.kit!, shop: { craft: 10 } };
+    expect(m.mode.pay!(m, a, 1000)).toBe(Math.round(plain * 1.2));
   });
 });
 

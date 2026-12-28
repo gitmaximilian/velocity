@@ -2,16 +2,13 @@ import type { Offer } from '../core/Offer';
 import type { WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
 import { SHELVES, shortPoints, type GoodId, type Shelf, type WareId } from '../modes/goods';
+import { gunOf } from '../modes/nightMarket';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { fill, h, Txt, toggle, Var } from './dom';
-import { goodIcon, gunName, gunShape, isGun, shelfIcon } from './icons';
+import { goodIcon, gunName, gunShape, shelfIcon } from './icons';
 
 /** Points with separators as long as they fit, shortened after that. */
 export const cash = (n: number): string => (n < 100_000 ? fmt(Math.floor(n)) : shortPoints(n));
-export const gunOf = (id: WareId): WeaponId | null => {
-  const g = id.startsWith('gun_') ? id.slice(4) : '';
-  return isGun(g) ? g : null;
-};
 export const wareName = (id: WareId): string => {
   const g = gunOf(id);
   return g ? gunName(g) : tx(`g_${id}`);

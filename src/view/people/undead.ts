@@ -1,4 +1,3 @@
-import type { ZombieKind } from '../../sim/Actor';
 import { ball, block, carve, limb, melt, noise, step, type Field, type V3 } from './clay';
 import {
   armBox,
@@ -21,6 +20,7 @@ import {
   type Face,
   type Piece,
   type Slot,
+  type ZombieKind,
 } from './parts';
 
 const { max, min, abs, sqrt, sin, cos, PI } = Math;

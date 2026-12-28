@@ -3,7 +3,7 @@ import { isPvp, TEAM_MODES, type MatchConfig, type ThrowId, type Vec3, type Weap
 import type { SpawnPoint } from '../maps/MapTypes';
 import type { World } from '../maps/World';
 import type { Mode } from '../modes/Mode';
-import type { WeaponStats } from '../weapons/Gunsmith';
+import { tierShown, type WeaponStats } from '../weapons/Gunsmith';
 import type { Kit } from '../weapons/Kit';
 import { Actor } from './Actor';
 import { Bot, SKILL, type Persona } from './Bot';
@@ -46,7 +46,8 @@ export class Match {
   public deathsAt: Vec3[] = [];
   private pid = 0;
   private booms: { p: Vec3; r: number; dmg: number; by: Actor | null; kind: BoomKind; t: number }[] = [];
-  private selfRevives = new Set<string>();
+  /** Who has used up the second chance that everybody has. */
+  public readonly selfRevives = new Set<string>();
   private trainNear = 0;
 
   constructor(
@@ -289,7 +290,7 @@ export class Match {
       o: round(o),
       ends: ends.map((e) => ({ p: round(e.p), n: e.n, s: e.s })),
       quiet: stats.suppressed,
-      tier: a.tier,
+      tier: tierShown(a.tier),
     });
     for (const [id, dmg] of broken) this.damageProp(id, dmg, o);
     if (sum.size) a.hits++;
@@ -313,15 +314,18 @@ export class Match {
   ): void {
     if (!v.mobile || v.shield > 0 || this.over || this.state.phase === 'countdown') return;
     const s = this.state;
-    if (w === 'nightjar' && head && v.zombie !== 'boss') dmg = Math.max(dmg, v.hp);
     if (v.kind === 'zombie') {
       if (s.effects && s.effects.instakill > 0 && v.zombie !== 'boss') dmg = v.hp;
-      if (s.mutator === 'headhunter') dmg *= head ? 1.6 : 0.6;
+      if (s.rules?.includes('headhunter')) dmg *= head ? 1.6 : 0.6;
       if (v.zombie === 'brute' && !head) dmg *= 0.6;
     }
     if (v.kind === 'player' && by && by.kind !== 'player') dmg *= SKILL[this.cfg.difficulty].dmg;
+    dmg = this.mode.hit?.(this, v, by, dmg, head, w) ?? dmg;
+    // Whatever the rules say, this one always is enough
+    if (w === 'nightjar' && head && v.zombie !== 'boss') dmg = Math.max(dmg, v.hp);
     const blast = BLASTS.has(w);
     if (blast && v.perks.has('padding')) dmg *= 0.5;
+    const all = dmg;
     dmg = Math.min(v.hp, Math.max(1, Math.round(dmg)));
     v.hp -= dmg;
     v.sinceHurt = 0;
@@ -329,7 +333,6 @@ export class Match {
       by.damage += dmg;
       const k = v.damagedBy.get(by.id);
       v.damagedBy.set(by.id, { dmg: (k?.dmg ?? 0) + dmg, t: this.clock });
-      if (v.kind === 'zombie' && by.kind === 'player') by.points += 10 * (s.effects!.double > 0 ? 2 : 1);
       this.bots.get(v.id)?.onHurt(by, this.clock);
       if (by.perks.has('tracker')) v.marked = Math.max(v.marked, 4);
     }
@@ -344,7 +347,8 @@ export class Match {
         this.emit({ t: 'limb', id: v.id, part: 'arm' });
       }
     }
-    if (v.hp <= 0) {
+    if (by && by !== v) this.mode.struck?.(this, v, by, all, w, at);
+    if (v.hp <= 0 && v.alive) {
       const l = Math.hypot(v.x - from[0], v.z - from[2]) || 1;
       this.kill(v, by, w, head, [(v.x - from[0]) / l, 0.2, (v.z - from[2]) / l], wall);
     }
@@ -355,15 +359,16 @@ export class Match {
     // Together you go down first and can be helped up; alone there is one second chance
     if (this.cfg.mode === 'zombies' && v.kind === 'player' && !v.downed && w !== 'fall') {
       const others = this.people().some((p) => p !== v && p.mobile);
-      if (others || !this.selfRevives.has(v.id)) {
-        if (!others) this.selfRevives.add(v.id);
+      const bird = v.phoenix > 0;
+      if (bird || others || !this.selfRevives.has(v.id)) {
+        if (bird) v.phoenix--;
+        else if (!others) this.selfRevives.add(v.id);
         v.downed = true;
-        v.second = !others;
+        v.second = bird || !others;
         v.stance = 'downed';
         v.hp = 1;
-        v.timer = others ? 30 : 5;
-        v.perks.clear();
-        v.maxHp = 100;
+        v.timer = bird ? 2 : others ? 30 : 5;
+        this.mode.downed?.(this, v, bird);
         this.emit({ t: 'banner', key: 'downed', name: v.name });
         return;
       }
@@ -437,6 +442,7 @@ export class Match {
       const d = Math.hypot(a.x - b.p[0], a.y + 0.9 - b.p[1], a.z - b.p[2]);
       if (d > b.r) continue;
       const own = b.by === a;
+      if (own && b.kind === 'mine') continue;
       if (b.by && !own && !this.hostile(b.by, a)) continue;
       if (!this.world.col.canSee(b.p[0], b.p[1] + 0.3, b.p[2], a.x, a.y + a.height * 0.6, a.z)) continue;
       if (b.kind === 'bomber' && a.kind === 'player') {
@@ -494,13 +500,12 @@ export class Match {
     if (w.kind === 'forge')
       for (const p of this.people()) {
         if (!p.mobile) continue;
-        if (p.tier < 3) this.emit({ t: 'grant', id: p.id, what: 'overclock', cost: 0 });
-        else p.points += 2000;
+        this.mode.forge?.(this, p);
       }
     if (w.kind === 'nuke') {
       this.emit({ t: 'boom', id: 0, p: w.p, r: 30, kind: 'nuke' });
       for (const z of [...this.horde.brains.values()]) if (z.a.zombie !== 'boss') this.kill(z.a, null, 'blast', false, [0, 1, 0]);
-      for (const p of this.people()) p.points += 400;
+      for (const p of this.people()) p.points += this.mode.pay?.(this, p, 400) ?? 400;
     }
   }
   reviveUp(v: Actor, by: Actor | null): void {
@@ -508,7 +513,8 @@ export class Match {
     v.stance = 'stand';
     v.hp = v.maxHp;
     v.shield = 2;
-    if (by) by.points += 100;
+    if (by) by.points += this.mode.pay?.(this, by, 100) ?? 100;
+    this.mode.raised?.(this, v, by);
     this.emit({ t: 'banner', key: 'revived', name: v.name });
   }
   addTeam(team: number, n: number): void {
@@ -657,7 +663,8 @@ export class Match {
       this.horde.update(dt, this);
     }
     for (const a of this.actors.values()) {
-      if (a.alive && !a.downed && a.kind !== 'zombie' && a.sinceHurt > 4.5 && a.hp < a.maxHp) a.hp = Math.min(a.maxHp, a.hp + 38 * dt);
+      if (a.alive && !a.downed && a.kind !== 'zombie' && a.sinceHurt > 4.5 && a.hp < a.maxHp)
+        a.hp = Math.min(a.maxHp, a.hp + (this.mode.mend?.(this, a) ?? 38) * dt);
       if (a.downed) {
         a.timer -= dt;
         if (a.timer <= 0) {
@@ -667,6 +674,7 @@ export class Match {
             a.downed = false;
             a.deaths++;
             this.emit({ t: 'kill', id: a.id, by: '', w: 'zombie', head: false, dir: [0, 0, 0], pts: 0, assists: [] });
+            this.mode.onKill?.(this, a, null, false);
           } else this.reviveUp(a, null);
         }
       } else if (!a.alive && a.timer > 0 && live) {
@@ -685,7 +693,11 @@ export class Match {
     this.trains(dt);
     for (const w of [...this.powers]) {
       w.age += dt;
-      const taker = this.people().find((a) => a.mobile && Math.hypot(a.x - w.p[0], a.z - w.p[2]) < 1.5 && Math.abs(a.y - w.p[1]) < 2);
+      const near = (a: Actor) => {
+        const r = this.mode.reach?.(this, a) ?? 1.5;
+        return Math.hypot(a.x - w.p[0], a.z - w.p[2]) < r && Math.abs(a.y - w.p[1]) < Math.max(2, r * 0.6);
+      };
+      const taker = this.people().find((a) => a.mobile && near(a));
       if (taker || w.age > 28) {
         this.powers.splice(this.powers.indexOf(w), 1);
         if (taker) this.takePower(w, taker);

@@ -3,10 +3,11 @@ import { cleanName, sanitizeAttachments } from '../core/Storage';
 import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
 import { cleanShop } from '../core/Workshop';
 import type { WareId } from '../modes/goods';
+import { fireRate, handSpeed, tierOf } from '../modes/nightPerks';
 import { Actor, DOING } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
-import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
+import { computeStats, magOf, type WeaponStats } from '../weapons/Gunsmith';
 import { cleanGun, cleanPicks, defaultClasses, type Kit } from '../weapons/Kit';
 import {
   DOING_AT,
@@ -18,6 +19,7 @@ import {
   STANCES,
   weaponAt,
   weaponIndex,
+  type Bag,
   type InputRow,
   type Member,
   type Meta,
@@ -52,7 +54,8 @@ interface Guest {
   awayT: number;
   use: boolean;
   strikes: number;
-  tiers: Map<WeaponId, number>;
+  /** Orders the market still takes from this guest, refilled by time. */
+  orders: number;
   /** Metres the guest may still move right now, refilled by time. Packets come in bunches, so one by one they prove nothing. */
   room: number;
   /** Last place the guest reported, and where the host drew it. The gap between the two fades. */
@@ -105,6 +108,7 @@ export class Session {
   /** The host says a round is running. */
   private roomLive = false;
   private metaSent = new Map<string, string>();
+  private bagSent = new Map<string, number>();
   private out: SimEvent[] = [];
   private needT = 0;
   /** Messages that arrive while the map is being built. */
@@ -170,6 +174,7 @@ export class Session {
     this.match = match;
     this.live = true;
     this.metaSent.clear();
+    this.bagSent.clear();
     // Building the map takes a moment on slow computers
     for (const g of this.guests.values()) g.seen = this.time + 6;
     for (const m of this.people) if (m.id !== this.id) this.transport.send(m.id, { t: 'start', sync: this.sync() }, true);
@@ -226,19 +231,18 @@ export class Session {
   stim(): void {
     this.toHost({ t: 'stim' });
   }
-  /** Something from the market of the night shift. */
-  buy(ware: WareId): void {
-    this.toHost({ t: 'buy', ware });
-  }
-  /** The next round now, or not yet after all. */
-  next(on: boolean): void {
-    this.toHost({ t: 'next', on });
-  }
   swing(heavy: boolean): void {
     this.toHost({ t: 'swing', heavy });
   }
   call(kind: StreakId, p: Vec3, d: number): void {
     this.toHost({ t: 'call', kind, p, d });
+  }
+  buy(ware: WareId): void {
+    this.toHost({ t: 'buy', ware });
+  }
+  /** Ready for the next round, or not any more. */
+  next(on: boolean): void {
+    this.toHost({ t: 'next', on });
   }
   mark(p: Vec3, foe: boolean): void {
     if (this.isHost) this.event({ t: 'ping', id: this.id, p, foe }, true);
@@ -252,25 +256,8 @@ export class Session {
   event(e: SimEvent, local = false): void {
     this.out.push(e);
     const g = e.t === 'grant' ? this.guests.get(e.id) : undefined;
-    const a = g && this.match?.actors.get((e as { id: string }).id);
-    if (g && a && e.t === 'grant') {
-      if (e.what === 'overclock') {
-        a.tier = Math.min(3, a.tier + 1);
-        g.tiers.set(a.weapon, a.tier);
-      }
-      if (e.what === 'weapon' && e.weapon) g.tiers.set(e.weapon, 0);
-      // A full weapon starts counting its shots again
-      g.fired = 0;
-    }
-    if (e.t === 'spawn' && this.match?.cfg.mode === 'zombies') {
-      // A new life starts with the plain guns of the class
-      const who = this.guests.get(e.id);
-      const b = this.match.actors.get(e.id);
-      if (who && b) {
-        who.tiers.clear();
-        b.tier = 0;
-      }
-    }
+    // A full weapon starts counting its shots again
+    if (g) g.fired = 0;
     if (local) this.onEvent?.(e);
   }
 
@@ -319,7 +306,7 @@ export class Session {
       who.name = this.freeName(cleanName(m.name), from);
       const g = this.guests.get(from);
       this.guests.set(from, {
-        ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, tiers: new Map(), ...place() }),
+        ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, orders: 6, ...place() }),
         ...readGear(m.gear),
         lastIn: this.time,
         seen: this.time,
@@ -377,6 +364,14 @@ export class Session {
     } else if (m.t === 'swing') match.arsenal.swing(a, m.heavy === true);
     else if (m.t === 'call') {
       if (isVec(m.p) && num(m.d) && Math.hypot(m.p[0] - a.x, m.p[2] - a.z) < 200) match.arsenal.call(a, m.kind, m.p, wrapAngle(m.d));
+    } else if (m.t === 'buy') {
+      if (typeof m.ware !== 'string' || m.ware.length > 24 || g.orders < 1) return;
+      g.orders--;
+      match.mode.buy?.(match, a, m.ware);
+    } else if (m.t === 'next') {
+      if (g.orders < 1) return;
+      g.orders -= 0.5;
+      match.mode.ready?.(match, a, m.on === true);
     } else if (m.t === 'fire') this.shot(g, a, m, match);
   }
 
@@ -426,15 +421,15 @@ export class Session {
     if (a.reloading) g.reloadT += dt;
     else if (was) {
       const s = g.stats.get(a.weapon);
-      if (s && g.reloadT > s.reloadSec * 0.32) g.fired = 0;
+      if (s && g.reloadT > (s.reloadSec * 0.4) / Math.max(1.25, handSpeed(a))) g.fired = 0;
       g.reloadT = 0;
     }
     if (!a.downed) a.stance = STANCES[i.s] ?? 'stand';
     a.height = clamp(i.h, 0.7, 1.8);
     const w = weaponAt(i.w);
-    if (w !== a.weapon && this.owns(g, w)) {
+    if (w !== a.weapon && this.owns(g, a, w)) {
       a.weapon = w;
-      a.tier = g.tiers.get(w) ?? 0;
+      a.tier = tierOf(a);
       g.fired = 0;
     }
     a.suppressed = g.stats.get(a.weapon)?.suppressed ?? false;
@@ -460,13 +455,13 @@ export class Session {
     a.z = g.at[2] + a.vz * t + g.gap[2];
     g.drawn = [a.x, a.y, a.z];
   }
-  private owns(g: Guest, w: WeaponId): boolean {
+  private owns(g: Guest, a: Actor, w: WeaponId): boolean {
     const mode = this.match!.cfg.mode;
     if (mode === 'gunladder') return false;
-    if (g.stats.has(w)) return true;
-    if (mode !== 'zombies') return false;
-    // Arsenal weapons come with standard parts
-    g.stats.set(w, computeStats(w, sanitizeAttachments(w, null)));
+    if (mode !== 'zombies') return g.stats.has(w);
+    // Only what the box or the market handed out. Those guns come with standard parts
+    if (!a.guns.some((x) => x.id === w)) return false;
+    if (!g.stats.has(w)) g.stats.set(w, computeStats(w, sanitizeAttachments(w, null)));
     return true;
   }
   private shot(g: Guest, a: Actor, m: Extract<Msg, { t: 'fire' }>, match: Match): void {
@@ -474,7 +469,7 @@ export class Session {
     let s = g.stats.get(a.weapon);
     if (!s) g.stats.set(a.weapon, (s = computeStats(a.weapon, sanitizeAttachments(a.weapon, null))));
     if (m.d.length !== s.base.pellets || !m.d.every(isVec)) return;
-    const cap = Math.round(s.magSize * (1 + 0.5 * a.tier)) + 2;
+    const cap = magOf(s, a.tier) + 2;
     const eye = Math.hypot(m.o[0] - a.x, m.o[1] - a.eyeY, m.o[2] - a.z);
     // The last report is a few pictures old, a fast player is already further on
     if (g.budget < 1 || g.fired >= cap || eye > 2.2 + 0.1 * Math.min(TOP_PACE, Math.hypot(a.vx, a.vy, a.vz))) {
@@ -551,6 +546,8 @@ export class Session {
     else if (m.t === 'meta') {
       for (const x of m.list) this.meta(x);
       for (const id of m.gone) this.match.actors.delete(id);
+    } else if (m.t === 'bags') {
+      for (const b of m.list) this.bag(b);
     } else if (m.t === 'ev') {
       for (const e of m.list) {
         this.match.follow(e);
@@ -572,8 +569,8 @@ export class Session {
     for (const s of m.sc ?? []) {
       const a = match.actors.get(s[0]);
       if (!a) continue;
-      [, a.kills, a.deaths, a.assists, a.score, a.level, a.points, a.grenades, a.tier, a.streak, a.tacticals, a.run] = s;
-      a.bank = s.slice(12) as number[];
+      [, a.kills, a.deaths, a.assists, a.score, a.level, a.points, a.grenades, a.tier, a.streak, a.tacticals, a.run, a.armour] = s;
+      a.bank = s.slice(13) as number[];
     }
     for (const r of m.rows) {
       const a = match.actors.get(r[0]);
@@ -650,6 +647,7 @@ export class Session {
       powers: m.powers.map((p) => ({ id: p.id, kind: p.kind, p: p.p })),
       clouds: m.arsenal.clouds,
       units: m.arsenal.units,
+      bags: m.people().map((a) => bagOf(m, a)),
       sweeps: m.arsenal.sweeps,
     };
   }
@@ -667,6 +665,24 @@ export class Session {
     m.arsenal.clouds = s.clouds.map((x) => ({ ...x }));
     m.arsenal.units = s.units.map((x) => ({ ...x, hp: x.hp ?? Infinity }));
     m.arsenal.sweeps = s.sweeps.map((x) => ({ ...x }));
+    for (const b of s.bags ?? []) this.bag(b);
+  }
+  private bag(b: Bag): void {
+    const m = this.match!;
+    const a = m.actors.get(b.id);
+    if (!a) return;
+    // Copies, for the same reason
+    a.wares = { ...b.wares };
+    a.guns = b.guns.map((g) => ({ ...g }));
+    a.gunWares = new Map(b.gunWares.map(([id, w]) => [id, { ...w }]));
+    a.phoenix = b.phoenix;
+    a.calls = { ...b.calls };
+    if (b.second) m.selfRevives.add(a.id);
+    // What the night shift calls a perk of its own is known by name in other places
+    if (m.cfg.mode !== 'zombies') return;
+    for (const p of ['plates', 'hands', 'tempo', 'run'] as const)
+      if (b.wares[`perk_${p}`]) a.perks.add(p);
+      else a.perks.delete(p);
   }
   private meta(x: Meta): void {
     const m = this.match!;
@@ -677,6 +693,8 @@ export class Session {
     a.zombie = x.zombie;
     a.size = x.size;
     a.maxHp = x.maxHp;
+    a.traits = x.traits ?? [];
+    a.boss = x.boss ?? 0;
   }
 
   /** Call once per frame. */
@@ -702,8 +720,9 @@ export class Session {
       if (!who) continue;
       const a = m?.actors.get(id);
       const s = a && g.stats.get(a.weapon);
-      const rate = s ? (s.rpm / 60) * (a.perks.has('tempo') || a.over > 0 ? 1.6 : 1.12) : 12;
+      const rate = s ? (s.rpm / 60) * Math.max(a.perks.has('tempo') || a.over > 0 ? 1.6 : 1.12, fireRate(a) * 1.12) : 12;
       g.budget = Math.min(3.5, g.budget + rate * dt);
+      g.orders = Math.min(6, g.orders + 6 * dt);
       if (m && a) {
         this.glide(g, a, dt);
         m.use(a, g.use, dt);
@@ -729,7 +748,7 @@ export class Session {
     this.scoreT -= dt;
     const meta: Meta[] = [];
     for (const a of m.actors.values()) {
-      const key = `${a.name}|${a.team}|${a.maxHp}`;
+      const key = `${a.name}|${a.team}|${a.maxHp}|${a.boss}|${a.traits.length}`;
       if (this.metaSent.get(a.id) !== key) {
         this.metaSent.set(a.id, key);
         meta.push(metaOf(a));
@@ -738,6 +757,14 @@ export class Session {
     const gone = [...this.metaSent.keys()].filter((id) => !m.actors.has(id));
     for (const id of gone) this.metaSent.delete(id);
     if (meta.length) this.transport.send(null, { t: 'meta', list: meta, gone: [] }, true);
+    // Before the events: whoever hears of a new gun knows its tier already
+    const bags: Bag[] = [];
+    for (const a of m.cfg.mode === 'zombies' ? m.people() : [])
+      if (this.bagSent.get(a.id) !== a.rev) {
+        this.bagSent.set(a.id, a.rev);
+        bags.push(bagOf(m, a));
+      }
+    if (bags.length) this.transport.send(null, { t: 'bags', list: bags }, true);
     if (this.out.length) {
       this.transport.send(null, { t: 'ev', list: this.out }, true);
       this.out = [];
@@ -811,7 +838,7 @@ export class Session {
             awayT: 0,
             use: false,
             strikes: 0,
-            tiers: new Map(),
+            orders: 6,
             ...place(),
           });
           this.transport.send(m.id, { t: 'ping', at: this.time }, true);
@@ -896,7 +923,26 @@ function rowOf(a: Actor): Row {
     r2(a.attackT),
   ];
 }
-const metaOf = (a: Actor): Meta => ({ id: a.id, kind: a.kind, name: a.name, team: a.team, zombie: a.zombie, size: a.size, maxHp: a.maxHp });
+const metaOf = (a: Actor): Meta => ({
+  id: a.id,
+  kind: a.kind,
+  name: a.name,
+  team: a.team,
+  zombie: a.zombie,
+  size: a.size,
+  maxHp: a.maxHp,
+  ...(a.traits.length ? { traits: a.traits } : {}),
+  ...(a.boss ? { boss: a.boss } : {}),
+});
+const bagOf = (m: Match, a: Actor): Bag => ({
+  id: a.id,
+  wares: { ...a.wares },
+  guns: a.guns,
+  gunWares: [...a.gunWares],
+  phoenix: a.phoenix,
+  calls: { ...a.calls },
+  second: m.selfRevives.has(a.id),
+});
 const scoreOf = (a: Actor): Score => [
   a.id,
   a.kills,
@@ -910,5 +956,6 @@ const scoreOf = (a: Actor): Score => [
   a.streak,
   a.tacticals,
   a.run,
+  Math.ceil(a.armour),
   ...a.bank,
 ];

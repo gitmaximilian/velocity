@@ -1,3 +1,6 @@
+import { GOODS } from '../modes/goods';
+import type { HeadStart } from '../modes/nightMarket';
+
 /**
  * What stays after a night shift: scrap, and the workshop it is spent in. Only plain data and pure functions,
  * so the menu, the rules and the host of a room all work with the same numbers.
@@ -24,7 +27,7 @@ export const BRANCH: Record<Branch, BranchDef> = {
   rebate: { cost: 60, grow: 1.4, max: 10, step: 0.02 },
   pause: { cost: 50, grow: 1.5, max: 5, step: 3 },
   contract: { cost: 400, grow: 1, max: 1, step: 1 },
-  luck: { cost: 70, grow: 1.55, max: 5, step: 0.1 },
+  luck: { cost: 70, grow: 1.55, max: 4, step: 1 },
   craft: { cost: 80, grow: 1.12, step: 0.02 },
 };
 /** Nobody gets this far by playing. It keeps numbers from others within reason. */
@@ -43,7 +46,7 @@ export interface NightStart {
   pause: number;
   /** Contracts in each round. */
   contracts: number;
-  /** Factor for the chance of drops. */
+  /** Levels that make a contract more likely, see `contractFor`. */
   luck: number;
   /** Factor for all points earned. */
   bonus: number;
@@ -71,8 +74,26 @@ export function startOf(raw: Shop | undefined): NightStart {
     rebate: v('rebate'),
     pause: v('pause'),
     contracts: 1 + v('contract'),
-    luck: 1 + v('luck'),
+    luck: v('luck'),
     bonus: 1 + v('craft'),
+  };
+}
+
+/** The same in the words of the rules. `pick` chooses one of `n`, so a match can use its own dice. */
+export function headOf(raw: Shop | undefined, pick: (n: number) => number): HeadStart {
+  const s = startOf(raw);
+  // Only perks that anybody can buy from the first round on
+  const pool = GOODS.filter((g) => g.shelf === 'perks' && (g.from ?? 1) <= 3).map((g) => g.id);
+  const wares: HeadStart['wares'] = {};
+  for (let i = 0; i < s.perks; i++) wares[pool.splice(pick(pool.length), 1)[0]] = 1;
+  return {
+    points: s.points - START_POINTS,
+    wares,
+    tier: s.tier,
+    cheaper: s.rebate,
+    rest: s.pause,
+    luck: s.luck,
+    second: s.contracts > 1,
   };
 }
 

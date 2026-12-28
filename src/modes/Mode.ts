@@ -1,10 +1,12 @@
-import type { ModeId, WeaponId } from '../core/types';
+import type { ModeId, Vec3, WeaponId } from '../core/types';
 import type { SpawnPoint } from '../maps/MapTypes';
 import type { Actor } from '../sim/Actor';
 import type { Match } from '../sim/Match';
-import type { ModeState } from '../sim/events';
+import type { ModeState, SimEvent } from '../sim/events';
 import type { WareId } from './goods';
 import type { P3 } from '../sim/NavGrid';
+
+export type Weaponry = Extract<SimEvent, { t: 'kill' }>['w'];
 
 /** The rules of one mode. A match owns exactly one and calls it on the deciding machine only. */
 export interface Mode {
@@ -24,6 +26,22 @@ export interface Mode {
   weapon?(m: Match, a: Actor): WeaponId | null;
   goal?(m: Match, a: Actor): P3 | null;
   use?(m: Match, a: Actor, held: number): void;
+  /** Changes a hit before it counts: goods, armour, rules of the round. */
+  hit?(m: Match, victim: Actor, by: Actor | null, dmg: number, head: boolean, w: Weaponry): number;
+  /** Follows a hit, before the victim falls. `dmg` is all of it, even if less was needed. */
+  struck?(m: Match, victim: Actor, by: Actor, dmg: number, w: Weaponry, at: Vec3): void;
+  /** Somebody goes down. `bird`: a self-revive was used up for it. */
+  downed?(m: Match, a: Actor, bird: boolean): void;
+  /** Somebody got up again. */
+  raised?(m: Match, a: Actor, by: Actor | null): void;
+  /** Health per second that comes back on its own. */
+  mend?(m: Match, a: Actor): number;
+  /** Metres from which a drop is picked up. */
+  reach?(m: Match, a: Actor): number;
+  /** What `n` points are worth right now. */
+  pay?(m: Match, a: Actor, n: number): number;
+  /** The free upgrade a boss leaves behind. */
+  forge?(m: Match, a: Actor): void;
   /** Sells something from the market. */
   buy?(m: Match, a: Actor, ware: WareId): void;
   /** Somebody wants the next round now, or no longer does. */

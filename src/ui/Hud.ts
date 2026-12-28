@@ -95,7 +95,7 @@ export interface NightHud {
   market: { open: boolean; key: string };
   /** The break: seconds, the key for "ready", and who has pressed it. Keys are empty on a phone. */
   rest: { t: number; key: string; me: boolean; n: number; of: number } | null;
-  contract: { name: string; k: number; need: number; prize: number; state: '' | 'done' | 'failed' } | null;
+  contract: { name: string; k: number; need: number; count: boolean; prize: number; state: '' | 'done' | 'failed' } | null;
   effects: { id: 'double' | 'instakill'; k: number; t: number }[];
   perks: { id: GoodId; level: number; max: number }[];
   armour: number;
@@ -865,21 +865,20 @@ export class Hud {
     if (this.contractEl.hidden === !!v) this.contractEl.hidden = !v;
     if (!v) return;
     this.vContract.set(v.state === 'done' ? 1 : v.need ? v.k / v.need : 0);
-    // Contracts about time or damage count in fractions, a number would only flicker
-    const n = v.need > 1 && Number.isInteger(v.k) ? `${v.k}/${v.need}` : '';
+    const n = v.count ? `${v.k}/${v.need}` : '';
     const key = [v.name, n, v.prize, v.state].join();
     if (key === this.contractKey) return;
     this.contractKey = key;
     this.contractEl.className = `contract ${v.state}`;
     fill(
       this.contractEl,
-      h('p', null, h('span', null, v.state === 'failed' ? t('ct_failed') : v.name), h('b', { class: 'num' }, n)),
+      h('p', null, h('span', null, v.state === 'failed' ? t('b_contract_failed') : v.name), h('b', { class: 'num' }, n)),
       h('div', { class: 'meter' }),
-      h('p', null, h('small', null, t('ct_name')), h('small', { class: 'num' }, `+${cash(v.prize)}`))
+      h('p', null, h('small', null, t('b_contract')), h('small', { class: 'num' }, `+${cash(v.prize)}`))
     );
   }
-  /** A new round is a moment of its own: the number in the middle of the screen. `bad` marks the first line. */
-  wave(n: number, lines: string[], bad = false): void {
+  /** A new round is a moment of its own: the number in the middle of the screen. `bad` marks the first line, `note` stands below. */
+  wave(n: number, lines: string[], bad = false, note = ''): void {
     // The middle belongs to the round alone
     this.bannerQ = [];
     this.bannerEl.replaceChildren();
@@ -887,7 +886,8 @@ export class Hud {
       this.waveEl,
       h('small', null, t('s_round')),
       h('b', { class: 'num' }, String(n)),
-      h('div', null, ...lines.map((x, i) => h('span', { class: bad && !i ? 'bad' : '' }, x)))
+      h('div', null, ...lines.map((x, i) => h('span', { class: bad && !i ? 'bad' : '' }, x))),
+      note && h('p', null, note)
     );
     this.waveEl.getAnimations().forEach((a) => a.cancel());
     this.waveEl.animate(

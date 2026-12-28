@@ -1,11 +1,14 @@
 import { fmt, t, tx } from '../i18n';
 import { MAX_PLANKS } from '../maps/World';
-import { BOX_ROLL, priceOf, USE_RANGE } from '../modes/night';
+import { BOX_COST, BOX_ROLL, quote, USE_RANGE, wareAt } from '../modes/night';
 import type { Actor } from '../sim/Actor';
-import type { SimEvent } from '../sim/events';
+import type { ContractState, SimEvent } from '../sim/events';
+import { magOf } from '../weapons/Gunsmith';
 import { SLAM } from '../sim/Horde';
 import type { Match } from '../sim/Match';
-import { GOODS, type GoodId, type WareId } from '../modes/goods';
+import { GOODS, type WareId } from '../modes/goods';
+import { open } from '../modes/nightMarket';
+import { payAt } from '../modes/nightRules';
 import type { Hud, NightHud, Prompt } from '../ui/Hud';
 import type { MarketView } from '../ui/Market';
 import { gunName } from '../ui/icons';
@@ -13,20 +16,16 @@ import type { Blip } from '../ui/Radar';
 import type { Stage } from '../view/Stage';
 import { cssColor, STATION_COLOR } from '../view/Stations';
 import type { WeaponSystem } from '../weapons/WeaponSystem';
-import { offers, suggest, type Buyer } from './Offer';
+import { offers, suggest } from './Offer';
 import { clamp, damp } from './Rng';
 import type { SavedRun } from './Storage';
 import type { Vec3 } from './types';
-import { noTally, startOf, type Tally } from './Workshop';
+import { noTally, type Tally } from './Workshop';
 
 const WARN = 0xff4b2a;
 /** How long the timed drops last, for their bars. */
 const DOUBLE = 25;
 const INSTAKILL = 20;
-/** Metres to a machine at which the market opens during a round. */
-const COUNTER = 4;
-/** What every shift is worth more, in percent. */
-const SHIFT_PAY = 15;
 /** Seconds a contract stays on the screen after it was decided. */
 const CONTRACT_REST = 4;
 
@@ -38,7 +37,7 @@ export interface NightReport {
   earned: number;
   built: { id: WareId; level: number }[];
   /** The contract with the highest prize. */
-  contract: { key: string; prize: number } | null;
+  contract: { name: string; prize: number } | null;
 }
 
 /**
@@ -52,9 +51,10 @@ export class NightDesk {
   private tally: Tally = noTally();
   private earned = 0;
   private account = NaN;
-  private contract: { key: string; prize: number } | null = null;
-  /** The contract that was decided last, and how long it is still shown. */
-  private decided = { key: '', t: 0 };
+  private contract: { name: string; prize: number } | null = null;
+  /** The contract of this round, and how long a decided one is still shown. */
+  private offered: ContractState | null = null;
+  private contractT = 0;
   /** A new round began. */
   public onRound: (() => void) | null = null;
   private fresh = false;
@@ -86,41 +86,22 @@ export class NightDesk {
   get canShop(): boolean {
     const { me, match: m } = this;
     if (!me.mobile || m.state.phase !== 'live') return false;
-    if (m.state.market ?? this.resting) return true;
-    return m.world.def.zombieStations.some((s) => Math.hypot(me.x - s.x, me.z - s.z) < COUNTER && Math.abs(me.y - s.y) < 2.5);
-  }
-  private buyer(): Buyer {
-    const { me, match: m, guns } = this;
-    const { slot } = guns;
-    const gun = me.gunWares.get(slot.id) ?? {};
-    const full = slot.stats.magSize * (1 + slot.stats.base.reserveMags);
-    return {
-      points: me.points,
-      round: m.state.round,
-      wares: { ...machinePerks(me), ...me.wares },
-      gun: { ...gun, overclock: Math.max(gun.overclock ?? 0, slot.tier) },
-      team: m.state.team ?? {},
-      weapon: slot.id,
-      guns: guns.slots.map((s) => s.id),
-      rebate: startOf(me.kit?.shop).rebate,
-      ammo: (slot.mag + slot.reserve) / full,
-      kits: me.wares.phoenix ?? 0,
-      armour: me.armour ?? 0,
-    };
+    return open(m, me);
   }
   stall(): MarketView {
-    const st = this.match.state;
-    const b = this.buyer();
-    const all = offers(b);
+    const { me, match: m } = this;
+    const st = m.state;
+    const { slot } = this.guns;
+    const all = offers(m, me);
     return {
-      points: b.points,
+      points: me.points,
       wait: this.resting ? st.waitNext! : 0,
       round: st.round,
       left: st.left ?? 0,
-      ready: { me: !!st.ready?.includes(this.me.id), n: st.ready?.length ?? 0, of: this.match.people().length },
-      weapon: b.weapon,
+      ready: { me: !!st.ready?.includes(me.id), n: st.ready?.length ?? 0, of: m.people().length },
+      weapon: slot.id,
       offers: all,
-      best: suggest(all, b),
+      best: suggest(all, me, (slot.mag + slot.reserve) / (magOf(slot.stats, slot.tier) * (1 + slot.stats.base.reserveMags))),
     };
   }
   private books(dt: number): void {
@@ -128,18 +109,9 @@ export class NightDesk {
     const st = this.match.state;
     if (me.points > this.account) this.earned += me.points - this.account;
     this.account = me.points;
-    const c = st.contract;
-    const key = c ? `${st.round}${c.key}` : '';
-    this.decided.t -= dt;
-    if (c && (c.done || c.failed) && this.decided.key !== key) {
-      this.decided = { key, t: CONTRACT_REST };
-      if (c.done) {
-        this.tally.contracts++;
-        if (c.prize > (this.contract?.prize ?? 0)) this.contract = { key: c.key, prize: c.prize };
-        this.hud.banner(t('ct_done'), 'good', t('cost', { n: `+${fmt(c.prize)}` }));
-        this.stage.audio.ui('level');
-      }
-    }
+    if (this.contractT > 0) this.contractT -= dt;
+    // Whoever takes the best one down needs it before it is replaced
+    if (st.contract) this.offered = st.contract;
   }
   /** What is saved with a run, apart from the rules' own part. */
   save(): Pick<SavedRun, 'round' | 'tally' | 'earned'> {
@@ -162,11 +134,10 @@ export class NightDesk {
   }
   report(escaped: boolean): NightReport {
     const { me, match: m } = this;
-    const b = this.buyer();
     // Goods first by what was put into them, so the page starts with what made the run
     const built = GOODS.filter((g) => !g.spent)
-      .map((g) => ({ id: g.id as WareId, level: (g.team ? b.team : g.gun ? {} : b.wares)[g.id] ?? 0 }))
-      .concat(this.guns.slots.map((s) => ({ id: `gun_${s.id}` as WareId, level: Math.max(s.tier, me.gunWares.get(s.id)?.overclock ?? 0) })))
+      .map((g) => ({ id: g.id as WareId, level: (g.team ? (m.state.team ?? {}) : g.gun ? {} : me.wares)[g.id] ?? 0 }))
+      .concat(this.guns.slots.map((s) => ({ id: `gun_${s.id}` as WareId, level: Math.max(1, s.tier) })))
       .filter((x) => x.level > 0)
       .sort((x, y) => Number(y.id.startsWith('gun_')) - Number(x.id.startsWith('gun_')) || y.level - x.level);
     return { round: m.state.round, tally: this.sum(escaped), earned: this.earned, built, contract: this.contract };
@@ -184,7 +155,6 @@ export class NightDesk {
         return false;
       case 'ware':
         if (e.id === me.id) {
-          audio.ui('buy');
           this.onWare?.(e.ware);
         }
         return false;
@@ -257,7 +227,8 @@ export class NightDesk {
         hud.wave(
           e.n ?? 1,
           [...(special ? [tx(`b_${e.name}`)] : []), ...(rules.length ? rules : e.name && !special ? [tx(`mu_${e.name}`)] : [])],
-          special
+          special,
+          this.match.state.contract && `${t('b_contract')}: ${contractName(this.match.state.contract)}`
         );
         this.fresh = true;
         night.round();
@@ -276,6 +247,30 @@ export class NightDesk {
         hud.banner(t('b_boss'), 'bad');
         audio.night('boss');
         return true;
+      case 'contract': {
+        const c = this.match.state.contract;
+        this.contractT = CONTRACT_REST;
+        if (c) hud.banner(t('b_contract'), '', contractName(c));
+        return true;
+      }
+      case 'contract_done': {
+        const c = this.offered;
+        this.contractT = CONTRACT_REST;
+        this.tally.contracts++;
+        if (c && c.prize > (this.contract?.prize ?? 0)) this.contract = { name: contractName(c), prize: c.prize };
+        hud.banner(t('b_contract_done', { n: fmt(e.n ?? 0) }), 'good');
+        audio.night('job');
+        return true;
+      }
+      case 'contract_failed':
+        this.contractT = CONTRACT_REST;
+        hud.banner(t('b_contract_failed'));
+        audio.ui('deny');
+        return true;
+      case 'stay':
+        hud.banner(t('b_stay', { n: (e.n ?? 0) + 1 }), 'good');
+        audio.night('job');
+        return true;
       case 'extract': {
         hud.banner(t('b_extract'), 'good');
         const p = this.match.state.quest?.at;
@@ -293,7 +288,7 @@ export class NightDesk {
 
   view(dt: number): void {
     const m = this.match;
-    this.stage.night.update(dt, m, this.me, this.guns.slot.tier);
+    this.stage.night.update(dt, m, this.me);
     this.books(dt);
     if (this.fresh) {
       this.fresh = false;
@@ -316,7 +311,6 @@ export class NightDesk {
     const st = m.state;
     const fx = st.effects;
     const rest = this.resting;
-    const own = { ...machinePerks(me), ...me.wares };
     const c = st.contract;
     const q = st.quest;
     const leaving = q?.key === 'extract';
@@ -336,33 +330,43 @@ export class NightDesk {
           }
         : null,
       contract:
-        c && (!(c.done || c.failed) || this.decided.t > 0)
+        c && (!(c.done || c.failed) || this.contractT > 0)
           ? {
-              name: tx(`ct_${c.key}`),
+              name: contractName(c),
               k: c.k,
               need: c.need,
+              // Seconds would only flicker, the bar says enough
+              count: c.need > 1 && c.key !== 'fast',
               prize: c.prize,
               state: c.done ? 'done' : c.failed ? 'failed' : '',
             }
           : null,
       effects: [],
       perks: GOODS.flatMap((g) => {
-        const level = g.shelf === 'perks' ? (own[g.id] ?? 0) : 0;
+        const level = g.shelf === 'perks' ? (me.wares[g.id] ?? 0) : 0;
         return level > 0 ? [{ id: g.id, level, max: g.max ?? level }] : [];
       }),
-      armour: me.armour ?? 0,
-      kits: me.wares.phoenix ?? 0,
+      armour: me.armour,
+      kits: me.phoenix,
       mates: m
         .people()
         .filter((a) => a !== me)
         .map((a) => ({ name: a.name, points: a.points, state: a.downed ? 'down' : a.alive ? '' : 'gone' })),
       bosses: this.bosses.map((b) => ({ name: bossName(b), k: clamp(b.hp / b.maxHp, 0, 1) })),
-      choice: leaving ? { shift: (st.shift ?? 0) + 2, pay: ((st.shift ?? 0) + 1) * SHIFT_PAY, k: q.k, key: keys.next, rest } : null,
+      choice: leaving
+        ? { shift: (st.shift ?? 0) + 2, pay: Math.round((payAt((st.shift ?? 0) + 1) - 1) * 100), k: q.k, key: keys.next, rest }
+        : null,
       aimed: aimed?.zombie ? traitsOf(aimed) : [],
     };
     if (fx && fx.double > 0) v.effects.push({ id: 'double', t: fx.double, k: fx.double / DOUBLE });
     if (fx && fx.instakill > 0) v.effects.push({ id: 'instakill', t: fx.instakill, k: fx.instakill / INSTAKILL });
     this.hud.night(v);
+  }
+
+  /** Zone the contract of this round is about, or -1. */
+  get zone(): number {
+    const c = this.match.state.contract;
+    return c?.key === 'zone' && !c.done && !c.failed ? (c.zone ?? 0) : -1;
   }
 
   /** Text and time left while lying on the ground. */
@@ -400,13 +404,12 @@ export class NightDesk {
       if (box.t < BOX_ROLL) return { key, label: t('box_roll'), k: 0, note: '' };
       return { key, label: t('box_take', { name: gunName(box.w) }), k: 0, color };
     }
-    if (s.kind === 'overclock') {
-      const { slot } = guns;
-      if (slot.tier >= 3) return { key, label: gunName(slot.id), k: 0, note: t('deny_max') };
-      return pay(t('tier_next', { name: gunName(slot.id), n: slot.tier + 1 }), priceOf(s.kind, slot.tier), color);
-    }
-    if (s.kind.startsWith('perk_') && me.perks.has(s.kind.slice(5) as 'run')) return { key, label, k: 0, note: t('deny_owned') };
-    return pay(label, priceOf(s.kind, guns.slot.tier), color);
+    const ware = wareAt(s.kind);
+    if (!ware) return pay(label, BOX_COST, color);
+    const ask = quote(m, me, ware);
+    if (ask.why === 'max') return { key, label, k: 0, note: t('deny_max') };
+    if (ware === 'overclock') return pay(t('tier_next', { name: gunName(guns.slot.id), n: ask.level + 1 }), ask.price, color);
+    return pay(label, ask.price, color);
   }
 
   /** Machines on the radar, in their own colours. */
@@ -426,11 +429,8 @@ export class NightDesk {
   }
 }
 
-/** The four machines on the maps sell the first level of the same perks. */
-function machinePerks(a: Actor): Partial<Record<GoodId, number>> {
-  const out: Partial<Record<GoodId, number>> = {};
-  for (const g of GOODS) if (g.id.startsWith('perk_') && a.perks.has(g.id.slice(5) as 'run')) out[g.id] = 1;
-  return out;
-}
+/** A contract in words. The zones have the letters they carry on the map. */
+export const contractName = (c: Pick<ContractState, 'key' | 'need' | 'zone'>): string =>
+  tx(`co_${c.key}`, { n: c.need, z: 'ABCDEFGH'[c.zone ?? 0] });
 const traitsOf = (a: Actor): string[] => a.traits ?? [];
 const bossName = (a: Actor): string => [tx(`z_${a.zombie}`), ...traitsOf(a).map((x) => tx(`tr_${x}`))].join(', ');

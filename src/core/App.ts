@@ -497,7 +497,9 @@ export class App implements MenuHost {
     // Nothing is lost with the first round
     if (save.round < 2) return;
     const { cfg } = p.match;
-    this.book.runs[cfg.mapId] = { ...save, cfg: { ...cfg }, at: Date.now(), data: snapshot(p.match) };
+    const data = snapshot(p.match);
+    if (!data) return;
+    this.book.runs[cfg.mapId] = { ...save, cfg: { ...cfg }, at: Date.now(), data };
     saveNight(this.book);
   }
   /** Pays for a run that is over and forgets its copy. */
@@ -555,10 +557,9 @@ export class App implements MenuHost {
     void this.lock();
     await this.build(cfg);
     this.play_!.begin();
-    if (run) {
-      restore(this.play_!.match, run.data);
-      this.play_!.night?.resume(run);
-    }
+    // A copy from an older version may not fit any more. Then it simply is a new run
+    if (run && restore(this.play_!.match, run.data)) this.play_!.night?.resume(run);
+    else this.play_!.openShift();
     if (ses?.isHost) ses.launch(this.play_!.match);
     await this.prime();
     this.enter();

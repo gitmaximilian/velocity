@@ -1,10 +1,14 @@
-import type { PickPerk, Stance, WeaponId } from '../core/types';
+import type { PickPerk, Stance, StreakId, WeaponId } from '../core/types';
 import type { Kit } from '../weapons/Kit';
 import type { Wares } from '../modes/goods';
 import { NO_TEAM } from './events';
 
 export type ActorKind = 'player' | 'bot' | 'zombie';
-export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'boss';
+export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'boss' | 'screamer' | 'shield' | 'leaper';
+/** What makes an elite out of a zombie. */
+export type Trait = 'armoured' | 'burning' | 'frozen' | 'split' | 'warden' | 'healer';
+/** Which of the four bosses it is. */
+export type BossKind = 0 | 1 | 2 | 3;
 /** What a zombie is busy with. A swing lands when `attackT` has run down to `HIT_AT`. */
 export type Doing = 'swing' | 'slam' | 'fuse' | 'rise' | 'board';
 export const DOING: (Doing | null)[] = [null, 'swing', 'slam', 'fuse', 'rise', 'board'];
@@ -66,9 +70,16 @@ export class Actor {
   /** Night shift: what was bought at the market, with its level. Goods for one gun are in `gunWares`. */
   public wares: Wares = {};
   public gunWares = new Map<WeaponId, Wares>();
-  /** Night shift: damage the armour still takes, and what makes an elite special. */
+  /** Night shift: guns this player carries, with the paint of those out of the box. Empty in all other modes. */
+  public guns: { id: WeaponId; skin?: number }[] = [];
+  /** Padding that takes most of a hit until it is used up. */
   public armour = 0;
-  public traits: string[] = [];
+  /** Times this player still gets up without help. */
+  public phoenix = 0;
+  /** Scorestreaks bought and not called yet, in the order they were bought. */
+  public calls: Partial<Record<StreakId, number>> = {};
+  /** Counts every change of what was bought, so that the net sends it only then. */
+  public rev = 0;
   /** Class of this life. Null until the first one is known. */
   public kit: Kit | null = null;
   /** Class for the next life. */
@@ -93,6 +104,11 @@ export class Actor {
 
   /** Night shift only. */
   public zombie: ZombieKind | null = null;
+  public traits: Trait[] = [];
+  public boss: BossKind = 0;
+  /** How much slower frost makes it, 0..1, and for how many seconds. */
+  public chill = 0;
+  public chillT = 0;
   public armLost = false;
   public crawl = false;
   public attackT = 0;

@@ -3,9 +3,11 @@ import type { MapId } from '../core/types';
 import { BRANCH, BRANCHES, branchPrice, PAY, scrapOf, startOf, type Branch, type Shop, type Tally } from '../core/Workshop';
 import { fmt, t, tx } from '../i18n';
 import type { WareId } from '../modes/goods';
+import { gunOf } from '../modes/nightMarket';
+import { PAUSE } from '../modes/nightRules';
 import { h } from './dom';
 import { goodIcon, gunShape, shopIcon } from './icons';
-import { cash, gunOf, levelMark, wareName } from './Market';
+import { cash, levelMark, wareName } from './Market';
 
 export interface Shopper {
   book: { scrap: number; shop: Shop };
@@ -47,9 +49,9 @@ export function branchValue(b: Branch, level: number): string {
     perk: s.perks,
     gun: s.tier,
     rebate: s.rebate * 100,
-    pause: 12 + s.pause,
+    pause: PAUSE + s.pause,
     contract: s.contracts,
-    luck: (s.luck - 1) * 100,
+    luck: Math.min(100, 50 + 12 * s.luck),
     craft: (s.bonus - 1) * 100,
   }[b];
   return fmt(Math.round(n));
@@ -128,7 +130,7 @@ export interface NightResult {
   /** The branch the scrap is enough for now. */
   can: Branch | null;
   built: { id: WareId; level: number }[];
-  contract: { key: string; prize: number } | null;
+  contract: { name: string; prize: number } | null;
 }
 /** The card of the last page with the scrap and where it came from. */
 export function scrapCard(v: NightResult): HTMLElement {
@@ -170,7 +172,7 @@ export function builtCard(v: NightResult): HTMLElement {
       h(
         'p',
         { class: 'top-job num' },
-        h('span', null, `${t('nr_contract')}: ${tx(`ct_${v.contract.key}`)}`),
+        h('span', null, `${t('nr_contract')}: ${v.contract.name}`),
         h('b', null, `+${cash(v.contract.prize)}`)
       )
   );
