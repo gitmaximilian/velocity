@@ -399,6 +399,7 @@ export const de: Record<Key, string> = {
   pu_forge: 'Waffe verbessert',
   pu_repair: 'Alles repariert',
   q_fuse: 'Sicherung {n} von 3 einschalten',
+  q_fuse_one: 'Sicherung einschalten',
   q_hold: 'Im Kreis bleiben und halten',
   q_boss: 'Vorarbeiter besiegen',
   q_extract: 'Alle in den Lichtkreis',

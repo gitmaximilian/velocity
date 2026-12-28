@@ -1636,7 +1636,7 @@ export class Play {
       return;
     }
     const q = st.quest;
-    hud.objective(q && q.key !== 'done' ? tx(`q_${q.key}`, { n: q.step + 1 }) : null, q?.k ?? 0);
+    hud.objective(q && q.key !== 'done' ? tx(q.key === 'fuse' && this.match.state.shift ? 'q_fuse_one' : `q_${q.key}`, { n: q.step + 1 }) : null, q?.k ?? 0);
 
     let p: Prompt | null =
       this.desk && !this.replay.playing

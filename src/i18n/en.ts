@@ -396,6 +396,7 @@ export const en = {
   pu_forge: 'Weapon upgraded',
   pu_repair: 'All repaired',
   q_fuse: 'Switch on fuse {n} of 3',
+  q_fuse_one: 'Switch on the fuse',
   q_hold: 'Stay in the circle and hold it',
   q_boss: 'Beat the foreman',
   q_extract: 'Everyone into the light',
