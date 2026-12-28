@@ -53,7 +53,7 @@ Each reload kind (`mag`, `bullpup`, `belt`, `pump`, `cylinder`, `break`, `pistol
 
 One recipe per gun in `src/audio/guns.ts`: crack, body, mechanics, tail. The three makers differ in the mechanics: Halden clicks dry, Orsa clanks, Nox thuds. Both suppressed guns stay quiet for enemies too.
 
-## Skins
+## Skins (done)
 
 Freely selectable like the knives, with a picture, without unlocking. The paint after kills goes away. Six for each gun: the plain one and five of its own, painted in code for the outline of that gun. Moods taken from what people love most, drawn anew: hand-painted beasts, comic panels, neon city, gold with ornaments, red laminate, asphalt with bright lines, cold printed waves, fade.
 
@@ -66,6 +66,15 @@ Freely selectable like the knives, with a picture, without unlocking. The paint 
 5. Moves and sounds, pictures
 6. Skins
 
-## After the guns: people
+## Inspect (done)
 
-Players, enemies and bots get new bodies that look like people instead of robots: natural proportions, a face, hair, clothes with folds, softer movement. Athletic runners in streetwear, made for the white city, teams still told apart by colour at a glance. Comes after the skins and before the zombies, so the zombies are built on the new bodies.
+F looks at whatever is in the hands, as long as nothing is in reach that F would use (stations, gates, a teammate on the ground); I always does. Every kind of gun has its own sequence, every knife two that alternate. Shooting, aiming or reloading ends it at once. The movements are in `src/view/inspect.ts`, those of the knives in `src/view/KnifeHand.ts`.
+
+## People (done)
+
+Players, enemies and zombies are people in clothes. Three of them play: the runner with a tail and a running tube over the nose, the one in the hoodie with a scarf, the broad one in a quilted vest with a balaclava. Three tones of skin and hair make nine. The top carries the colour of the team, the number and the name of the show.
+
+- **Sculpted, not modelled.** `src/view/people/clay.ts` melts soft shapes into each other and lays a net over them; `parts.ts`, `crew.ts` and `undead.ts` describe the bodies. Folds, ribs and quilting are part of the shape. A worker makes three sizes of every body while the menu is open.
+- **Colours come last.** The net only knows what a spot is made of. `dress.ts` holds the colours and prints face, number and lettering on a sheet; the shader draws the borders between two materials, so they stay sharp on the coarsest net.
+- **Movement** is in `src/view/Fighter.ts`: the hips ride on the standing leg, soles roll, hands lie on grip and handguard, half of a turn of the hand happens in the forearm.
+- **Zombies** wore a number once. Six kinds, each with its own build, clothes and glow. A thin bar shows their health for two seconds after a hit; the boss has his on the screen.

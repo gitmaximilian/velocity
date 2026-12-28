@@ -3,7 +3,9 @@ import type { Vec3 } from '../core/types';
 import { Pulse } from './Pulse';
 import type { Actor, ZombieKind } from '../sim/Actor';
 import type { Effects } from './Effects';
-import { Fighter, heldKnife, heldMesh, type Look } from './Fighter';
+import { Fighter, heldKnife, heldMesh, isZombie, type Look } from './Fighter';
+import { Bars } from './Bars';
+import { NIGHT, PEOPLE } from './people/parts';
 
 export interface Palette {
   ally: number;
@@ -15,16 +17,19 @@ export const PALETTES: Record<'default' | 'deuter' | 'protan' | 'tritan', Palett
   protan: { ally: 0x2a7bff, foe: 0xffc21a },
   tritan: { ally: 0x00a8a0, foe: 0xff2f5a },
 };
-const LOOKS: Look[] = ['rusher', 'flanker', 'anchor'];
 const hash = (s: string): number => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** All bodies on the map, in step with the actors. */
 export class Cast {
   private map = new Map<string, Fighter>();
   private dying: Fighter[] = [];
+  private spare: Fighter[] = [];
   private blobs: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
   private sight: Pulse;
+  private bars: Bars;
+  /** Finest bodies up close; off on weak devices. */
+  public fine = true;
   public palette = PALETTES.default;
 
   constructor(
@@ -56,10 +61,15 @@ export class Cast {
     this.blobs.count = 0;
     scene.add(this.blobs);
     this.sight = new Pulse(scene);
+    this.bars = new Bars(scene);
   }
   look(a: Actor): Look {
     if (a.zombie) return a.zombie as ZombieKind;
-    return a.kind === 'bot' ? LOOKS[Number(a.id.slice(1)) % 3] : LOOKS[hash(a.id) % 3];
+    return PEOPLE[(a.kind === 'bot' ? Number(a.id.slice(1)) : hash(a.id)) % 3];
+  }
+  /** Skin and hair: together with the look, nine different people. */
+  private tone(a: Actor): number {
+    return Math.floor((a.kind === 'bot' ? Number(a.id.slice(1)) : hash(a.id)) / 3) % 3;
   }
   color(a: Actor, me: Actor | null): number {
     return a === me || (me && a.team >= 0 && a.team === me.team) ? this.palette.ally : this.palette.foe;
@@ -72,8 +82,10 @@ export class Cast {
     return this.map.get(id);
   }
 
-  update(dt: number, actors: Map<string, Actor>, me: Actor | null, hide: string | null, cam: THREE.Camera): void {
+  update(dt: number, actors: Map<string, Actor>, me: Actor | null, hide: string | null, cam: THREE.PerspectiveCamera): void {
     let n = 0;
+    // What counts is the size on the screen, so a scope brings the fine body back
+    const zoom = Math.tan((cam.fov * Math.PI) / 360) / 0.75;
     for (const a of actors.values()) {
       if (a.id === hide) {
         this.drop(a.id);
@@ -86,7 +98,7 @@ export class Cast {
       }
       const c = a.zombie ? 0 : this.color(a, me);
       if (!f) {
-        f = new Fighter(this.look(a), c);
+        f = new Fighter(this.look(a), c, this.tone(a));
         this.map.set(a.id, f);
         this.scene.add(f.root);
         if (a.armLost) f.limb('arm');
@@ -96,12 +108,15 @@ export class Cast {
       const d = Math.hypot(a.x - cam.position.x, a.z - cam.position.z);
       // Bodies behind the camera only cast shadows when they are near
       f.mesh.castShadow = d < 34;
+      const seen = d * zoom;
+      f.detail(seen < 9 && this.fine ? 0 : seen < 30 ? 1 : 2);
       f.update(dt, a, d < 160);
       if (n < 48 && a.grounded) {
         this.m.makeScale(a.size, 1, a.size).setPosition(a.x, a.y + 0.03, a.z);
         this.blobs.setMatrixAt(n++, this.m);
       }
     }
+    this.bars.update(dt, actors, cam);
     this.blobs.count = n;
     this.blobs.instanceMatrix.needsUpdate = true;
     for (const id of [...this.map.keys()]) if (!actors.has(id)) this.drop(id);
@@ -127,21 +142,31 @@ export class Cast {
     if (!f) return;
     this.map.delete(id);
     f.die(new THREE.Vector3(...dir));
-    if (head && !['rusher', 'flanker', 'anchor'].includes(f.look)) f.limb('head');
+    if (head && isZombie(f.look)) f.limb('head');
     this.dying.push(f);
   }
   /** Bodies, guns and the thermal look, to be drawn once before the match. */
-  samples(): THREE.Object3D[] {
-    const f = new Fighter('rusher', this.palette.foe);
-    f.root.add(heldMesh('argon'), heldKnife());
-    this.sight.wrap(f);
-    return [f.root];
+  samples(night: boolean): THREE.Object3D[] {
+    const all = this.spare;
+    // Every body in every size and every set of colours goes to the graphics card now
+    for (const look of night ? [...PEOPLE, ...NIGHT] : PEOPLE)
+      for (const level of this.fine ? ([0, 1, 2] as const) : ([1, 2] as const)) {
+        const f = new Fighter(look, level === 1 ? this.palette.ally : this.palette.foe, isZombie(look) ? 0 : level);
+        f.detail(level);
+        all.push(f);
+      }
+    all[0].root.add(heldMesh('argon'), heldKnife());
+    this.sight.wrap(all[0]);
+    return all.map((f) => f.root);
   }
   private drop(id: string): void {
     this.map.get(id)?.dispose();
     this.map.delete(id);
   }
   clear(): void {
+    this.bars.clear();
+    for (const f of this.spare) f.dispose();
+    this.spare = [];
     this.sight.clear();
     for (const id of [...this.map.keys()]) this.drop(id);
     for (const f of this.dying) f.dispose();

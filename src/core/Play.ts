@@ -194,7 +194,7 @@ export class Play {
     const { mode } = this.d.cfg;
     const book = classOf(this.d.loadout).book;
     const night = mode === 'zombies';
-    prepareFighters(night);
+    await prepareFighters(night, this.stage.cast.fine);
     // Modes that hand out guns may bring any of them
     const more = mode === 'gunladder' ? LADDER.map((id) => makeSlot(id, undefined)) : [];
     const extra = this.stage.hands.prepare([...this.guns.slots, ...more], (id) => this.d.progress.skins[id] ?? 0);
@@ -202,7 +202,7 @@ export class Play {
     this.guard(() => this.view(0, 0));
     const { supports, props, cast } = this.stage;
     const units = supports.samples();
-    await this.stage.warm([...extra, ...units, ...props.samples(), ...cast.samples()]);
+    await this.stage.warm([...extra, ...units, ...props.samples(), ...cast.samples(night)]);
     units.forEach(free);
   }
   private startCourse(): void {

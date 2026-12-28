@@ -9,6 +9,8 @@ import { Menu, type MenuHost, type Screen } from '../ui/Menu';
 import { Overlays } from '../ui/Overlays';
 import { Touch } from '../ui/Touch';
 import { Stage } from '../view/Stage';
+import { NIGHT, PEOPLE } from '../view/people/parts';
+import { order } from '../view/people/wardrobe';
 import { Studio } from '../view/Studio';
 import { buildSleeve } from '../view/Arms';
 import { buildKnife } from '../view/Knife';
@@ -149,6 +151,9 @@ export class App implements MenuHost {
     const { restoreCustom } = await import('../maps/custom');
     this.hasCustom = restoreCustom();
     if (this.hasCustom && !this.play_) this.menu.render();
+    // The figures take shape while the menu is open, so a match does not have to wait for them
+    const { fine } = this.stage.cast;
+    setTimeout(() => void order(PEOPLE, fine).then(() => order(NIGHT, fine)), 700);
   }
 
   // ---- loop -------------------------------------------------------------------
