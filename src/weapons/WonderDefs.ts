@@ -82,7 +82,7 @@ export const WONDER_DEFS: Record<WonderId, WeaponDef> = {
     rpm: 130,
     magSize: 4,
     reserveMags: 4,
-    damage: 200,
+    damage: 270,
     adsMs: 65,
     reloadSec: 1.9,
     recoilV: 0.024,
@@ -128,5 +128,5 @@ export const wider = (tier: number): number => 1 + 0.11 * Math.min(3, tier) + 0.
 export const WHIRL = { r: 6.5, time: 4, every: 0.25, gather: 0.45, pull: 11, crush: 2.6, throw: 26 };
 export const WIRE = { time: 12, far: 34, high: 1.15, touch: 1.1, arc: 3.4, arcs: 4, every: 0.2, most: 3, post: 30 };
 export const GLASS = { far: 24, wide: 0.75, hop: 3, links: 2, time: 4, splinter: 3.4, cold: 0.55, crack: 0.25, run: 4.5, touch: 1.25 };
-export const BALL = { speed: 36, reach: 11, hits: 16, grow: 1.12, top: 2, swing: 0.16, back: 24, lies: 4, catch: 1.5, walls: 4 };
+export const BALL = { speed: 36, reach: 11, hits: 16, grow: 1.12, top: 2, swing: 0.12, back: 24, lies: 4, catch: 1.5, walls: 4 };
 export const ECHO = { time: 5, hz: 10, far: 30, near: 0.75, wide: 0.1, bend: 0.4, share: 0.35 };
