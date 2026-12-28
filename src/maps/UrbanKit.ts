@@ -282,8 +282,7 @@ export class UrbanKit {
           put('slab', u, y + 0.06, 0.24, w + 0.1, 0.2, 0.52);
           put(parapet, u, y + 0.62, 0.44, w, 0.92, 0.08);
           put('steel', u, y + 1.12, 0.44, w, 0.05, 0.05);
-          put('slab', u - w / 2, y + STOREY_H / 2, 0.24, 0.12, STOREY_H, 0.48);
-          put('slab', u + w / 2, y + STOREY_H / 2, 0.24, 0.12, STOREY_H, 0.48);
+          for (const e of [-1, 1]) put('slab', u + (e * w) / 2, y + STOREY_H / 2, 0.247, 0.12, STOREY_H, 0.494);
           const roll = rand();
           if (roll < 0.16) {
             put(
@@ -308,7 +307,7 @@ export class UrbanKit {
     });
     // Eaves and slim roof vents, both visible against the sky in the reference photo
     const len = p.to - p.from;
-    put('slab', (p.from + p.to) / 2, STOREY_H * 4 + 0.32, 0.02, len, 0.16, 0.4);
+    put('slab', (p.from + p.to) / 2, STOREY_H * 4 + 0.3, 0.02, len - 0.02, 0.16, 0.4);
     for (let u = p.from + 3; u < p.to; u += 7.2) put('steel', u, STOREY_H * 4 + 1.5, -2.2, 0.16, 2.6, 0.16);
   }
 
