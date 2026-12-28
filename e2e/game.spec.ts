@@ -403,7 +403,10 @@ test('the market opens, sells and closes, and the mouse is captured again', asyn
   // One click buys one level, and no shot is fired by it
   const { mag } = await mouse(page);
   await page.keyboard.press('Digit3');
-  await market.getByRole('button', { name: /^Plate vest/ }).first().click();
+  await market
+    .getByRole('button', { name: /^Plate vest/ })
+    .first()
+    .click();
   await expect.poll(points).toBeLessThan(9000);
   await expect.poll(() => page.evaluate(() => window.velocity.play_.me.wares.perk_plates)).toBe(1);
   // Walking goes on
@@ -443,5 +446,37 @@ test('the market opens, sells and closes, and the mouse is captured again', asyn
   await hit();
   await page.waitForTimeout(300);
   await expect(market).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a night shift played alone goes on in the round it was left in', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() =>
+    window.velocity.start({ mode: 'zombies', mapId: 'gemeindebau', time: 'night', difficulty: 'mercenary', bots: 0, seed: 3 })
+  );
+  await live(page);
+  await page.evaluate(() => {
+    const { match, me } = window.velocity.play_;
+    me.points = 4321;
+    me.wares.power = 3;
+    match.mode.round(match, 7);
+  });
+  await expect.poll(() => page.evaluate(() => window.velocity.savedOn('gemeindebau')?.round)).toBe(7);
+  await page.evaluate(() => window.velocity.quit());
+  await page.getByRole('button', { name: /^Continue round 7/ }).click();
+  await live(page);
+  await expect.poll(() => page.evaluate(() => window.velocity.play_.match.state.round)).toBe(7);
+  const me = await page.evaluate(() => {
+    const { points, wares } = window.velocity.play_.me;
+    return { points, power: wares.power };
+  });
+  expect(me.points).toBeGreaterThanOrEqual(4321);
+  expect(me.power).toBe(3);
+  // A run that is over is paid once and cannot be continued
+  await page.evaluate(() => window.velocity.play_.match.finish(null, false));
+  await expect(page.getByRole('heading', { name: 'Round 7' })).toBeVisible({ timeout: 15_000 });
+  const book = await page.evaluate(() => window.velocity.book);
+  expect(book.scrap).toBeGreaterThan(0);
+  expect(book.runs).toEqual({});
   expect(errors).toEqual([]);
 });

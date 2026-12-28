@@ -31,9 +31,9 @@ export const airJumps = (a: Actor): number => perkLevel(a, 'wings');
 /** Metres from which a drop comes along. */
 export const reachOf = (a: Actor): number => 1.5 + 2.5 * perkLevel(a, 'magnet');
 /** Damage of everything this player does. */
-export const powerOf = (a: Actor): number => Math.pow(1.12, level(a.wares, 'power'));
+export const powerOf = (a: Actor): number => Math.pow(1.08, level(a.wares, 'power'));
 /** Points for everything this player does. */
-export const greedOf = (a: Actor): number => Math.pow(1.08, level(a.wares, 'greed'));
+export const greedOf = (a: Actor): number => Math.pow(1.06, level(a.wares, 'greed'));
 /** Share of a magazine that a kill leaves behind. */
 export const loot = (a: Actor): number => 0.3 + 0.2 * perkLevel(a, 'scavenger');
 export const grenadeCap = (a: Actor): number => 4 + 2 * perkLevel(a, 'grenadier');

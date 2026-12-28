@@ -432,5 +432,7 @@ export class NightDesk {
 /** A contract in words. The zones have the letters they carry on the map. */
 export const contractName = (c: Pick<ContractState, 'key' | 'need' | 'zone'>): string =>
   tx(`co_${c.key}`, { n: c.need, z: 'ABCDEFGH'[c.zone ?? 0] });
-const traitsOf = (a: Actor): string[] => a.traits ?? [];
-const bossName = (a: Actor): string => [tx(`z_${a.zombie}`), ...traitsOf(a).map((x) => tx(`tr_${x}`))].join(', ');
+const traitsOf = (a: Actor): string[] => a.traits;
+/** Each of the four has a name of its own, and an elite one says so. */
+const bossName = (a: Actor): string =>
+  [a.boss ? tx(`boss_${a.boss}`) : t('boss_name'), ...traitsOf(a).map((x) => tx(`tr_${x}`))].join(', ');

@@ -367,7 +367,7 @@ describe('rounds', () => {
     expect(ev.some((e) => e.t === 'grant' && e.what === 'overclock' && e.cost === 0)).toBe(true);
   });
   it('asks more for every tier', () => {
-    expect([0, 1, 2].map((t) => priceOf('overclock', t))).toEqual([3000, 5100, 8700]);
+    expect([0, 1, 2].map((t) => priceOf('overclock', t))).toEqual([3000, 6000, 12000]);
     expect(priceOf('ammo', 2)).toBeGreaterThan(priceOf('ammo', 0));
   });
 });
