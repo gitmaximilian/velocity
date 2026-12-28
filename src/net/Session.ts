@@ -1,6 +1,8 @@
 import { clamp, wrapAngle } from '../core/Rng';
 import { cleanName, sanitizeAttachments } from '../core/Storage';
 import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
+import { cleanShop } from '../core/Workshop';
+import type { WareId } from '../modes/goods';
 import { Actor, DOING } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
@@ -223,6 +225,14 @@ export class Session {
   }
   stim(): void {
     this.toHost({ t: 'stim' });
+  }
+  /** Something from the market of the night shift. */
+  buy(ware: WareId): void {
+    this.toHost({ t: 'buy', ware });
+  }
+  /** The next round now, or not yet after all. */
+  next(on: boolean): void {
+    this.toHost({ t: 'next', on });
   }
   swing(heavy: boolean): void {
     this.toHost({ t: 'swing', heavy });
@@ -839,7 +849,7 @@ export class Session {
 }
 
 function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> } {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown };
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown; shop?: unknown };
   const stats = new Map<WeaponId, WeaponStats>();
   const d = defaultClasses()[0];
   const list = Array.isArray(r.guns) ? (r.guns as { id?: unknown; att?: unknown }[]) : [];
@@ -849,7 +859,7 @@ function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> 
     stats.set(id, computeStats(id, att));
     return { id, att };
   });
-  return { gear: { guns, ...cleanPicks(raw, d) }, stats };
+  return { gear: { guns, ...cleanPicks(raw, d), shop: cleanShop(r.shop) }, stats };
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
