@@ -190,12 +190,11 @@ export class Night implements Mode {
     const s = m.state;
     const kind = this.queue[0];
     const plan = kind === 'boss' ? this.plans[0] : undefined;
-    const z = m.horde.spawn(m, kind, s.round, plan?.traits ?? traitsOf(kind, s.round, m.rng, s.rules));
+    const z = m.horde.spawn(m, kind, s.round, plan?.traits ?? traitsOf(kind, s.round, m.rng, s.rules), plan?.boss);
     if (!z) return;
     this.queue.shift();
     if (kind !== 'boss') return;
     this.plans.shift();
-    z.boss = plan?.boss ?? 0;
     this.bosses.add(z.id);
   }
   /** Between two rounds: the market is open, and the next one comes sooner when everybody wants it. */
