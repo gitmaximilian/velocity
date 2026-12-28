@@ -81,8 +81,8 @@ export function wonderReload(h: Moves, k: WonderKind, m: WeaponModel, t: number,
       m.pump.position.x -= fall * 0.05;
     }
     const dip = n > 0 && n < 3 ? Math.sin(f * Math.PI) : 0;
-    h.left.position.lerp(v.set(-0.05 + dip * 0.02, 0.15 - dip * 0.02 - thump * 0.03, -0.105), near);
-    h.left.rotation.set(near * 0.5, 0, near * -0.9);
+    h.left.position.lerp(v.set(-0.075 + dip * 0.03, 0.12 - dip * 0.015 - thump * 0.02, -0.12), near);
+    h.left.rotation.set(near * 0.25, 0, near * 0.3);
     return;
   }
   if (k === 'spool') {
@@ -192,7 +192,7 @@ export function wonderLook(h: Moves, k: WonderKind, m: WeaponModel, t: number, f
     if (m.pump) turnAt(m.pump, REEL, h.spin + run, 0);
     if (m.swing) turnAt(m.swing, m.hinge, h.spin * 1.18 + run, 0);
     const press = Math.sin(seg(t, 0.16, 0.22) * Math.PI) + Math.sin(seg(t, 0.38, 0.44) * Math.PI);
-    h.left.position.lerp(v.set(-0.02, 0.128 - press * 0.012, -0.045), near);
-    h.left.rotation.z -= near * 0.8;
+    h.left.position.lerp(v.set(-0.05, 0.112 - press * 0.01, -0.06), near);
+    h.left.rotation.z += near * 0.2;
   }
 }

@@ -505,15 +505,15 @@ export class NightView {
         // Turned around the middle of the gun, not around its grip
         o.gun.position.set(q.p.x + Math.sin(yaw) * 0.16 * size, y, q.p.z + Math.cos(yaw) * 0.16 * size);
       }
-      this.beams.column(q.p.x, q.p.y + 0.3, q.p.z, 0.85, 2.6, o.ready ? glow : 0xf5f7f8, 0.7);
-      this.beams.disc(q.p.x, q.p.y, q.p.z, 3, wonder ? glow : 0xffe2b0, 0.55);
+      this.beams.column(q.p.x, q.p.y + 0.3, q.p.z, 0.85, 2.6, o.ready ? glow : 0xf5f7f8, wonder ? 0.3 : 0.7);
+      this.beams.disc(q.p.x, q.p.y, q.p.z, 3, wonder ? glow : 0xffe2b0, wonder ? 0.35 : 0.55);
       if (wonder) {
         // A pillar in the colour of the gun that grows with the roll, and rings that run up to the box
         const k = clamp(t / roll, 0, 1);
         const beat = 0.8 + 0.2 * Math.sin(this.time * (6 + k * 16));
-        this.beams.column(q.p.x, q.p.y, q.p.z, 1.15, q.high, glow, (0.35 + k) * beat);
-        this.beams.column(q.p.x, q.p.y, q.p.z, 0.4, q.high, 0xffffff, k * 0.7);
-        this.beams.disc(q.p.x, q.p.y, q.p.z, 4 + k * 3, glow, (0.3 + k * 0.6) * beat);
+        this.beams.column(q.p.x, q.p.y, q.p.z, 1.15, q.high, glow, (0.25 + k * 0.45) * beat);
+        this.beams.column(q.p.x, q.p.y, q.p.z, 0.4, q.high, 0xffffff, k * 0.22);
+        this.beams.disc(q.p.x, q.p.y, q.p.z, 4 + k * 3, glow, (0.25 + k * 0.3) * beat);
         if (!o.ready)
           for (let j = 0; j < 3; j++) {
             const r = 1 - ((this.time * 0.9 + j / 3) % 1);

@@ -710,12 +710,12 @@ export class Play {
     hands.fire(s.recoilV, s.recoilH, big);
     this.stage.camera.updateMatrixWorld(true);
     const mz = hands.muzzle(this.v);
-    fx.muzzle(
-      mz,
-      s.stats.suppressed,
-      big,
-      isWonder(s.weaponId) ? WONDER_DEFS[s.weaponId].accent : s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined
-    );
+    if (isWonder(s.weaponId)) {
+      // No powder: a short glimmer in its own colour
+      const c = WONDER_DEFS[s.weaponId].accent;
+      fx.sprite('flash', mz.x, mz.y, mz.z, 0, 0, 0, 0.07, big ? 0.4 : 0.2, 0.08, c, 1.6);
+      fx.flash(mz.x, mz.y + 0.5, mz.z, 3, 0.07, c);
+    } else fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined);
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
     if (!isWonder(s.weaponId)) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
     this.stage.audio.shot(s.weaponId, s.stats.suppressed, tierShown(s.tier), null);

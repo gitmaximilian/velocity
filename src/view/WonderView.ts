@@ -273,7 +273,7 @@ export class WonderView {
         const [x, y, z] = e.track[0];
         audio.wonder('echo', [x, y + 1, z]);
         this.beamsWave([x, y, z], 2.4, AMBER);
-        fx.flash(x, y + 1.4, z, 40, 0.35, AMBER);
+        fx.flash(x, y + 1.8, z, 7, 0.35, AMBER);
         break;
       }
       case 'ghostshot': {
@@ -365,7 +365,7 @@ export class WonderView {
       this.pools.setMatrixAt(n, this.m);
       look.setXY(n++, w.age, open);
       this.beams.column(w.p[0], w.p[1], w.p[2], 0.7 + 0.12 * Math.sin(this.time * 9), 4.6, TEAL, open * 0.5);
-      this.beams.disc(w.p[0], w.p[1], w.p[2], r * 1.25, TEAL, open * 0.5);
+      this.beams.disc(w.p[0], w.p[1], w.p[2], r * 1.25, TEAL, open * 0.3);
       if (!spray || w.t < 0.3 || life < 0.1) continue;
       for (let i = 0; i < 3 * this.fx.amount; i++) {
         // Drops run inwards on the arms and are thrown up from the middle
@@ -584,10 +584,10 @@ void main(){
   float arm = abs(fract(turn) - .5) * 2.;
   float fine = abs(fract(turn * 3. + sin(r * 21. - uTime * 6.) * .16) - .5) * 2.;
   float foam = smoothstep(.72, .98, arm) + smoothstep(.86, 1., fine) * .45;
-  float edge = smoothstep(1., .8, r), hole = smoothstep(.03, .2, r);
-  vec3 c = mix(vec3(.004, .07, .09), vec3(.02, .5, .45), smoothstep(.1, .9, r) * .7 + arm * .3);
+  float edge = smoothstep(1., .62, r), hole = smoothstep(.03, .2, r);
+  vec3 c = mix(vec3(.002, .035, .055), vec3(.008, .24, .24), smoothstep(.1, .9, r) * .55 + arm * .45);
   c = mix(c, vec3(.8, 1., .96), clamp(foam, 0., 1.) * .85) + vec3(.1, .9, .75) * (1. - hole) * 1.6;
-  float a = edge * vL.y * mix(.82, .97, clamp(foam, 0., 1.));
+  float a = edge * vL.y * mix(.7, .95, clamp(foam, 0., 1.));
   gl_FragColor = vec4(c * a * exp(-vFar / 130.), a);
 }`,
   });
