@@ -42,12 +42,52 @@ function limb(b: Baker, p: Paint, pts: V3[], r: number[], flat = 1): void {
   skin(b, p, rings, true);
 }
 
+/** Where the right hand ends and the forearm begins. */
+export const WRIST: V3 = [0.027, -0.078, 0.082];
+
+function finish(b: Baker): THREE.Group {
+  const g = new THREE.Group();
+  b.flush(g, false, () => new THREE.MeshBasicMaterial());
+  for (const m of g.children) m.matrixAutoUpdate = true;
+  detail(g);
+  return g;
+}
+
+function forearm(b: Baker, wrist: V3, reach: THREE.Vector3): void {
+  const dir = reach.clone().sub(P.set(...wrist));
+  const len = dir.length();
+  dir.normalize();
+  const at = (k: number): V3 => [wrist[0] + dir.x * k, wrist[1] + dir.y * k, wrist[2] + dir.z * k];
+  limb(b, GLOVE, [at(-0.022), at(0.012), at(0.04)], [0.021, 0.0245, 0.028], 0.86);
+  limb(b, STRAP, [at(0.026), at(0.038)], [0.0305, 0.0305], 0.9);
+  limb(b, SLEEVE, [at(0.05), at(0.09), at(0.17), at(0.27), at(len)], [0.0315, 0.035, 0.041, 0.046, 0.049], 0.94);
+  for (const k of [0.062, 0.115, 0.185]) limb(b, FOLD, [at(k), at(k + 0.005)], [0.034 + k * 0.05, 0.034 + k * 0.05], 0.94);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+  const e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q).multiplyScalar(0.036);
+  const c = at(0.145);
+  b.geo(PANEL, bevelBox(0.036, 0.008, 0.052, 0.003), c[0] + up.x, c[1] + up.y, c[2] + up.z, { rx: e.x, ry: e.y, rz: e.z });
+}
+/** Forearm on its own: the wrist is the origin, the elbow lies towards +z. */
+export function buildForearm(length: number): THREE.Group {
+  const b = new Baker();
+  forearm(b, [0, 0, 0], new THREE.Vector3(0, 0, length));
+  return finish(b);
+}
+
 /**
  * Gloved hand around something `w` wide and `h` high (half sizes) at the origin, forearm towards `reach`.
- * Right: pistol grip, index on the trigger. A `fist` holds a knife, `open` is the same with three fingers stretched.
+ * Right: pistol grip, index on the trigger. A `fist` holds a knife, `open` is the same with three fingers stretched,
+ * `rest` holds nothing. Without `reach` it is the hand alone, for a forearm that moves by itself.
  * Left: support from below, thumb on the near side.
  */
-export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.026, way: 'gun' | 'fist' | 'open' = 'gun'): THREE.Group {
+export function buildArm(
+  side: 1 | -1,
+  reach: THREE.Vector3 | null,
+  w = 0.022,
+  h = 0.026,
+  way: 'gun' | 'fist' | 'open' | 'rest' = 'gun'
+): THREE.Group {
   const b = new Baker();
   let wrist: V3;
   if (side > 0) {
@@ -55,21 +95,29 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
       const y = -0.034 - i * 0.0205;
       const z = 0.008 + i * 0.0065;
       const pts: V3[] =
-        way === 'open'
+        way === 'rest'
           ? [
               [0.03, y + 0.004, z + 0.026],
-              [0.037, y - 0.001, z - 0.02],
-              [0.036, y - 0.004, z - 0.046],
-              [0.028, y - 0.007, z - 0.066],
-              [0.018, y - 0.009, z - 0.08],
+              [0.035, y + 0.001, z - 0.018],
+              [0.031, y, z - 0.044],
+              [0.02, y, z - 0.064],
+              [0.006, y, z - 0.077],
             ]
-          : [
-              [0.03, y + 0.004, z + 0.026],
-              [0.029, y, z - 0.018],
-              [0.006, y, z - 0.032],
-              [-0.02, y, z - 0.022],
-              [-0.0235, y + 0.001, z - 0.001],
-            ];
+          : way === 'open'
+            ? [
+                [0.03, y + 0.004, z + 0.026],
+                [0.037, y - 0.001, z - 0.02],
+                [0.036, y - 0.004, z - 0.046],
+                [0.028, y - 0.007, z - 0.066],
+                [0.018, y - 0.009, z - 0.08],
+              ]
+            : [
+                [0.03, y + 0.004, z + 0.026],
+                [0.029, y, z - 0.018],
+                [0.006, y, z - 0.032],
+                [-0.02, y, z - 0.022],
+                [-0.0235, y + 0.001, z - 0.001],
+              ];
       limb(b, GLOVE, pts, [0.0105, 0.0105, 0.0098, 0.0092, 0.0082]);
       limb(
         b,
@@ -91,12 +139,19 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
             [0.021, -0.013, -0.04],
             [0.006, -0.016, -0.052],
           ]
-        : [
-            [0.03, -0.0105, 0.026],
-            [0.028, -0.0125, -0.02],
-            [0.005, -0.0135, -0.034],
-            [-0.02, -0.0135, -0.02],
-          ],
+        : way === 'rest'
+          ? [
+              [0.03, -0.0105, 0.026],
+              [0.034, -0.0125, -0.026],
+              [0.027, -0.0135, -0.056],
+              [0.014, -0.0135, -0.074],
+            ]
+          : [
+              [0.03, -0.0105, 0.026],
+              [0.028, -0.0125, -0.02],
+              [0.005, -0.0135, -0.034],
+              [-0.02, -0.0135, -0.02],
+            ],
       [0.0105, 0.0098, 0.009, 0.008]
     );
     limb(
@@ -109,12 +164,19 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
             [-0.024, -0.004, 0.02],
             [-0.024, -0.009, -0.006],
           ]
-        : [
-            [0.014, -0.026, 0.05],
-            [-0.01, -0.02, 0.041],
-            [-0.027, -0.026, 0.018],
-            [-0.0335, -0.036, -0.008],
-          ],
+        : way === 'rest'
+          ? [
+              [0.014, -0.026, 0.05],
+              [0.002, 0.0, 0.034],
+              [-0.004, 0.012, 0.01],
+              [-0.005, 0.017, -0.014],
+            ]
+          : [
+              [0.014, -0.026, 0.05],
+              [-0.01, -0.02, 0.041],
+              [-0.027, -0.026, 0.018],
+              [-0.0335, -0.036, -0.008],
+            ],
       [0.014, 0.012, 0.0108, 0.009]
     );
     b.geo(GLOVE, bevelBox(0.027, 0.08, 0.056, 0.011), 0.026, -0.046, 0.042, { rx: 0.28 });
@@ -131,7 +193,7 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
         [0.017, 0.0185, 0.0145]
       );
     b.geo(PANEL, bevelBox(0.006, 0.042, 0.034, 0.0025), 0.0405, -0.044, 0.038, { rx: 0.28 });
-    wrist = [0.027, -0.078, 0.082];
+    wrist = WRIST;
   } else {
     for (let i = 0; i < 4; i++) {
       const z = -0.036 + i * 0.0215;
@@ -167,24 +229,8 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
     b.geo(PANEL, bevelBox(w * 1.1 + 0.006, 0.005, 0.044, 0.002), -w * 0.2, -h - 0.029, 0.004);
     wrist = [-w * 0.3, -h - 0.026, 0.066];
   }
-  const dir = reach.clone().sub(P.set(...wrist));
-  const len = dir.length();
-  dir.normalize();
-  const at = (k: number): V3 => [wrist[0] + dir.x * k, wrist[1] + dir.y * k, wrist[2] + dir.z * k];
-  limb(b, GLOVE, [at(-0.022), at(0.012), at(0.04)], [0.021, 0.0245, 0.028], 0.86);
-  limb(b, STRAP, [at(0.026), at(0.038)], [0.0305, 0.0305], 0.9);
-  limb(b, SLEEVE, [at(0.05), at(0.09), at(0.17), at(0.27), at(len)], [0.0315, 0.035, 0.041, 0.046, 0.049], 0.94);
-  for (const k of [0.062, 0.115, 0.185]) limb(b, FOLD, [at(k), at(k + 0.005)], [0.034 + k * 0.05, 0.034 + k * 0.05], 0.94);
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-  const e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q).multiplyScalar(0.036);
-  const c = at(0.145);
-  b.geo(PANEL, bevelBox(0.036, 0.008, 0.052, 0.003), c[0] + up.x, c[1] + up.y, c[2] + up.z, { rx: e.x, ry: e.y, rz: e.z });
-  const g = new THREE.Group();
-  b.flush(g, false, () => new THREE.MeshBasicMaterial());
-  for (const m of g.children) m.matrixAutoUpdate = true;
-  detail(g);
-  return g;
+  if (reach) forearm(b, wrist, reach);
+  return finish(b);
 }
 
 /** What the left hand throws or uses. */

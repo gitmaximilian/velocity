@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../core/Rng';
-import { buildArm } from './Arms';
+import { buildArm, buildForearm, WRIST } from './Arms';
 import { buildKnife, type Knife } from './Knife';
 import { disposeModel } from './WeaponModel';
 
@@ -13,52 +13,72 @@ const hump = (t: number, a: number, a1: number, b: number, b1: number) => ease(s
 /** Snaps into place and swings a little past it. */
 const snap = (t: number) => (t >= 1 ? 1 : 1 - Math.exp(-6 * t) * Math.cos(t * 11) * (1 - t));
 const TURN = Math.PI * 2;
+const lerp = THREE.MathUtils.lerp;
 
+interface Pose {
+  at: THREE.Vector3;
+  turn: THREE.Quaternion;
+}
 /** How a knife lies in the fist, and how the fist is held. */
 interface Hold {
-  hand: THREE.Vector3;
-  turn: THREE.Euler;
+  /** At rest: back of the hand up, thumb to the left. */
+  idle: Pose;
+  /** Turned over to look at the knife. */
+  look: Pose;
   at: THREE.Vector3;
   lie: THREE.Quaternion;
   size: number;
 }
+const pose = (at: [number, number, number], turn: [number, number, number]): Pose => ({
+  at: new THREE.Vector3(...at),
+  turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')),
+});
 const lie = (x: number, roll = 0) =>
   new THREE.Quaternion()
     .setFromAxisAngle(new THREE.Vector3(1, 0, 0), x)
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
 export const HOLDS: Hold[] = [
-  // Ring on the index finger, the claw comes out below the little finger
+  // Ring on the index finger, the claw comes out on the right below the little finger and bends up
   {
-    hand: new THREE.Vector3(0.085, 0.05, -0.045),
-    turn: new THREE.Euler(0.95, 0.4, -1.7, 'YXZ'),
+    idle: pose([0.02, 0.02, -0.07], [0.75, 0.2, 1.72]),
+    look: pose([0, 0.145, -0.05], [0.1, 0.8, -0.6]),
     at: new THREE.Vector3(0.004, -0.0135, -0.027),
-    lie: lie(-2.12, Math.PI),
-    size: 1.05,
+    lie: lie(-1.95, Math.PI),
+    size: 1.12,
   },
   {
-    hand: new THREE.Vector3(0.035, 0.045, -0.03),
-    turn: new THREE.Euler(-0.66, 0.94, 0.16, 'YXZ'),
+    idle: pose([0.07, 0.015, -0.07], [0.8, -0.15, 1.32]),
+    look: pose([0, 0.06, -0.05], [-0.1, 1, -0.2]),
     at: new THREE.Vector3(0.004, -0.046, -0.004),
     lie: lie(1.2),
     size: 1.08,
   },
   {
-    hand: new THREE.Vector3(0.035, 0.045, -0.03),
-    turn: new THREE.Euler(-0.66, 0.94, 0.16, 'YXZ'),
+    idle: pose([0.07, 0.015, -0.07], [0.8, -0.15, 1.32]),
+    look: pose([0, 0.08, -0.06], [-0.5, 0.7, -0.3]),
     at: new THREE.Vector3(0.004, -0.046, -0.004),
     lie: lie(1.2),
-    size: 1.16,
+    size: 1.2,
   },
 ];
+/** The free hand, seen from its back as well. It is a mirrored right hand. */
+export const FREE = pose([-0.18, 0.005, -0.07], [0.32, -0.38, -1.72]);
 /** Seconds it takes to draw, and to look at. */
 const DRAW = [1, 0.85, 1.25];
 const LOOK = [4.6, 4.4, 5];
-/** Far enough behind the player that the sleeve never ends in the picture. */
-const ARM = new THREE.Vector3(0.2, -0.46, 0.6);
+/** Elbows, far enough behind the player that the sleeve never ends in the picture. */
+const ELBOW = new THREE.Vector3(0.26, -0.42, 0.55);
+const ELBOW_FREE = new THREE.Vector3(-0.46, -0.42, 0.45);
 
-/** The right hand with the knife: drawing, looking at it, cutting and stabbing. */
+/** Both hands with the knife: drawing, looking at it, cutting and stabbing. */
 export class KnifeHand {
   public readonly root = new THREE.Group();
+  /** Right hand with the knife, and its forearm. */
+  private palm = new THREE.Group();
+  private arm = new THREE.Group();
+  /** The left hand, it throws and holds the injector. */
+  readonly free = new THREE.Group();
+  private freeArm = new THREE.Group();
   private key = '';
   private kind = 0;
   private knife: Knife | null = null;
@@ -74,23 +94,29 @@ export class KnifeHand {
   private way = 1;
   private was = false;
   private q = new THREE.Quaternion();
+  private m = new THREE.Matrix4();
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  constructor(private ready: (o: THREE.Object3D) => void) {}
+  constructor(private ready: (o: THREE.Object3D) => void) {
+    this.root.add(this.palm, this.arm, this.free, this.freeArm);
+  }
 
   pick(kind: number, skin: number): void {
     const key = `${kind}.${skin}`;
     if (key === this.key) return;
     this.key = key;
     this.kind = kind in HOLDS ? kind : 0;
-    disposeModel(this.root);
-    this.root.clear();
+    for (const g of [this.palm, this.arm, this.free, this.freeArm]) {
+      disposeModel(g);
+      g.clear();
+    }
     this.hub.clear();
     const h = HOLDS[this.kind];
-    // The elbow stays where it is, however the fist is turned
-    const reach = ARM.clone().sub(h.hand).applyQuaternion(this.q.setFromEuler(h.turn).invert());
-    const shut = buildArm(1, reach, undefined, undefined, 'fist');
-    const open = buildArm(1, reach, undefined, undefined, 'open');
+    this.arm.add(buildForearm(0.8));
+    this.freeArm.add(buildForearm(0.8));
+    this.free.add(buildArm(1, null, undefined, undefined, 'rest'));
+    const shut = buildArm(1, null, undefined, undefined, 'fist');
+    const open = buildArm(1, null, undefined, undefined, 'open');
     this.fingers = [];
     shut.children.forEach((c, i) => {
       const a = (c as THREE.Mesh).geometry.attributes;
@@ -109,7 +135,7 @@ export class KnifeHand {
     this.hub.position.copy(h.at);
     this.hub.scale.setScalar(h.size);
     this.hub.add(k.group);
-    this.root.add(shut, this.hub);
+    this.palm.add(shut, this.hub);
     this.ready(this.root);
   }
   look(): void {
@@ -123,7 +149,8 @@ export class KnifeHand {
     this.way = heavy ? 1 : -this.way;
   }
 
-  update(dt: number, shown: boolean): void {
+  /** `throwing` and `stim` run from 0 to 1, or are null. */
+  update(dt: number, shown: boolean, throwing: number | null = null, stim: number | null = null): void {
     if (shown && !this.was) {
       this.drawT = 0;
       this.way = -1;
@@ -138,9 +165,16 @@ export class KnifeHand {
     this.drawT += dt;
     this.lookT += dt;
     this.cutT += dt;
+    if (throwing !== null || stim !== null) this.lookT = 99;
     const h = HOLDS[this.kind];
-    const r = this.root.position.copy(h.hand);
-    const e = this.e.copy(h.turn);
+    const r = this.palm.position;
+    /** Turn of the hand on top of its pose, as the player sees it. */
+    const e = this.e.set(0, 0, 0);
+    r.set(0, 0, 0);
+    /** 0 at rest, 1 turned over. */
+    let over = 0;
+    /** How far the free hand is out of the picture. */
+    let away = 0;
     const { blade, bite } = this.knife;
     /** Turn around the finger, angle of blade and second handle, spread fingers. */
     let spin = 0;
@@ -150,45 +184,44 @@ export class KnifeHand {
 
     const d = seg(this.drawT, 0, DRAW[this.kind]);
     if (d < 1) {
+      away = 1 - ease(seg(d, 0.25, 0.8));
       if (this.kind === 0) {
-        spin = (1 - out(seg(d, 0, 0.78))) * TURN * 2;
-        open = 1 - ease(seg(d, 0.58, 0.8));
-        e.x += hump(d, 0, 0.2, 0.55, 1) * 0.35;
-        r.y += hump(d, 0, 0.25, 0.5, 1) * 0.03;
+        // Comes up spinning, then turns over into the grip
+        over = 1 - ease(seg(d, 0.45, 0.95));
+        spin = (1 - out(seg(d, 0, 0.74))) * TURN * 2;
+        open = 1 - ease(seg(d, 0.56, 0.78));
+        r.y -= (1 - ease(seg(d, 0, 0.25))) * 0.1;
       } else if (this.kind === 1) {
-        fold = (1 - snap(seg(d, 0.2, 0.62))) * Math.PI;
-        open = hump(d, 0.05, 0.18, 0.4, 0.62) * 0.55;
-        e.z -= hump(d, 0.12, 0.28, 0.34, 0.75) * 0.5;
-        e.x += hump(d, 0.1, 0.28, 0.4, 0.9) * 0.25;
+        over = 1 - ease(seg(d, 0.5, 1));
+        fold = (1 - snap(seg(d, 0.18, 0.56))) * Math.PI;
+        open = hump(d, 0.05, 0.16, 0.36, 0.56) * 0.55;
+        e.z -= hump(d, 0.1, 0.26, 0.32, 0.65) * 0.4;
+        r.y -= (1 - ease(seg(d, 0, 0.25))) * 0.1;
       } else {
-        const a = out(seg(d, 0.04, 0.72));
-        const b = out(seg(d, 0.16, 0.86));
+        over = 1 - ease(seg(d, 0.66, 1));
+        const a = out(seg(d, 0.02, 0.66));
+        const b = out(seg(d, 0.12, 0.78));
         fold = (1 - a) * Math.PI * 3;
         bend = -(1 - b) * Math.PI * 3;
-        open = 1 - ease(seg(d, 0.6, 0.84));
-        e.z += Math.sin(d * Math.PI * 3) * 0.4 * (1 - d);
-        e.x += Math.sin(d * Math.PI * 2) * 0.3 * (1 - d);
+        open = 1 - ease(seg(d, 0.56, 0.78));
+        e.z += Math.sin(d * Math.PI * 3) * 0.3 * (1 - d);
+        r.y -= (1 - ease(seg(d, 0, 0.2))) * 0.1;
       }
     }
 
     const l = this.lookT / LOOK[this.kind];
     if (l < 1) {
-      // Up to the eyes, one side, then the other one
-      const up = hump(l, 0, 0.1, 0.88, 1);
-      const far = hump(l, 0.54, 0.66, 0.84, 0.95);
-      r.x -= up * 0.055;
-      r.y += up * 0.045;
-      r.z -= up * 0.02;
-      // The claw shows its other side, the straight blades catch the light close to the eyes
-      const claw = this.kind === 0;
-      e.y += up * 0.25 - far * (claw ? 1.35 : 0.5);
-      e.x += up * 0.1 + Math.sin(l * 17) * 0.05 * up;
-      e.z += far * (claw ? 0.5 : 0.3 + Math.sin(seg(l, 0.6, 0.86) * Math.PI * 2) * 0.35) + Math.sin(l * 11 + 1) * 0.06 * up;
-      r.x += far * (claw ? 0.06 : -0.01);
-      r.z += far * (claw ? 0 : 0.07);
+      // Turns over in front of the eyes, tilts in the light, and goes back
+      over = hump(l, 0, 0.12, 0.88, 1);
+      away = hump(l, 0, 0.14, 0.84, 1);
+      const far = hump(l, 0.54, 0.66, 0.82, 0.92);
+      e.y += far * 0.5 * Math.sin(seg(l, 0.54, 0.92) * Math.PI * 2);
+      e.x += Math.sin(l * 17) * 0.05 * over;
+      e.z += Math.sin(l * 11 + 1) * 0.06 * over + far * 0.15;
+      r.z += far * 0.05;
       if (this.kind === 0) {
-        spin = ease(seg(l, 0.07, 0.34)) * TURN * 4 + ease(seg(l, 0.84, 0.97)) * TURN;
-        open = Math.max(hump(l, 0.05, 0.09, 0.3, 0.35), hump(l, 0.82, 0.86, 0.94, 0.98));
+        spin = ease(seg(l, 0.09, 0.36)) * TURN * 4 + ease(seg(l, 0.84, 0.97)) * TURN;
+        open = Math.max(hump(l, 0.06, 0.11, 0.32, 0.37), hump(l, 0.82, 0.86, 0.94, 0.98));
       } else if (this.kind === 1) {
         fold = (ease(seg(l, 0.3, 0.37)) - snap(seg(l, 0.41, 0.52))) * Math.PI;
         open = hump(l, 0.27, 0.31, 0.44, 0.5) * 0.55;
@@ -196,10 +229,10 @@ export class KnifeHand {
       } else {
         // Out, around and back twice, the second handle follows
         const go = (a: number) => ease(seg(l, a, a + 0.13)) - ease(seg(l, a + 0.15, a + 0.28));
-        fold = (go(0.06) + go(0.8) * 0) * Math.PI * 1.02 + ease(seg(l, 0.34, 0.5)) * TURN + ease(seg(l, 0.84, 0.96)) * TURN;
-        bend = -(go(0.09) * Math.PI + ease(seg(l, 0.37, 0.54)) * TURN + ease(seg(l, 0.86, 0.98)) * TURN);
-        open = Math.max(hump(l, 0.04, 0.08, 0.48, 0.55), hump(l, 0.82, 0.86, 0.95, 0.99));
-        e.z += Math.sin(seg(l, 0.05, 0.54) * Math.PI * 4) * 0.28;
+        fold = go(0.08) * Math.PI * 1.02 + ease(seg(l, 0.36, 0.52)) * TURN + ease(seg(l, 0.82, 0.94)) * TURN;
+        bend = -(go(0.11) * Math.PI + ease(seg(l, 0.39, 0.56)) * TURN + ease(seg(l, 0.84, 0.96)) * TURN);
+        open = Math.max(hump(l, 0.06, 0.1, 0.5, 0.57), hump(l, 0.8, 0.84, 0.94, 0.98));
+        e.z += Math.sin(seg(l, 0.07, 0.56) * Math.PI * 4) * 0.28;
       }
     }
 
@@ -208,34 +241,80 @@ export class KnifeHand {
       if (this.heavy) {
         const back = hump(c, 0, 0.24, 0.24, 0.36);
         const stab = hump(c, 0.24, 0.36, 0.5, 1);
-        r.x += back * 0.03 - stab * 0.085;
-        r.y += back * 0.035 + stab * 0.045;
-        r.z += back * 0.09 - stab * 0.24;
-        e.x += back * 0.45 - stab * 0.35;
-        // The claw hooks inwards, a straight blade goes tip first
-        e.y += back * -0.25 + stab * (this.kind ? -0.14 : 0.35);
-        e.z += stab * (this.kind ? -0.1 : 0.3);
+        r.x += back * 0.04 - stab * 0.1;
+        r.y += back * 0.06 + stab * 0.03;
+        r.z += back * 0.08 - stab * 0.2;
+        if (this.kind === 0) {
+          // The claw strikes down from above and hooks in
+          e.x += back * 0.5 - stab * 0.15;
+          e.y += stab * 1.15 - back * 0.2;
+          e.z += back * 0.25 + stab * 0.35;
+          r.x += stab * 0.03;
+        } else {
+          // A straight blade turns its tip forwards
+          e.y += back * -0.35 - stab * 1.05;
+          e.x += back * 0.25;
+          e.z += stab * -0.2;
+        }
       } else {
         // Reach out to one side and pull through to the other
         const s = this.way;
         const wind = hump(c, 0, 0.16, 0.16, 0.34);
         const cut = hump(c, 0.14, 0.4, 0.5, 1);
         const arc = Math.sin(seg(c, 0.12, 0.6) * Math.PI);
-        r.x += s > 0 ? wind * 0.06 - cut * 0.21 : -wind * 0.17 - cut * -0.05;
-        r.y += arc * 0.045 - cut * 0.02 * s;
-        r.z -= arc * 0.13;
-        e.y += (cut * 0.7 - wind * 0.5) * s;
-        e.z += (cut * 0.7 - wind * 0.35) * s;
-        e.x -= arc * 0.35;
+        r.x += s > 0 ? wind * 0.05 - cut * 0.2 : -wind * 0.18 + cut * 0.04;
+        r.y += arc * 0.06 - cut * 0.02 * s;
+        r.z -= arc * 0.12;
+        e.y += (cut * 0.75 - wind * 0.45) * s - (this.kind ? arc * 0.35 : 0);
+        e.z += (cut * 0.4 - wind * 0.3) * s;
+        e.x -= arc * 0.2;
       }
+      away += hump(c, 0, 0.3, 0.55, 1) * 0.35;
     }
 
-    this.root.quaternion.setFromEuler(e);
+    this.palm.quaternion.slerpQuaternions(h.idle.turn, h.look.turn, over).premultiply(this.q.setFromEuler(e));
+    r.x += lerp(h.idle.at.x, h.look.at.x, over);
+    r.y += lerp(h.idle.at.y, h.look.at.y, over);
+    r.z += lerp(h.idle.at.z, h.look.at.z, over);
     this.q.setFromAxisAngle(X, spin);
     this.hub.quaternion.copy(this.q).multiply(h.lie);
     if (blade) blade.rotation.x = fold;
     if (bite) bite.rotation.x = bend;
     this.hand(open);
+    this.follow(this.arm, this.palm, 1, ELBOW);
+
+    this.free.position.copy(FREE.at);
+    this.free.position.y -= away * 0.24;
+    this.free.position.z += away * 0.06;
+    this.free.quaternion.copy(FREE.turn);
+    if (throwing !== null) {
+      // Back over the shoulder, then forward
+      const low = ease(seg(throwing, 0, 0.25)) * (1 - ease(seg(throwing, 0.72, 1)));
+      const go = ease(seg(throwing, 0.32, 0.56));
+      this.free.position.x += low * (0.02 + go * 0.08);
+      this.free.position.y += low * (0.05 + Math.sin(go * Math.PI) * 0.06);
+      this.free.position.z += low * (0.08 - go * 0.28);
+      this.free.quaternion.premultiply(this.q.setFromAxisAngle(X, low * (0.7 - go * 1.3)));
+    } else if (stim !== null) {
+      // Over to the other forearm
+      const low = ease(seg(stim, 0, 0.25)) * (1 - ease(seg(stim, 0.78, 1)));
+      const stab = ease(seg(stim, 0.3, 0.42)) * (1 - ease(seg(stim, 0.66, 0.78)));
+      this.free.position.x += low * (0.07 + stab * 0.06);
+      this.free.position.y += low * (0.01 - stab * 0.045);
+      this.free.position.z += low * 0.07;
+    }
+    this.free.scale.x = -1;
+    this.follow(this.freeArm, this.free, -1, ELBOW_FREE);
+  }
+
+  /** Lays the forearm from the wrist to the elbow. */
+  private follow(arm: THREE.Object3D, hand: THREE.Object3D, side: number, elbow: THREE.Vector3): void {
+    arm.position
+      .set(WRIST[0] * side, WRIST[1], WRIST[2])
+      .applyQuaternion(hand.quaternion)
+      .add(hand.position);
+    this.m.lookAt(elbow, arm.position, UP);
+    arm.quaternion.setFromRotationMatrix(this.m);
   }
 
   /** Opens the three lower fingers, 0 is a fist. */
@@ -250,3 +329,4 @@ export class KnifeHand {
   }
 }
 const X = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);

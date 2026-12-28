@@ -223,8 +223,9 @@ export class ViewModel {
     if (!item || !this.left) return;
     const o = this.item(item);
     this.held = o;
-    this.left.add(o);
-    o.position.set(0, this.model?.pistol ? 0.004 : -0.004, -0.004);
+    (this.knife ? this.blade.free : this.left).add(o);
+    if (this.knife) o.position.set(-0.008, -0.01, -0.02);
+    else o.position.set(0, this.model?.pistol ? 0.004 : -0.004, -0.004);
     o.visible = true;
   }
 
@@ -295,7 +296,8 @@ export class ViewModel {
     }
     m.group.visible = !w.knife;
     this.blade.pick(this.pick.kind, this.pick.skin);
-    this.blade.update(dt, w.knife);
+    const t = 1 - this.actT;
+    this.blade.update(dt, w.knife, this.act === 'throw' ? t : null, this.act === 'stim' ? t : null);
     this.knife = w.knife;
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !w.stats.suppressed;

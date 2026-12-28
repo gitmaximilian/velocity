@@ -334,6 +334,9 @@ const smooth = (q: P2[]): P2[] => new THREE.SplineCurve(q.map((p) => new THREE.V
 /** Flat outline of the sheet as a shape. */
 const cutout = (at: Sheet, pts: P2[]): THREE.Shape => new THREE.Shape(pts.map((p) => new THREE.Vector2(...at(p))));
 
+/** Finishes that leave the inlays of the butterfly grey. */
+const PLAIN = [5, 7, 8];
+
 export function buildKnife(kind: number, skin: number): Knife {
   const group = new THREE.Group();
   const m = materials();
@@ -535,6 +538,8 @@ export function buildKnife(kind: number, skin: number): Knife {
       steel
     )
   );
+  const stops = (KNIFE_SKINS[skin] ?? KNIFE_SKINS[0]).stops;
+  const stone = PLAIN.includes(skin) ? rgb(0x9a9d92) : rgb(parseInt(stops[stops.length >> 1].slice(1), 16));
   const bar = (safe: boolean): THREE.Mesh => {
     // Round spots, long inlays
     const holes: P2[] = safe ? [[738, 440], [775, 464], [1007, 705], [1037, 742]] : [[639, 442], [673, 463], [925, 689], [947, 723]]; // prettier-ignore
@@ -545,7 +550,7 @@ export function buildKnife(kind: number, skin: number): Knife {
       return d;
     };
     return grip(
-      safe ? 'safe' : 'bite',
+      `${safe ? 'safe' : 'bite'}.${PLAIN.includes(skin) ? 'plain' : skin}`,
       {
         back: safe
           ? [[600, 330], [690, 392], [800, 455], [890, 535], [968, 625], [1032, 704], [1078, 782]]
@@ -564,8 +569,8 @@ export function buildKnife(kind: number, skin: number): Knife {
           if (l < 1) {
             // Stone inlay with thin cracks
             const v = Math.abs(Math.sin(p[0] * 0.045 + Math.sin(p[1] * 0.05) * 1.7) + Math.sin(p[1] * 0.031 + p[0] * 0.012));
-            c = blend(rgb(0x9a9d92), rgb(0xb4b7ab), 0.5 + 0.5 * Math.sin(p[0] * 0.021 + p[1] * 0.034));
-            c = blend(c, rgb(0x4c4f48), 1 - sm(v, 0.01, 0.07));
+            c = blend(stone, blend(stone, [1, 1, 1], 0.2), 0.5 + 0.5 * Math.sin(p[0] * 0.021 + p[1] * 0.034));
+            c = blend(c, blend(stone, [0, 0, 0], 0.5), 1 - sm(v, 0.01, 0.07));
             h = 0.7;
           } else if (l < 1.14) [c, h] = [rgb(0x050607), 0.15];
           for (const q of holes) {
