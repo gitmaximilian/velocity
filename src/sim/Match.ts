@@ -149,7 +149,7 @@ export class Match {
     a.shield = 2;
     a.timer = 0;
     this.suit(a);
-    a.over = a.haste = a.blind = a.swingT = a.cutT = 0;
+    a.over = a.haste = a.chill = a.blind = a.swingT = a.cutT = 0;
     a.blade = false;
     if (this.cfg.mode !== 'zombies') {
       a.grenades = Math.max(1, a.grenades);
@@ -318,6 +318,8 @@ export class Match {
       if (s.effects && s.effects.instakill > 0 && v.zombie !== 'boss') dmg = v.hp;
       if (s.rules?.includes('headhunter')) dmg *= head ? 1.6 : 0.6;
       if (v.zombie === 'brute' && !head) dmg *= 0.6;
+      dmg = this.horde.tricks.soak(this, v, by, dmg, head, w, at, legs);
+      if (dmg <= 0) return;
     }
     if (v.kind === 'player' && by && by.kind !== 'player') dmg *= SKILL[this.cfg.difficulty].dmg;
     dmg = this.mode.hit?.(this, v, by, dmg, head, w) ?? dmg;
@@ -410,6 +412,7 @@ export class Match {
     }
     if (v.kind === 'zombie' && head) this.emit({ t: 'limb', id: v.id, part: 'head' });
     this.emit({ t: 'kill', id: v.id, by: by?.id ?? '', w, head, dir, pts, assists, wall });
+    if (v.kind === 'zombie') this.horde.tricks.fell(this, v, by);
     this.mode.onKill?.(this, v, by, head);
     if (v.kind === 'zombie') {
       this.horde.remove(v.id);
@@ -608,6 +611,13 @@ export class Match {
         this.powers = this.powers.filter((p) => p.id !== e.id);
         if (e.p) this.powers.push({ id: e.id, kind: e.kind, p: e.p, age: 0 });
         break;
+      case 'sign':
+        if (!a) break;
+        if (e.what === 'guard') a.guard = e.r;
+        if (e.what === 'call') a.guard = e.r > 0 ? 1 : 0;
+        if (e.what === 'plate') a.plate = e.r;
+        if (e.what === 'chill') a.chill = e.r;
+        break;
       case 'end':
         this.over = true;
         break;
@@ -643,6 +653,7 @@ export class Match {
       a.marked = Math.max(0, a.marked - dt);
       a.over = Math.max(0, a.over - dt);
       a.haste = Math.max(0, a.haste - dt);
+      a.chill = Math.max(0, a.chill - dt);
       a.blind = Math.max(0, a.blind - dt);
       a.swingT = Math.max(0, a.swingT - dt);
       a.cutT = Math.max(0, a.cutT - dt);

@@ -418,7 +418,7 @@ export class Arsenal {
     }
     return true;
   }
-  private cloud(c: Cloud): void {
+  cloud(c: Cloud): void {
     this.clouds.push(c);
     this.m.emit({ t: 'cloud', id: c.id, kind: c.kind, by: c.by, p: c.p, r: c.r, life: c.t });
   }
@@ -508,6 +508,8 @@ export class Arsenal {
       const by = m.actors.get(c.by) ?? null;
       for (const a of [...m.actors.values()]) {
         if (!a.mobile || Math.hypot(a.x - c.p[0], a.z - c.p[2]) > c.r || Math.abs(a.y - c.p[1]) > 1.8) continue;
+        // Fire of a burning zombie does nothing to the horde
+        if (c.by === 'horde' && a.kind === 'zombie') continue;
         if (by && by !== a && !m.hostile(by, a)) continue;
         m.hurt(a, by, a.kind === 'zombie' ? 45 : by === a ? 5 : 8, false, 'fire', [c.p[0], c.p[1] + 0.3, c.p[2]]);
       }

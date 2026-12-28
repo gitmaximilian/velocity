@@ -191,6 +191,35 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(there().wares).toEqual(own);
     expect(guest.match!.mode.id).toBe('zombies');
   });
+  it('tells a guest which elites and bosses there are, and what is left of their shields', () => {
+    rig = new Rig(0.08, 0.05, config('zombies', 'yard', { bots: 0 }));
+    host = rig.add('host', true);
+    guest = rig.add('guest');
+    rig.run(3);
+    const m = rig.launch(host);
+    rig.run(5);
+    for (const p of m.people()) p.maxHp = p.hp = 1e6;
+    const s = m.horde.spawn(m, 'shield', 8, ['burning', 'healer'])!;
+    const b = m.horde.spawn(m, 'boss', 20, ['armoured'], 3)!;
+    rig.run(1.5);
+    const there = guest.match!.actors;
+    expect(there.get(s.id)).toMatchObject({ zombie: 'shield', traits: ['burning', 'healer'], guard: 1 });
+    expect(there.get(b.id)).toMatchObject({ zombie: 'boss', boss: 3, traits: ['armoured'], plate: 1 });
+    const from = m.actors.get('host')!;
+    [from.x, from.y, from.z] = [s.x - Math.sin(s.yaw) * 3, s.y, s.z - Math.cos(s.yaw) * 3];
+    m.hurt(s, from, 60, false, 'argon', [s.x, s.y + 1.2, s.z]);
+    m.hurt(b, null, 60, false, 'argon', [b.x, b.y + 1.2, b.z]);
+    rig.run(0.6);
+    expect(s.guard).toBeLessThan(1);
+    expect(there.get(s.id)!.guard).toBeCloseTo(s.guard, 1);
+    expect(there.get(b.id)!.plate).toBeCloseTo(b.plate, 1);
+    // Whoever is there sees the poses too, up to the last one of the list
+    m.horde.brains.get(b.id)!.act = 'grasp';
+    m.horde.brains.get(b.id)!.actT = 1;
+    b.doing = 'grasp';
+    rig.run(0.5);
+    expect(there.get(b.id)!.doing).toBe('grasp');
+  });
   it('lets a guest hit what the guest sees', () => {
     const m = rig.launch(host);
     rig.run(5);

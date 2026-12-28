@@ -98,9 +98,9 @@ export class NightWorks {
     if (fire) this.ignite(m, v, by, (dmg * 0.2 * fire) / 3);
     const frost = level('frost');
     if (frost) {
-      if (v.chillT <= 0) m.emit({ t: 'spark', kind: 'frost', from: at, to: [] });
-      v.chill = Math.max(v.chillT > 0 ? v.chill : 0, (0.2 + 0.1 * frost) * (v.zombie === 'boss' ? 0.5 : 1));
-      v.chillT = 1.5 + 0.3 * frost;
+      if (v.frostT <= 0) m.emit({ t: 'spark', kind: 'frost', from: at, to: [] });
+      v.frost = Math.max(v.frostT > 0 ? v.frost : 0, (0.2 + 0.1 * frost) * (v.zombie === 'boss' ? 0.5 : 1));
+      v.frostT = 1.5 + 0.3 * frost;
     }
     const shock = level('shock');
     if (shock && this.ready(m, `s${by.id}`, 0.35) && m.rng.next() < 0.2 + 0.08 * shock) {
@@ -202,8 +202,8 @@ export class NightWorks {
       for (const { a } of [...m.horde.brains.values()]) {
         const [along, across] = axis === 'x' ? [a.x - x, a.z - z] : [a.z - z, a.x - x];
         if (!a.alive || Math.abs(along) > w / 2 + 0.6 || Math.abs(across) > 1.4 || Math.abs(a.y - y) > 1.2) continue;
-        a.chill = Math.max(a.chillT > 0 ? a.chill : 0, 0.5);
-        a.chillT = Math.max(a.chillT, 0.7);
+        a.frost = Math.max(a.frostT > 0 ? a.frost : 0, 0.5);
+        a.frostT = Math.max(a.frostT, 0.7);
         to.push([a.x, a.y + 1.1, a.z]);
         const by = people.reduce((p, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(p.x - x, p.z - z) ? q : p));
         this.last = 'sentry';

@@ -1,5 +1,5 @@
 import type { MatchConfig, Stance, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
-import type { ActorKind, BossKind, Trait, ZombieKind } from '../sim/Actor';
+import type { ActorKind, BossKind, ZombieKind } from '../sim/Actor';
 import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
 import type { WareId, Wares } from '../modes/goods';
@@ -30,8 +30,11 @@ export interface Meta {
   size: number;
   maxHp: number;
   arm?: boolean;
-  traits?: Trait[];
+  /** Elites only: traits as bits in the order of TRAITS, which boss, and what is left of shield and plates. */
+  tr?: number;
   boss?: BossKind;
+  guard?: number;
+  plate?: number;
 }
 /** What somebody bought in the night shift. Travels only when it changed. */
 export interface Bag {
@@ -114,7 +117,7 @@ export const FLAG = {
   ghost: 1024,
   blade: 2048,
 } as const;
-/** Three more bits say what a zombie is doing, as an index into DOING. */
+/** Four more bits say what a zombie is doing, as an index into DOING. */
 export const DOING_AT = 4096;
 export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
 export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'argon';

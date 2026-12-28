@@ -198,7 +198,7 @@ describe('what the goods do', () => {
         r.ev.some((e) => e.t === 'spark' && e.kind === k),
         k
       ).toBe(true);
-    expect(z.chillT).toBeGreaterThan(0);
+    expect(z.frostT).toBeGreaterThan(0);
     expect(near.hp).toBeLessThan(1e7);
     const before = z.hp;
     run(r.m, 1.2);

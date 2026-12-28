@@ -1,10 +1,11 @@
 import type { Rng } from '../core/Rng';
 import type { Vec3 } from '../core/types';
-import { Actor, HIT_AT, type Trait, type ZombieKind } from './Actor';
+import { Actor, HIT_AT, type BossKind, type Doing, type Trait, type ZombieKind } from './Actor';
 import { moveBody, turn } from './Body';
 import { ZOMBIE_TEAM } from './events';
 import type { Match } from './Match';
 import type { FlowField, P3 } from './NavGrid';
+import { bossOf, GUARD, SCREAM, Tricks } from './Tricks';
 
 interface Kind {
   hp: number;
@@ -27,10 +28,21 @@ export const ZOMBIES: Record<ZombieKind, Kind> = {
   spitter: { hp: 0.9, speed: 2.2, dmg: 24, size: 1.02, reach: 1.3, points: 110, windup: 0.42, rest: 0.8 },
   // Blows up when it dies: shoot early and use it against the others
   bomber: { hp: 1.1, speed: 3.2, dmg: 70, size: 1.08, reach: 1.7, points: 100, windup: 0.62, rest: 0 },
+  // Weak, but it calls others and makes them hurry: silence it first
+  screamer: { hp: 0.6, speed: 2.6, dmg: 18, size: 0.98, reach: 1.3, points: 120, windup: 0.42, rest: 0.9 },
+  // Junk wired into a riot shield covers its front: go around, slide into it, blow it up or shoot the feet
+  shield: { hp: 1.5, speed: 1.9, dmg: 38, size: 1.06, reach: 1.5, points: 150, windup: 0.6, rest: 0.9 },
+  // One long jump at a marked spot
+  leaper: { hp: 0.8, speed: 3.3, dmg: 24, size: 0.96, reach: 1.3, points: 120, windup: 0.4, rest: 0.7 },
   boss: { hp: 17, speed: 2.5, dmg: 70, size: 1.75, reach: 2.6, points: 1500, windup: 0.7, rest: 0.8 },
-  screamer: { hp: 0.8, speed: 2.4, dmg: 20, size: 0.98, reach: 1.3, points: 110, windup: 0.42, rest: 0.8 },
-  shield: { hp: 1.6, speed: 2.1, dmg: 38, size: 1.08, reach: 1.45, points: 130, windup: 0.5, rest: 0.8 },
-  leaper: { hp: 0.8, speed: 3.4, dmg: 32, size: 0.96, reach: 1.3, points: 100, windup: 0.38, rest: 0.6 },
+};
+
+/** Health and pace of each boss next to the first one. */
+const BOSS: Record<BossKind, { hp: number; speed: number }> = {
+  0: { hp: 1, speed: 1 },
+  1: { hp: 0.95, speed: 0.88 },
+  2: { hp: 1.1, speed: 1 },
+  3: { hp: 0.8, speed: 0.8 },
 };
 
 /** Nothing on foot is faster, in any round: whoever sprints gets away, even with the heaviest gun. */
@@ -45,7 +57,7 @@ export const healthAt = (round: number): number => (round < 10 ? 90 + round * 38
 /** Seconds a zombie needs to climb out of the ground. */
 export const RISE = 1.1;
 
-interface Brain {
+export interface Brain {
   a: Actor;
   node: number;
   /** Time in the current stretch, where it began, and how many stretches in a row went nowhere. */
@@ -61,7 +73,7 @@ interface Brain {
   board: number;
   climb: number;
   /** What the arm is up to, seconds until it happens, and whom it is meant for. */
-  act: 'swing' | 'spit' | 'slam' | 'fuse' | null;
+  act: Exclude<Doing, 'rise' | 'board'> | 'spit' | null;
   actT: number;
   prey: Actor | null;
   rest: number;
@@ -78,6 +90,37 @@ interface Brain {
   direct: boolean;
   ax: number;
   az: number;
+  /** Even floor all the way to the target, however far. */
+  clear: boolean;
+  /** Seconds until the next special move, and until the next call. */
+  cool: number;
+  call: number;
+  /** Screams left. */
+  calls: number;
+  /** Seconds left of hurrying after a scream. */
+  frenzy: number;
+  warded: boolean;
+  /** Who called it. */
+  master: string;
+  /** Where a jump goes, and which way a charge. */
+  tx: number;
+  ty: number;
+  tz: number;
+  dx: number;
+  dz: number;
+  /** This jump or charge has already hit somebody. */
+  struck: boolean;
+  guardHp: number;
+  guardMax: number;
+  plateHp: number;
+  plateMax: number;
+  dome: number;
+  heal: number;
+  trail: number;
+  /** Spots that still open one after the other, and under whom. */
+  hands: number;
+  handT: number;
+  victim: Actor | null;
 }
 interface Wave {
   x: number;
@@ -95,6 +138,9 @@ export class Horde {
   public hpMult = 1;
   /** The last few of a round come sooner, as long as nobody sees it. */
   public hurry = false;
+  /** Round of the last one that came, for those that call others. */
+  public round = 1;
+  public readonly tricks = new Tricks(this);
   private flow: FlowField | null = null;
   private flowT = 0;
   private n = 0;
@@ -117,18 +163,46 @@ export class Horde {
     );
   }
 
+  /** Finds the floor that is good to rise from, once. */
+  private survey(m: Match): void {
+    if (this.ground.length) return;
+    const nav = m.nav;
+    // Not on a jump pad, it would throw them through the air
+    const pad = (n: P3) => m.world.col.jumpPads.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < p.radius + 0.4 && Math.abs(p.y - n.y) < 1);
+    // Nor on the floor under the foot of a ramp, where it would pop up through it
+    const under = (n: P3) => (m.world.col.getRampHeightAt(n.x, n.z, n.y) ?? n.y) > n.y + 0.12;
+    nav.open.forEach((v, i) => v && !pad(nav.nodes[i]) && !under(nav.nodes[i]) && this.ground.push(i));
+  }
+  /** Somewhere around a place, for those that are called: not beside a player, and on ground that leads to one. */
+  private around(m: Match, at: P3, close: boolean): number {
+    if (!this.flow) this.steer(m);
+    this.survey(m);
+    const f = this.flow!;
+    const people = m.people().filter((p) => p.mobile);
+    const free = (i: number, room: number): boolean => {
+      const n = m.nav.nodes[i];
+      if (!Number.isFinite(f.dist[i]) || Math.abs(n.y - at.y) > 1.6) return false;
+      if (people.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < room)) return false;
+      for (const o of this.brains.values()) if (o.a.alive && Math.hypot(o.a.x - n.x, o.a.z - n.z) < 0.9) return false;
+      return true;
+    };
+    const far = (i: number) => Math.hypot(m.nav.nodes[i].x - at.x, m.nav.nodes[i].z - at.z);
+    if (close) {
+      // The two halves of one: as near as there is floor
+      let best = -1;
+      for (const i of this.ground) if (far(i) < 4 && (best < 0 || far(i) < far(best)) && free(i, 0.8)) best = i;
+      return best;
+    }
+    const list = this.ground.filter((i) => far(i) > 1.6 && far(i) < 8 && free(i, 5));
+    return list.length ? m.rng.pick(list) : -1;
+  }
+
   /** Open ground on the way to the players: near enough to matter, never beside them, and out of sight if there is a choice. */
   private spot(m: Match, kind: ZombieKind): number {
     if (!this.flow) this.steer(m);
     const nav = m.nav;
     const f = this.flow!;
-    if (!this.ground.length) {
-      // Not on a jump pad, it would throw them through the air
-      const pad = (n: P3) => m.world.col.jumpPads.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < p.radius + 0.4 && Math.abs(p.y - n.y) < 1);
-      // Nor on the floor under the foot of a ramp, where it would pop up through it
-      const under = (n: P3) => (m.world.col.getRampHeightAt(n.x, n.z, n.y) ?? n.y) > n.y + 0.12;
-      nav.open.forEach((v, i) => v && !pad(nav.nodes[i]) && !under(nav.nodes[i]) && this.ground.push(i));
-    }
+    this.survey(m);
     const people = m.people().filter((p) => p.mobile);
     if (!people.length || !this.ground.length) return -1;
     const within = (max: number) => this.ground.filter((i) => f.dist[i] > 10 && f.dist[i] < max);
@@ -186,16 +260,31 @@ export class Horde {
     m.emit({ t: 'spawn', id: a.id, p: [n.x, n.y, n.z], yaw });
   }
 
-  spawn(m: Match, kind: ZombieKind, round: number, traits: Trait[] = []): Actor | null {
-    const i = this.spot(m, kind);
+  /**
+   * `boss` picks one of the four, without it the round decides. Called ones come out around `at`, the halves of a split one
+   * right there.
+   */
+  spawn(m: Match, kind: ZombieKind, round: number, traits: Trait[] = [], boss?: BossKind, at?: P3, close = false): Actor | null {
+    const i = at ? this.around(m, at, close) : this.spot(m, kind);
     if (i < 0) return null;
+    this.round = round;
     const k = ZOMBIES[kind];
     const a = new Actor(`z${++this.n}`, 'zombie', kind);
     a.team = ZOMBIE_TEAM;
     a.zombie = kind;
-    a.traits = traits;
     a.size = k.size;
-    a.maxHp = Math.round(this.hpFor(kind, round) * (kind === 'boss' ? 0.55 + 0.45 * Math.max(1, m.people().length) : 1));
+    a.traits = [...new Set(traits)];
+    if (kind === 'boss') {
+      a.boss = boss ?? bossOf(round);
+      // Two at once are never the same
+      const there = [...this.brains.values()].filter((b) => b.a.zombie === 'boss' && b.a.alive).map((b) => b.a.boss);
+      if (boss === undefined && round >= 30 && there.includes(a.boss)) a.boss = ((a.boss + 1) % 4) as BossKind;
+    }
+    a.maxHp = Math.round(
+      this.hpFor(kind, round) * (kind === 'boss' ? BOSS[a.boss].hp * (0.55 + 0.45 * Math.max(1, m.people().length)) : 1)
+    );
+    if (kind === 'shield') a.guard = 1;
+    if (a.traits.includes('armoured')) a.plate = 1;
     const n = m.nav.nodes[i];
     a.revive(n.x, n.y, n.z, 0);
     m.actors.set(a.id, a);
@@ -205,6 +294,8 @@ export class Horde {
   }
   adopt(a: Actor, rng: Rng): void {
     this.n = Math.max(this.n, Number(a.id.slice(1)) || 0);
+    const guardMax = Math.max(1, a.maxHp * GUARD.hp);
+    const plateMax = Math.max(1, a.maxHp * (a.zombie === 'boss' ? 0.25 : 0.7));
     this.brains.set(a.id, {
       a,
       node: -1,
@@ -232,6 +323,29 @@ export class Horde {
       direct: false,
       ax: a.x,
       az: a.z,
+      clear: false,
+      cool: rng.range(0.6, 2),
+      call: rng.range(1, 3),
+      calls: SCREAM.calls,
+      frenzy: 0,
+      warded: false,
+      master: '',
+      tx: a.x,
+      ty: a.y,
+      tz: a.z,
+      dx: 0,
+      dz: 0,
+      struck: false,
+      guardHp: a.guard * guardMax,
+      guardMax,
+      plateHp: a.plate * plateMax,
+      plateMax,
+      dome: 0,
+      heal: rng.range(1, 3),
+      trail: rng.range(0, 2),
+      hands: 0,
+      handT: 0,
+      victim: null,
     });
   }
   /** Throws one back and makes it forget what its arm was up to. */
@@ -261,6 +375,7 @@ export class Horde {
     this.flowT -= dt;
     if (this.flowT <= 0) this.steer(m);
     this.roll(dt, m, goals);
+    this.tricks.roll(dt, m, goals);
     if (!goals.length || !this.flow) return;
     let anyReach = this.brains.size === 0;
     const list = [...this.brains.values()];
@@ -299,6 +414,7 @@ export class Horde {
     const k = ZOMBIES[a.zombie!];
     const v = b.prey;
     const act = b.act;
+    if (act !== 'swing' && act !== 'spit' && act !== 'slam' && act !== 'fuse') return this.tricks.land(b, m);
     b.act = b.prey = null;
     b.rest = k.rest;
     if (act === 'fuse') return m.kill(a, null, 'blast', false, [0, 1, 0]);
@@ -324,12 +440,13 @@ export class Horde {
     const ahead = ((a.x - v.x) * Math.sin(a.yaw) + (a.z - v.z) * Math.cos(a.yaw)) / flat;
     if (!v.mobile || flat > k.reach + 0.25 || Math.abs(v.y - a.y) > 1.7 || (ahead < 0.2 && flat > 0.5) || !this.free(m, a, v)) return;
     m.hurt(v, a, k.dmg * (a.armLost ? 0.5 : 1), false, 'zombie', [v.x, v.y + 1.2, v.z]);
+    this.tricks.touch(b, m, v);
   }
   /** Nothing solid between two chests. */
   private free(m: Match, a: Actor, v: Actor): boolean {
     return m.world.col.canSee(a.x, a.y + 1.1, a.z, v.x, v.y + v.height * 0.6, v.z);
   }
-  private begin(b: Brain, m: Match, act: Brain['act'], t: number, prey: Actor): void {
+  private begin(b: Brain, m: Match, act: 'swing' | 'spit' | 'slam' | 'fuse', t: number, prey: Actor): void {
     b.act = act;
     b.actT = t;
     b.prey = prey;
@@ -344,6 +461,8 @@ export class Horde {
     b.sees = flat < 26 && m.world.col.canSee(a.x, a.eyeY, a.z, t.x, t.eyeY, t.z);
     b.watched = b.sees || goals.some((p) => m.world.col.canSee(p.x, p.eyeY, p.z, a.x, a.eyeY, a.z));
     b.direct = false;
+    b.warded = this.tricks.warded(b);
+    if (a.boss === 2) b.clear = b.sees && flat < 24 && m.nav.straight(a, t);
     const up = t.y - a.y;
     if (!b.sees || flat > 14 || up > 1.4 || up < -0.7) return;
     // Aim at where the target will be, each from its own side
@@ -398,6 +517,12 @@ export class Horde {
     // The arm comes down after the hit, only then is it over
     if (!b.act && a.attackT <= 0) a.doing = null;
     if ((b.think -= dt) <= 0) this.look(b, m, t, flat, goals);
+    this.tricks.passive(b, dt, m, flat);
+    this.tricks.hands(b, dt, m);
+    if (this.tricks.step(b, dt, m, t, flat, goals)) {
+      if (a.y < m.world.col.killPlaneY) m.kill(a, null, 'fall', false, [0, -1, 0]);
+      return true;
+    }
 
     if (kind === 'spitter' && b.sees && flat > 6 && flat < 20) {
       a.yaw = turn(a.yaw, Math.atan2(a.x - t.x, a.z - t.z), 6, dt);
@@ -469,20 +594,21 @@ export class Horde {
       }
     }
     l = Math.hypot(dx, dz) || 1;
-    let speed = k.speed * b.pace * this.speedMult * (a.crawl ? 0.42 : 1);
-    if (a.chillT > 0) a.chillT -= dt;
+    let speed = k.speed * b.pace * this.speedMult * (a.crawl ? 0.42 : 1) * (kind === 'boss' ? BOSS[a.boss].speed : 1);
+    if (a.frostT > 0) a.frostT -= dt;
     if (kind !== 'boss' && !b.watched && !a.crawl) {
       if (this.hurry) speed = Math.max(speed, HURRY);
       // Whoever is far behind catches up
       if (way > 26) speed = Math.max(speed * 1.3, CATCH_UP);
     }
+    if (b.frenzy > 0) speed *= SCREAM.faster;
     // A hit makes them stumble, not the heavy ones
     if (kind !== 'boss' && kind !== 'brute' && a.sinceHurt < 0.18) speed *= 0.4;
-    if (kind === 'boss' && b.rush < 0 && b.sees && flat > 6 && !b.act) {
+    if (kind === 'boss' && a.boss === 0 && b.rush < 0 && b.sees && flat > 6 && !b.act) {
       speed *= 2;
       if (b.rush < -1.4) b.rush = 6;
     }
-    speed = Math.min(speed, TOP_SPEED) * (a.chillT > 0 ? 1 - a.chill : 1);
+    speed = Math.min(speed, TOP_SPEED) * (a.frostT > 0 ? 1 - a.frost : 1);
     if (b.act) speed *= b.act === 'slam' ? 0 : b.act === 'fuse' ? 0.75 : kind === 'runner' ? 0.6 : 0.35;
     else if (b.rest > 0.1) speed *= 0.4;
     // With a wall in between it is not there yet and has to go around
@@ -493,7 +619,10 @@ export class Horde {
     if (back && m.nav.straight(a, { x: a.x + ((a.x - t.x) / flat) * 2, y: a.y, z: a.z + ((a.z - t.z) / flat) * 2 })) speed *= -1;
     // Zombies stop at arm's length instead of walking into the camera
     else if (at) speed = flat < k.reach * 0.5 ? -1.2 : 0;
-    a.yaw = turn(a.yaw, flat < 4 || back ? Math.atan2(a.x - t.x, a.z - t.z) : Math.atan2(-dx, -dz), b.act ? 2.2 : 7, dt);
+    // A shield is heavy: it keeps its front to whoever it sees, but turns slowly enough to be run around
+    const heavy = kind === 'shield' && a.guard > 0;
+    const face = flat < 4 || back || (heavy && b.sees && flat < 16);
+    a.yaw = turn(a.yaw, face ? Math.atan2(a.x - t.x, a.z - t.z) : Math.atan2(-dx, -dz), heavy ? 1.5 : b.act ? 2.2 : 7, dt);
     a.height = a.crawl ? 0.7 : 1.8;
     a.stance = a.crawl ? 'dive' : speed > 3 ? 'sprint' : 'stand';
     const r = moveBody(a, (dx / l) * speed, (dz / l) * speed, 7, dt, m.world.col, 0.34);
@@ -521,7 +650,7 @@ export class Horde {
     }
 
     if (!b.act && b.rest <= 0 && Math.abs(t.y - a.y) < 1.7) {
-      if (kind === 'boss' && b.slam <= 0 && a.grounded && flat > 1.5 && flat < 8.5 && b.sees && Math.abs(t.y - a.y) < 1.3) {
+      if (kind === 'boss' && a.boss === 0 && b.slam <= 0 && a.grounded && flat > 1.5 && flat < 8.5 && b.sees && Math.abs(t.y - a.y) < 1.3) {
         b.slam = 7;
         this.begin(b, m, 'slam', SLAM.windup, t);
       } else if (flat < k.reach && this.free(m, a, t)) this.begin(b, m, kind === 'bomber' ? 'fuse' : 'swing', k.windup, t);
