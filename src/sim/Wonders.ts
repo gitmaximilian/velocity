@@ -477,7 +477,9 @@ export class Wonders {
         return false;
       }
       const a = this.m.actors.get(b.by);
-      if (a?.mobile && Math.hypot(a.x - b.p[0], a.z - b.p[2]) < BALL.catch && b.p[1] > a.y - 0.8 && b.p[1] < a.y + 2.4) {
+      // On its way back it may pass whoever fired it: that alone is no catch
+      const here = b.state === 'lies' || Math.hypot(b.to[0] - b.p[0], b.to[2] - b.p[2]) < 0.6;
+      if (here && a?.mobile && Math.hypot(a.x - b.p[0], a.z - b.p[2]) < BALL.catch && b.p[1] > a.y - 0.8 && b.p[1] < a.y + 2.4) {
         this.tell({ k: 'catch', n: b.n, by: b.by, p: cm(b.p) });
         return false;
       }

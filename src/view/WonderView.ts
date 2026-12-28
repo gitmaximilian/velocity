@@ -483,7 +483,8 @@ export class WonderView {
       const t = put(b.n, b.p, r, 0xf4f6f8, 14);
       for (let i = 0; i + 1 < t.length; i++)
         this.strands.add(t[i], t[i + 1], r * 0.8 * (1 - i / t.length), 0, color, 0.95 * (1 - i / t.length), 1.4 + hot);
-      this.ring(t[0], null, cam, r * 3.6, 0, color, 0.8 + hot * 0.6);
+      // Smaller on the ground, or the floor would cut it
+      this.ring(t[0], null, cam, r * (b.state === 'lies' ? 1.9 : 3.6), 0, color, 0.8 + hot * 0.6);
       if (b.state !== 'lies' && b.state !== 'back') continue;
       // Whoever fired it has to see where to go
       const mine = b.by === me.id;
