@@ -109,7 +109,7 @@ const SKYDECK: MapDefinition = {
     { kind: 'arena_banner', x: 28.8, y: 5.2, z: -15, yaw: -Math.PI * 0.5, label: 'EAST', subLabel: 'PENTHOUSE' },
   ],
   graphics: [
-    { x: 0, y: 0.03, z: 20.2, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8, color: '#0a5c80' },
+    { x: 0, y: 0.03, z: 15.6, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8, color: '#0a5c80' },
     { x: -13.6, y: 0.03, z: 8, yaw: Math.PI / 2, floor: true, text: '09', w: 6, h: 5, color: '#00a9c9' },
     { x: 13.6, y: 0.03, z: -8, yaw: -Math.PI / 2, floor: true, text: '27', w: 6, h: 5, color: '#00a9c9' },
     { x: -29.38, y: 5.6, z: 16.5, yaw: Math.PI / 2, text: 'WEST', w: 6, h: 2, color: '#14202b' },
@@ -148,8 +148,8 @@ const SKYDECK: MapDefinition = {
     { id: 'balcony_east', x: 24.5, y: 3.84, z: -11.9, w: 9.4, h: 3, d: 0.3, cost: 1000 },
   ],
   barricades: [
-    { x: -9.6, y: -2.9, z: 0, axis: 'z', w: 6.6 },
-    { x: 9.6, y: -2.9, z: 0, axis: 'z', w: 6.6 },
+    { x: -8.7, y: -2.9, z: 0, axis: 'z', w: 7 },
+    { x: 8.7, y: -2.9, z: 0, axis: 'z', w: 7 },
   ],
   jumpPads: [
     { x: 14.5, y: 0, z: 17.5, radius: 1.35, boostY: 12.2, boostX: -3.2, boostZ: 0 },
@@ -285,9 +285,7 @@ export const MAP_SKYDECK = withParts(
       }),
       span(-X, X, 0, 2.2, s * Z - 0.18, s * Z + 0.18, 'glass'),
       ...[-24.2, 24.2, 0].map((x) => span(x - (x ? 5.4 : 9), x + (x ? 5.4 : 9), 0, 1.8, s * 22.8 - 0.18, s * 22.8 + 0.18, 'glass')),
-      ...[-14, 14].map((x) =>
-        span(x - 1.7, x + 1.7, -0.3, 0, Math.min(s * (EDGE - 0.1), s * (NEXT + 0.1)), Math.max(s * (EDGE - 0.1), s * (NEXT + 0.1)), 'steel')
-      ),
+      ...[-14, 14].map((x) => span(x - 1.7, x + 1.7, -0.3, 0, Math.min(s * EDGE, s * NEXT), Math.max(s * EDGE, s * NEXT), 'steel')),
     ],
     dress: [
       { k: 'box', x: 0, y: 2.24, z: s * Z, w: X * 2, h: 0.08, d: 0.42, c: 'white' },

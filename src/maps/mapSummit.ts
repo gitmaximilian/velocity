@@ -107,7 +107,7 @@ const SUMMIT: MapDefinition = {
     { kind: 'counter', x: 0, y: UP, z: -4, axis: 'x', length: 3.6 },
     { kind: 'crates', x: -5.2, y: 0, z: -6.2, cols: 2, rows: 2, axis: 'x' },
     { kind: 'crates', x: 1, y: 0, z: 10.6, cols: 3, rows: 2, axis: 'x' },
-    { kind: 'crates', x: 25, y: HIGH, z: -17, cols: 2, rows: 1, axis: 'x' },
+    { kind: 'crates', x: 26.4, y: HIGH, z: -14.8, cols: 2, rows: 1, axis: 'x' },
     { kind: 'crates', x: -22, y: 0, z: 5, cols: 3, rows: 2, axis: 'z' },
     { kind: 'boulder', x: -21, z: -16, r: 1.9, seed: 3 },
     { kind: 'boulder', x: -9.6, z: 18.4, r: 1.5, seed: 5 },
@@ -127,7 +127,7 @@ const SUMMIT: MapDefinition = {
     { kind: 'rail', x: 0, y: UP, z: 7.5, axis: 'x', length: 9 },
   ],
   graphics: [
-    { x: 0, y: UP + 4.4, z: 5.3, yaw: 0, text: 'SUMMIT HUT', w: 11, h: 1.6, color: '#f5f7f8', bg: '#14202b', lit: true },
+    { x: 0, y: UP + 4.4, z: 5.1, yaw: 0, text: 'SUMMIT HUT', w: 11, h: 1.6, color: '#f5f7f8', bg: '#14202b', lit: true },
     { x: -31.58, y: UP + 1.9, z: 12, yaw: Math.PI / 2, text: 'VALLEY', w: 5, h: 1.6, color: '#f5f7f8' },
     { x: 23.58, y: 7.3, z: 12, yaw: -Math.PI / 2, text: 'SUMMIT', w: 6, h: 1.6, color: '#f5f7f8' },
   ],
@@ -138,6 +138,9 @@ const SUMMIT: MapDefinition = {
     { k: 'stripes', x: -7.2, y: 1.45, z: 0.8, yaw: -Math.PI / 2, w: 4.6, h: 2.4, c: 'main', n: 5 },
     { k: 'stripes', x: 7.2, y: 1.45, z: 1.2, yaw: Math.PI / 2, w: 4.6, h: 2.4, c: 'main', n: 5 },
     { k: 'camera', x: 6, y: 6.3, z: 5.2, yaw: 0 },
+    // Sign on the roof: a board on two feet
+    { k: 'box', x: 0, y: UP + 4.4, z: 5, w: 11.2, h: 1.8, d: 0.16, c: 'dark' },
+    ...[-4, 4].map((x): DressDef => ({ k: 'box', x, y: UP + 4, z: 4.84, w: 0.16, h: 1.5, d: 0.16, c: 'steel' })),
   ],
   movers: [{ kind: 'gondola', x: -23.6, y: UP - 0.9, z: 12, w: 3.1, h: 0.9, d: 3.4, tx: 14.6, ty: 4.5, tz: 12, travel: 13, rest: 6 }],
   jumpPads: [
@@ -168,8 +171,8 @@ const SUMMIT: MapDefinition = {
     { x: 23, y: HIGH, z: -9.6, r: 3.4 },
   ],
   gates: [
-    { id: 'plateau_north', x: 13.8, y: HIGH - 0.2, z: -10, w: 0.4, h: 3, d: 6, cost: 1250 },
-    { id: 'plateau_south', x: 13.8, y: HIGH - 0.2, z: 14.5, w: 0.4, h: 3, d: 6.2, cost: 1250 },
+    { id: 'plateau_north', x: 13.8, y: HIGH - 0.2, z: -10, w: 0.4, h: 3, d: 5.96, cost: 1250 },
+    { id: 'plateau_south', x: 13.8, y: HIGH - 0.2, z: 14.5, w: 0.4, h: 3, d: 6.16, cost: 1250 },
   ],
   barricades: [
     { x: -0.5, y: 0, z: -8, axis: 'x', w: 3 },
@@ -256,10 +259,11 @@ export const MAP_SUMMIT = withParts(
     props: PINES,
     graphics: [
       { x: -47.58, y: 5.7, z: 0, yaw: Math.PI / 2, text: 'START', w: 7, h: 1.8, color: '#f5f7f8' },
-      { x: 42.2, y: 8.9, z: 0, yaw: -Math.PI / 2, text: 'RIDGE', w: 8, h: 1.7, color: '#f5f7f8', bg: '#14202b', lit: true },
+      { x: 42.24, y: 8.9, z: 0, yaw: -Math.PI / 2, text: 'RIDGE', w: 8, h: 1.7, color: '#f5f7f8', bg: '#14202b', lit: true },
     ],
     dress: [
       ...[-5, 5].map((z): DressDef => ({ k: 'box', x: 42.4, y: 8, z, w: 0.16, h: 3.4, d: 0.16, c: 'steel' })),
+      { k: 'box', x: 42.33, y: 8.9, z: 0, w: 0.14, h: 1.9, d: 10.6, c: 'dark' },
       ...[-1, 1].map((k): DressDef => ({
         k: 'stripes',
         x: -10,

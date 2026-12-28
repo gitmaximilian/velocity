@@ -94,12 +94,12 @@ const PIER: MapDefinition = {
     { kind: 'floodlight_tower', x: 42.6, y: 0, z: -35.6, yaw: -Math.PI * 0.25, height: 13 },
     { kind: 'floodlight_tower', x: -42.6, y: 0, z: 35.6, yaw: Math.PI * 0.75, height: 13 },
     { kind: 'floodlight_tower', x: 42.6, y: 0, z: 35.6, yaw: -Math.PI * 0.75, height: 13 },
-    { kind: 'arena_banner', x: -16, y: 9.2, z: -17.6, yaw: 0, label: 'CRANE', subLabel: 'WEST' },
-    { kind: 'arena_banner', x: 16, y: 9.2, z: -17.6, yaw: 0, label: 'CRANE', subLabel: 'EAST' },
+    { kind: 'arena_banner', x: -16, y: 10.8, z: -17.35, yaw: 0, label: 'CRANE', subLabel: 'WEST' },
+    { kind: 'arena_banner', x: 16, y: 10.8, z: -17.35, yaw: 0, label: 'CRANE', subLabel: 'EAST' },
   ],
   graphics: [
-    { x: -23.6, y: 0.03, z: 9, yaw: Math.PI / 2, floor: true, text: '9', w: 6, h: 6, color: '#1f4fd6' },
-    { x: 23.6, y: 0.03, z: -9, yaw: -Math.PI / 2, floor: true, text: '9', w: 6, h: 6, color: '#1f4fd6' },
+    { x: -24.2, y: 0.03, z: 10, yaw: Math.PI / 2, floor: true, text: '9', w: 6, h: 6, color: '#1f4fd6' },
+    { x: 24.2, y: 0.03, z: -10, yaw: -Math.PI / 2, floor: true, text: '9', w: 6, h: 6, color: '#1f4fd6' },
     { x: 0, y: 2.4, z: 23.95, yaw: Math.PI, text: 'PIER 9', w: 11, h: 2.4 },
   ],
   dress: [
@@ -127,7 +127,7 @@ const PIER: MapDefinition = {
     { x: 0, y: 0, z: -11.5, r: 4 },
     { x: 20, y: 0, z: -4.5, r: 3.6 },
   ],
-  gates: [{ id: 'crane', x: 17.2, y: 5.4, z: -18.5, w: 0.3, h: 2.6, d: 4.2, cost: 1250 }],
+  gates: [{ id: 'crane', x: 16.78, y: 5.42, z: -18.5, w: 0.3, h: 2.6, d: 4.06, cost: 1250 }],
   barricades: [
     { x: 0, y: 0, z: -1.6, axis: 'x', w: 5.2 },
     { x: -16.4, y: 0, z: 11, axis: 'z', w: 2.5 },
@@ -155,7 +155,7 @@ const PIER: MapDefinition = {
     { x: 4.3, y: 3.2, z: 0, yaw: Math.PI * 0.5, team: 1 },
   ],
   zombieStations: [
-    { kind: 'overclock', x: 0, y: 5.45, z: -18.5, yaw: 0 },
+    { kind: 'overclock', x: 0, y: 5.425, z: -18.5, yaw: 0 },
     { kind: 'ammo', x: -26, y: 0, z: 19, yaw: Math.PI * 0.5 },
     { kind: 'arsenal', x: 26, y: 0, z: 19, yaw: -Math.PI * 0.5 },
     { kind: 'perk_plates', x: -26, y: 0, z: -6, yaw: Math.PI * 0.5 },
@@ -230,13 +230,13 @@ export const MAP_PIER = withParts(
   ...both((s) => ({
     blocks: [
       ...[-1, 1].map((k) =>
-        span(s * 29.4 - 0.45, s * 29.4 + 0.45, 4.3, 7, Math.min(k * 6.6, k * 20.4), Math.max(k * 6.6, k * 20.4), 'arch_white', {
+        span(s * 29.4 - 0.45, s * 29.4 + 0.45, 4.27, 7, Math.min(k * 6.6, k * 20.4), Math.max(k * 6.6, k * 20.4), 'arch_white', {
           tone: 'main',
           trim: 'dark',
         })
       ),
       // Crossings at the ends, the middle has to be jumped
-      ...[-1, 1].map((k) => span(s * 22 - 1.6, s * 22 + 1.6, -0.3, 0, Math.min(k * 26.4, k * 33.1), Math.max(k * 26.4, k * 33.1), 'steel')),
+      ...[-1, 1].map((k) => span(s * 22 - 1.6, s * 22 + 1.6, -0.3, 0, Math.min(k * 26.5, k * 33), Math.max(k * 26.5, k * 33), 'steel')),
     ],
     graphics: [-1, 1].flatMap((k) => [
       { x: s * 29.9, y: 5.65, z: k * 13.5, yaw: (s * Math.PI) / 2, text: 'PIER 9', w: 11, h: 2 },
