@@ -4,10 +4,36 @@ import type { Wares } from '../modes/goods';
 import { NO_TEAM } from './events';
 
 export type ActorKind = 'player' | 'bot' | 'zombie';
-export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'boss';
-/** What a zombie is busy with. A swing lands when `attackT` has run down to `HIT_AT`. */
-export type Doing = 'swing' | 'slam' | 'fuse' | 'rise' | 'board';
-export const DOING: (Doing | null)[] = [null, 'swing', 'slam', 'fuse', 'rise', 'board'];
+export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'screamer' | 'shield' | 'leaper' | 'boss';
+/** What makes an elite. The order is the one in which they travel over the network, so new ones go to the end. */
+export const TRAITS = ['armoured', 'burning', 'frozen', 'split', 'warden', 'healer'] as const;
+export type Trait = (typeof TRAITS)[number];
+/** 0 slams the floor, 1 throws rubble, 2 charges, 3 calls others behind a shield. */
+export type BossKind = 0 | 1 | 2 | 3;
+/**
+ * What a zombie is busy with. A swing lands when `attackT` has run down to `HIT_AT`.
+ * `scream`, `crouch`, `throw`, `aim`, `call` and `grasp` announce something, `leap` and `charge` are the thing itself.
+ */
+export type Doing =
+  'swing' | 'slam' | 'fuse' | 'rise' | 'board' | 'scream' | 'crouch' | 'leap' | 'throw' | 'aim' | 'charge' | 'stun' | 'call' | 'grasp';
+/** Sixteen at most, their index travels in four bits. */
+export const DOING: (Doing | null)[] = [
+  null,
+  'swing',
+  'slam',
+  'fuse',
+  'rise',
+  'board',
+  'scream',
+  'crouch',
+  'leap',
+  'throw',
+  'aim',
+  'charge',
+  'stun',
+  'call',
+  'grasp',
+];
 export const HIT_AT = 0.36;
 /** The night shift sells plates and tempo, classes bring the others. */
 export type PerkId = 'plates' | 'tempo' | PickPerk;
@@ -95,6 +121,13 @@ export class Actor {
   public attackT = 0;
   public doing: Doing | null = null;
   public size = 1;
+  public traits: Trait[] = [];
+  public boss: BossKind = 0;
+  /** What is left of a riot shield or of the dome of a boss, and of armour plates, 0 to 1. */
+  public guard = 0;
+  public plate = 0;
+  /** Players: seconds left of walking slower after the touch of something frozen. */
+  public chill = 0;
 
   private hist = new Float64Array(HIST * 5);
   private histN = 0;

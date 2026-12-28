@@ -1,16 +1,15 @@
 import type * as THREE from 'three';
 import { geometry } from './dress';
-import type { Look } from './parts';
-import { sculpt, type Body, type Level } from './sculpt';
+import { sculpt, type Body, type Level, type Shape } from './sculpt';
 
 const ready = new Map<string, THREE.BufferGeometry>();
 const wait = new Map<string, { done: Promise<void>; end: () => void }>();
 let hands: Worker[] = [];
-const jobs: { who: Look; level: Level }[] = [];
+const jobs: { who: Shape; level: Level }[] = [];
 const idle: Worker[] = [];
-const key = (who: Look, level: Level): string => who + level;
+const key = (who: Shape, level: Level): string => who + level;
 
-function keep(who: Look, level: Level, b: Body): void {
+function keep(who: Shape, level: Level, b: Body): void {
   const k = key(who, level);
   if (!ready.has(k)) ready.set(k, geometry(b));
   wait.get(k)?.end();
@@ -22,10 +21,10 @@ function next(w: Worker): void {
 }
 function hire(): void {
   if (hands.length || typeof Worker === 'undefined') return;
-  const n = (navigator.hardwareConcurrency || 4) > 4 ? 2 : 1;
+  const n = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 2.5)));
   hands = Array.from({ length: n }, () => {
     const w = new Worker(new URL('./loom.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e: MessageEvent<{ who: Look; level: Level; body: Body }>) => {
+    w.onmessage = (e: MessageEvent<{ who: Shape; level: Level; body: Body }>) => {
       keep(e.data.who, e.data.level, e.data.body);
       next(w);
     };
@@ -41,7 +40,7 @@ function hire(): void {
 }
 
 /** Has bodies made in the background. Resolves when all of them are there. */
-export async function order(looks: readonly Look[], fine: boolean): Promise<void> {
+export async function order(looks: readonly Shape[], fine: boolean): Promise<void> {
   hire();
   const all: Promise<void>[] = [];
   for (const level of fine ? ([1, 2, 0] as const) : ([1, 2] as const))
@@ -63,7 +62,7 @@ export async function order(looks: readonly Look[], fine: boolean): Promise<void
 }
 
 /** The body for a distance, or the closest one that is already there. */
-export function bodyFor(who: Look, level: Level): THREE.BufferGeometry {
+export function bodyFor(who: Shape, level: Level): THREE.BufferGeometry {
   for (const l of [level, 1, 2, 0] as const) {
     const g = ready.get(key(who, l));
     if (g) return g;

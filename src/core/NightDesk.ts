@@ -15,6 +15,18 @@ import { clamp, damp } from './Rng';
 import type { Vec3 } from './types';
 
 const WARN = 0xff4b2a;
+/** What each announcement sounds like. */
+const OMEN = {
+  slam: 'warn',
+  fuse: 'swell',
+  scream: 'breath',
+  crouch: 'coil',
+  throw: 'heave',
+  aim: 'snort',
+  charge: 'charge',
+  call: 'call',
+  grasp: 'grasp',
+} as const;
 /** How long the timed drops last, for their bars. */
 const DOUBLE = 25;
 const INSTAKILL = 20;
@@ -41,7 +53,7 @@ export class NightDesk {
     const { night, audio } = stage;
     night.load(match);
     night.calm = calm;
-    night.onWarn = (kind, a) => audio.zombie(kind === 'slam' ? 'warn' : 'swell', [a.x, a.y + 1.4, a.z], kind === 'slam' ? 1 : a.size);
+    night.onWarn = (kind, a) => audio.zombie(OMEN[kind], [a.x, a.y + 1.4, a.z], a.zombie === 'boss' ? 1 : a.size);
     night.onBox = (what, at) => audio.station(what, at);
   }
 
@@ -93,6 +105,13 @@ export class NightDesk {
         const b = m.world.barricades[e.id].def;
         if (!e.by) night.splinter(b.x, b.y + 0.3 + e.n * 0.2, b.z);
         return false;
+      }
+      case 'sign': {
+        const a = m.actors.get(e.id);
+        night.sign(e, a);
+        audio.sign(e.what, e.p, e.r > 0, a?.zombie === 'boss');
+        if (e.by === me.id && (e.what === 'guard' || e.what === 'plate' || e.what === 'ward')) hud.hit('body');
+        return true;
       }
       case 'boom':
         if (e.kind === 'slam') night.wave(e.p, SLAM.radius, SLAM.speed, WARN);

@@ -482,6 +482,155 @@ const effects: Recipes = {
       s.loud(-17)
     ),
   },
+  // A long breath through a torn throat, before the scream
+  'zombie.breath': {
+    sec: 1.15,
+    paint: (s) => (
+      s
+        .noise(0, 1.1, 700, 2600, 0.8, { q: 1.6, attack: 0.95 })
+        .noise(0, 1.1, 1500, 4200, 0.35, { q: 3, attack: 1 })
+        .throat(0.1, 1, 150, 1.9, 0.5),
+      s.loud(-15)
+    ),
+  },
+  // Sinews tighten, then it is quiet for a moment
+  'zombie.coil': {
+    sec: 0.7,
+    takes: 2,
+    paint: (s) => (
+      s.throat(0, 0.58, s.rng.range(170, 200), 0.6, 0.9).grains(0, 0.5, 14, 900, 2400, 0.4, 0.018).tone(0, 0.6, 90, 260, 0.35, 0.4),
+      s.loud(-15)
+    ),
+  },
+  // Steel and stone torn out of the floor
+  'zombie.heave': {
+    sec: 1.2,
+    paint: (s) => (
+      s.throat(0, 1.1, 66, 1.5, 1).noise(0, 0.7, 240, 160, 0.9, { type: 'low', attack: 0.06 }).grains(0, 0.7, 26, 300, 1500, 0.6, 0.03),
+      s.strike(0.18, 210, 0.5, 0.14).drive(1.6),
+      s.loud(-12)
+    ),
+  },
+  // Two snorts and a foot that scrapes over the ground
+  'zombie.snort': {
+    sec: 1.15,
+    paint: (s) => (
+      s.noise(0, 0.26, 900, 380, 1, { q: 0.9, attack: 0.05 }).noise(0.42, 0.3, 1000, 380, 1.1, { q: 0.9, attack: 0.05 }),
+      s.throat(0, 0.3, 70, 0.7, 0.9).throat(0.42, 0.6, 76, 1.5, 1).noise(0.7, 0.32, 420, 1300, 0.7, { q: 0.7, attack: 0.18 }),
+      s.loud(-12)
+    ),
+  },
+  'zombie.charge': {
+    sec: 1.7,
+    paint: (s) => {
+      s.throat(0, 1.6, 92, 1.5, 1).throat(0, 1.4, 61, 1.4, 0.7);
+      for (let i = 0; i < 7; i++) s.tone(0.05 + i * 0.2, 0.17, 92, 42, 0.8).noise(0.05 + i * 0.2, 0.08, 360, 140, 0.5, { type: 'low' });
+      s.drive(2).loud(-11);
+    },
+  },
+  // Many throats on one note, coming up through the floor
+  'zombie.call': {
+    sec: 1.9,
+    paint: (s) => {
+      for (const f of [98, 146.8, 174.6, 196]) s.throat(s.rng.range(0, 0.1), 1.7, f * s.rng.range(0.99, 1.01), 1.06, 0.5);
+      s.tone(0, 1.7, 49, 98, 0.5, 0.9).noise(0, 1.6, 400, 1700, 0.25, { q: 0.7, attack: 1.2 }).loud(-12);
+    },
+  },
+  'zombie.grasp': {
+    sec: 0.95,
+    paint: (s) => (
+      s.throat(0, 0.85, 116, 1.45, 0.8).throat(0, 0.85, 174, 1.4, 0.4).noise(0, 0.8, 200, 700, 0.6, { type: 'low', attack: 0.5 }),
+      s.loud(-13)
+    ),
+  },
+  // A voice that breaks into three, with the room behind it
+  'sign.scream': signal(1.9, -9.5, (s) => {
+    for (const [f, g] of [
+      [760, 0.42],
+      [1140, 0.3],
+      [1530, 0.2],
+    ])
+      for (let i = 0; i < 9; i++) {
+        const k = 1 + 0.16 * Math.sin(i * 1.3) - i * 0.022;
+        s.tone(i * 0.15, 0.36, f * k, f * k * s.rng.range(0.9, 1.16), g, 0.05);
+      }
+    s.throat(0, 1.6, 330, 1.25, 1.2).noise(0, 1.5, 2100, 1500, 0.8, { q: 1.1, attack: 0.05 }).drive(2.4);
+  }),
+  // Bullets on a car door
+  'sign.guard': {
+    sec: 0.34,
+    takes: 3,
+    paint: (s) => (
+      s.strike(0, s.rng.range(290, 380), 0.26, 0.42).noise(0, 0.05, 1900, 900, 0.9).noise(0, 0.14, 420, 240, 0.7, { type: 'low' }),
+      s.loud(-15)
+    ),
+  },
+  'sign.guard.break': signal(1.1, -11, (s) => {
+    s.noise(0, 0.07, 1700, 700, 1).tone(0, 0.3, 130, 48, 0.9);
+    for (let i = 0; i < 6; i++) s.strike(i * i * 0.022 + s.rng.range(0, 0.02), s.rng.range(210, 520), 0.4, 0.3 / (1 + i * 0.25));
+    s.grains(0.03, 0.8, 24, 700, 3000, 0.5, 0.03);
+  }),
+  'sign.plate': {
+    sec: 0.3,
+    takes: 3,
+    paint: (s) => (s.strike(0, s.rng.range(820, 1180), 0.24, 0.4).noise(0, 0.025, 3800, 2200, 0.8, { q: 0.8 }), s.loud(-16)),
+  },
+  'sign.plate.break': signal(0.9, -12, (s) => {
+    s.noise(0, 0.05, 2600, 1100, 1).tone(0, 0.22, 170, 60, 0.7);
+    for (let i = 0; i < 5; i++) s.strike(i * 0.075 + s.rng.range(0, 0.03), s.rng.range(560, 1300), 0.32, 0.32 / (1 + i * 0.3));
+  }),
+  // Dull and glassy: this does nothing to it
+  'sign.ward': {
+    sec: 0.3,
+    takes: 3,
+    paint: (s) => (
+      s.tone(0, 0.26, s.rng.range(500, 560), 360, 0.5).tone(0, 0.2, s.rng.range(1240, 1330), 1010, 0.22).noise(0, 0.03, 900, 500, 0.4),
+      s.loud(-17)
+    ),
+  },
+  'sign.ward.end': signal(1.2, -12, (s) => {
+    s.tone(0, 0.9, 620, 90, 0.8).noise(0, 0.6, 3200, 600, 0.5, { q: 0.7 });
+    s.grains(0, 0.9, 30, 1900, 5200, 0.35, 0.02);
+  }),
+  'sign.knock': signal(0.7, -13, (s) => {
+    s.strike(0, 250, 0.4, 0.5).noise(0, 0.12, 500, 200, 1, { type: 'low' }).throat(0.05, 0.45, 150, 0.6, 0.8);
+  }),
+  'sign.lob': signal(0.8, -16, (s) => {
+    s.noise(0, 0.7, 380, 820, 0.9, { q: 0.8, attack: 0.16 }).throat(0, 0.3, 88, 0.7, 0.8);
+  }),
+  'sign.thud': signal(0.5, -14, (s) => {
+    s.tone(0, 0.26, 120, 44, 1).noise(0, 0.12, 700, 220, 0.8, { type: 'low' }).grains(0.02, 0.25, 8, 700, 2200, 0.35);
+  }),
+  'sign.crash': signal(1.3, -10, (s) => {
+    s.tone(0, 0.55, 110, 32, 1.3).noise(0, 0.35, 420, 110, 1.1, { type: 'low' }).noise(0, 0.05, 1900, 800, 0.9);
+    s.grains(0.03, 0.95, 34, 350, 2100, 0.6, 0.035);
+  }),
+  'sign.burst': signal(0.9, -12, (s) => {
+    s.tone(0, 0.5, 60, 150, 0.9, 0.02).noise(0, 0.5, 260, 900, 0.9, { q: 0.6 }).grains(0, 0.5, 16, 500, 1800, 0.5, 0.03);
+    s.throat(0, 0.6, 128, 1.6, 0.7);
+  }),
+  // The one kind sound of the night, and it is not meant for you
+  'sign.heal': signal(1, -19, (s) => {
+    for (const [i, f] of [392, 523.3, 659.3].entries()) s.tone(i * 0.07, 0.75, f, f * 1.004, 0.32, 0.05);
+    s.noise(0, 0.7, 1400, 3000, 0.12, { q: 1, attack: 0.25 });
+  }),
+  'sign.ice': signal(1.1, -13.5, (s) => {
+    s.noise(0, 0.5, 4200, 1700, 0.8, { q: 0.6 }).grains(0, 0.85, 40, 2600, 6800, 0.5, 0.014);
+    s.strike(0, 1870, 0.4, 0.24).tone(0, 0.3, 190, 70, 0.6);
+  }),
+  'sign.chill': signal(0.7, -18, (s) => {
+    s.noise(0, 0.6, 5200, 2400, 0.7, { q: 0.9, attack: 0.04 }).grains(0.05, 0.45, 14, 3000, 6500, 0.4, 0.012);
+  }),
+  'sign.call': signal(1.6, -12, (s) => {
+    s.tone(0, 1.2, 73.4, 36.7, 1.1).noise(0, 1, 300, 120, 0.6, { type: 'low' });
+    for (const f of [146.8, 220, 293.7]) s.throat(0, 1.2, f, 0.96, 0.4);
+  }),
+  'sign.split': signal(0.8, -14, (s) => {
+    s.noise(0, 0.35, 900, 260, 1, { q: 0.6 })
+      .grains(0, 0.5, 18, 500, 1600, 0.6, 0.03)
+      .throat(0.08, 0.55, 210, 1.5, 0.6)
+      .throat(0.12, 0.55, 262, 1.4, 0.5);
+  }),
   'boom.slam': signal(1.1, -10, (s) => {
     s.tone(0, 0.7, 96, 30, 1.4).noise(0, 0.5, 300, 90, 1, { type: 'low' }).noise(0, 0.06, 1500, 700, 0.8);
     s.grains(0.05, 0.6, 16, 400, 1600, 0.5, 0.03);

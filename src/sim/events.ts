@@ -13,6 +13,26 @@ export type UnitKind = 'sentry' | 'wingman' | 'gunship';
 export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber' | 'spit' | 'nuke' | 'slam';
 /** What ended someone, apart from a gun. */
 export type Cause = 'frag' | 'sticky' | 'fire' | 'melee' | 'airstrike' | UnitKind | 'train' | 'zombie' | 'blast' | 'fall';
+/**
+ * What elites and bosses do: `guard`, `plate` and `ward` take a shot, `knock` opens a riot shield, `scream` calls, `mark` announces
+ * a spot, `lob` is rubble in the air, `thud`, `crash` and `burst` land, `heal`, `ice` and `chill` are what traits do to others.
+ */
+export type Sign =
+  | 'guard'
+  | 'plate'
+  | 'ward'
+  | 'knock'
+  | 'scream'
+  | 'mark'
+  | 'lob'
+  | 'thud'
+  | 'crash'
+  | 'burst'
+  | 'heal'
+  | 'ice'
+  | 'chill'
+  | 'call'
+  | 'split';
 export type BannerKey =
   | 'rush'
   | 'clear'
@@ -80,6 +100,8 @@ export type SimEvent =
   | { t: 'banner'; key: BannerKey; n?: number; to?: string; team?: number; name?: string }
   | { t: 'limb'; id: string; part: 'arm' | 'legs' | 'head' }
   | { t: 'melee'; id: string; target: string }
+  /** Something only the night has. `r` is a radius or what is left, `to` and `s` where and in how many seconds it lands, `h` how high it flies. */
+  | { t: 'sign'; id: string; what: Sign; p: Vec3; r: number; to?: Vec3; s?: number; h?: number; by?: string }
   | { t: 'ping'; id: string; p: Vec3; foe: boolean }
   | { t: 'chat'; id: string; n: number }
   | { t: 'end'; mode: ModeId; winner: string | number | null; won?: boolean };

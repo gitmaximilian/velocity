@@ -1,6 +1,7 @@
 import { clamp } from '../core/Rng';
 import type { StreakId, Surface, Vec3, WeaponId } from '../core/types';
 import type { MapDefinition } from '../maps/MapTypes';
+import type { Sign } from '../sim/events';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { Bank } from './Bank';
 import { effectRecipes, slideHz } from './effects';
@@ -23,6 +24,8 @@ export const FEET: Record<Feet, { gain: number; ref: number; reach: number; thro
 };
 export type CaptionKey = 'steps' | 'shots' | 'boom' | 'glass' | 'train' | 'zombie' | 'boss' | 'reload' | 'planks';
 
+/** Voices of the horde that carry. */
+const LOUDEST: ReadonlySet<string> = new Set(['roar', 'warn', 'breath', 'heave', 'snort', 'charge', 'call', 'grasp']);
 /** Level of our own gun. Others fire at the same level and lose it with distance. */
 const GUN = 0.92;
 type Held = { strip: Strip; src: AudioBufferSourceNode | null } | null;
@@ -369,11 +372,46 @@ export class Audio {
     const key = kind === 'open' || kind === 'ready' || kind === 'close' ? `box.${kind}` : kind === 'drop' ? 'power.drop' : kind;
     this.play(key === 'extract' || key.includes('.') ? key : `station.${key}`, { at, gain: 0.95, wet: 0.3, ref: 6, prio: PRIO.event });
   }
-  zombie(kind: 'groan' | 'attack' | 'die' | 'roar' | 'spit' | 'warn' | 'swell' | 'rise', at: Vec3, size = 1): void {
-    const roar = kind === 'roar' || kind === 'warn';
+  zombie(
+    kind:
+      | 'groan'
+      | 'attack'
+      | 'die'
+      | 'roar'
+      | 'spit'
+      | 'warn'
+      | 'swell'
+      | 'rise'
+      | 'breath'
+      | 'coil'
+      | 'heave'
+      | 'snort'
+      | 'charge'
+      | 'call'
+      | 'grasp',
+    at: Vec3,
+    size = 1
+  ): void {
+    // Heard from far away: there has to be time to look for it
+    const roar = LOUDEST.has(kind);
     const rate = clamp((0.92 + Math.random() * 0.16) / Math.sqrt(size), 0.5, 1.6);
     const s = this.play(`zombie.${kind}`, { at, gain: roar ? 1.1 : 0.7, rate, ref: roar ? 14 : 4, prio: roar ? PRIO.event : PRIO.shot });
     if (s) this.say(roar ? 'boss' : 'zombie', at);
+  }
+  /** What elites and bosses do to others. `on` is false when a shield or a plate gives way for good. */
+  sign(what: Sign, at: Vec3, on: boolean, boss: boolean): void {
+    if (what === 'mark') return;
+    const hit = what === 'guard' || what === 'plate' || what === 'ward';
+    const key = what === 'guard' && boss ? 'ward.end' : hit && what !== 'ward' && !on ? `${what}.break` : what;
+    const far = what === 'scream' || what === 'crash' || what === 'lob' || what === 'call';
+    const s = this.play(`sign.${key}`, {
+      at,
+      gain: hit ? 0.7 : 0.95,
+      ref: far ? 13 : 6,
+      wet: far ? 0.35 : 0.15,
+      prio: hit && on ? PRIO.shot : PRIO.event,
+    });
+    if (s && far) this.say(boss ? 'boss' : 'zombie', at);
   }
   planks(at: Vec3, fix: boolean): void {
     this.play(fix ? 'planks.fix' : 'planks.hit', { at, gain: 0.75, wet: 0.25, ref: 4 });

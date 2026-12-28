@@ -7,6 +7,7 @@ import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
 import { BOX_GUNS, boxSkin, CHAIN } from '../modes/night';
+import { CHILL } from '../sim/Tricks';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
 import { lens, type LensKind } from '../view/Lens';
@@ -484,7 +485,7 @@ export class Play {
     const vaults = p.lastVaultCount;
     const vy = p.velocity.y;
     p.stepPhysics(dt, wait ? STILL : input, this.stage.world.col, {
-      weaponSpeedMult: this.guns.knife ? 1.2 : this.guns.stats.moveMult,
+      weaponSpeedMult: (this.guns.knife ? 1.2 : this.guns.stats.moveMult) * (this.me.chill > 0 ? CHILL.slow : 1),
       isAds: this.guns.ads > 0.4,
       endurance: this.me.perks.has('run'),
       overdrive: this.me.over > 0 || this.me.haste > 0,

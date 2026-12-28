@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heat } from '../maps/Materials';
 
 const COLUMNS = 28;
-const GROUND = 56;
+const GROUND = 110;
 
 /**
  * Light without lamps: columns that fade upwards, and discs and rings on the floor.
@@ -16,6 +16,7 @@ export class Beams {
   private ng = 0;
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
+  private v = new THREE.Vector3();
 
   constructor(parent: THREE.Object3D) {
     const tube = new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, 0.5, 0);
@@ -43,6 +44,18 @@ export class Beams {
   /** `w` is the width of the line as a share of the radius. */
   ring(x: number, y: number, z: number, r: number, w: number, color: number, a: number): void {
     this.flat(x, y, z, r, Math.max(0.01, w), color, a);
+  }
+  /** Straight lane from a point along `yaw`. `k` is how much of it has filled up. */
+  lane(x: number, y: number, z: number, yaw: number, long: number, half: number, color: number, a: number, k: number): void {
+    if (this.ng >= GROUND || a <= 0.004) return;
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    this.m
+      .makeRotationY(yaw)
+      .scale(this.v.set(half, 1, long / 2))
+      .setPosition(x - (s * long) / 2, y + 0.04, z - (c * long) / 2);
+    this.ground.setMatrixAt(this.ng, this.m);
+    this.look.setX(this.ng, -1 - Math.min(1, Math.max(0, k)));
+    this.ground.setColorAt(this.ng++, this.c.setHex(color).multiplyScalar(a));
   }
   private flat(x: number, y: number, z: number, r: number, w: number, color: number, a: number): void {
     if (this.ng >= GROUND || a <= 0.004 || r <= 0) return;
@@ -100,6 +113,12 @@ gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(positio
 // Red means danger, a thermal sight shows that as well
 const FRAG_GROUND = `uniform float uHeat; varying vec2 p; varying float w; varying vec3 c;
 void main(){ float r = length(p); float a;
-if (w <= 0.) { a = max(0., 1. - r); a *= a; }
+if (w <= -1.) {
+  // Arrows run along a lane, its edges are lines
+  float on = (1. - p.y) * .5, side = abs(p.x), e = fwidth(p.x) + .01;
+  float line = smoothstep(.9 - e, .9, side), arrow = step(.5, fract(on * 9. + side * .28 - 0.1));
+  a = (line + .16 + .5 * arrow * (1. - line) * step(on, -w - 1.)) * smoothstep(1., .82, on);
+}
+else if (w <= 0.) { a = max(0., 1. - r); a *= a; }
 else { float e = fwidth(r) + .004; a = smoothstep(1., 1. - e, r) * (smoothstep(1. - w - e, 1. - w, r) + .16 * smoothstep(1. - w * 5., 1. - w, r)); }
 gl_FragColor = vec4(c * a * (1. + 7. * uHeat * step(c.b * 2., c.r)), 1.); }`;

@@ -1,6 +1,7 @@
 import { mix, type Net, cast } from './clay';
 import { BONES, slot, type Bone, type Look, type Piece } from './parts';
 import { CREW } from './crew';
+import { MADE, type GearId } from './gear';
 import { UNDEAD } from './undead';
 
 const { min, max } = Math;
@@ -20,7 +21,9 @@ export interface Body {
 }
 
 export type Level = 0 | 1 | 2;
-const MAKE: Record<Look, (cell: number) => Piece[]> = { ...CREW, ...UNDEAD };
+/** Bodies, and what some of them wear on top. */
+export type Shape = Look | GearId;
+const MAKE: Record<Shape, (cell: number) => Piece[]> = { ...CREW, ...UNDEAD, ...MADE };
 
 /** Drops what nobody can see, like legs inside shorts. */
 function prune(q: Net, hidden: (x: number, y: number, z: number) => boolean): void {
@@ -49,7 +52,7 @@ function prune(q: Net, hidden: (x: number, y: number, z: number) => boolean): vo
 }
 
 /** Builds one body. Level 0 is for close by, 1 for across the street, 2 for far away. */
-export function sculpt(who: Look, level: Level): Body {
+export function sculpt(who: Shape, level: Level): Body {
   const c = [0.0112, 0.018, 0.031][level];
   const parts = MAKE[who](c);
   const nets = parts.map((p) => cast(p.f, p.lo, p.hi, p.cell));

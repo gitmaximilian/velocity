@@ -1,5 +1,5 @@
 import type { MatchConfig, Stance, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
-import type { ActorKind, ZombieKind } from '../sim/Actor';
+import type { ActorKind, BossKind, ZombieKind } from '../sim/Actor';
 import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
 import type { WareId } from '../modes/goods';
@@ -30,6 +30,11 @@ export interface Meta {
   size: number;
   maxHp: number;
   arm?: boolean;
+  /** Elites only: traits as bits in the order of TRAITS, which boss, and what is left of shield and plates. */
+  tr?: number;
+  boss?: BossKind;
+  guard?: number;
+  plate?: number;
 }
 /** id, kills, deaths, assists, score, level, points, grenades, tier, streak, tacticals, run, then the waiting scorestreaks */
 export type Score = [string, number, number, number, number, number, number, number, number, number, number, number, ...number[]];
@@ -99,7 +104,7 @@ export const FLAG = {
   ghost: 1024,
   blade: 2048,
 } as const;
-/** Three more bits say what a zombie is doing, as an index into DOING. */
+/** Four more bits say what a zombie is doing, as an index into DOING. */
 export const DOING_AT = 4096;
 export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
 export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'argon';

@@ -2,7 +2,7 @@
  * Parts that every body is made of. Pure numbers, so it can run in a worker.
  * Bodies stand with the arms spread a little: feet at 0, facing -z, metres.
  */
-import type { ZombieKind } from '../../sim/Actor';
+import type { BossKind, ZombieKind } from '../../sim/Actor';
 import { ball, block, carve, crease, limb, melt, mix, noise, step, type Field, type V3 } from './clay';
 
 export const BONES = [
@@ -24,9 +24,27 @@ export const BONES = [
 ] as const;
 export type Bone = (typeof BONES)[number];
 export type Person = 'rusher' | 'flanker' | 'anchor';
-export type Look = Person | ZombieKind;
+/** Each boss has a body of its own. */
+export type Corpse = ZombieKind | 'thrower' | 'bull' | 'caller';
+export type Look = Person | Corpse;
 export const PEOPLE: Person[] = ['rusher', 'flanker', 'anchor'];
-export const NIGHT: ZombieKind[] = ['walker', 'runner', 'brute', 'spitter', 'bomber', 'boss'];
+export const NIGHT: Corpse[] = [
+  'walker',
+  'runner',
+  'brute',
+  'spitter',
+  'bomber',
+  'screamer',
+  'shield',
+  'leaper',
+  'boss',
+  'thrower',
+  'bull',
+  'caller',
+];
+export const BOSS_LOOK: Record<BossKind, Corpse> = { 0: 'boss', 1: 'thrower', 2: 'bull', 3: 'caller' };
+/** The heavy ones: thick arms, wide shoulders, bigger gear. */
+export const HEAVY: ReadonlySet<Look> = new Set<Look>(['brute', 'boss', 'thrower', 'bull']);
 
 /** What a spot is made of; the colour follows later, from the team and the person. */
 export const SLOTS = ['team', 'print', 'cloth', 'cloth2', 'inner', 'shoe', 'sole', 'skin', 'hair', 'strap', 'glow'] as const;
@@ -45,7 +63,13 @@ export const FRAME: Record<Look, { shoulder: number; hip: number }> = {
   brute: { shoulder: 0.25, hip: 0.112 },
   spitter: { shoulder: 0.18, hip: 0.092 },
   bomber: { shoulder: 0.19, hip: 0.094 },
+  screamer: { shoulder: 0.158, hip: 0.086 },
+  shield: { shoulder: 0.2, hip: 0.098 },
+  leaper: { shoulder: 0.17, hip: 0.088 },
   boss: { shoulder: 0.258, hip: 0.108 },
+  thrower: { shoulder: 0.272, hip: 0.116 },
+  bull: { shoulder: 0.28, hip: 0.112 },
+  caller: { shoulder: 0.196, hip: 0.094 },
 };
 
 /** Slope from neck to shoulder. */

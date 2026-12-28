@@ -1,9 +1,8 @@
-import type { Look } from './parts';
-import { sculpt, type Level } from './sculpt';
+import { sculpt, type Level, type Shape } from './sculpt';
 
 /** Makes bodies beside the game, so the menu stays smooth. */
 const me = self as unknown as {
-  onmessage: ((e: MessageEvent<{ who: Look; level: Level }>) => void) | null;
+  onmessage: ((e: MessageEvent<{ who: Shape; level: Level }>) => void) | null;
   postMessage(m: unknown, t: Transferable[]): void;
 };
 me.onmessage = ({ data: { who, level } }) => {

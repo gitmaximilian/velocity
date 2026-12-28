@@ -1,7 +1,7 @@
 import { clamp, wrapAngle } from '../core/Rng';
 import { cleanName, sanitizeAttachments } from '../core/Storage';
 import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
-import { Actor, DOING } from '../sim/Actor';
+import { Actor, DOING, TRAITS } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
 import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
@@ -621,7 +621,7 @@ export class Session {
       x.weapon = weaponAt(rb[11]);
       x.height = rb[13];
       x.attackT = rb[14];
-      x.doing = DOING[Math.floor(rb[9] / DOING_AT) % 8] ?? null;
+      x.doing = DOING[Math.floor(rb[9] / DOING_AT) % 16] ?? null;
     }
   }
 
@@ -667,6 +667,10 @@ export class Session {
     a.zombie = x.zombie;
     a.size = x.size;
     a.maxHp = x.maxHp;
+    a.traits = x.tr ? TRAITS.filter((_, i) => (x.tr! >> i) & 1) : [];
+    a.boss = x.boss ?? 0;
+    a.guard = x.guard ?? 0;
+    a.plate = x.plate ?? 0;
   }
 
   /** Call once per frame. */
@@ -886,7 +890,14 @@ function rowOf(a: Actor): Row {
     r2(a.attackT),
   ];
 }
-const metaOf = (a: Actor): Meta => ({ id: a.id, kind: a.kind, name: a.name, team: a.team, zombie: a.zombie, size: a.size, maxHp: a.maxHp });
+function metaOf(a: Actor): Meta {
+  const m: Meta = { id: a.id, kind: a.kind, name: a.name, team: a.team, zombie: a.zombie, size: a.size, maxHp: a.maxHp };
+  if (a.traits.length) m.tr = a.traits.reduce((n, t) => n | (1 << TRAITS.indexOf(t)), 0);
+  if (a.boss) m.boss = a.boss;
+  if (a.guard) m.guard = r2(a.guard);
+  if (a.plate) m.plate = r2(a.plate);
+  return m;
+}
 const scoreOf = (a: Actor): Score => [
   a.id,
   a.kills,

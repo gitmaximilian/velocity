@@ -1,4 +1,3 @@
-import type { ZombieKind } from '../../sim/Actor';
 import { ball, block, carve, limb, melt, noise, step, type Field, type V3 } from './clay';
 import {
   armBox,
@@ -18,6 +17,8 @@ import {
   toArm,
   tube,
   yokeOf,
+  type Bind,
+  type Corpse,
   type Face,
   type Piece,
   type Slot,
@@ -50,7 +51,7 @@ function clawField(k: number): Field {
 }
 
 interface Dead {
-  kind: ZombieKind;
+  kind: Corpse;
   face: Face;
   /** Width and depth of the ribcage, waist, belly in front, thickness of the arms and hands. */
   chest: [number, number];
@@ -246,6 +247,13 @@ function corpse(o: Dead, c: number): Piece[] {
   return out;
 }
 
+/** Two sheets of hair that hang down beside the neck and over the back. */
+const tube2 = (s: number, y: number, z: number, low: number): number => {
+  const back = ball(s, min(y, 1.68), z, 0, 1.4, 0.085 + low * 0.03, 0.12, 0.38, 0.045);
+  const front = limb(s, y, z, [0.082, 1.7, -0.02], [0.1, 1.12, -0.09], 0.032, 0.016);
+  return melt(back, front, 0.05);
+};
+
 /** Upright can between two heights with a rounded rim. */
 const can = (x: number, y: number, z: number, cx: number, cz: number, r: number, y0: number, y1: number): number => {
   const a = sqrt((x - cx) ** 2 + (z - cz) ** 2) - r + 0.012;
@@ -256,7 +264,42 @@ const can = (x: number, y: number, z: number, cx: number, cz: number, r: number,
 const GAUNT: Face = { jaw: 0.86, chin: 0.92, nose: 0.86, brow: 1.2, cheek: 0.95, neck: 0.78, lips: 0.5 };
 const HEAVY: Face = { jaw: 1.35, chin: 1.35, nose: 1.2, brow: 1.5, cheek: 1.1, neck: 1.5, lips: 0.7 };
 
-const DEAD: Record<ZombieKind, Dead> = {
+/** Cloth that hangs over both legs moves with them, but stays in one piece. */
+const bindSkirt: Bind = (x, y, _z, put) => {
+  const leg = step(0.98, 0.72, y) * 0.8;
+  const right = step(-0.1, 0.1, x);
+  const shin = step(0.55, 0.3, y) * 0.7;
+  put('hips', 1 - leg);
+  put('thighL', leg * (1 - right) * (1 - shin));
+  put('thighR', leg * right * (1 - shin));
+  put('shinL', leg * (1 - right) * shin);
+  put('shinR', leg * right * shin);
+};
+/** Skirt or the tails of a coat, hollow, with a torn hem. `gap` opens it in front. */
+function skirt(rows: Parameters<typeof tube>[0], hem: number, rag: number, gap: number, slot: Slot, c: number): Piece {
+  const body = tube(rows, 2.1);
+  const thick = max(0.016, c * 1.15);
+  const wide = max(...rows.map((r) => r[1]));
+  return {
+    f: (x, y, z) => {
+      let d = body(x, y, z);
+      // Folds fall straight down and grow towards the hem
+      const a = Math.atan2(x, z);
+      const k = step(0.98, 0.6, y);
+      if (d < 0.06) d -= (sin(a * 9 + noise(x * 5, y * 3, z * 5) * 5) * 0.012 + noise(x * 16, y * 7, z * 16) * 0.01) * k;
+      d = max(d, -(d + thick));
+      if (gap && z < -0.03) d = max(d, gap * step(0.98, 0.7, y) - abs(x));
+      return max(d, hem + (noise(x * 22, z * 22, 3) - 0.4) * rag - y);
+    },
+    lo: [-wide - 0.05, hem - rag * 0.5, -wide - 0.05],
+    hi: [wide + 0.05, rows[rows.length - 1][0] + 0.02, wide + 0.05],
+    cell: c * 1.25,
+    paint: (x, y, z) => [slot, 'inner', (noise(x * 9 + 2, y * 6, z * 9 + 4) - 0.26) * 0.09],
+    bind: bindSkirt,
+  };
+}
+
+const DEAD: Record<Corpse, Dead> = {
   // Wore a number once, lost it
   walker: {
     kind: 'walker',
@@ -429,6 +472,440 @@ const DEAD: Record<ZombieKind, Dead> = {
       },
     ],
   },
+  // Sang once. The jaw never closed again
+  screamer: {
+    kind: 'screamer',
+    face: { ...GAUNT, jaw: 0.74, chin: 0.8, neck: 0.72, cheek: 0.8 },
+    chest: [0.138, 0.094],
+    waist: [0.108, 0.078],
+    belly: -0.004,
+    arm: [0.038, 0.031, 0.023],
+    claw: 1.02,
+    ribs: 0.8,
+    mouth: 0.052,
+    shirt: { slot: 'team', trim: 'team', sleeve: 1.3, hem: 0.94, loose: 0.004, torn: 0.26 },
+    legs: {
+      waist: [0.13, 0.096],
+      seat: [0.148, 0.108],
+      thigh: 0.07,
+      knee: 0.055,
+      calf: 0.05,
+      hem: 0.044,
+      end: 0.3,
+      fold: 0.4,
+      slot: 'cloth',
+    },
+    rag: [0.4, 0.55],
+    extra: (c) => [
+      skirt(
+        [
+          [0.36, 0.27, 0.235, 0.02],
+          [0.62, 0.222, 0.188, 0.016],
+          [0.86, 0.178, 0.142, 0.012],
+          [1.0, 0.128, 0.1, 0.006],
+        ],
+        0.46,
+        0.24,
+        0,
+        'team',
+        c
+      ),
+      {
+        // Hair down to the elbows, parted over the face
+        f: (x, y, z) => {
+          const s = abs(x);
+          let d = ball(s, y, z, 0, 1.722, 0.02, 0.09, 0.094, 0.108);
+          const low = step(1.62, 1.1, y);
+          const fall = tube2(s, y, z, low);
+          d = melt(d, fall, 0.03);
+          d += (noise(x * 60, y * 7, z * 60) - 0.5) * 0.026 * step(1.76, 1.6, y);
+          // The face looks out through a gap
+          d = carve(d, block(s, y, z, 0, 1.63, -0.13, 0.043 - low * 0.01, 0.092, 0.1, 0.03), 0.014);
+          return max(d, 1.06 + noise(x * 50, z * 50, 1) * 0.24 - y);
+        },
+        lo: [-0.17, 1.06, -0.16],
+        hi: [0.17, 1.84, 0.2],
+        cell: c * 0.75,
+        paint: () => 'hair',
+        bind: (_x, y, _z, put) => {
+          const h = step(1.36, 1.6, y);
+          put('head', h);
+          put('chest', 1 - h);
+        },
+      },
+      {
+        // Something in the throat glows with every breath
+        f: (x, y, z) => ball(x, y, z, 0, 1.592, -0.062, 0.016, 0.026, 0.02),
+        lo: [-0.03, 1.55, -0.1],
+        hi: [0.03, 1.63, -0.03],
+        cell: c * 0.45,
+        paint: () => 'glow',
+        bind: on('head'),
+      },
+    ],
+  },
+  // Guard of a gate that is long gone, still in his vest
+  shield: {
+    kind: 'shield',
+    face: { ...HEAVY, neck: 1.2, jaw: 1.15 },
+    chest: [0.186, 0.13],
+    waist: [0.162, 0.118],
+    belly: 0.018,
+    arm: [0.064, 0.05, 0.037],
+    claw: 1.15,
+    ribs: 0,
+    mouth: 0.018,
+    shirt: { slot: 'cloth2', trim: 'cloth2', sleeve: 1.02, hem: 0.93, loose: 0.01, torn: 0.24 },
+    legs: {
+      waist: [0.172, 0.132],
+      seat: [0.182, 0.13],
+      thigh: 0.106,
+      knee: 0.084,
+      calf: 0.078,
+      hem: 0.064,
+      end: 0.09,
+      fold: 1,
+      slot: 'cloth',
+      cargo: true,
+    },
+    rag: [0.13, 0.12],
+    extra: (c) => {
+      const vest = tube(
+        [
+          [0.98, 0.196, 0.152, -0.002],
+          [1.12, 0.196, 0.158, -0.004],
+          [1.3, 0.212, 0.158, 0],
+          [1.42, 0.198, 0.142, 0.01],
+          [1.49, 0.12, 0.105, 0.018],
+        ],
+        2.5
+      );
+      return [
+        {
+          f: (x, y, z) => {
+            let d = vest(x, y, z) - gather(x, y, z, 18, 4) * 0.006;
+            d = max(d, -(d + max(0.018, c)));
+            // Arm holes, open in front, a torn corner
+            d = carve(d, ball(abs(x), y, z, 0.225, 1.36, 0, 0.075, 0.13, 0.12), 0.01);
+            d = max(d, z < 0 ? 0.022 + 0.05 * step(1.25, 1.0, y) + (noise(y * 30, 1, 2) - 0.5) * 0.02 - abs(x) : -1);
+            return max(d, 0.99 + (noise(x * 26, z * 26, 9) - 0.3) * 0.12 - y, -(0.1 - sqrt(x * x + (y - 1.5) ** 2)));
+          },
+          lo: [-0.24, 0.96, -0.2],
+          hi: [0.24, 1.52, 0.2],
+          cell: c,
+          paint: (_x, y) => ['team', 'print', min(abs(y - 1.1), abs(y - 1.24)) - 0.02],
+          bind: bindTop(0.24, () => -1, 0.05),
+        },
+        {
+          // Cap with a short brim, pulled down
+          f: (x, y, z) => {
+            let d = ball(x, y, z, 0, 1.735, 0.012, 0.09, 0.076, 0.108);
+            d = max(d, 1.722 + (z + 0.02) * -0.06 - y);
+            const brim = sqrt(x * x * 1.1 + (z + 0.055) ** 2) - 0.088;
+            return melt(d, max(brim, abs(y - 1.724 - z * 0.12) - 0.007, z + 0.03), 0.01);
+          },
+          lo: [-0.12, 1.69, -0.17],
+          hi: [0.12, 1.83, 0.14],
+          cell: c * 0.7,
+          paint: () => 'strap',
+          bind: on('head'),
+        },
+      ];
+    },
+  },
+  // All legs and forearms, wrapped where the skin gave way
+  leaper: {
+    kind: 'leaper',
+    face: { ...GAUNT, jaw: 0.9, brow: 1.4 },
+    chest: [0.154, 0.108],
+    waist: [0.106, 0.076],
+    belly: -0.01,
+    arm: [0.046, 0.045, 0.034],
+    claw: 1.32,
+    ribs: 1.7,
+    mouth: 0.034,
+    legs: {
+      waist: [0.124, 0.092],
+      seat: [0.148, 0.112],
+      thigh: 0.098,
+      knee: 0.066,
+      calf: 0.07,
+      hem: 0.048,
+      end: 0.16,
+      fold: 0.5,
+      slot: 'cloth',
+      stripe: 'print',
+    },
+    rag: [0.36, 0.2],
+    hair: 'thin',
+    extra: (c, S) => [
+      {
+        // Bandages around forearms and hands, one end loose
+        f: armField(S, (x, y, z) => {
+          const r = 0.048 - 0.012 * step(1.12, 0.92, y) + 0.0035 * sin(y * 210 + z * 50 + x * 40);
+          return max(sqrt(x * x + z * z) - r, abs(y - 1.02) - 0.115);
+        }),
+        lo: [-S - 0.33, 0.95, -0.075],
+        hi: [S + 0.33, 1.3, 0.075],
+        cell: c * 0.7,
+        paint: (x, y, z) => ['print', 'inner', (noise(x * 24, y * 24, z * 24) - 0.3) * 0.05],
+        bind: bindArms(S),
+      },
+      {
+        // Spine and shoulder blades push through the skin
+        f: (x, y, z) => {
+          let d = 1;
+          for (let i = 0; i < 6; i++)
+            d = min(d, limb(x, y, z, [0, 1.44 - i * 0.062, 0.085 - i * 0.004], [0, 1.455 - i * 0.062, 0.142 - i * 0.008], 0.017, 0.006));
+          return melt(d, limb(abs(x), y, z, [0.05, 1.42, 0.09], [0.1, 1.28, 0.1], 0.016, 0.012), 0.02);
+        },
+        lo: [-0.13, 1.08, 0.04],
+        hi: [0.13, 1.49, 0.17],
+        cell: c * 0.75,
+        paint: (_x, _y, z) => ['skin', 'glow', 0.118 - z],
+        bind: on('chest'),
+      },
+      {
+        // What is left of a singlet
+        f: (x, y, z) => {
+          const t = tube([
+            [1.02, 0.118, 0.088, 0],
+            [1.2, 0.142, 0.106, 0],
+            [1.34, 0.17, 0.124, 0],
+            [1.44, 0.13, 0.11, 0.01],
+            [1.49, 0.09, 0.09, 0.018],
+          ])(x, y, z);
+          let d = max(t - drag(x, y, z, 5) * 0.004, -(t + max(0.016, c)));
+          d = max(d, 1.06 + noise(x * 30, z * 30, 4) * 0.22 - y);
+          d = carve(d, ball(abs(x), y, z, 0.19, 1.36, 0, 0.085, 0.13, 0.13), 0.01);
+          return carve(d, -(noise(x * 9 + 7, y * 8, z * 9) - 0.62) * 0.2, 0.006);
+        },
+        lo: [-0.2, 1.04, -0.15],
+        hi: [0.2, 1.5, 0.15],
+        cell: c,
+        paint: () => 'team',
+        bind: on('chest'),
+      },
+    ],
+  },
+  // Carried stones for a living, now he throws them
+  thrower: {
+    kind: 'thrower',
+    face: { ...HEAVY, jaw: 1.45, neck: 1.7 },
+    chest: [0.246, 0.18],
+    waist: [0.22, 0.17],
+    belly: 0.055,
+    arm: [0.1, 0.09, 0.07],
+    claw: 1.75,
+    ribs: 0,
+    mouth: 0.016,
+    legs: {
+      waist: [0.23, 0.195],
+      seat: [0.232, 0.18],
+      thigh: 0.136,
+      knee: 0.108,
+      calf: 0.1,
+      hem: 0.084,
+      end: 0.09,
+      fold: 1,
+      slot: 'cloth',
+      cargo: true,
+    },
+    rag: [0.13, 0.17],
+    extra: (c, S) => [
+      {
+        // Bib and one strap of the dungarees, the other one is torn
+        f: (x, y, z) => {
+          const t = tube([
+            [0.94, 0.236, 0.2, 0],
+            [1.08, 0.234, 0.232, -0.022],
+            [1.24, 0.252, 0.216, -0.012],
+            [1.36, 0.262, 0.196, 0],
+            [1.46, 0.2, 0.16, 0.01],
+            [1.53, 0.12, 0.11, 0.02],
+          ])(x, y, z);
+          let d = max(t - drag(x, y, z, 3) * 0.006, -(t + max(0.02, c)));
+          const bib = max(abs(x) - 0.135, y - 1.3);
+          const strap = max(abs(x - 0.12 + (y - 1.3) * 0.12) - 0.026, y - 1.6);
+          d = max(d, min(z < 0 ? bib : max(abs(x) - 0.09, y - 1.2), strap, y - 1.04));
+          return d;
+        },
+        lo: [-0.3, 0.95, -0.28],
+        hi: [0.3, 1.56, 0.24],
+        cell: c,
+        paint: (x, y, z) => ['cloth', 'glow', z < -0.12 ? sqrt((x - 0.105) ** 2 + (y - 1.27) ** 2) - 0.016 : 1],
+        bind: bindTop(S, () => -1, 0.06),
+      },
+      {
+        // Forearms and one shoulder have grown over with concrete
+        f: (x, y, z) => {
+          const a = toArm(S, x, y, z);
+          const n = noise(x * 17, y * 17, z * 17);
+          let d = max(limb(a[0], a[1], z, [0, 1.14, 0], [0, 0.94, 0], 0.112, 0.094) + n * 0.03, 0.9 - a[1]);
+          if (x > 0) d = min(d, ball(a[0], a[1], z, -0.01, 1.43, 0, 0.135, 0.12, 0.135) + n * 0.045);
+          // Broken edges, no smooth clay
+          return d + (abs(((x * 23 + y * 31 + z * 19) % 1) - 0.5) - 0.25) * 0.014;
+        },
+        lo: [-S - 0.36, 0.95, -0.17],
+        hi: [S + 0.36, 1.62, 0.17],
+        cell: c,
+        paint: (x, y, z) => ['shoe', 'glow', abs(noise(x * 13 + 3, y * 13, z * 13) - 0.5) * 0.16 - 0.0035],
+        bind: bindArms(S),
+      },
+      {
+        // Bars of steel stick out of the back
+        f: (x, y, z) => {
+          let d = 1;
+          for (const [u, v, w, h] of [
+            [-0.1, 1.38, -0.2, 1.74],
+            [0.02, 1.4, 0.05, 1.8],
+            [0.12, 1.34, 0.27, 1.66],
+            [-0.04, 1.24, -0.13, 1.5],
+          ])
+            d = min(d, limb(x, y, z, [u, v, 0.12], [w, h, 0.32], 0.0125, 0.0125));
+          return d;
+        },
+        lo: [-0.24, 1.2, 0.08],
+        hi: [0.31, 1.83, 0.36],
+        cell: min(c * 0.75, 0.018),
+        paint: () => 'inner',
+        bind: on('chest'),
+      },
+    ],
+  },
+  // Ran through every line there was. Still in his pads
+  bull: {
+    kind: 'bull',
+    face: { ...HEAVY, jaw: 1.5, neck: 1.95, brow: 1.7 },
+    chest: [0.254, 0.182],
+    waist: [0.176, 0.132],
+    belly: 0,
+    arm: [0.104, 0.08, 0.056],
+    claw: 1.45,
+    ribs: 0.5,
+    mouth: 0.022,
+    shirt: { slot: 'team', trim: 'print', sleeve: 1.31, hem: 0.98, loose: 0.008, torn: 0.3 },
+    legs: {
+      waist: [0.19, 0.146],
+      seat: [0.208, 0.156],
+      thigh: 0.134,
+      knee: 0.1,
+      calf: 0.094,
+      hem: 0.08,
+      end: 0.3,
+      fold: 0.7,
+      slot: 'cloth',
+      stripe: 'print',
+    },
+    rag: [0.34, 0.38],
+    extra: (c, S) => [
+      {
+        // Shoulder pads: two scratched shells with a gap for the neck
+        f: (x, y, z) => {
+          const s = abs(x);
+          let d = ball(s, y, z, S * 0.98, 1.455, 0.002, 0.165, 0.112, 0.168);
+          d = max(d, -(d + max(0.024, c * 1.2)), 1.43 - (s - S) * 0.35 - y);
+          d = min(d, max(ball(s, y, z, S * 0.55, 1.47, 0.002, 0.15, 0.082, 0.19), 1.45 - y));
+          return carve(d, limb(x, y, z, [0, 1.4, 0.0], [0, 1.7, -0.02], 0.125, 0.14), 0.012);
+        },
+        lo: [-S - 0.19, 1.34, -0.21],
+        hi: [S + 0.19, 1.59, 0.21],
+        cell: c * 0.85,
+        paint: (x, y, z) => ['print', 'team', min(abs(abs(x) - S * 1.02) - 0.02, (noise(x * 21, y * 21, z * 21) - 0.27) * 0.06)],
+        bind: (x, _y, _z, put) => {
+          const k = step(S * 0.8, S * 1.25, abs(x)) * 0.4;
+          put('chest', 1 - k);
+          put(x < 0 ? 'armL' : 'armR', k);
+        },
+      },
+      {
+        // Horns of bone, low and forward
+        f: (x, y, z) => {
+          const s = abs(x);
+          let d = limb(s, y, z, [0.055, 1.745, -0.03], [0.142, 1.772, -0.06], 0.03, 0.025);
+          d = melt(d, limb(s, y, z, [0.142, 1.772, -0.06], [0.176, 1.796, -0.15], 0.025, 0.016), 0.012);
+          d = melt(d, limb(s, y, z, [0.176, 1.796, -0.15], [0.15, 1.835, -0.235], 0.016, 0.003), 0.008);
+          d = melt(d, ball(s, y, z, 0, 1.745, -0.07, 0.075, 0.03, 0.035), 0.02);
+          return d - noise(x * 40, y * 40, z * 40) * 0.003;
+        },
+        lo: [-0.22, 1.69, -0.26],
+        hi: [0.22, 1.86, 0.02],
+        cell: c * 0.65,
+        paint: (_x, _y, z) => ['sole', 'glow', z + 0.185],
+        bind: on('head'),
+      },
+    ],
+  },
+  // Led an orchestra. Whoever hears him gets up
+  caller: {
+    kind: 'caller',
+    face: { ...GAUNT, jaw: 0.8, chin: 1.15, nose: 1.2, brow: 1.4 },
+    chest: [0.168, 0.112],
+    waist: [0.128, 0.09],
+    belly: -0.004,
+    arm: [0.05, 0.04, 0.03],
+    claw: 1.62,
+    ribs: 1,
+    mouth: 0.026,
+    shirt: { slot: 'team', trim: 'team', sleeve: 0.99, hem: 0.95, loose: 0.012, torn: 0.2 },
+    legs: {
+      waist: [0.146, 0.106],
+      seat: [0.158, 0.114],
+      thigh: 0.084,
+      knee: 0.066,
+      calf: 0.058,
+      hem: 0.052,
+      end: 0.08,
+      fold: 0.8,
+      slot: 'cloth',
+    },
+    rag: [0.11, 0.1],
+    hair: 'wild',
+    extra: (c) => [
+      skirt(
+        [
+          [0.16, 0.3, 0.27, 0.07],
+          [0.5, 0.24, 0.215, 0.045],
+          [0.8, 0.192, 0.162, 0.024],
+          [1.02, 0.148, 0.112, 0.004],
+        ],
+        0.24,
+        0.26,
+        0.13,
+        'team',
+        c
+      ),
+      {
+        // Collar turned up to the ears
+        f: (x, y, z) => {
+          const r = 0.098 + (y - 1.46) * 0.34 + (noise(x * 14, y * 5, z * 14) - 0.5) * 0.02;
+          let d = abs(sqrt(x * x * 0.9 + (z - 0.02) ** 2) - r) - max(0.008, c * 0.55);
+          d = max(d, y - 1.665 - z * 0.45 + (noise(x * 30, 2, z * 30) - 0.5) * 0.03, 1.42 - y);
+          return z < 0 ? max(d, 0.045 + (y - 1.45) * 0.3 - abs(x)) : d;
+        },
+        lo: [-0.2, 1.41, -0.17],
+        hi: [0.2, 1.76, 0.22],
+        cell: c * 0.8,
+        paint: () => ['team', 'inner', 1],
+        bind: on('chest'),
+      },
+      {
+        // White shirt front with what glows behind the ribs
+        f: (x, y, z) => {
+          const v = 0.02 + (y - 1.02) * 0.17;
+          return max(ball(x, y, z, 0, 1.24, -0.02, 0.15, 0.27, 0.117), abs(x) - v, z + 0.03);
+        },
+        lo: [-0.11, 1.0, -0.16],
+        hi: [0.11, 1.48, -0.02],
+        cell: c * 0.8,
+        paint: (x, y) => {
+          const rib = max(abs(((y * 24 + abs(x) * 5) % 1) - 0.5) * 0.04 - 0.0065, abs(y - 1.3) - 0.085);
+          return ['print', 'glow', rib];
+        },
+        bind: on('chest'),
+      },
+    ],
+  },
   // Champion of a season nobody talks about
   boss: {
     kind: 'boss',
@@ -493,7 +970,7 @@ const DEAD: Record<ZombieKind, Dead> = {
   },
 };
 
-export const UNDEAD = Object.fromEntries((Object.keys(DEAD) as ZombieKind[]).map((k) => [k, (c: number) => corpse(DEAD[k], c)])) as Record<
-  ZombieKind,
+export const UNDEAD = Object.fromEntries((Object.keys(DEAD) as Corpse[]).map((k) => [k, (c: number) => corpse(DEAD[k], c)])) as Record<
+  Corpse,
   (cell: number) => Piece[]
 >;

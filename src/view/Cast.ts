@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../core/types';
 import { Pulse } from './Pulse';
-import type { Actor, ZombieKind } from '../sim/Actor';
+import { TRAITS, type Actor } from '../sim/Actor';
+import { WARD } from '../sim/Tricks';
 import type { Effects } from './Effects';
 import { Fighter, heldKnife, heldMesh, isZombie, type Look } from './Fighter';
 import { Bars } from './Bars';
-import { NIGHT, PEOPLE } from './people/parts';
+import { BOSS_LOOK, HEAVY, NIGHT, PEOPLE } from './people/parts';
 
 export interface Palette {
   ally: number;
@@ -36,6 +37,7 @@ export class Cast {
   private aside: THREE.Object3D[] = [];
   private round = new THREE.Sphere();
   private ranks: number[] = [];
+  private wardens: Actor[] = [];
 
   constructor(
     private scene: THREE.Scene,
@@ -69,7 +71,7 @@ export class Cast {
     this.bars = new Bars(scene);
   }
   look(a: Actor): Look {
-    if (a.zombie) return a.zombie as ZombieKind;
+    if (a.zombie) return a.zombie === 'boss' ? BOSS_LOOK[a.boss] : a.zombie;
     return PEOPLE[(a.kind === 'bot' ? Number(a.id.slice(1)) : hash(a.id)) % 3];
   }
   /** Skin and hair: together with the look, nine different people. */
@@ -93,6 +95,7 @@ export class Cast {
   }
   update(dt: number, actors: Map<string, Actor>, me: Actor | null, hide: string | null, cam: THREE.PerspectiveCamera): void {
     let n = 0;
+    this.wardens = [...actors.values()].filter((a) => a.zombie && a.alive && a.traits.includes('warden'));
     // What counts is the size on the screen, so a scope brings the fine body back
     const zoom = Math.tan((cam.fov * Math.PI) / 360) / 0.75;
     for (const a of actors.values()) {
@@ -107,13 +110,14 @@ export class Cast {
       }
       const c = a.zombie ? 0 : this.color(a, me);
       if (!f) {
-        f = new Fighter(this.look(a), c, this.tone(a));
+        f = new Fighter(this.look(a), c, this.tone(a), a.traits);
         this.map.set(a.id, f);
         this.scene.add(f.root);
         if (a.armLost) f.limb('arm');
         if (a.crawl) f.limb('legs');
       }
       f.setTeam(c);
+      if (a.zombie) f.ward(this.wardens.some((w) => w !== a && Math.hypot(w.x - a.x, w.z - a.z) < WARD.r));
       const d = Math.hypot(a.x - cam.position.x, a.z - cam.position.z);
       // Bodies behind the camera only cast shadows when they are near
       f.mesh.castShadow = d < Math.min(34, this.cut(14));
@@ -143,7 +147,7 @@ export class Cast {
       if (f.dead > 0.85) {
         const dir: Vec3 = [0, 0, 0];
         let i = 0;
-        f.scatter(f.look === 'boss' ? 60 : 24, (p) => this.fx.burst(p, dir, f.team || 0x8f9782, i++));
+        f.scatter(f.root.scale.x > 1.5 ? 60 : 24, (p) => this.fx.burst(p, dir, f.team || 0x8f9782, i++));
         this.fx.dust(f.root.position.x, f.root.position.y, f.root.position.z, 3, 0xdfe6ea);
         this.dying.splice(this.dying.indexOf(f), 1);
         f.dispose();
@@ -166,6 +170,13 @@ export class Cast {
       for (const level of this.fine ? ([0, 1, 2] as const) : ([1, 2] as const)) {
         const f = new Fighter(look, level === 1 ? this.palette.ally : this.palette.foe, isZombie(look) ? 0 : level);
         f.detail(level);
+        all.push(f);
+      }
+    // One of each piece of gear, in both sizes
+    if (night)
+      for (const look of ['walker', 'boss'] as const) {
+        const f = new Fighter(look, 0, 0, TRAITS);
+        f.ward(HEAVY.has(look));
         all.push(f);
       }
     all[0].root.add(heldMesh('argon'), heldKnife());
