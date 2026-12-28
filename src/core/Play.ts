@@ -348,7 +348,8 @@ export class Play {
     else input.consumeLook();
 
     this.useDown = !this.paused && live && input.isDown('use');
-    session?.update(dt, this.useDown);
+    // The clock of the room runs on, however long this picture took
+    session?.update(raw, this.useDown);
     const frozen = this.paused && !session;
     const { match: m, me } = this;
     if (!frozen) {

@@ -63,6 +63,8 @@ const UPPER = Y.shoulder - Y.elbow;
 const FORE = Y.elbow - Y.wrist;
 const THIGH = Y.thigh - Y.knee;
 const SHIN = Y.knee - Y.ankle;
+/** The leg swings back a little faster than the ground, because it does so evenly only for a moment. */
+const GRIP_PACE = 1.15;
 /** Middle of the closed hand, seen from the wrist. The left hand mirrors it. */
 const GRIP = new THREE.Vector3(-0.022, -0.065, 0);
 /** Heads a touch larger than life read better from afar. */
@@ -112,10 +114,34 @@ export class Fighter {
   private gunId: WeaponId | 'blade' | null = null;
   private held: HeldWeapon | null = null;
   private phase = Math.random() * 6;
-  private k = { run: 0, sprint: 0, slide: 0, dive: 0, down: 0, crouch: 0, wall: 0, air: 0, ads: 0, crawl: 0, slam: 0, fuse: 0, rise: 0 };
+  /** How far the legs swing. */
+  private step = 0;
+  /** -1 while going backwards. */
+  private way = 1;
+  private k = {
+    run: 0,
+    sprint: 0,
+    slide: 0,
+    dive: 0,
+    down: 0,
+    crouch: 0,
+    wall: 0,
+    air: 0,
+    ads: 0,
+    crawl: 0,
+    slam: 0,
+    fuse: 0,
+    rise: 0,
+    relax: 0,
+    reload: 0,
+  };
   private hipYaw = 0;
   private lean = 0;
   private land = 0;
+  private sink = 0;
+  /** Pose at the moment of death, which the fall starts from. */
+  private last = new Map<THREE.Bone, THREE.Quaternion>();
+  private lastY = 0;
   private fallV = 0;
   private lastYaw = 0;
   private recoil = 0;
@@ -184,6 +210,8 @@ export class Fighter {
   die(dir: THREE.Vector3): void {
     this.dead = 0;
     this.fallDir.copy(dir);
+    for (const n of BONES) this.last.set(this.bones[n], this.bones[n].quaternion.clone());
+    this.lastY = this.bones.hips.position.y;
   }
   revive(): void {
     this.dead = -1;
@@ -235,19 +263,21 @@ export class Fighter {
     to('fuse', a.doing === 'fuse', 14);
     to('rise', a.doing === 'rise', a.doing === 'rise' ? 60 : 7);
     k.run = damp(k.run, clamp(speed / 5, 0, 1.5), 10, dt);
-    this.phase += dt * (2.6 + speed * 1.25) * (this.zombie ? 0.9 : 1) * (speed > 0.2 ? 1 : 0);
     // Legs follow the direction of travel, the upper body keeps aiming
     let turn = 0;
-    let back = 1;
     if (speed > 0.6) {
       const move = Math.atan2(-a.vx, -a.vz);
       turn = wrapAngle(move - a.yaw);
-      if (Math.abs(turn) > 1.9) {
-        turn = wrapAngle(turn + Math.PI);
-        back = -1;
-      }
+      // Backwards the legs run the other way round, and do not change their mind at every little turn
+      this.way = Math.abs(turn) > (this.way < 0 ? 1.75 : 2.05) ? -1 : 1;
+      if (this.way < 0) turn = wrapAngle(turn + Math.PI);
     }
     this.hipYaw = damp(this.hipYaw, clamp(turn, -1.2, 1.2), 10, dt);
+    // The faster, the longer the steps. Their rhythm follows from that, so that the foot on the ground stays where it is
+    const pace = speed / a.size;
+    const reachOut = clamp(0.3 + pace * 0.085, 0, 0.84);
+    this.step = damp(this.step, pace > 0.2 ? reachOut : 0, 10, dt);
+    if (pace > 0.2) this.phase += (this.way * dt * pace * GRIP_PACE) / (reachOut * (THIGH + SHIN));
     // Lean into turns and to the side of travel, and sink in after a landing
     const spin = dt > 0 ? clamp(wrapAngle(a.yaw - this.lastYaw) / dt, -6, 6) : 0;
     this.lastYaw = a.yaw;
@@ -256,11 +286,14 @@ export class Fighter {
     if (a.grounded && this.fallV < -3) this.land = clamp(-this.fallV / 12, 0.25, 1);
     this.fallV = a.grounded ? 0 : a.vy;
     this.land = damp(this.land, 0, 7, dt);
-    const ph = this.phase * back;
-    const run = k.run * (1 - k.slide) * (1 - k.dive) * (1 - k.down) * (1 - k.air * 0.75) * (1 - k.crawl);
-    const low = Math.max(k.slide, k.crouch, k.down * 0.9, this.land * 0.5, k.slam * this.blow(a) * 0.55, k.fuse * 0.25);
+    // The knees give way quickly, but not between two pictures
+    this.sink = damp(this.sink, this.land, 26, dt);
+    const ph = this.phase;
+    const free = (1 - k.slide) * (1 - k.dive) * (1 - k.down) * (1 - k.air * 0.75) * (1 - k.crawl);
+    const run = k.run * free;
+    const low = Math.max(k.slide, k.crouch, k.down * 0.9, this.sink * 0.5, k.slam * this.blow(a) * 0.55, k.fuse * 0.25);
     const stride = Math.min(1, run);
-    const amp = stride * (0.54 + k.sprint * 0.3);
+    const amp = this.step * free;
     const still = 1 - stride;
     const t = performance.now() * 0.001 + this.seed * 20;
     const tilt = -0.05 - 0.22 * k.sprint * run + k.slide * 0.5;
@@ -293,8 +326,8 @@ export class Fighter {
         flat * (knee - thigh - tilt * 0.5 - push + lift * 0.1 - push * 0.4 + Math.max(0, swing) * 0.22 * amp) - (1 - flat) * 0.55;
       reach = Math.max(reach, Math.cos(thigh + tilt) * THIGH + Math.cos(thigh + tilt - knee) * SHIN + push * 0.1);
     }
-    // The body rides on the leg that stands; at a sprint it leaves the ground for a moment
-    const ride = reach + Y.ankle + (Y.hips - Y.thigh) + Math.abs(Math.cos(ph)) * 0.05 * k.sprint * run;
+    // The body rides on the leg that stands; at a sprint it leaves the ground for a moment, when the legs are furthest apart
+    const ride = reach + Y.ankle + (Y.hips - Y.thigh) + (1 - Math.abs(Math.cos(ph))) * 0.07 * k.sprint * run;
     b.hips.position.set(
       0,
       lerp(ride + k.slide * 0.1, 0.94 - 0.3 * low, Math.max(k.air, k.dive, k.crawl)) - still * 0.004 * (1 + Math.sin(t * 1.9)),
@@ -313,7 +346,7 @@ export class Fighter {
     this.body.position.z = lie * 0.55;
 
     if (this.zombie) this.shamble(a, ph, run);
-    else this.aim(a, ph, run, lie);
+    else this.aim(a, ph, run, lie, dt);
   }
 
   /** How far the arms are pulled back before a hit lands, 0 to 1. They whip down in a tenth of a second. */
@@ -391,7 +424,7 @@ export class Fighter {
     b.handR.rotation.set(0, 0.6, -0.5 + open * 0.5 - Math.sin(t * 2.2) * 0.15, 'YXZ');
   }
 
-  private aim(a: Actor, ph: number, run: number, lie: number): void {
+  private aim(a: Actor, ph: number, run: number, lie: number, dt: number): void {
     const b = this.bones;
     const id = a.blade ? 'blade' : a.weapon;
     if (this.gunId !== id) {
@@ -404,7 +437,12 @@ export class Fighter {
     const pitch = clamp(a.pitch, -1.2, 1.2) * (1 - lie);
     const t = performance.now() * 0.001 + this.seed * 20;
     const breath = Math.sin(t * 1.9) * (1 - Math.min(1, run));
-    const relax = this.k.sprint * (1 - this.k.ads) * (a.sinceShot > 0.35 ? 1 : 0) * (1 - lie);
+    // The gun comes up at once when there is something to shoot at, and goes down again slowly
+    const rest = a.sinceShot > 0.35 ? 1 : 0;
+    this.k.relax = damp(this.k.relax, rest, rest ? 8 : 26, dt);
+    this.k.reload = damp(this.k.reload, a.reloading ? 1 : 0, 12, dt);
+    const { reload: busy } = this.k;
+    const relax = this.k.sprint * (1 - this.k.ads) * this.k.relax * (1 - lie);
     b.chest.rotation.set(
       pitch * 0.55 -
         0.05 +
@@ -415,7 +453,7 @@ export class Fighter {
         lie * 0.6 -
         this.k.slide * 0.25 +
         this.k.down * 0.4 -
-        this.land * 0.3,
+        this.sink * 0.3,
       -this.hipYaw - Math.sin(ph) * (0.3 + this.k.sprint * 0.12) * run,
       -this.k.wall * 0.25 - this.lean * 0.4 - Math.cos(ph) * 0.05 * run,
       'YXZ'
@@ -423,13 +461,7 @@ export class Fighter {
     // The cheek goes down to the stock; at rest the eyes wander a little
     const calm = (1 - Math.min(1, run)) * (1 - this.k.ads) * (a.sinceShot > 2 ? 1 : 0);
     b.head.rotation.set(
-      pitch * 0.4 +
-        lie * 0.55 +
-        this.k.slide * 0.1 +
-        this.k.sprint * 0.12 * run -
-        (a.reloading ? 0.3 : 0) -
-        this.k.ads * 0.1 -
-        breath * 0.01,
+      pitch * 0.4 + lie * 0.55 + this.k.slide * 0.1 + this.k.sprint * 0.12 * run - busy * 0.3 - this.k.ads * 0.1 - breath * 0.01,
       Math.sin(ph) * 0.12 * run + Math.sin(t * 0.47) * Math.sin(t * 0.21) * 0.22 * calm,
       -this.lean * 0.6 - this.k.ads * 0.12,
       'YXZ'
@@ -445,7 +477,7 @@ export class Fighter {
       return;
     }
     const p = this.held!.pistol;
-    const reload = a.reloading ? Math.sin(performance.now() * 0.006) * 0.05 + 0.1 : 0;
+    const reload = busy * (Math.sin(performance.now() * 0.006) * 0.05 + 0.1);
     const wide = FRAME[this.look].shoulder;
     // Weapon in chest space: stock in the shoulder when aiming, across the body when sprinting
     g.position.set(
@@ -460,8 +492,8 @@ export class Fighter {
     if (p) v1.set(-0.03, -0.07, 0.015).applyMatrix4(g.matrix);
     else v1.copy(this.held!.fore).applyMatrix4(g.matrix);
     let hold = p ? 0.75 : 0.85;
-    if (a.reloading) {
-      const away = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+    if (busy > 0.01) {
+      const away = busy * (0.5 + 0.5 * Math.sin(performance.now() * 0.007));
       v1.lerp(v2.set(-0.12, -0.02, -0.16), away);
       hold *= 1 - away;
     }
@@ -493,9 +525,11 @@ export class Fighter {
     up.quaternion.copy(q1);
     q2.setFromUnitVectors(DOWN, down);
     if (turn) {
-      q4.copy(q2).slerp(turn, firm);
+      // A hand on a grip is turned far. Measured from the middle of that range there is only one way round, otherwise it flips
+      const usual = side === 'R' ? 2.3 : 1;
+      q4.copy(q2).multiply(TWIST.setFromAxisAngle(UP, usual)).slerp(turn, firm);
       const bend = q4.premultiply(BACK.copy(q2).invert());
-      const twist = clamp(wrapAngle(2 * Math.atan2(bend.y, bend.w)), -1.6, 1.6) * 0.5;
+      const twist = clamp(wrapAngle(2 * Math.atan2(bend.y, bend.w) - usual) + usual, -1.6, 1.6) * 0.5;
       q2.multiply(TWIST.setFromAxisAngle(UP, twist));
       hand.quaternion.copy(TWIST.invert()).multiply(bend);
     } else hand.quaternion.identity();
@@ -532,6 +566,10 @@ export class Fighter {
       this.gun.rotation.set(lerp(this.gun.rotation.x, -1.5, e), this.gun.rotation.y, e * 0.5, 'YXZ');
       this.gun.position.set(lerp(this.gun.position.x, 0.08, e), 0.2 - e * 0.12, lerp(this.gun.position.z, -0.19, e));
     }
+    const from = clamp(this.dead / 0.12, 0, 1);
+    if (from >= 1) return;
+    for (const [bone, q] of this.last) bone.quaternion.copy(q1.copy(q).slerp(bone.quaternion, from));
+    b.hips.position.y = lerp(this.lastY, b.hips.position.y, from);
   }
   /** Points on the body for the burst of cubes when it dissolves. */
   scatter(n: number, each: (p: THREE.Vector3) => void): void {
