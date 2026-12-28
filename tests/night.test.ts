@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor, ZombieKind } from '../src/sim/Actor';
 import type { SimEvent } from '../src/sim/events';
-import { RISE, SLAM, ZOMBIES } from '../src/sim/Horde';
+import { RISE, SLAM, TOP_SPEED, ZOMBIES } from '../src/sim/Horde';
 import type { Match } from '../src/sim/Match';
 import { PLAYABLE } from '../src/maps';
-import { BOX_GUNS, BOX_ROLL, BOX_WAIT, boxSkin, priceOf } from '../src/modes/night';
+import { BOX_GUNS, BOX_ROLL, BOX_WAIT, boxSkin, hordePace, priceOf } from '../src/modes/night';
+import { SPRINT_SPEED, WALK_SPEED } from '../src/player/PlayerController';
+import { ATTACHMENTS } from '../src/weapons/AttachmentDefs';
+import { WEAPON_DEFS } from '../src/weapons/WeaponDefs';
 import { GUN_SKINS } from '../src/view/GunSkins';
 import type { MapId } from '../src/core/types';
 import { config, match, run } from './helpers';
@@ -116,6 +119,75 @@ describe('nobody gets lost', () => {
     const z = put(m, 'walker', p.x, p.y, p.z);
     run(m, 10);
     expect(m.nav.flow([m.nav.nearest(a)]).dist[m.nav.nearest(z)]).toBeLessThan(44);
+  });
+});
+
+describe('how fast they are', () => {
+  /** Fastest any of them gets on level ground on the way to somebody who stands still, in the given round. */
+  function fastest(kind: ZombieKind, round: number, mutator?: string, hurry = false): number {
+    const { m, a } = night('yard', 1, 3);
+    a.maxHp = a.hp = 1e6;
+    const mode = m.mode as unknown as { queue: ZombieKind[] };
+    // The last of a round are the ones that hurry
+    if (hurry) mode.queue = [];
+    m.horde.speedMult = hordePace(round, mutator);
+    for (let i = 0; i < (hurry ? 3 : 8); i++) m.horde.spawn(m, kind, 1);
+    let top = 0;
+    run(m, 12, () => {
+      for (const b of m.horde.brains.values()) if (b.rise <= 0 && b.a.grounded) top = Math.max(top, Math.hypot(b.a.vx, b.a.vz));
+    });
+    expect(top).toBeGreaterThan(1);
+    return top;
+  }
+  const late = 40;
+  it('lets a walking player leave walkers and brutes behind in every round', () => {
+    // Even with the heaviest gun in the hands
+    const slow = WALK_SPEED * Math.min(...Object.values(WEAPON_DEFS).map((w) => w.moveMult));
+    for (const kind of ['walker', 'brute'] as const)
+      for (const mutator of [undefined, 'sprint'])
+        for (let n = 1; n <= late; n++) expect(ZOMBIES[kind].speed * 1.12 * hordePace(n, mutator)).toBeLessThan(slow);
+    expect(fastest('walker', late, 'sprint')).toBeLessThan(slow);
+    expect(fastest('walker', late, 'sprint', true)).toBeLessThan(slow);
+    expect(fastest('brute', late, 'sprint')).toBeLessThan(slow);
+  }, 60_000);
+  it('lets a sprinting player leave everybody behind, in every round', () => {
+    const parts = Object.values(ATTACHMENTS).map((slot) => Math.min(1, ...Object.values(slot).map((x) => x.move ?? 1)));
+    const heavy = Math.min(...Object.values(WEAPON_DEFS).map((w) => w.moveMult)) * parts.reduce((x, y) => x * y, 1);
+    expect(TOP_SPEED).toBeLessThan(SPRINT_SPEED * heavy);
+    for (const kind of Object.keys(ZOMBIES) as ZombieKind[]) expect(fastest(kind, late, 'sprint'), kind).toBeLessThan(TOP_SPEED + 0.2);
+  }, 60_000);
+  it('makes runners quicker than a walking player only later on', () => {
+    expect(fastest('runner', 1)).toBeLessThan(WALK_SPEED);
+    expect(ZOMBIES.runner.speed * hordePace(3, 'sprint')).toBeLessThan(WALK_SPEED);
+  });
+  it('grows by a fifth at most', () => {
+    for (let n = 1; n < late; n++) expect(hordePace(n + 1)).toBeGreaterThanOrEqual(hordePace(n));
+    expect(hordePace(1)).toBe(1);
+    expect(hordePace(late)).toBeLessThanOrEqual(1.2);
+  });
+  it('hurries only while nobody looks', () => {
+    const { m, a } = night();
+    a.maxHp = a.hp = 1e6;
+    (m.mode as unknown as { queue: ZombieKind[] }).queue = [];
+    for (let i = 0; i < 3; i++) m.horde.spawn(m, 'walker', 1);
+    let inView = 0;
+    let away = 0;
+    const seen = new Map<string, number>();
+    run(m, 12, (t) => {
+      for (const b of m.horde.brains.values()) {
+        const z = b.a;
+        const v = Math.hypot(z.vx, z.vz);
+        if (b.rise > 0 || !z.grounded) continue;
+        if (!m.world.col.canSee(a.x, a.eyeY, a.z, z.x, z.eyeY, z.z)) {
+          seen.delete(z.id);
+          away = Math.max(away, v);
+        } else if (!seen.has(z.id)) seen.set(z.id, t);
+        else if (t - seen.get(z.id)! > 0.8) inView = Math.max(inView, v);
+      }
+    });
+    expect(away).toBeGreaterThan(3);
+    expect(inView).toBeGreaterThan(1);
+    expect(inView).toBeLessThan(ZOMBIES.walker.speed * 1.12 + 0.3);
   });
 });
 

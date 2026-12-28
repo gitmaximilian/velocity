@@ -14,8 +14,8 @@ const CROUCH_EYE = 0.9;
 const DIVE_EYE = 0.58;
 
 /** Metres per second that are really reached. */
-const WALK_SPEED = 4.8;
-const SPRINT_SPEED = 6.7;
+export const WALK_SPEED = 4.8;
+export const SPRINT_SPEED = 6.7;
 const TAC_SPRINT_SPEED = 8.3;
 const SLIDE_IMPULSE_SPEED = 13.2;
 const SLIDE_TIME = 0.85;

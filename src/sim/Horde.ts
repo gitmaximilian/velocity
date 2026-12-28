@@ -18,17 +18,23 @@ interface Kind {
   /** Seconds after a hit until the next one may start. */
   rest: number;
 }
+// Speeds in m/s, next to a person: walking 4.8, sprinting 6.7
 export const ZOMBIES: Record<ZombieKind, Kind> = {
-  walker: { hp: 1, speed: 2.8, dmg: 34, size: 1, reach: 1.35, points: 60, windup: 0.46, rest: 0.7 },
-  runner: { hp: 0.7, speed: 5.4, dmg: 26, size: 0.94, reach: 1.3, points: 70, windup: 0.34, rest: 0.5 },
-  brute: { hp: 3.4, speed: 2.7, dmg: 55, size: 1.24, reach: 1.75, points: 160, windup: 0.62, rest: 0.9 },
+  walker: { hp: 1, speed: 2, dmg: 34, size: 1, reach: 1.35, points: 60, windup: 0.46, rest: 0.7 },
+  runner: { hp: 0.7, speed: 3.9, dmg: 26, size: 0.94, reach: 1.3, points: 70, windup: 0.34, rest: 0.5 },
+  brute: { hp: 3.4, speed: 1.95, dmg: 55, size: 1.24, reach: 1.75, points: 160, windup: 0.62, rest: 0.9 },
   // Keeps its distance and spits: hunt it down or stay behind cover
-  spitter: { hp: 0.9, speed: 3, dmg: 24, size: 1.02, reach: 1.3, points: 110, windup: 0.42, rest: 0.8 },
+  spitter: { hp: 0.9, speed: 2.2, dmg: 24, size: 1.02, reach: 1.3, points: 110, windup: 0.42, rest: 0.8 },
   // Blows up when it dies: shoot early and use it against the others
-  bomber: { hp: 1.1, speed: 4.4, dmg: 70, size: 1.08, reach: 1.7, points: 100, windup: 0.62, rest: 0 },
-  boss: { hp: 17, speed: 3.5, dmg: 70, size: 1.75, reach: 2.6, points: 1500, windup: 0.7, rest: 0.8 },
+  bomber: { hp: 1.1, speed: 3.2, dmg: 70, size: 1.08, reach: 1.7, points: 100, windup: 0.62, rest: 0 },
+  boss: { hp: 17, speed: 2.5, dmg: 70, size: 1.75, reach: 2.6, points: 1500, windup: 0.7, rest: 0.8 },
 };
 
+/** Nothing on foot is faster, in any round: whoever sprints gets away, even with the heaviest gun. */
+export const TOP_SPEED = 5;
+/** What a straggler makes at least while nobody looks: far behind, or among the last of a round. */
+const CATCH_UP = 3.2;
+const HURRY = 3.6;
 /** Shockwave of the boss: a ring that runs over the floor. Whoever is in the air when it passes is safe. */
 export const SLAM = { windup: 1.05, radius: 10, speed: 13, dmg: 62, jump: 0.45 };
 /** Seconds a zombie needs to climb out of the ground. */
@@ -61,6 +67,8 @@ interface Brain {
   side: number;
   think: number;
   sees: boolean;
+  /** Some player could see it hurry. */
+  watched: boolean;
   /** Free line to the point it wants to reach. */
   direct: boolean;
   ax: number;
@@ -80,7 +88,7 @@ export class Horde {
   public brains = new Map<string, Brain>();
   public speedMult = 1;
   public hpMult = 1;
-  /** The last few of a round come running. */
+  /** The last few of a round come sooner, as long as nobody sees it. */
   public hurry = false;
   private flow: FlowField | null = null;
   private flowT = 0;
@@ -110,11 +118,16 @@ export class Horde {
     if (!this.flow) this.steer(m);
     const nav = m.nav;
     const f = this.flow!;
-    if (!this.ground.length) nav.open.forEach((v, i) => v && this.ground.push(i));
+    if (!this.ground.length) {
+      // Not on a jump pad, it would throw them through the air
+      const pad = (n: P3) => m.world.col.jumpPads.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < p.radius + 0.4 && Math.abs(p.y - n.y) < 1);
+      nav.open.forEach((v, i) => v && !pad(nav.nodes[i]) && this.ground.push(i));
+    }
     const people = m.people().filter((p) => p.mobile);
     if (!people.length || !this.ground.length) return -1;
     const within = (max: number) => this.ground.filter((i) => f.dist[i] > 10 && f.dist[i] < max);
-    let list = within(32);
+    // They are slow, so they rise close by: that keeps the wait short
+    let list = within(26);
     if (list.length < 30) list = within(70);
     if (!list.length) return -1;
     let best = -1;
@@ -134,7 +147,7 @@ export class Horde {
         if (p.vx * (n.x - p.x) + p.vz * (n.z - p.z) > q * 2) w *= 1.6;
       }
       if (close < 9) continue;
-      if (seen) w *= 0.2;
+      if (seen) w *= 0.1;
       if (nav.above(i)) w *= 0.3;
       if (kind === 'boss' && !m.world.col.hasHeadroom(n.x, n.y + 0.05, n.z, 0.6, 3)) w *= 0.02;
       for (const o of this.brains.values()) if (Math.hypot(o.a.x - n.x, o.a.z - n.z) < 1.4) w = 0;
@@ -208,6 +221,7 @@ export class Horde {
       side: rng.range(-1, 1),
       think: rng.range(0, 0.12),
       sees: false,
+      watched: true,
       direct: false,
       ax: a.x,
       az: a.z,
@@ -304,10 +318,11 @@ export class Horde {
     m.emit({ t: 'melee', id: b.a.id, target: prey.id });
   }
   /** Decides where to go, a few times a second: whom it sees, whether the way is free, and from which side to come. */
-  private look(b: Brain, m: Match, t: Actor, flat: number): void {
+  private look(b: Brain, m: Match, t: Actor, flat: number, goals: Actor[]): void {
     const a = b.a;
     b.think = 0.12;
     b.sees = flat < 26 && m.world.col.canSee(a.x, a.eyeY, a.z, t.x, t.eyeY, t.z);
+    b.watched = b.sees || goals.some((p) => m.world.col.canSee(p.x, p.eyeY, p.z, a.x, a.eyeY, a.z));
     b.direct = false;
     const up = t.y - a.y;
     if (!b.sees || flat > 14 || up > 1.4 || up < -0.7) return;
@@ -362,7 +377,7 @@ export class Horde {
     } else b.rest -= dt;
     // The arm comes down after the hit, only then is it over
     if (!b.act && a.attackT <= 0) a.doing = null;
-    if ((b.think -= dt) <= 0) this.look(b, m, t, flat);
+    if ((b.think -= dt) <= 0) this.look(b, m, t, flat, goals);
 
     if (kind === 'spitter' && b.sees && flat > 6 && flat < 20) {
       a.yaw = turn(a.yaw, Math.atan2(a.x - t.x, a.z - t.z), 6, dt);
@@ -435,27 +450,31 @@ export class Horde {
     }
     l = Math.hypot(dx, dz) || 1;
     let speed = k.speed * b.pace * this.speedMult * (a.crawl ? 0.42 : 1);
-    if (kind !== 'boss' && kind !== 'brute') {
-      if (this.hurry) speed = Math.max(speed, a.crawl ? speed : 5);
+    if (kind !== 'boss' && !b.watched && !a.crawl) {
+      if (this.hurry) speed = Math.max(speed, HURRY);
       // Whoever is far behind catches up
-      if (way > 26 && !a.crawl) speed = Math.max(speed * 1.3, 4.4);
-      // A hit makes them stumble
-      if (a.sinceHurt < 0.18) speed *= 0.4;
+      if (way > 26) speed = Math.max(speed * 1.3, CATCH_UP);
     }
+    // A hit makes them stumble, not the heavy ones
+    if (kind !== 'boss' && kind !== 'brute' && a.sinceHurt < 0.18) speed *= 0.4;
     if (kind === 'boss' && b.rush < 0 && b.sees && flat > 6 && !b.act) {
-      speed *= 2.3;
+      speed *= 2;
       if (b.rush < -1.4) b.rush = 6;
     }
+    speed = Math.min(speed, TOP_SPEED);
     if (b.act) speed *= b.act === 'slam' ? 0 : b.act === 'fuse' ? 0.75 : kind === 'runner' ? 0.6 : 0.35;
     else if (b.rest > 0.1) speed *= 0.4;
+    // With a wall in between it is not there yet and has to go around
+    const near = flat < k.reach * 0.72 && Math.abs(t.y - a.y) < 1.2;
+    const at = near && (b.sees || this.free(m, a, t));
     // Too close for the one that spits: it backs off and keeps its distance
     const back = kind === 'spitter' && b.sees && flat > 1.6 && flat < 6 && !b.act;
     if (back && m.nav.straight(a, { x: a.x + ((a.x - t.x) / flat) * 2, y: a.y, z: a.z + ((a.z - t.z) / flat) * 2 })) speed *= -1;
     // Zombies stop at arm's length instead of walking into the camera
-    else if (flat < k.reach * 0.72 && Math.abs(t.y - a.y) < 1.2) speed = flat < k.reach * 0.5 ? -1.2 : 0;
+    else if (at) speed = flat < k.reach * 0.5 ? -1.2 : 0;
     a.yaw = turn(a.yaw, flat < 4 || back ? Math.atan2(a.x - t.x, a.z - t.z) : Math.atan2(-dx, -dz), b.act ? 2.2 : 7, dt);
     a.height = a.crawl ? 0.7 : 1.8;
-    a.stance = a.crawl ? 'dive' : speed > 4 ? 'sprint' : 'stand';
+    a.stance = a.crawl ? 'dive' : speed > 3 ? 'sprint' : 'stand';
     const r = moveBody(a, (dx / l) * speed, (dz / l) * speed, 7, dt, m.world.col, 0.34);
     if (r.vaultY !== null && b.climb <= 0) {
       const board = m.world.barricades.find(
@@ -486,14 +505,14 @@ export class Horde {
         this.begin(b, m, 'slam', SLAM.windup, t);
       } else if (flat < k.reach && this.free(m, a, t)) this.begin(b, m, kind === 'bomber' ? 'fuse' : 'swing', k.windup, t);
     }
-    this.watch(b, dt, m, goals, flat > k.reach * 0.7 && !b.act && b.rest <= 0, way);
+    this.watch(b, dt, m, goals, (flat > k.reach * 0.7 || (near && !at)) && !b.act && b.rest <= 0, way);
     return reach;
   }
 
   /** Nobody gets lost: who makes no way is helped along, and who cannot catch up comes out of the ground somewhere closer. */
   private watch(b: Brain, dt: number, m: Match, goals: Actor[], wants: boolean, way: number): void {
     const a = b.a;
-    if (way > 44 || !Number.isFinite(way)) b.lost += dt;
+    if (way > (this.hurry ? 28 : 44) || !Number.isFinite(way)) b.lost += dt;
     else b.lost = 0;
     if ((b.stuck += dt) > 1.6) {
       const went = Math.hypot(a.x - b.lx, a.z - b.lz);
