@@ -666,6 +666,78 @@ const effects: Recipes = {
     for (const f of [F4, C5, F5, Ab5]) bar(s, 0, f, 0.9, 0.28);
     sweep(s, 0, 0.3, 900, 4400, 0.25).tone(0, 0.25, 110, 55, 0.6);
   }),
+  // The other roll: slower, deeper, five steps that climb, and a chord that opens wide
+  'box.wonder': signal(5.4, -14, (s) => {
+    s.strike(0, 150, 0.35, 0.9, HOLLOW).tone(0, 5, 43.6, 87.3, 0.5, 3.4).noise(0.1, 4.8, 220, 2600, 0.35, { q: 0.8, attack: 4.2 });
+    [F4, Ab4, C5, Eb5, F5].forEach((f, i) => {
+      for (let k = 0; k < 6; k++)
+        bar(s, 0.35 + i * 0.92 + k * (0.15 - i * 0.012), f * (k % 2 ? 1.5 : 1), 0.18 + i * 0.05, 0.15 + i * 0.025);
+      s.tone(0.35 + i * 0.92, 0.5, f / 4, f / 4, 0.35, 0.02);
+    });
+  }),
+  'box.wonderready': signal(2.8, -11.5, (s) => {
+    s.tone(0, 0.7, 98, 41, 1.2).noise(0, 0.08, 2200, 700, 0.6);
+    for (const f of [F3, C5, F5, Ab5, C6, Eb6]) bar(s, 0, f, 2.2, 0.24);
+    bars(s, 0.24, [F5, Ab5, C6, Eb6, F6], 0.07, 1.2, 0.2);
+    sweep(s, 0, 0.6, 500, 6200, 0.3);
+  }),
+  // What the wonder guns leave behind
+  'wonder.whirl': signal(4.1, -13, (s) => {
+    s.tone(0, 0.5, 70, 34, 1.3).noise(0, 0.3, 700, 180, 0.9, { q: 0.6 });
+    for (let i = 0; i < 9; i++) s.noise(0.1 + i * 0.42, 0.44, i % 2 ? 420 : 640, i % 2 ? 820 : 330, 0.5, { q: 1.7, attack: 0.2 });
+    s.tone(0.1, 3.7, 58, 116, 0.35, 0.8).grains(0.3, 3.4, 60, 500, 1900, 0.28, 0.03);
+  }),
+  'wonder.deny': signal(0.2, -20, (s) => s.strike(0, 900, 0.05, 0.3).grains(0.02, 0.1, 5, 2500, 5000, 0.4, 0.006)),
+  'wonder.post': signal(0.4, -15, (s) => s.strike(0, 620, 0.2, 0.7, HOLLOW).grains(0.02, 0.24, 14, 2600, 7000, 0.6, 0.007)),
+  'wonder.wire': signal(1, -12, (s) => {
+    s.strike(0, 480, 0.3, 0.6).tone(0, 0.8, 98, 100, 0.6, 0.02).tone(0, 0.8, 196, 200, 0.3, 0.02);
+    s.grains(0, 0.6, 34, 2200, 8000, 0.8, 0.007);
+  }),
+  'wonder.hum': signal(0.8, -25, (s) =>
+    s.tone(0, 0.6, 100, 100, 0.5, 0.12).tone(0, 0.6, 200, 201, 0.3, 0.12).grains(0, 0.6, 5, 3000, 7000, 0.4, 0.005)
+  ),
+  'wonder.arc': {
+    ...signal(0.28, -14, (s) => s.wave(0, 0.0007, 0.6).grains(0, 0.18, 18, 2000, 8200, 0.9, 0.006).tone(0, 0.12, 400, 100, 0.5)),
+    takes: 3,
+  },
+  'wonder.freeze': {
+    ...signal(0.5, -16, (s) =>
+      s.grains(0, 0.22, 16, 3400, 8800, 0.6, 0.01).tone(0, 0.36, 1320, 2093, 0.2, 0.03).noise(0, 0.16, 5200, 7600, 0.3, { q: 2 })
+    ),
+    takes: 2,
+  },
+  'wonder.shatter': {
+    ...signal(0.8, -11.5, (s) => {
+      s.noise(0, 0.05, 4200, 2600, 0.9).tone(0, 0.09, 240, 90, 0.6);
+      for (let i = 0; i < 9; i++) s.strike(0.01 + i * i * 0.006, s.rng.range(1900, 4600), 0.14, 0.2, HOLLOW);
+      s.grains(0.04, 0.5, 26, 3200, 9000, 0.5, 0.012);
+    }),
+    takes: 3,
+  },
+  'wonder.hop': {
+    ...signal(0.36, -13.5, (s) => s.strike(0, 990, 0.24, 0.5).tone(0, 0.08, 220, 700, 0.5).noise(0, 0.02, 3000, 2000, 0.6)),
+    takes: 2,
+  },
+  'wonder.lies': signal(0.9, -17, (s) => {
+    for (let i = 0; i < 6; i++)
+      s.strike(0.55 * (1 - 0.6 ** i), 1400, 0.1, 0.4 * 0.72 ** i).tone(0.55 * (1 - 0.6 ** i), 0.04, 200, 120, 0.4 * 0.72 ** i);
+  }),
+  'wonder.catch': signal(0.7, -14, (s) =>
+    bars(s.strike(0, 1300, 0.2, 0.5).noise(0, 0.04, 1500, 700, 0.6), 0.03, [C5, F5, C6], 0.05, 0.4, 0.3)
+  ),
+  'wonder.echo': signal(1.2, -15, (s) => {
+    // A tape run backwards: everything swells and stops
+    for (const f of [F4, Ab4, C5]) s.tone(0, 0.62, f * 0.7, f, 0.24, 0.58);
+    s.noise(0, 0.6, 900, 3800, 0.4, { q: 1.6, attack: 0.55 }).strike(0.6, 700, 0.12, 0.4);
+    bar(s, 0.62, F5, 0.5, 0.2);
+  }),
+  'wonder.ride': signal(0.9, -16, (s) => {
+    s.strike(0, 760, 0.2, 0.5)
+      .noise(0, 0.7, 2600, 4600, 0.5, { q: 2.4, attack: 0.03 })
+      .tone(0, 0.7, 330, 520, 0.25, 0.05)
+      .grains(0, 0.6, 20, 3000, 8000, 0.4, 0.006);
+  }),
+  'wonder.throw': signal(0.9, -13, (s) => sweep(s, 0, 0.5, 300, 2800, 0.8).tone(0, 0.4, 110, 440, 0.6, 0.03).noise(0, 0.2, 900, 400, 0.5)),
   'box.close': signal(0.5, -18, (s) => s.strike(0.05, 150, 0.3, 0.9, HOLLOW).noise(0, 0.06, 900, 400, 0.6)),
   // A better gun: charge, hit, open chord
   'station.overclock': signal(1.9, -13, (s) => {

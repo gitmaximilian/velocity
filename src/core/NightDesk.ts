@@ -1,6 +1,7 @@
 import { fmt, t, tx } from '../i18n';
 import { MAX_PLANKS } from '../maps/World';
-import { BOX_COST, BOX_ROLL, quote, USE_RANGE, wareAt } from '../modes/night';
+import { isWonder } from '../weapons/WonderDefs';
+import { BOX_COST, quote, rollOf, USE_RANGE, wareAt } from '../modes/night';
 import type { Actor } from '../sim/Actor';
 import type { ContractState, SimEvent } from '../sim/events';
 import { magOf } from '../weapons/Gunsmith';
@@ -198,7 +199,7 @@ export class NightDesk {
         if (at < 0 || e.cost <= 0) return false;
         const s = m.world.def.zombieStations[at];
         const p: Vec3 = [s.x, s.y + 1, s.z];
-        if (s.kind === 'arsenal') audio.station('open', p);
+        if (s.kind === 'arsenal') audio.station(m.state.box && isWonder(m.state.box.w) ? 'wonder' : 'open', p);
         else audio.station(s.kind === 'overclock' || s.kind === 'ammo' ? s.kind : 'perk', p);
         night.used(at);
         return false;
@@ -420,7 +421,7 @@ export class NightDesk {
     const box = m.state.box;
     if (s.kind === 'arsenal' && box) {
       if (box.by !== me.id) return { key, label, k: 0, note: t('deny_busy') };
-      if (box.t < BOX_ROLL) return { key, label: t('box_roll'), k: 0, note: '' };
+      if (box.t < rollOf(box.w)) return { key, label: t('box_roll'), k: 0, note: '' };
       return { key, label: t('box_take', { name: gunName(box.w) }), k: 0, color };
     }
     const ware = wareAt(s.kind);

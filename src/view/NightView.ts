@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { clamp, damp } from '../core/Rng';
 import type { Vec3, WeaponId } from '../core/types';
-import { BOX_COST, BOX_GUNS, BOX_ROLL, BOX_WAIT, quote, wareAt } from '../modes/night';
+import { BOX_COST, BOX_GUNS, BOX_WAIT, quote, rollOf, wareAt } from '../modes/night';
 import type { Actor, Doing } from '../sim/Actor';
 import type { PowerupKind, SimEvent } from '../sim/events';
 import { SLAM } from '../sim/Horde';
 import type { Match } from '../sim/Match';
 import { CHARGE, DOME, GRASP, SCREAM, WARD } from '../sim/Tricks';
+import { isWonder, WONDER_DEFS, WONDER_IDS } from '../weapons/WonderDefs';
 import { makeSlot } from '../weapons/WeaponSystem';
 import { Beams } from './Beams';
 import type { Effects } from './Effects';
@@ -87,7 +88,7 @@ export class NightView {
   /** Told when a zombie winds up, so that it can be heard. */
   public onWarn: ((kind: Warning, a: Actor) => void) | null = null;
   /** Told when the roll is over, and when the box shuts. */
-  public onBox: ((what: 'ready' | 'close', at: Vec3) => void) | null = null;
+  public onBox: ((what: 'ready' | 'wonderready' | 'close', at: Vec3) => void) | null = null;
   public calm = false;
 
   constructor(
@@ -137,7 +138,7 @@ export class NightView {
         this.put(this.ring, s, 1.32, 0);
       }
     });
-    for (const id of BOX_GUNS) {
+    for (const id of [...BOX_GUNS, ...WONDER_IDS]) {
       const g = buildWeapon(id, makeSlot(id).stats.attachments, 0, true).group;
       g.visible = false;
       this.far.set(id, g);
@@ -446,52 +447,80 @@ export class NightView {
     const s = m.state.box;
     if (!s && this.box) {
       // Taken in time or gone back inside
-      const late = this.box.t > BOX_ROLL + BOX_WAIT - 0.4;
+      const late = this.box.t > rollOf(this.box.w) + BOX_WAIT - 0.4;
       if (this.box.gun) this.box.gun.visible = false;
-      if (!late) this.used(i, 0xffd98a);
+      if (!late) this.used(i, isWonder(this.box.w) ? WONDER_DEFS[this.box.w].accent : 0xffd98a);
       this.onBox?.('close', [q.p.x, q.p.y + 0.6, q.p.z]);
       if (this.box.gun && this.box.ready) this.group.remove(this.box.gun);
       this.box = null;
     }
     if (s) {
+      const roll = rollOf(s.w);
+      const wonder = isWonder(s.w);
+      const glow = isWonder(s.w) ? WONDER_DEFS[s.w].accent : 0xffd98a;
       const o = (this.box ??= { at: i, t: s.t, w: s.w, skin: s.skin, step: -1, gun: null, ready: false });
       // Between two messages of the host the clock runs on
       o.t = Math.abs(s.t - o.t) > 0.25 ? s.t : o.t + dt;
-      const t = Math.min(o.t, s.t < BOX_ROLL ? BOX_ROLL + 0.2 : 99);
-      if (s.t >= BOX_ROLL && !o.ready) {
+      const t = Math.min(o.t, s.t < roll ? roll + 0.2 : 99);
+      if (s.t >= roll && !o.ready) {
         o.ready = true;
         if (o.gun) o.gun.visible = false;
         o.gun = this.hands.display(makeSlot(s.w), s.skin);
         this.group.add(o.gun);
-        this.wave([q.p.x, q.p.y, q.p.z], 4.5, 7, 0xffd98a);
-        this.fx.flash(q.p.x, q.p.y + 1.7, q.p.z, 60, 0.4, 0xffe2a8);
-        this.onBox?.('ready', [q.p.x, q.p.y + 1, q.p.z]);
+        this.wave([q.p.x, q.p.y, q.p.z], 4.5, 7, glow);
+        this.fx.flash(q.p.x, q.p.y + 1.7, q.p.z, wonder ? 140 : 60, wonder ? 0.8 : 0.4, wonder ? glow : 0xffe2a8);
+        if (wonder) {
+          this.wave([q.p.x, q.p.y, q.p.z], 11, 9, glow, 2);
+          this.wave([q.p.x, q.p.y, q.p.z], 7, 5, 0xffffff);
+          for (let j = 0; j < 40; j++) {
+            const a = (j / 40) * 6.283;
+            const c = j % 2 ? glow : 0xffffff;
+            this.fx.sprite('spark', q.p.x, q.p.y + 1.6, q.p.z, Math.cos(a) * 5, 2 + (j % 5), Math.sin(a) * 5, 0.9, 0.03, 0.008, c, 5, 8);
+          }
+        }
+        this.onBox?.(wonder ? 'wonderready' : 'ready', [q.p.x, q.p.y + 1, q.p.z]);
       } else if (!o.ready) {
         // Fast at first, slower and slower towards the end. Never the same twice in a row
-        const k = clamp(t / BOX_ROLL, 0, 1);
-        const step = Math.floor(22 * (1 - (1 - k) ** 2.1));
+        const k = clamp(t / roll, 0, 1);
+        const step = Math.floor((wonder ? 30 : 22) * (1 - (1 - k) ** 2.1));
         if (step !== o.step) {
           o.step = step;
           if (o.gun) o.gun.visible = false;
-          o.gun = this.far.get(BOX_GUNS[(step * 5 + s.skin) % BOX_GUNS.length]) ?? null;
+          // Towards the end of the long roll only the five are left
+          const from = wonder && k > 0.45 ? WONDER_IDS : BOX_GUNS;
+          o.gun = this.far.get(from[(step * (from === WONDER_IDS ? 2 : 5) + s.skin) % from.length]) ?? null;
           if (o.gun) o.gun.visible = true;
         }
       }
       if (o.gun) {
         const up = easeOut(clamp(t / 1.5, 0, 1));
-        const sink = o.ready ? clamp((t - BOX_ROLL) / BOX_WAIT, 0, 1) ** 3 : 0;
+        const sink = o.ready ? clamp((t - roll) / BOX_WAIT, 0, 1) ** 3 : 0;
         const y = q.p.y + 0.35 + (LIFT - 0.35) * up - sink * 0.85 + Math.sin(this.time * 2) * 0.02;
-        const pop = o.ready ? 1 + 0.28 * Math.max(0, 1 - (t - BOX_ROLL) * 3.2) : 1;
+        const pop = o.ready ? 1 + 0.28 * Math.max(0, 1 - (t - roll) * 3.2) : 1;
         // Side on, so that its shape can be read, and a slow turn while it waits
-        const yaw = q.yaw + Math.PI / 2 + (o.ready ? Math.sin((t - BOX_ROLL) * 0.9) * 0.5 : 0);
+        const yaw = q.yaw + Math.PI / 2 + (o.ready ? Math.sin((t - roll) * 0.9) * 0.5 : 0);
         const size = SHOWN * pop;
         o.gun.scale.setScalar(size);
         o.gun.rotation.set(0, yaw, 0);
         // Turned around the middle of the gun, not around its grip
         o.gun.position.set(q.p.x + Math.sin(yaw) * 0.16 * size, y, q.p.z + Math.cos(yaw) * 0.16 * size);
       }
-      this.beams.column(q.p.x, q.p.y + 0.3, q.p.z, 0.85, 2.6, o.ready ? 0xffd98a : 0xf5f7f8, 0.7);
-      this.beams.disc(q.p.x, q.p.y, q.p.z, 3, 0xffe2b0, 0.55);
+      this.beams.column(q.p.x, q.p.y + 0.3, q.p.z, 0.85, 2.6, o.ready ? glow : 0xf5f7f8, 0.7);
+      this.beams.disc(q.p.x, q.p.y, q.p.z, 3, wonder ? glow : 0xffe2b0, 0.55);
+      if (wonder) {
+        // A pillar in the colour of the gun that grows with the roll, and rings that run up to the box
+        const k = clamp(t / roll, 0, 1);
+        const beat = 0.8 + 0.2 * Math.sin(this.time * (6 + k * 16));
+        this.beams.column(q.p.x, q.p.y, q.p.z, 1.15, q.high, glow, (0.35 + k) * beat);
+        this.beams.column(q.p.x, q.p.y, q.p.z, 0.4, q.high, 0xffffff, k * 0.7);
+        this.beams.disc(q.p.x, q.p.y, q.p.z, 4 + k * 3, glow, (0.3 + k * 0.6) * beat);
+        if (!o.ready)
+          for (let j = 0; j < 3; j++) {
+            const r = 1 - ((this.time * 0.9 + j / 3) % 1);
+            this.beams.ring(q.p.x, q.p.y, q.p.z, 0.8 + r * 5, 0.04, glow, (1 - r) * (0.4 + k));
+          }
+        else this.beams.ring(q.p.x, q.p.y, q.p.z, 1.9, 0.05, glow, 1.2 * beat);
+      }
     }
     this.lidK = damp(this.lidK, s ? 1 : 0, s ? 9 : 14, dt);
     this.lid.rotation.x = -this.lidK * 1.85;

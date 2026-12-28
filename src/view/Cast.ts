@@ -5,6 +5,7 @@ import { TRAITS, type Actor } from '../sim/Actor';
 import { WARD } from '../sim/Tricks';
 import type { Effects } from './Effects';
 import { Fighter, heldKnife, heldMesh, isZombie, type Look } from './Fighter';
+import { spellMaterial } from './spells';
 import { Bars } from './Bars';
 import { BOSS_LOOK, HEAVY, NIGHT, PEOPLE } from './people/parts';
 
@@ -19,6 +20,10 @@ export const PALETTES: Record<'default' | 'deuter' | 'protan' | 'tritan', Palett
   tritan: { ally: 0x00a8a0, foe: 0xff2f5a },
 };
 const hash = (s: string): number => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/** A ghost carries the name of whoever it repeats, then this sign and its number. */
+export const GHOST = '~';
+const root = (a: Actor): string => a.id.split(GHOST)[0];
 
 /** All bodies on the map, in step with the actors. */
 export class Cast {
@@ -72,7 +77,7 @@ export class Cast {
   }
   look(a: Actor): Look {
     if (a.zombie) return a.zombie === 'boss' ? BOSS_LOOK[a.boss] : a.zombie;
-    return PEOPLE[(a.kind === 'bot' ? Number(a.id.slice(1)) : hash(a.id)) % 3];
+    return PEOPLE[(a.kind === 'bot' ? Number(a.id.slice(1)) : hash(root(a))) % 3];
   }
   /** Skin and hair: together with the look, nine different people. */
   private tone(a: Actor): number {
@@ -117,16 +122,18 @@ export class Cast {
         if (a.crawl) f.limb('legs');
       }
       f.setTeam(c);
+      const ghost = !a.zombie && a.id.includes(GHOST);
+      f.enchant(ghost ? 'ghost' : a.glass > 0 ? 'ice' : null);
       if (a.zombie) f.ward(this.wardens.some((w) => w !== a && Math.hypot(w.x - a.x, w.z - a.z) < WARD.r));
       const d = Math.hypot(a.x - cam.position.x, a.z - cam.position.z);
       // Bodies behind the camera only cast shadows when they are near
-      f.mesh.castShadow = d < Math.min(34, this.cut(14));
+      f.mesh.castShadow = !ghost && d < Math.min(34, this.cut(14));
       const seen = d * zoom;
       // In a horde only the closest few are worth the finest body
       f.detail(seen < 9 && this.fine && d <= this.cut(4) ? 0 : seen < 30 && d <= this.cut(12) ? 1 : 2);
       this.near.push(d);
       f.update(dt, a, d < 160);
-      if (n < 48 && a.grounded) {
+      if (n < 48 && a.grounded && !ghost) {
         this.m.makeScale(a.size, 1, a.size).setPosition(a.x, a.y + 0.03, a.z);
         this.blobs.setMatrixAt(n++, this.m);
       }
@@ -139,7 +146,9 @@ export class Cast {
     for (const id of [...this.map.keys()]) if (!actors.has(id)) this.drop(id);
     this.sight.update(
       dt,
-      [...actors.values()].filter((a) => a.alive && a !== me && (a.zombie || !me || a.team < 0 || a.team !== me.team)),
+      [...actors.values()].filter(
+        (a) => a.alive && a !== me && !a.id.includes(GHOST) && (a.zombie || !me || a.team < 0 || a.team !== me.team)
+      ),
       (id) => this.map.get(id)
     );
     for (const f of [...this.dying]) {
@@ -147,7 +156,10 @@ export class Cast {
       if (f.dead > 0.85) {
         const dir: Vec3 = [0, 0, 0];
         let i = 0;
-        f.scatter(f.root.scale.x > 1.5 ? 60 : 24, (p) => this.fx.burst(p, dir, f.team || 0x8f9782, i++));
+        const ice = f.spell === 'ice';
+        f.scatter(f.root.scale.x > 1.5 ? 60 : 24, (p) =>
+          this.fx.burst(p, dir, ice ? 0x9fe0f7 : f.team || 0x8f9782, ice ? 4 * i++ + 3 : i++)
+        );
         this.fx.dust(f.root.position.x, f.root.position.y, f.root.position.z, 3, 0xdfe6ea);
         this.dying.splice(this.dying.indexOf(f), 1);
         f.dispose();
@@ -159,7 +171,9 @@ export class Cast {
     if (!f) return;
     this.map.delete(id);
     f.die(new THREE.Vector3(...dir));
-    if (head && isZombie(f.look)) f.limb('head');
+    // Glass does not fall over, it breaks where it stands
+    if (f.spell === 'ice') f.dead = 0.86;
+    else if (head && isZombie(f.look)) f.limb('head');
     this.dying.push(f);
   }
   /** Bodies, guns and the thermal look, to be drawn once before the match. */
@@ -177,6 +191,21 @@ export class Cast {
       for (const look of ['walker', 'boss'] as const) {
         const f = new Fighter(look, 0, 0, TRAITS);
         f.ward(HEAVY.has(look));
+        all.push(f);
+      }
+    // Glass and light of the wonder guns
+    if (night)
+      for (const [look, spell] of [
+        ['walker', 'ice'],
+        [PEOPLE[0], 'ghost'],
+      ] as const) {
+        const f = new Fighter(look, 0);
+        f.enchant(spell);
+        if (spell === 'ghost') {
+          const gun = heldMesh('encore');
+          gun.material = spellMaterial('ghost');
+          f.root.add(gun);
+        }
         all.push(f);
       }
     all[0].root.add(heldMesh('argon'), heldKnife());

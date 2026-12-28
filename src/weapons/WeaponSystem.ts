@@ -153,6 +153,14 @@ export class WeaponSystem {
     const cap = this.magCap(s);
     s.reserve = Math.min(cap * s.stats.base.reserveMags, s.reserve + Math.max(1, Math.round(cap * share)));
   }
+  /** One shot was for free: it goes back into the magazine, or to the spare ones when that is full. */
+  giveBack(id: WeaponId): void {
+    const s = this.slots.find((x) => x.id === id);
+    if (!s) return;
+    const cap = this.magCap(s);
+    if (s.mag < cap) s.mag++;
+    else s.reserve = Math.min(cap * s.stats.base.reserveMags, s.reserve + 1);
+  }
   /** Puts the gun in the hands on a tier, by default the next one, and fills it. */
   overclock(tier = this.slot.tier + 1): number {
     const s = this.slot;

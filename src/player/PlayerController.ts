@@ -192,6 +192,31 @@ export class PlayerController {
     this.move(dt, input, world, mods);
     this.eye = this.eyeHeight + this.stepSpringOffset + this.landingImpulse;
   }
+  /**
+   * One step along something that carries the player, in place of `stepPhysics`: the given pace, no gravity and no keys.
+   * False when something is in the way.
+   */
+  carried(dt: number, vx: number, vy: number, vz: number, world: CollisionWorld): boolean {
+    this.prevEye = this.eye;
+    this.prevPosition.copy(this.position);
+    this.velocity.set(vx, vy, vz);
+    this.stance = 'stand';
+    this.grounded = false;
+    this.slideTimer = this.wallRunTimer = 0;
+    this.slideQueued = this.wallRunUsed = false;
+    this.airJumpsUsed = this.wallKicksUsed = 0;
+    this.stepSpringOffset = THREE.MathUtils.lerp(this.stepSpringOffset, 0, Math.min(1, dt * 18));
+    this.landingVel += (-LAND_SPRING * LAND_SPRING * this.landingImpulse - 2 * LAND_SPRING * this.landingVel) * dt;
+    this.landingImpulse += this.landingVel * dt;
+    this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, STAND_EYE, Math.min(1, dt * 10));
+    if (this.canStand(world)) this.currentHeight = STAND_HEIGHT;
+    const { x, y, z } = this.position;
+    world.resolveMovement(this.position, this.velocity, PLAYER_RADIUS, this.currentHeight, dt, false);
+    this.eye = this.eyeHeight + this.stepSpringOffset + this.landingImpulse;
+    this.updateSpeedMetrics();
+    const way = Math.hypot(this.position.x - x, this.position.y - y, this.position.z - z);
+    return way > Math.hypot(vx, vy, vz) * dt * 0.5;
+  }
   private move(dt: number, input: MoveInput, world: CollisionWorld, mods: MovementModState): void {
     this.prevPosition.copy(this.position);
 

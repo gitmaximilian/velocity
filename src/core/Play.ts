@@ -7,6 +7,9 @@ import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
 import type { AmmoMod, WareId } from '../modes/goods';
+import { isWonder, WONDER_DEFS, WONDER_IDS } from '../weapons/WonderDefs';
+import { Ride } from '../player/Ride';
+import { gunName } from '../ui/icons';
 import { BOX_GUNS, boxSkin, CHAIN } from '../modes/night';
 import { headStart } from '../modes/nightMarket';
 import { airJumps, fireRate, handSpeed, loot, paceOf, tierOf } from '../modes/nightPerks';
@@ -148,6 +151,7 @@ export class Play {
   private usable = false;
   /** Only in the night shift. */
   private desk: NightDesk | null = null;
+  private ride = new Ride();
 
   constructor(private d: PlayDeps) {
     this.stage = d.stage;
@@ -235,6 +239,14 @@ export class Play {
         BOX_GUNS.map((id) => makeSlot(id)),
         (k) => boxSkin(this.d.cfg.seed, k)
       );
+    // Their materials are the same as those of every gun, only the shapes are new
+    if (night)
+      extra.push(
+        ...this.stage.hands.prepare(
+          WONDER_IDS.map((id) => makeSlot(id)),
+          () => 0
+        )
+      );
     this.guard(() => this.view(0, 0));
     const { supports, cast } = this.stage;
     const units = supports.samples();
@@ -284,6 +296,14 @@ export class Play {
         this.rig.shake(k * 0.18);
         this.stage.fx.dust(...at(), 4);
       }
+    };
+    this.ride.onStart = () => {
+      a.wonder('ride', null);
+      this.rig.shake(0.05);
+    };
+    this.ride.onThrow = (q) => {
+      a.wonder('throw', null);
+      this.stage.fx.dust(q[0], q[1] + 0.2, q[2], 8, 0xbff5ec);
     };
     p.onFallOutOfWorld = () => this.fell();
     const g = this.guns;
@@ -355,7 +375,8 @@ export class Play {
     }
   }
   private held(s: WeaponSlot): void {
-    this.stage.hands.equip(s, s.skin ?? this.d.progress.skins[s.id] ?? 0);
+    // The guns of the box wear no paint
+    this.stage.hands.equip(s, isWonder(s.id) ? 0 : (s.skin ?? this.d.progress.skins[s.id] ?? 0));
     this.stage.audio.swap();
     this.sync();
   }
@@ -577,6 +598,7 @@ export class Play {
     const kicks = p.lastWallKickCount;
     const vaults = p.lastVaultCount;
     const vy = p.velocity.y;
+    if (!wait && this.desk && this.ride.step(dt, p, input.isDown('jump'), this.stage.world.col, m.wonders.wires, m.wonders.whirls)) return;
     p.stepPhysics(dt, wait ? STILL : input, this.stage.world.col, {
       weaponSpeedMult: (this.guns.knife ? 1.2 : this.guns.stats.moveMult) * (this.me.chill > 0 ? CHILL.slow : 1),
       isAds: this.guns.ads > 0.4,
@@ -681,22 +703,27 @@ export class Play {
     const yaw = p.yaw + this.rig.yaw;
     const dir: Vec3 = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
     const dirs = Array.from({ length: s.pellets }, () => scatter(dir, s.spreadRad, Math.random));
-    const big = ['shotgun', 'sniper', 'lmg'].includes(s.stats.base.weaponClass);
+    const big = ['shotgun', 'sniper', 'lmg'].includes(s.stats.base.weaponClass) || s.weaponId === 'undertow';
     this.sync();
     const fx = this.stage.fx;
     const hands = this.stage.hands;
     hands.fire(s.recoilV, s.recoilH, big);
     this.stage.camera.updateMatrixWorld(true);
     const mz = hands.muzzle(this.v);
-    fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined);
+    fx.muzzle(
+      mz,
+      s.stats.suppressed,
+      big,
+      isWonder(s.weaponId) ? WONDER_DEFS[s.weaponId].accent : s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined
+    );
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
-    fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
+    if (!isWonder(s.weaponId)) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
     this.stage.audio.shot(s.weaponId, s.stats.suppressed, tierShown(s.tier), null);
     if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null);
     else {
       // Show the shot at once; whether it hit is decided by the host
       const targets = [...this.match.actors.values()].filter((a) => a.alive && this.match.hostile(this.me, a));
-      for (const d of dirs) {
+      for (const d of isWonder(s.weaponId) ? [] : dirs) {
         const r = trace(this.stage.world, targets, this.me, eye, d, s.stats, s.tier, null);
         this.trail(mz, r.end.p, r.end.n, r.end.s, tierShown(s.tier));
       }
@@ -733,6 +760,12 @@ export class Play {
       fx.impact(p, n, s, this.stage.camera.position);
       this.stage.audio.impact(s, p);
     }
+  }
+  /** Where the gun of somebody ends in this picture. */
+  private muzzleOf(id: string): THREE.Vector3 | null {
+    if (id === this.me.id) return this.stage.hands.muzzle(new THREE.Vector3());
+    const f = this.stage.cast.get(id);
+    return f?.root.visible ? f.muzzle(new THREE.Vector3()) : null;
   }
   private free(): boolean {
     return this.me.mobile && this.busy <= 0 && this.match.state.phase === 'live' && !this.replay.playing;
@@ -828,6 +861,7 @@ export class Play {
       case 'spawn': {
         if (e.id === me.id) {
           this.player.spawn(e.p[0], e.p[1], e.p[2], e.yaw);
+          this.ride.reset();
           if (!m.authority) m.suit(me);
           if (this.pendingGear || !this.spawned || this.d.cfg.mode === 'zombies') this.equip();
           else this.guns.refill();
@@ -930,6 +964,10 @@ export class Play {
           cast.get(e.id)?.fire();
           if (actor) audio.melee(!!e.hit, [actor.x, actor.y + 1.3, actor.z]);
         } else audio.melee(!!e.hit);
+        break;
+      case 'wonder':
+        if (e.k === 'catch' && e.by === me.id) this.guns.giveBack('pinball');
+        stage.wonders.on(e, m, (id) => this.muzzleOf(id), 'by' in e && e.by === me.id);
         break;
       case 'unit':
         break;
@@ -1136,12 +1174,12 @@ export class Play {
       stage.audio.hit('kill');
       this.hold = 0.05;
       // Ammunition has to stay worth something against a horde
-      this.guns.scavenge(z ? (m.state.rules?.includes('scarce') ? 0.1 : loot(me)) : 1);
+      if (!isWonder(this.guns.slot.id)) this.guns.scavenge(z ? (m.state.rules?.includes('scarce') ? 0.1 : loot(me)) : 1);
       this.multi = this.multiT > 0 ? this.multi + 1 : 1;
       this.multiT = z ? CHAIN : 4;
       this.heat = 1;
       const w = e.w as WeaponId;
-      if (w in WEAPON_DEFS) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;
+      if (w in WEAPON_DEFS && !isWonder(w)) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;
       if (e.head) this.stats.heads++;
       const medals: string[] = [];
       if (e.head) medals.push(t('headshot'));
@@ -1183,6 +1221,7 @@ export class Play {
     if (e.what === 'weapon' && e.weapon) {
       g.replaceActive(e.weapon, {}, e.skin);
       if (e.tier) g.overclock(e.tier);
+      if (isWonder(e.weapon) && this.desk) this.hud.banner(gunName(e.weapon), 'good', tx(`wonder_${e.weapon}`));
       return;
     }
     if (e.what === 'refill' || e.what === 'ammo') g.refill();
@@ -1331,7 +1370,9 @@ export class Play {
       actors = new Map(actors);
       if (on && Math.hypot(g.a.x - cam.position.x, g.a.z - cam.position.z) > 1.4) actors.set('ghost', g.a);
     }
+    if (!this.replay.playing) actors = stage.wonders.among(vis, actors, m);
     stage.cast.update(vis, actors, me, hide, cam);
+    stage.wonders.update(vis, m, cam, me);
     stage.hands.root.visible = hands && !this.covered;
     if (hands) {
       const p = this.player;

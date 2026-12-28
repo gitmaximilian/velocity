@@ -3,6 +3,7 @@ import { clamp, damp, lerp, wrapAngle } from '../core/Rng';
 import type { WeaponId } from '../core/types';
 import { HIT_AT, type Actor, type Trait } from '../sim/Actor';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { spellMaterial, type Spell } from './spells';
 import { heldKnife, heldMesh, heldWeapon, type HeldWeapon } from './Held';
 import { clothes } from './people/dress';
 import { GEAR, type GearId } from './people/gear';
@@ -167,6 +168,7 @@ export class Fighter {
   private carried: THREE.Mesh[] = [];
   private carry: THREE.Group | null = null;
   private warded = false;
+  public spell: Spell | null = null;
   private bash = 0;
 
   constructor(
@@ -233,12 +235,22 @@ export class Fighter {
   ward(on: boolean): void {
     if (on === this.warded) return;
     this.warded = on;
-    this.mesh.material = clothes(this.look, this.team, this.tone, this.traits[0], on);
+    this.dress();
+  }
+  /** Glass or light in place of the clothes, null brings them back. */
+  enchant(s: Spell | null): void {
+    if (s === this.spell) return;
+    this.spell = s;
+    this.dress();
+    for (const w of this.worn) w.mesh.material = s ? spellMaterial(s) : clothes(w.id, 0, 0);
+  }
+  private dress(): void {
+    this.mesh.material = this.spell ? spellMaterial(this.spell) : clothes(this.look, this.team, this.tone, this.traits[0], this.warded);
   }
   setTeam(team: number): void {
     if (team === this.team) return;
     this.team = team;
-    this.mesh.material = clothes(this.look, team, this.tone, this.traits[0], this.warded);
+    this.dress();
   }
   /** Finer up close, coarser far away. */
   detail(level: Level): void {
@@ -294,6 +306,8 @@ export class Fighter {
       return;
     }
     this.root.rotation.y = a.yaw;
+    // Glass keeps the pose it was caught in
+    if (this.spell === 'ice') return;
     const k = this.k;
     const speed = Math.hypot(a.vx, a.vz);
     const to = (key: keyof typeof k, on: boolean, r = 12) => (k[key] = damp(k[key], on ? 1 : 0, r, dt));
@@ -592,6 +606,7 @@ export class Fighter {
       if (this.gun) b.chest.remove(this.gun);
       this.gun = a.blade ? heldKnife() : heldMesh(a.weapon);
       b.chest.add(this.gun);
+      if (this.spell === 'ghost' && this.gun instanceof THREE.Mesh) this.gun.material = spellMaterial('ghost');
     }
     const pitch = clamp(a.pitch, -1.2, 1.2) * (1 - lie);
     const t = performance.now() * 0.001 + this.seed * 20;

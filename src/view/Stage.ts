@@ -12,6 +12,7 @@ import { NightView } from './NightView';
 import { Props } from './Props';
 import { Supports } from './Supports';
 import { Renderer } from './Renderer';
+import { WonderView } from './WonderView';
 import { ViewModel } from './ViewModel';
 
 /** Everything that is drawn or heard. Menu and match share one stage. */
@@ -25,6 +26,7 @@ export class Stage {
   public readonly cast: Cast;
   public readonly props: Props;
   public readonly night: NightView;
+  public readonly wonders: WonderView;
   public readonly supports: Supports;
   public readonly hands: ViewModel;
   public readonly audio = new Audio();
@@ -45,6 +47,7 @@ export class Stage {
     this.hands = new ViewModel(this.camera);
     this.hands.root.visible = false;
     this.night = new NightView(this.scene, this.fx, this.map, this.hands);
+    this.wonders = new WonderView(this.scene, this.fx, this.audio);
     this.renderer.onTier = (t) => this.map.setShadow(t.shadow, t.span);
     this.audio.occlusion = (x, y, z) => {
       const p = this.camera.position;
@@ -77,6 +80,7 @@ export class Stage {
     this.props.clear();
     this.night.clear();
     this.supports.clear();
+    this.wonders.clear();
     this.fx.clear();
     this.def = def;
     this.daytime = time;

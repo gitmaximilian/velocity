@@ -368,10 +368,41 @@ export class Audio {
     this.mix?.duck('bed', 0.45, 1.6);
   }
   /** Machines, the weapon box and drops, heard where they stand. */
-  station(kind: 'overclock' | 'perk' | 'ammo' | 'open' | 'ready' | 'close' | 'drop' | 'extract', at: Vec3): void {
-    const key = kind === 'open' || kind === 'ready' || kind === 'close' ? `box.${kind}` : kind === 'drop' ? 'power.drop' : kind;
+  station(
+    kind: 'overclock' | 'perk' | 'ammo' | 'open' | 'ready' | 'close' | 'wonder' | 'wonderready' | 'drop' | 'extract',
+    at: Vec3
+  ): void {
+    const key =
+      kind === 'open' || kind === 'ready' || kind === 'close' || kind.startsWith('wonder')
+        ? `box.${kind}`
+        : kind === 'drop'
+          ? 'power.drop'
+          : kind;
     this.play(key === 'extract' || key.includes('.') ? key : `station.${key}`, { at, gain: 0.95, wet: 0.3, ref: 6, prio: PRIO.event });
   }
+  /** Everything the guns of the box leave behind. Without a place it belongs to the own hands. */
+  wonder(
+    kind: 'whirl' | 'deny' | 'post' | 'wire' | 'hum' | 'arc' | 'freeze' | 'shatter' | 'hop' | 'lies' | 'catch' | 'echo' | 'ride' | 'throw',
+    at: Vec3 | null,
+    rate = 1
+  ): void {
+    if (!this.mix) return;
+    // Arcs, splinters and hops come in crowds
+    const now = this.mix.c.currentTime;
+    const gap = kind === 'arc' ? 0.09 : kind === 'shatter' || kind === 'freeze' ? 0.05 : kind === 'hop' ? 0.03 : 0;
+    if (gap && now - (this.wonders.get(kind) ?? -1) < gap) return;
+    this.wonders.set(kind, now);
+    this.play(`wonder.${kind}`, {
+      at,
+      gain: at ? 0.95 : 0.6,
+      rate: rate * (0.97 + Math.random() * 0.06),
+      wet: 0.25,
+      ref: kind === 'whirl' ? 10 : 6,
+      reach: kind === 'hum' ? 30 : 90,
+      prio: gap || kind === 'hum' ? PRIO.shot : PRIO.event,
+    });
+  }
+  private wonders = new Map<string, number>();
   zombie(
     kind:
       | 'groan'
