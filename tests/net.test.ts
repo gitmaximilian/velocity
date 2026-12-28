@@ -147,6 +147,50 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(guest.match!.state.box).toBeUndefined();
     expect(doing.has('rise') || doing.has('swing')).toBe(true);
   });
+  it('sells to a guest, tells everybody, and lets the next host go on', () => {
+    rig = new Rig(0.08, 0.05, config('zombies', 'yard', { bots: 0 }));
+    host = rig.add('host', true);
+    guest = rig.add('guest');
+    rig.run(3);
+    const m = rig.launch(host);
+    rig.run(4);
+    const me = m.actors.get('guest')!;
+    const there = () => guest.match!.actors.get('guest')!;
+    for (const p of m.people()) p.maxHp = p.hp = 1e6;
+    // A break that does not end while we shop
+    const mode = m.mode as unknown as { queue: string[]; paid: number; rest: number };
+    mode.queue = [];
+    for (const b of [...m.horde.brains.values()]) m.kill(b.a, null, 'blast', false, [0, 1, 0]);
+    rig.run(1);
+    expect(guest.match!.state.market).toBe(true);
+    me.points = 1e6;
+    for (const w of ['power', 'perk_plates', 'overclock', 'gun_karst', 'nonsense', '__proto__']) guest.buy(w as 'power');
+    // Whatever else somebody sends
+    for (const w of [null, 7, {}, 'x'.repeat(5000)]) guest.buy(w as never);
+    rig.run(1.5);
+    expect(me.wares).toMatchObject({ power: 1, perk_plates: 1 });
+    expect(there().wares).toEqual(me.wares);
+    expect(there().guns).toEqual(me.guns);
+    expect([...there().gunWares]).toEqual([...me.gunWares]);
+    expect(there().maxHp).toBe(me.maxHp);
+    // Not a hundred at once
+    const had = me.wares.power!;
+    for (let i = 0; i < 100; i++) guest.buy('power');
+    rig.run(0.5);
+    expect(me.wares.power! - had).toBeLessThan(12);
+    expect(me.wares.power!).toBeGreaterThan(had);
+    guest.next(true);
+    rig.run(0.5);
+    expect(m.state.ready).toEqual(['guest']);
+    rig.run(0.5);
+    const own = { ...me.wares };
+    rig.hub.leave('host');
+    rig.all = rig.all.filter((s) => s !== host);
+    rig.run(12);
+    expect(guest.isHost).toBe(true);
+    expect(there().wares).toEqual(own);
+    expect(guest.match!.mode.id).toBe('zombies');
+  });
   it('lets a guest hit what the guest sees', () => {
     const m = rig.launch(host);
     rig.run(5);

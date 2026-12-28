@@ -590,7 +590,7 @@ describe('saving a run alone', () => {
   });
   it('never falls over broken data, whatever is broken', () => {
     const good = snapshot(rich().m)! as unknown as Record<string, unknown>;
-    const junk = [null, undefined, -1, 1e999, NaN, 'x', [], {}, [null], [{}], { a: 1 }, true, 1e300];
+    const junk = [null, undefined, -1, Infinity, NaN, 'x', [], {}, [null], [{}], { a: 1 }, true, 1e300];
     const paths: string[][] = [...Object.keys(good).map((k) => [k]), ...Object.keys(good.me as object).map((k) => ['me', k])];
     for (const p of paths)
       for (const j of junk) {

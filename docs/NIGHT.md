@@ -20,6 +20,9 @@ Plan of 28 December 2026. The night shift becomes the heart of Velocity: it can 
 - The machines on the map stay and are the same goods with a short way.
 - **Contracts:** one extra job per round, by chance, with a prize: heads only, no damage taken, kills in the air, kills while sliding, one zone, fast finish.
 
+- **Falling:** going down costs one level of every perk and the armour, unless a self-revive was there. Whoever dies for good comes back with the next round: training and special rounds stay, guns come back with half of their tiers, perks with half of the levels that were left (both rounded up). Armour, self-revives and scorestreaks are gone.
+- **A new gun** starts with half the tiers of the one it replaces, or with its own if it had more of them before.
+
 ## 3. What stays after a run
 
 - **Scrap** for every round, boss, contract and shift, paid when the run ends however it ends.
