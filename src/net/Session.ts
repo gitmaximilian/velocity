@@ -37,6 +37,9 @@ const LEAST = 0.05;
 const CROWD = 24;
 const GRAVITY = 24.5;
 const HOST_TIMEOUT = 4;
+/** Building a map can hold up the host for seconds. Until its reports came for a while that is no reason to replace it. */
+const HOST_LOADS = 15;
+const SETTLED = 3;
 const AWAY_LIMIT = 40;
 /** Fastest anybody gets, in metres per second: a hop at full pace that hits a jump pad. */
 const TOP_PACE = 45;
@@ -125,6 +128,8 @@ export class Session {
   private play = new Playout(LEAST);
   private guess = false;
   private heard = 0;
+  /** Seconds for which the host of this match has reported without a gap. */
+  private steady = SETTLED;
   private snapT = 0;
   private inT = 0;
   private pingT = 0;
@@ -570,6 +575,7 @@ export class Session {
       // In a running match only something was missing, the clock goes on
       if (this.live && this.match) this.apply(m.sync);
       else {
+        this.steady = 0;
         this.frames = [];
         this.play.set(m.sync.clock, this.time);
         this.live = true;
@@ -862,7 +868,8 @@ export class Session {
         this.transport.send(this.hostId, { t: 'join', v: PROTOCOL, name: this.name, gear: this.gear }, true);
       }
     }
-    if (this.hostId && this.time - this.heard > HOST_TIMEOUT) this.replaceHost();
+    if (this.frames.length && this.time - this.heard < 0.5) this.steady += dt;
+    if (this.hostId && this.time - this.heard > (this.steady < SETTLED ? HOST_LOADS : HOST_TIMEOUT)) this.replaceHost();
     const m = this.match;
     if (!m || this.isHost) return;
     this.play.tick(dt, this.time);

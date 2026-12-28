@@ -316,6 +316,19 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(host.live).toBe(true);
     expect(host.match!.actors.size).toBeGreaterThan(5);
   });
+  it('waits for a host that is busy with building the map', () => {
+    const m = rig.launch(host);
+    rig.run(0.5);
+    // Nothing comes from the host for eight seconds, as if its page stood still
+    const busy = rig.all;
+    rig.all = busy.filter((s) => s !== host);
+    rig.run(8);
+    rig.all = busy;
+    rig.run(3);
+    expect(guest.isHost).toBe(false);
+    expect(guest.hostId).toBe('host');
+    expect(guest.match!.actors.size).toBe(m.actors.size);
+  });
   it('hands the match to a guest when the host disappears', () => {
     const third = rig.add('third');
     rig.run(3);
