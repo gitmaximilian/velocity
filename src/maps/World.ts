@@ -4,7 +4,7 @@ import { ArenaKit } from './ArenaKit';
 import { accentOf } from './accents';
 import { NULL_SINK, type GeoSink } from './Baker';
 import { Dress, paintOf } from './Dress';
-import type { BarricadeDef, GateDef, MapDefinition, MoverDef } from './MapTypes';
+import type { BarricadeDef, GateDef, MapBlockDef, MapDefinition, MoverDef } from './MapTypes';
 import { SURFACE_OF } from './Materials';
 import { UrbanKit } from './UrbanKit';
 
@@ -45,6 +45,60 @@ const STATION_SIZE: Record<string, [number, number, number]> = {
 };
 const HP: Record<BreakKind, number> = { glass: 1, panel: 70, crate: 110 };
 
+type Room = Pick<MapBlockDef, 'x' | 'y' | 'z' | 'w' | 'h' | 'd'>;
+/**
+ * How a block is drawn: where it stands on, or ends at, other blocks it goes a little way into them. Its bevelled edge
+ * would leave a groove there, and one looks through it to the light behind.
+ */
+function seated(b: MapBlockDef, bevel: number, all: readonly MapBlockDef[]): Room {
+  const lo = [b.x - b.w / 2, b.y - b.h / 2, b.z - b.d / 2];
+  const hi = [b.x + b.w / 2, b.y + b.h / 2, b.z + b.d / 2];
+  const solid = all.filter((o) => {
+    if (o === b || o.breakable || o.visible === false || o.material === 'glass' || o.collidable === false) return false;
+    const near = (c: number, s: number, i: number) => c - s / 2 < hi[i] + 0.1 && c + s / 2 > lo[i] - 0.1;
+    return near(o.x, o.w, 0) && near(o.y, o.h, 1) && near(o.z, o.d, 2);
+  });
+  const inside = (p: number[]) =>
+    solid.some((o) => Math.abs(p[0] - o.x) < o.w / 2 && Math.abs(p[1] - o.y) < o.h / 2 && Math.abs(p[2] - o.z) < o.d / 2);
+  /** Looks to all sides, so that nothing pokes out where both end in the same plane. */
+  const covered = (p: number[], j: number, k: number) =>
+    [-1, 1].every((u) =>
+      [-1, 1].every((v) => {
+        const q = [...p];
+        q[j] += u * 0.006;
+        q[k] += v * 0.006;
+        return inside(q);
+      })
+    );
+  const deep = bevel + 0.01;
+  const from = [...lo];
+  const to = [...hi];
+  for (let i = 0; i < 3; i++)
+    for (const e of [-1, 1]) {
+      const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+      let full = true;
+      for (const u of [0, 0.25, 0.5, 0.75, 1])
+        for (const v of [0, 0.25, 0.5, 0.75, 1])
+          for (const t of [0.3, 1]) {
+            if (!full) continue;
+            const p = [0, 0, 0];
+            p[i] = (e < 0 ? lo[i] : hi[i]) + e * deep * t;
+            p[j] = lo[j] + (hi[j] - lo[j]) * u;
+            p[k] = lo[k] + (hi[k] - lo[k]) * v;
+            full = covered(p, j, k);
+          }
+      if (full) (e < 0 ? from : to)[i] += e * deep;
+    }
+  return {
+    x: (from[0] + to[0]) / 2,
+    y: (from[1] + to[1]) / 2,
+    z: (from[2] + to[2]) / 2,
+    w: to[0] - from[0],
+    h: to[1] - from[1],
+    d: to[2] - from[2],
+  };
+}
+
 /** Everything about a map that changes during a match, without any graphics. */
 export class World {
   public readonly col = new CollisionWorld();
@@ -75,8 +129,10 @@ export class World {
       if (b.visible !== false) {
         const thin = Math.min(b.w, b.h, b.d);
         const soft = b.collidable === false || b.material === 'grass' || b.material === 'snow';
-        sink.box(b.material, b.x, b.y, b.z, b.w, b.h, b.d, {
-          bevel: soft || thin < 0.16 ? 0 : Math.min(0.045, thin * 0.14),
+        const bevel = soft || thin < 0.16 ? 0 : Math.min(0.045, thin * 0.14);
+        const o = dress && bevel ? seated(b, bevel, def.blocks) : b;
+        sink.box(b.material, o.x, o.y, o.z, o.w, o.h, o.d, {
+          bevel,
           tint: b.tone ? paintOf(b.tone, accent).c : b.tint,
           shadow: !(b.collidable === false && b.h < 0.12),
         });
@@ -109,7 +165,9 @@ export class World {
       const s = Math.sin(a) * off;
       const c = Math.cos(a) * off;
       const x = r.axis === 'x';
-      sink.box(r.material, cx + (x ? s : 0), cy - c, cz + (x ? 0 : s), x ? len : wide, 0.3, x ? wide : len, x ? { rz: a } : { rx: -a });
+      // A hair narrower, so that its sides never lie in one plane with the platform it leads to
+      const w0 = wide - 0.016;
+      sink.box(r.material, cx + (x ? s : 0), cy - c, cz + (x ? 0 : s), x ? len : w0, 0.3, x ? w0 : len, x ? { rz: a } : { rx: -a });
       dress?.ramp(r);
     }
     const kits = [new ArenaKit(sink, w, accent), new UrbanKit(sink, w, accent)];
