@@ -117,15 +117,20 @@ export class WebTransport implements Transport {
       };
       // The host may not be there yet, and a line can break. The relay is slow, so it is worth trying again
       let dialling = false;
+      // Both sides use a line only after something came over it. If the relay was first, somebody has to begin
+      const hello = (c: DataConnection) => this.push(c, { f: this.id, t: '', n: ++this.seq, m: { t: 'ping', at: NaN } }, true);
       const dial = () => {
         if (this.closed || peer.destroyed) return;
         window.setTimeout(dial, REDIAL);
-        if (peer.disconnected || [...this.conns.values()].some((c) => c.open)) return;
+        const up = [...this.conns.values()].find((c) => c.open);
+        if (up) return hello(up);
+        if (peer.disconnected) return;
         const c = peer.connect(hostId, { reliable: true, serialization: 'json' });
         if (!c) return;
         c.on('open', () => {
           this.conns.set('*', c);
           this.onStatus?.('direct');
+          hello(c);
         });
         wire(c);
         window.setTimeout(() => !c.open && c.close(), REDIAL - 500);

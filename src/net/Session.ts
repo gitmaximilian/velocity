@@ -814,7 +814,9 @@ export class Session {
   }
 
   private guestTick(dt: number, use: boolean): void {
-    if (!this.hostId || (!this.live && (this.roomLive || this.time - this.heard > 5))) {
+    // The list of the host can come before the own request has reached it
+    const listed = this.members.some((x) => x.id === this.id);
+    if (!this.hostId || (!listed && !this.error) || (!this.live && (this.roomLive || this.time - this.heard > 5))) {
       this.joinT -= dt;
       if (this.joinT <= 0) {
         this.joinT = 1.2;

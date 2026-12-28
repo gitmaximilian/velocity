@@ -279,6 +279,15 @@ describe('rooms at 80 ms and 5 % loss', () => {
     rig.run(3);
     expect(host.members.some((x) => x.away)).toBe(false);
   });
+  it('lets in somebody who heard of the room before asking', () => {
+    const late = new Session(rig.hub.join('late'), false, 'late', gear, config('tdm', 'yard'));
+    host.setReady(true);
+    rig.hub.advance(0.3);
+    expect(late.hostId).toBe('host');
+    rig.all.push(late);
+    rig.run(3);
+    expect(host.members.map((m) => m.id)).toContain('late');
+  });
   it('refuses a fifth player', () => {
     rig.add('c');
     rig.add('d');
