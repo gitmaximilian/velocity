@@ -108,8 +108,8 @@ export const GOODS: readonly Good[] = [
   perk('thorns', 3000, 3, 7),
   perk('wings', 5000, 1, 7),
 
-  { id: 'power', shelf: 'training', cost: 1500, grow: 1.16 },
-  { id: 'vital', shelf: 'training', cost: 1200, grow: 1.16 },
+  { id: 'power', shelf: 'training', cost: 2000, grow: 1.2 },
+  { id: 'vital', shelf: 'training', cost: 1500, grow: 1.2 },
   { id: 'greed', shelf: 'training', cost: 2000, grow: 1.22 },
   { id: 'reflex', shelf: 'training', cost: 1500, grow: 1.3, max: 10 },
 

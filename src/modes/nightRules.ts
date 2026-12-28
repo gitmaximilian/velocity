@@ -159,7 +159,7 @@ export function traitsOf(kind: ZombieKind, round: number, rng: Rng, rules: reado
 }
 
 /** Hits of the horde, next to those of the first five rounds. It grows in even steps, like the health one can train. */
-export const harmAt = (round: number): number => 1 + 0.03 * Math.max(0, round - 5);
+export const harmAt = (round: number): number => 1 + 0.09 * Math.max(0, round - 5);
 /** Grenades, machines and scorestreaks grow with the horde, otherwise nobody would need them after round 10. */
 export const toolPower = (round: number): number => Math.max(1, healthAt(round) / healthAt(6));
 /** Points for everything, after so many shifts: 15 % more for every time the team stayed. */
