@@ -95,10 +95,12 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
     const open = a.optic === 'lv';
     glass.visible = !open;
     const reticle = new THREE.Mesh(
-      holo ? new THREE.RingGeometry(0.0055, 0.0062, 32) : new THREE.CircleGeometry(open ? (pistol ? 0.0007 : 0.00042) : 0.001, 20),
+      holo ? new THREE.RingGeometry(0.0055, 0.0062, 32) : new THREE.CircleGeometry(open ? (pistol ? 0.00095 : 0.00046) : 0.001, 20),
       open ? pointMat : reticleMat
     );
     reticle.position.set(0, sight.y, -sight.f - 0.001);
+    // A ring to find the target, a point in it to hit
+    if (holo) reticle.add(new THREE.Mesh(new THREE.CircleGeometry(pistol ? 0.0007 : 0.0005, 16), reticleMat));
     group.add(glass, reticle);
   }
   return {

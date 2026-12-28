@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+
+/** Swatch colours for the menu; the finish itself is painted below, in the same order. */
+export const KNIFE_SKINS: { stops: string[] }[] = [
+  { stops: ['#f6c445', '#ee7350', '#d8349c', '#7a3be0', '#2f63ee'] },
+  { stops: ['#03150f', '#12b56c', '#5cf5b4', '#0c6fb8', '#04140f'] },
+  { stops: ['#1c0006', '#c00526', '#ff4a5e', '#8c0018', '#1c0006'] },
+  { stops: ['#f3a91b', '#6b3506', '#ffd257', '#6b3506', '#f3a91b'] },
+  { stops: ['#8c0c14', '#c4141f', '#16060a', '#b8121c'] },
+  { stops: ['#10141a', '#2c3644', '#161b22'] },
+  { stops: ['#1b3fd0', '#d3221c', '#f7b41c', '#d3221c', '#1b3fd0'] },
+  { stops: ['#50555b', '#c3c8cc', '#5b6066', '#b4babf'] },
+];
+
+type RGB = [number, number, number];
+const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255) as RGB;
+const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const step = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+function ramp(stops: RGB[], t: number): RGB {
+  const p = Math.min(0.9999, Math.max(0, t)) * (stops.length - 1);
+  const i = Math.floor(p);
+  return mix(stops[i], stops[i + 1], step(0, 1, p - i));
+}
+const hash = (x: number, y: number): number => {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+function noise(x: number, y: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const u = step(0, 1, x - xi);
+  const v = step(0, 1, y - yi);
+  const a = hash(xi, yi);
+  const c = hash(xi, yi + 1);
+  return a + (hash(xi + 1, yi) - a) * u + (c - a + (hash(xi + 1, yi + 1) - c - hash(xi + 1, yi) + a) * u) * v;
+}
+function cloud(x: number, y: number, octaves = 4): number {
+  let s = 0;
+  let k = 0.5;
+  for (let i = 0; i < octaves; i++) {
+    s += noise(x, y) * k;
+    x = x * 2.03 + 11.7;
+    y = y * 2.03 + 5.3;
+    k *= 0.5;
+  }
+  return s / (1 - Math.pow(0.5, octaves));
+}
+/** Smoke that has been stirred: clouds looked up through other clouds. */
+function smoke(x: number, y: number, pull: number): [number, number] {
+  const qx = cloud(x, y);
+  const qy = cloud(x + 5.2, y + 1.3);
+  const n = cloud(x + pull * qx, y + pull * qy);
+  return [n, qy];
+}
+
+/** Colour at u (handle to tip) and v (back to edge). */
+type Painter = (u: number, v: number) => RGB;
+const doppler =
+  (deep: RGB, body: RGB, light: RGB, second: RGB, seed: number): Painter =>
+  (u, v) => {
+    const [n, q] = smoke(u * 2.3 + seed, v * 0.8 + seed, 2.6);
+    let c = mix(deep, body, step(0.3, 0.56, n));
+    c = mix(c, second, step(0.5, 0.72, q) * 0.75);
+    // Bright veins where the smoke folds
+    const vein = Math.pow(1 - Math.min(1, Math.abs(n - 0.54) * 11), 2);
+    return mix(c, light, vein * 0.8);
+  };
+const WEB: [number, number][] = [
+  [0.1, 0.15],
+  [0.4, 0.95],
+  [0.66, 0.1],
+  [0.95, 0.75],
+];
+const fade = KNIFE_SKINS[0].stops.map(hex);
+const marble = ['#1a37c4', '#2350e6', '#d8261c', '#f8b81e', '#dd3a18', '#1b3fd0', '#f5a81a'].map(hex);
+const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: boolean; bump?: boolean }[] = [
+  {
+    at: (u, v) => ramp(fade, u * 1.02 + (v - 0.5) * 0.2 + (cloud(u * 3, v * 2) - 0.5) * 0.05),
+    rough: 0.2,
+    metal: 0.55,
+    coat: 0.6,
+    edge: true,
+  },
+  { at: doppler(hex('#010d09'), hex('#0b9a59'), hex('#7dffc6'), hex('#075fae'), 3.1), rough: 0.12, metal: 0.5, coat: 1, edge: true },
+  { at: doppler(hex('#3a0009'), hex('#d8062b'), hex('#ff7a83'), hex('#8c0420'), 5.7), rough: 0.12, metal: 0.5, coat: 1, edge: true },
+  {
+    at: (u, v) => {
+      const gold = mix(hex('#e9971a'), hex('#ffd45c'), cloud(u * 5, v * 2 + 3));
+      // Claws from the back and from the edge in turn
+      let d = 0;
+      for (const s of [0, 1]) {
+        const h = s ? 1 - v : v;
+        const x = u * 11 + s * 0.5 + (noise(u * 9, v * 5 + s * 9) - 0.5) * 0.55 + h * 0.55;
+        const w = 0.27 * (1 - h / (0.62 + hash(Math.floor(x), s) * 0.3));
+        d = Math.max(d, step(0, 0.06, w - Math.abs(x - Math.floor(x) - 0.5)));
+      }
+      return mix(gold, hex('#4d2203'), d * 0.88);
+    },
+    rough: 0.2,
+    metal: 0.55,
+    coat: 0.7,
+    edge: true,
+  },
+  {
+    at: (u, v) => {
+      let c = mix(hex('#7d0910'), hex('#c5141f'), cloud(u * 14, v * 4));
+      let near = WEB[0];
+      let d = 9;
+      for (const w of WEB) {
+        const q = Math.hypot((u - w[0]) * 4, v - w[1]);
+        if (q < d) {
+          d = q;
+          near = w;
+        }
+      }
+      const a = Math.atan2(v - near[1], (u - near[0]) * 4) + near[0] * 9;
+      const spokes = (a / (Math.PI * 2)) * 13;
+      const k = Math.abs(spokes - Math.round(spokes)) * 2;
+      const r = Math.sqrt(d) * 7.5 + (1 - (1 - k) * (1 - k)) * -0.42;
+      const ring = Math.abs(r - Math.round(r)) / 7.5;
+      const line = Math.max(1 - step(0.004, 0.013, (k / 2) * d * 0.48), 1 - step(0.006, 0.02, ring * Math.sqrt(d) * 2));
+      c = mix(c, hex('#0d0305'), line * 0.95);
+      return c;
+    },
+    rough: 0.34,
+    metal: 0.35,
+    coat: 0.5,
+    edge: true,
+  },
+  {
+    at: (u, v) => {
+      const c = mix(hex('#141b25'), hex('#3a4a60'), step(0.35, 0.75, cloud(u * 9, v * 3, 5)));
+      return mix(c, hex('#5a6675'), step(0.72, 0.8, noise(u * 90, v * 14)) * step(0.1, 0, v) * 0.7);
+    },
+    rough: 0.3,
+    metal: 0.55,
+    coat: 0.25,
+    edge: true,
+  },
+  {
+    at: (u, v) => {
+      const [n] = smoke(u * 2.1 + 21, v * 0.6 + 4, 2.2);
+      return ramp(marble, (n - 0.24) * 1.9);
+    },
+    rough: 0.14,
+    metal: 0.5,
+    coat: 1,
+    edge: true,
+  },
+  {
+    at: (u, v) => {
+      const w = cloud(u * 4, v * 1.2) * 3 + v * 2.4 + u * 1.5;
+      return mix(hex('#3f444a'), hex('#cfd4d8'), step(0.3, 0.7, 0.5 + 0.5 * Math.sin(w * 11)));
+    },
+    rough: 0.3,
+    metal: 0.95,
+    coat: 0,
+    edge: false,
+    bump: true,
+  },
+];
+
+/** Paints a finish and wraps it into a lacquered metal. */
+export function paintFinish(i: number): THREE.Material {
+  const { at, rough, metal, coat, edge, bump } = PAINT[i];
+  const W = 1024;
+  const H = 224;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d')!;
+  const img = g.createImageData(W, H);
+  const bare = hex('#d5dade');
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const u = x / (W - 1);
+      const v = y / (H - 1);
+      let c = at(u, v);
+      // Polished lengthwise, so the streaks run along the blade
+      const grain = 0.95 + 0.1 * noise(x * 0.018, y * 1.3 + 40);
+      if (edge && v > 0.925) c = mix(c, bare, step(0.925, 0.945, v));
+      const o = (y * W + x) * 4;
+      for (let k = 0; k < 3; k++) img.data[o + k] = Math.min(255, c[k] * grain * 255);
+      img.data[o + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.MeshPhysicalMaterial({
+    map,
+    roughness: rough,
+    metalness: metal,
+    clearcoat: coat,
+    clearcoatRoughness: 0.07,
+    // Keeps the colour alive indoors, where a mirror only sees dark walls
+    emissive: 0xffffff,
+    emissiveMap: map,
+    emissiveIntensity: 0.22,
+    ...(bump ? { bumpMap: map, bumpScale: 0.6 } : {}),
+  });
+}

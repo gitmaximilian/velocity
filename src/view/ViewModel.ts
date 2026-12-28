@@ -3,7 +3,7 @@ import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
 import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
 import { buildArm, buildItem } from './Arms';
-import { buildKnife } from './Knife';
+import { KnifeHand } from './KnifeHand';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 
 /** The gun has its own, narrower lens, so it looks the same with every field of view. */
@@ -35,9 +35,7 @@ export class ViewModel {
   private model: WeaponModel | null = null;
   /** Chosen knife and finish; the model follows by itself. */
   public pick = { kind: 0, skin: 0 };
-  private blade: THREE.Group | null = null;
-  private bladeKey = '';
-  private steel = new THREE.Group();
+  private blade = new KnifeHand((o) => this.inFront(o));
   private left: THREE.Group | null = null;
   private right: THREE.Group | null = null;
   private laser: THREE.Mesh;
@@ -60,6 +58,7 @@ export class ViewModel {
   private cycle = 9;
   private inspect = 0;
   /** Quick actions of the left hand run from 1 to 0. */
+  private knife = false;
   private act: 'none' | 'swing' | 'throw' | 'stim' = 'none';
   private actT = 0;
   private items = new Map<ThrowId | 'stim', THREE.Group>();
@@ -74,6 +73,7 @@ export class ViewModel {
   constructor(private camera: THREE.PerspectiveCamera) {
     camera.add(this.root);
     this.root.add(this.pose);
+    this.pose.add(this.blade.root);
     this.flash = new THREE.Mesh(
       flashGeometry(),
       new THREE.MeshBasicMaterial({
@@ -155,13 +155,16 @@ export class ViewModel {
     this.drop.v = Math.min(0.9, this.drop.v + k * 0.8);
   }
   startInspect(): void {
-    if (this.inspect <= 0) this.inspect = 1;
+    if (this.knife) this.blade.look();
+    else if (this.inspect <= 0) this.inspect = 1;
   }
   punch(): void {
     this.begin('swing', null);
   }
-  swing(): void {
-    this.begin('swing', null);
+  /** Cut or stab with the knife in the hand, a blow with the gun otherwise. */
+  swing(heavy = false): void {
+    if (this.knife) this.blade.cut(heavy);
+    else this.begin('swing', null);
   }
   throwItem(kind: ThrowId): void {
     this.begin('throw', kind);
@@ -252,34 +255,12 @@ export class ViewModel {
       r.y += (one + two) * 0.045;
       r.z -= (one + two) * 0.04;
     }
-    this.knife(w, m);
+    m.group.visible = !w.knife;
+    this.blade.pick(this.pick.kind, this.pick.skin);
+    this.blade.update(dt, w.knife);
+    this.knife = w.knife;
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !w.stats.suppressed;
-  }
-
-  /** The knife takes the place of the gun, with a turn around the finger when it is drawn or looked at. */
-  private knife(w: WeaponSystem, m: WeaponModel): void {
-    m.group.visible = !w.knife;
-    const key = `${this.pick.kind}.${this.pick.skin}`;
-    if (w.knife && key !== this.bladeKey) {
-      if (this.blade) {
-        disposeModel(this.blade);
-        this.blade.removeFromParent();
-      }
-      this.bladeKey = key;
-      this.blade = new THREE.Group();
-      this.steel = buildKnife(this.pick.kind, this.pick.skin);
-      this.blade.add(this.steel, buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34)));
-      this.blade.position.set(-0.01, 0.01, -0.03);
-      this.pose.add(this.blade);
-      this.inFront(this.blade);
-    }
-    if (!this.blade) return;
-    this.blade.visible = w.knife;
-    const turn = (1 - ease(w.raise)) * 5 + (this.inspect > 0 ? ease(1 - this.inspect) * Math.PI * 4 : 0);
-    this.steel.rotation.set(0.85 - turn, 0.1, -1.2);
-    this.steel.position.set(0, -0.026, 0.02);
-    this.steel.scale.setScalar(1.15);
   }
 
   private animateParts(dt: number, w: WeaponSystem, m: WeaponModel): void {

@@ -73,7 +73,7 @@ export type Msg =
   | { t: 'fire'; o: Vec3; d: Vec3[]; w: WeaponId; when: number }
   | { t: 'nade'; kind: ThrowId; p: Vec3; v: Vec3 }
   | { t: 'stim' }
-  | { t: 'swing' }
+  | { t: 'swing'; heavy?: boolean }
   | { t: 'call'; kind: StreakId; p: Vec3; d: number }
   | { t: 'mark'; p: Vec3; foe: boolean }
   | { t: 'say'; n: number }
@@ -94,6 +94,7 @@ export const FLAG = {
   marked: 256,
   quiet: 512,
   ghost: 1024,
+  blade: 2048,
 } as const;
 export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
 export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'kestrel';

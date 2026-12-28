@@ -388,13 +388,14 @@ export class Arsenal {
     return true;
   }
   /** Quick strike with whatever is in hand. From behind one is enough. */
-  swing(a: Actor): void {
+  /** A quick cut, or a heavy stab: slower and shorter, but it takes one hit. */
+  swing(a: Actor, heavy = false): void {
     const m = this.m;
     if (!m.authority || !a.mobile || a.swingT > 0 || m.state.phase !== 'live') return;
-    a.swingT = 0.6;
+    a.swingT = heavy ? 1.05 : 0.6;
     a.shield = 0;
     let best: Actor | null = null;
-    let bd = MELEE_RANGE;
+    let bd = MELEE_RANGE * (heavy ? 0.82 : 1);
     for (const e of m.actors.values()) {
       if (!e.mobile || !m.hostile(a, e)) continue;
       const dx = e.x - a.x;
@@ -411,7 +412,11 @@ export class Arsenal {
     const eye: Vec3 = [a.x, a.eyeY - 0.2, a.z];
     if (best) {
       const back = Math.cos(wrapAngle(best.yaw - a.yaw)) > 0.5;
-      m.hurt(best, a, best.kind === 'zombie' ? 160 : back ? 150 : 75, false, 'melee', [best.x, best.y + 1.2, best.z]);
+      m.hurt(best, a, best.kind === 'zombie' ? (heavy ? 320 : 160) : back || heavy ? 150 : 75, false, 'melee', [
+        best.x,
+        best.y + 1.2,
+        best.z,
+      ]);
       return;
     }
     const h = m.world.col.raycast(...eye, -Math.sin(a.yaw), 0, -Math.cos(a.yaw), 1.7);

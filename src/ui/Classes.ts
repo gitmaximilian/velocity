@@ -1,4 +1,5 @@
-import { KNIFE_SKINS, KNIVES } from '../view/Knife';
+import { KNIVES } from '../view/Knife';
+import { KNIFE_SKINS } from '../view/KnifeFinish';
 import { camoTier, CAMO_STEPS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
 import type { WeaponAttachments, WeaponId } from '../core/types';
@@ -155,6 +156,10 @@ export class ClassEditor {
       row('streaks', t('streaks'), c.streaks.map((s) => tx(`st_${s}`)).join(', '), ...c.streaks.map(streakIcon))
     );
   }
+  /** The knife lies on the bench instead of the gun. */
+  get blade(): boolean {
+    return this.page === 'knife';
+  }
   private bench(): HTMLElement {
     const att = partsOf(classOf(this.g.loadout), this.gun);
     const camo = this.g.progress.camo[this.gun] ?? 0;
@@ -164,18 +169,19 @@ export class ClassEditor {
     return h(
       'div',
       { class: 'bench' },
-      h('h1', null, gunName(this.gun)),
-      h(
-        'div',
-        { class: 'under' },
-        this.values,
+      h('h1', null, this.blade ? KNIVES[this.g.progress.knife.kind] : gunName(this.gun)),
+      !this.blade &&
         h(
           'div',
-          { class: 'partbar' },
-          ...SLOTS.map((s) => part(s, tx(`slot_${s}`), tx(`a_${att[s]}`))),
-          part('camo', t('camo'), tx(`camo_${camo}`))
+          { class: 'under' },
+          this.values,
+          h(
+            'div',
+            { class: 'partbar' },
+            ...SLOTS.map((s) => part(s, tx(`slot_${s}`), tx(`a_${att[s]}`))),
+            part('camo', t('camo'), tx(`camo_${camo}`))
+          )
         )
-      )
     );
   }
   /** Bars of the equipped gun, with the difference to whatever the pointer or the focus is on. */
@@ -304,11 +310,13 @@ export class ClassEditor {
       const k = this.g.progress.knife;
       title = t('knife');
       kids = [
-        ...KNIVES.map((name, i) => this.option(`knife${i}`, k.kind === i, () => (k.kind = i), [text(name, t('knife_all'))])),
+        h('h3', null, t('knife_all')),
+        ...KNIVES.map((name, i) => this.option(`knife${i}`, k.kind === i, () => (k.kind = i), [h('span', null, name)])),
+        h('h3', null, t('camo')),
         ...KNIFE_SKINS.map((f, i) =>
           this.option(`skin${i}`, k.skin === i, () => (k.skin = i), [
             h('i', { class: 'swatch', style: `background:linear-gradient(90deg,${f.stops.join(',')})` }),
-            text(tx(`skin_${i}`), t('camo')),
+            h('span', null, tx(`skin_${i}`)),
           ])
         ),
       ];

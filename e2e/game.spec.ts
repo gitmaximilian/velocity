@@ -126,3 +126,52 @@ test('starts without a connection after the first visit', async ({ page, context
   await page.evaluate(() => window.velocity.start({ mode: 'tdm', mapId: 'pier', time: 'day', difficulty: 'recruit', bots: 3, seed: 1 }));
   await live(page);
 });
+
+test('every grenade and long sound plays while the match keeps its pace', async ({ page }) => {
+  const errors = await open(page);
+  await page.mouse.click(5, 5);
+  await page.evaluate(() => {
+    const v = window.velocity;
+    v.daily = null;
+    v.input.free = true;
+    return v.start({ mapId: 'yard', mode: 'tdm', difficulty: 'recruit', bots: 2, time: 'day', seed: 3 });
+  });
+  await live(page);
+  const r = await page.evaluate(async () => {
+    const { match: m, me, stage } = window.velocity.play_;
+    const wait = (s: number) => new Promise((ok) => setTimeout(ok, s * 1000));
+    const state = stage.audio.ctx?.state;
+    for (const k of ['frag', 'sticky', 'fire', 'flash', 'smoke']) m.throwItem(me, k, [me.x, me.y + 1.6, me.z], [0, 2, -9]);
+    for (const k of ['fire', 'smoke', 'flash', 'stick']) stage.audio.throwable(k, [me.x, me.y, me.z - 4], 2);
+    stage.audio.deafen(1);
+    stage.audio.deafen(0);
+    const c0 = m.clock;
+    const t0 = performance.now();
+    await wait(6);
+    return { state, pace: (m.clock - c0) / ((performance.now() - t0) / 1000), left: m.projectiles.length };
+  });
+  expect(r.state).toBe('running');
+  expect(r.pace).toBeGreaterThan(0.9);
+  expect(r.left).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a match ends properly even if the sound breaks', async ({ page }) => {
+  await page.goto('/?debug');
+  await expect(page.getByRole('radio', { name: 'Team match' })).toBeVisible();
+  await page.evaluate(() => {
+    const v = window.velocity;
+    v.daily = null;
+    v.input.free = true;
+    return v.start({ mapId: 'yard', mode: 'tdm', difficulty: 'recruit', bots: 1, time: 'day', seed: 3 });
+  });
+  await live(page);
+  await page.evaluate(() => {
+    const { stage, match } = window.velocity.play_;
+    stage.audio.motion = () => {
+      throw new Error('no sound');
+    };
+    match.finish(0, false);
+  });
+  await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible({ timeout: 8000 });
+});

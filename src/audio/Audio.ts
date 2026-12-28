@@ -156,6 +156,9 @@ export class Audio {
   stim(): void {
     this.play('stim', { gain: 0.65, wet: 0.03 });
   }
+  knife(): void {
+    this.play('knife.draw', { gain: 0.6, wet: 0.05 });
+  }
   melee(hit: boolean, at: Vec3 | null = null): void {
     this.play(hit ? 'melee.hit' : 'melee.swing', { at, gain: 0.75, wet: 0.08, ref: 3 });
   }

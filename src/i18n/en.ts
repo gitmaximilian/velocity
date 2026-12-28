@@ -117,6 +117,8 @@ export const en = {
   skin_3: 'Tiger Tooth',
   skin_4: 'Crimson Web',
   skin_5: 'Night',
+  skin_6: 'Marble Fade',
+  skin_7: 'Damascus Steel',
   camo: 'Finish',
   camo_0: 'Factory',
   camo_1: 'Grey',

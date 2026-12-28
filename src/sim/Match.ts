@@ -148,6 +148,7 @@ export class Match {
     a.timer = 0;
     this.suit(a);
     a.over = a.haste = a.blind = a.swingT = 0;
+    a.blade = false;
     if (this.cfg.mode !== 'zombies') {
       a.grenades = Math.max(1, a.grenades);
     }
@@ -317,6 +318,7 @@ export class Match {
       if (s.mutator === 'headhunter') dmg *= head ? 1.6 : 0.6;
       if (v.zombie === 'brute' && !head) dmg *= 0.6;
     }
+    if (v.kind === 'player' && by && by.kind !== 'player') dmg *= SKILL[this.cfg.difficulty].dmg;
     const blast = BLASTS.has(w);
     if (blast && v.perks.has('padding')) dmg *= 0.5;
     dmg = Math.min(v.hp, Math.max(1, Math.round(dmg)));

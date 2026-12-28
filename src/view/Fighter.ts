@@ -4,6 +4,7 @@ import type { WeaponId } from '../core/types';
 import { Baker, bevelBox, type Paint } from '../maps/Baker';
 import { heat, paintMaterial } from '../maps/Materials';
 import type { Actor, ZombieKind } from '../sim/Actor';
+import { buildKnife } from './Knife';
 import { defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { buildWeapon } from './WeaponModel';
 
@@ -247,6 +248,8 @@ export function heldWeapon(id: WeaponId): HeldWeapon {
   return h;
 }
 
+/** Everybody else's knife looks the same. */
+let blade: THREE.Group | null = null;
 let mat: THREE.MeshStandardMaterial | null = null;
 function warmMaterial(): THREE.MeshStandardMaterial {
   const m = paintMaterial();
@@ -266,6 +269,7 @@ function warmMaterial(): THREE.MeshStandardMaterial {
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const v3 = new THREE.Vector3();
+const v4 = new THREE.Vector3();
 const q1 = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4();
@@ -277,8 +281,8 @@ export class Fighter {
   public readonly mesh: THREE.SkinnedMesh;
   private body = new THREE.Group();
   private bones = {} as Record<Bone, THREE.Bone>;
-  private gun: THREE.Mesh | null = null;
-  private gunId: WeaponId | null = null;
+  private gun: THREE.Object3D | null = null;
+  private gunId: WeaponId | 'blade' | null = null;
   private held: HeldWeapon | null = null;
   private phase = Math.random() * 6;
   private k = { run: 0, sprint: 0, slide: 0, dive: 0, down: 0, crouch: 0, wall: 0, air: 0, ads: 0, crawl: 0 };
@@ -459,12 +463,16 @@ export class Fighter {
 
   private aim(a: Actor, ph: number, run: number, lie: number): void {
     const b = this.bones;
-    if (this.gunId !== a.weapon) {
-      this.gunId = a.weapon;
+    const id = a.blade ? 'blade' : a.weapon;
+    if (this.gunId !== id) {
+      this.gunId = id;
       this.held = heldWeapon(a.weapon);
       if (this.gun) b.chest.remove(this.gun);
-      this.gun = new THREE.Mesh(this.held.geo, mat!);
-      this.gun.castShadow = true;
+      if (a.blade) this.gun = (blade ??= buildKnife(1, 5).group).clone();
+      else {
+        this.gun = new THREE.Mesh(this.held.geo, mat!);
+        this.gun.castShadow = true;
+      }
       b.chest.add(this.gun);
     }
     const pitch = clamp(a.pitch, -1.2, 1.2) * (1 - lie);
@@ -489,6 +497,15 @@ export class Fighter {
       -this.lean * 0.6
     );
     const g = this.gun!;
+    if (a.blade) {
+      // Low guard, the blade forward; the free hand stays up
+      const cut = clamp(this.recoil, 0, 1);
+      g.position.set(0.2 - cut * 0.16, 0.12 + cut * 0.14, -0.3 - cut * 0.24 + relax * 0.1);
+      g.rotation.set(pitch * 0.45 + 0.25 - cut * 0.25, 0.2 + cut * 0.5, -0.2, 'YXZ');
+      this.reach('R', v1.copy(g.position));
+      this.reach('L', v1.set(-0.17, 0.2 - relax * 0.12, -0.26 + relax * 0.1));
+      return;
+    }
     const p = this.held!.pistol;
     const reload = a.reloading ? Math.sin(performance.now() * 0.006) * 0.05 + 0.1 : 0;
     // Weapon in chest space: shoulder height when aiming, across the body when sprinting
@@ -518,7 +535,8 @@ export class Fighter {
     const pole = v3.set(side === 'L' ? -0.55 : 0.75, -1, 0.15);
     pole.addScaledVector(d, -pole.dot(d)).normalize();
     const elbow = pole.multiplyScalar(Math.sin(Math.acos(cosA)) * UPPER).addScaledVector(d, cosA * UPPER);
-    q1.setFromUnitVectors(DOWN, v1.copy(elbow).normalize());
+    // `target` may be v1 itself, so the direction needs a vector of its own
+    q1.setFromUnitVectors(DOWN, v4.copy(elbow).normalize());
     up.quaternion.copy(q1);
     const rest = v1.copy(target).sub(up.position).normalize().multiplyScalar(len).sub(elbow).normalize();
     q2.setFromUnitVectors(DOWN, rest);

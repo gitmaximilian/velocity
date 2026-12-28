@@ -13,6 +13,7 @@ interface Pose {
   h: number;
   stance: Stance;
   ads: boolean;
+  blade: boolean;
   ground: boolean;
   w: WeaponId;
   alive: boolean;
@@ -56,6 +57,7 @@ export class Replay {
         h: a.height,
         stance: a.stance,
         ads: a.ads,
+        blade: a.blade,
         ground: a.grounded,
         w: a.weapon,
         alive: a.alive,
@@ -106,6 +108,7 @@ export class Replay {
       g.height = q.h;
       g.stance = q.stance;
       g.ads = q.ads;
+      g.blade = q.blade;
       g.grounded = q.ground;
       g.weapon = q.w;
       g.alive = p.alive;

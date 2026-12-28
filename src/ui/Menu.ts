@@ -81,6 +81,9 @@ export class Menu {
       if (b && !b.contains(e.relatedTarget as Node | null)) g.sound('hover');
     });
   }
+  get blade(): boolean {
+    return this.editor.blade;
+  }
   /** The gun that lies on the bench of the class editor. */
   get gun(): WeaponId {
     return this.editor.gun;

@@ -71,6 +71,8 @@ export class Actor {
   public haste = 0;
   public blind = 0;
   public swingT = 0;
+  /** Holds the knife instead of the gun. */
+  public blade = false;
   public ghost = false;
   public damagedBy = new Map<string, { dmg: number; t: number }>();
 

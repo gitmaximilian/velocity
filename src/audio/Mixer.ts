@@ -253,9 +253,10 @@ export class Mixer {
       src.loop = true;
       s.gain.gain.setValueAtTime(g, s.end - cue.hold * 0.4);
       s.gain.gain.linearRampToValueAtTime(0, s.end);
-      src.stop(s.end);
     }
+    // A source has to be started before its end can be set
     src.start(start);
+    if (cue.hold) src.stop(s.end);
     return s;
   }
   /** Fades out what `s` plays, unless it has moved on to another sound. */

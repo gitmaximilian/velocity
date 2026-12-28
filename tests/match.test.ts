@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModeId, PlayableMapId } from '../src/core/types';
 import { PLAYABLE } from '../src/maps';
 import type { SimEvent } from '../src/sim/events';
-import { config, match, run } from './helpers';
+import { config, match, run, duel } from './helpers';
 
 describe('matches with bots only', () => {
   it.each(PLAYABLE)(
@@ -64,4 +64,19 @@ describe('night shift', () => {
     });
     expect(hurt).toBeLessThan(75);
   }, 30_000);
+});
+
+describe('bots', () => {
+  const median = (d: 'recruit' | 'mercenary' | 'veteran', n: number) =>
+    Array.from({ length: 11 }, (_, i) => duel(d, n, 15, i + 1)).sort((a, b) => a - b)[5];
+  it('leave people time to answer on every level', () => {
+    const [easy, normal, hard] = (['recruit', 'mercenary', 'veteran'] as const).map((d) => median(d, 1));
+    expect(easy).toBeGreaterThan(3);
+    expect(normal).toBeGreaterThan(2);
+    expect(hard).toBeGreaterThan(1.3);
+    expect(easy).toBeGreaterThan(normal);
+    expect(normal).toBeGreaterThan(hard);
+    // Not everybody at once
+    expect(median('recruit', 3)).toBeGreaterThan(2.5);
+  });
 });

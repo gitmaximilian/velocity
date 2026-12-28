@@ -9,6 +9,7 @@ import { Menu, type MenuHost, type Screen } from '../ui/Menu';
 import { Overlays } from '../ui/Overlays';
 import { Touch } from '../ui/Touch';
 import { Stage } from '../view/Stage';
+import { buildKnife } from '../view/Knife';
 import { buildWeapon, disposeModel } from '../view/WeaponModel';
 import { InputManager } from './InputManager';
 import type { Play, PlayResult } from './Play';
@@ -298,12 +299,15 @@ export class App implements MenuHost {
     }
     if (!on) return;
     const id = this.menu.gun;
-    const m = buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0);
-    const box = new THREE.Box3().setFromObject(m.group);
+    const { kind, skin } = this.progress.knife;
+    const m = this.menu.blade
+      ? buildKnife(kind, skin).group
+      : buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0).group;
+    const box = new THREE.Box3().setFromObject(m);
     const c = box.getCenter(new THREE.Vector3());
-    m.group.position.sub(c);
+    m.position.sub(c);
     const g = new THREE.Group();
-    g.add(m.group);
+    g.add(m);
     g.userData.size = box.getSize(new THREE.Vector3()).z;
     g.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -326,7 +330,7 @@ export class App implements MenuHost {
     const free = 0.44;
     const z = w / (2 * Math.tan((c.fov * Math.PI) / 360) * c.aspect * free);
     const drift = this.settings.reducedMotion ? 0 : Math.sin(this.stage.time * 0.5) * 0.09;
-    this.gun.position.set(-0.015 * z, 0.07 * z, -z);
+    this.gun.position.set(-0.015 * z, (this.menu.blade ? 0.02 : 0.085) * z, -z);
     this.gun.rotation.set(0.1, Math.PI / 2 - 0.3 + drift + this.gunSpin, 0);
   }
 

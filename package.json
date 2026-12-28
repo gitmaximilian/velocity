@@ -14,6 +14,7 @@
     "check": "npm run lint && npx prettier --check . && tsc --noEmit && npm run test",
     "maps": "tsx scripts/checkMaps.ts",
     "ttk": "tsx scripts/ttk.ts",
+    "bots": "tsx scripts/bots.ts",
     "sim": "tsx scripts/sim.ts",
     "guns": "tsx scripts/guns.ts",
     "pictures": "tsx scripts/pictures.ts",

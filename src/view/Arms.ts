@@ -43,22 +43,32 @@ function limb(b: Baker, p: Paint, pts: V3[], r: number[], flat = 1): void {
 
 /**
  * Gloved hand around something `w` wide and `h` high (half sizes) at the origin, forearm towards `reach`.
- * Right: pistol grip, index on the trigger. Left: support from below, thumb on the near side.
+ * Right: pistol grip, index on the trigger. A `fist` holds a knife, `open` is the same with three fingers stretched.
+ * Left: support from below, thumb on the near side.
  */
-export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.026): THREE.Group {
+export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.026, way: 'gun' | 'fist' | 'open' = 'gun'): THREE.Group {
   const b = new Baker();
   let wrist: V3;
   if (side > 0) {
     for (let i = 0; i < 3; i++) {
       const y = -0.034 - i * 0.0205;
       const z = 0.008 + i * 0.0065;
-      const pts: V3[] = [
-        [0.03, y + 0.004, z + 0.026],
-        [0.029, y, z - 0.018],
-        [0.006, y, z - 0.032],
-        [-0.02, y, z - 0.022],
-        [-0.0235, y + 0.001, z - 0.001],
-      ];
+      const pts: V3[] =
+        way === 'open'
+          ? [
+              [0.03, y + 0.004, z + 0.026],
+              [0.037, y - 0.001, z - 0.02],
+              [0.036, y - 0.004, z - 0.046],
+              [0.028, y - 0.007, z - 0.066],
+              [0.018, y - 0.009, z - 0.08],
+            ]
+          : [
+              [0.03, y + 0.004, z + 0.026],
+              [0.029, y, z - 0.018],
+              [0.006, y, z - 0.032],
+              [-0.02, y, z - 0.022],
+              [-0.0235, y + 0.001, z - 0.001],
+            ];
       limb(b, GLOVE, pts, [0.0105, 0.0105, 0.0098, 0.0092, 0.0082]);
       limb(
         b,
@@ -73,23 +83,37 @@ export function buildArm(side: 1 | -1, reach: THREE.Vector3, w = 0.022, h = 0.02
     limb(
       b,
       GLOVE,
-      [
-        [0.029, -0.01, 0.03],
-        [0.026, -0.008, -0.016],
-        [0.021, -0.013, -0.04],
-        [0.006, -0.016, -0.052],
-      ],
+      way === 'gun'
+        ? [
+            [0.029, -0.01, 0.03],
+            [0.026, -0.008, -0.016],
+            [0.021, -0.013, -0.04],
+            [0.006, -0.016, -0.052],
+          ]
+        : [
+            [0.03, -0.0105, 0.026],
+            [0.028, -0.0125, -0.02],
+            [0.005, -0.0135, -0.034],
+            [-0.02, -0.0135, -0.02],
+          ],
       [0.0105, 0.0098, 0.009, 0.008]
     );
     limb(
       b,
       GLOVE,
-      [
-        [0.018, -0.012, 0.05],
-        [-0.012, -0.002, 0.044],
-        [-0.024, -0.004, 0.02],
-        [-0.024, -0.009, -0.006],
-      ],
+      way === 'gun'
+        ? [
+            [0.018, -0.012, 0.05],
+            [-0.012, -0.002, 0.044],
+            [-0.024, -0.004, 0.02],
+            [-0.024, -0.009, -0.006],
+          ]
+        : [
+            [0.018, -0.018, 0.05],
+            [-0.008, -0.01, 0.043],
+            [-0.027, -0.018, 0.02],
+            [-0.0345, -0.03, -0.006],
+          ],
       [0.014, 0.012, 0.0108, 0.009]
     );
     b.geo(GLOVE, bevelBox(0.027, 0.08, 0.056, 0.011), 0.026, -0.046, 0.042, { rx: 0.28 });

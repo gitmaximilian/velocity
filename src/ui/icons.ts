@@ -48,7 +48,7 @@ const CAUSE: Record<string, string> = {
   gunship: STREAK.gunship,
   grenade: EQUIPMENT.frag,
   melee:
-    '<path d="M4 10.500V6h3v4.500V5h3.500v5.500V5H14v5.500V6h3v6.500l3-1.500v5l-3.500 3.500H7.500L4 16zM7.500 19.500v2.500M16.500 19.500v2.500"/>',
+    '<path d="M21.500 2.500l-10 14-4-4zM11.500 16.500l1.800-1.800M7.500 12.500l-1.800 1.800M8.800 15.200L3.500 20.500l1.500 1.500 5.300-5.300"/>',
   train:
     '<path d="M6 3h12v14H6zM6 11h12M12 3v8M8 17l-3 4.500M16 17l3 4.500M6.500 19.500h11"/><path class="f" d="M8 13h2v2H8zM14 13h2v2h-2z"/>',
   zombie:

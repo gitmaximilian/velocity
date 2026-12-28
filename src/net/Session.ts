@@ -203,8 +203,8 @@ export class Session {
   stim(): void {
     this.toHost({ t: 'stim' });
   }
-  swing(): void {
-    this.toHost({ t: 'swing' });
+  swing(heavy: boolean): void {
+    this.toHost({ t: 'swing', heavy });
   }
   call(kind: StreakId, p: Vec3, d: number): void {
     this.toHost({ t: 'call', kind, p, d });
@@ -333,7 +333,7 @@ export class Session {
       if (m.kind === g.gear.lethal || m.kind === g.gear.tactical) match.throwItem(a, m.kind, m.p, m.v);
     } else if (m.t === 'stim') {
       if (g.gear.tactical === 'stim') match.arsenal.stim(a);
-    } else if (m.t === 'swing') match.arsenal.swing(a);
+    } else if (m.t === 'swing') match.arsenal.swing(a, m.heavy === true);
     else if (m.t === 'call') {
       if (isVec(m.p) && num(m.d) && Math.hypot(m.p[0] - a.x, m.p[2] - a.z) < 200) match.arsenal.call(a, m.kind, m.p, wrapAngle(m.d));
     } else if (m.t === 'fire') this.shot(g, a, m, match);
@@ -373,6 +373,7 @@ export class Session {
     a.pitch = clamp(i.x, -1.6, 1.6);
     a.grounded = !!(i.f & FLAG.grounded);
     a.ads = !!(i.f & FLAG.ads);
+    a.blade = !!(i.f & FLAG.blade);
     const was = a.reloading;
     a.reloading = !!(i.f & FLAG.reloading);
     if (a.reloading) g.reloadT += dt;
@@ -557,6 +558,7 @@ export class Session {
       x.grounded = !!(rb[9] & FLAG.grounded);
       x.ads = !!(rb[9] & FLAG.ads);
       x.reloading = !!(rb[9] & FLAG.reloading);
+      x.blade = !!(rb[9] & FLAG.blade);
       x.stance = STANCES[rb[10]] ?? 'stand';
       x.weapon = weaponAt(rb[11]);
       x.height = rb[13];
@@ -802,7 +804,8 @@ function rowOf(a: Actor): Row {
     (a.shield > 0 ? FLAG.shield : 0) |
     (a.marked > 0 ? FLAG.marked : 0) |
     (a.suppressed ? FLAG.quiet : 0) |
-    (a.ghost ? FLAG.ghost : 0);
+    (a.ghost ? FLAG.ghost : 0) |
+    (a.blade ? FLAG.blade : 0);
   return [
     a.id,
     r2(a.x),

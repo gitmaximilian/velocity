@@ -135,13 +135,13 @@ export class Play {
     const authority = !ses || ses.isHost;
     this.match = new Match(d.cfg, d.stage.world, createMode(d.cfg.mode), authority, (e) => {
       ses?.event(e);
-      this.on(e);
+      this.guard(() => this.on(e));
     });
     const id = ses?.id ?? 'me';
     this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout)));
     if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
-      ses.onEvent = (e) => this.on(e);
+      ses.onEvent = (e) => this.guard(() => this.on(e));
       ses.onPlace = (p) => {
         this.player.position.set(...p);
         this.player.prevPosition.copy(this.player.position);
@@ -283,13 +283,27 @@ export class Play {
 
   // ---- frame ------------------------------------------------------------------
 
+  /** Whatever fails in a frame, the match goes on. Each error is reported once. */
+  private guard(f: () => void): void {
+    try {
+      f();
+    } catch (e) {
+      const k = String(e);
+      if (this.failed.has(k)) return;
+      this.failed.add(k);
+      console.error(e);
+    }
+  }
+  private failed = new Set<string>();
+  private hadKnife = false;
+
   frame(raw: number): void {
     const dt = Math.min(raw, 0.1);
     const { input, settings: s, session } = this.d;
     this.time += dt;
     input.poll();
     const live = this.me.alive && !this.replay.playing && !this.done;
-    if (!this.paused) this.actions();
+    if (!this.paused) this.guard(() => this.actions());
     if (live && !this.paused) this.look(dt);
     else input.consumeLook();
 
@@ -300,16 +314,16 @@ export class Play {
       this.acc = Math.min(this.acc + dt * (this.overT >= 0 ? 0.35 : 1), 0.1);
       while (this.acc >= STEP) {
         this.acc -= STEP;
-        this.step(STEP);
+        this.guard(() => this.step(STEP));
       }
-      if (live) this.shoot(dt);
+      if (live) this.guard(() => this.shoot(dt));
       this.sync();
     }
     if (this.hold > 0) this.hold -= dt;
     const vis = frozen ? 0 : this.hold > 0 && s.hitStop && !s.reducedMotion ? dt * 0.12 : this.overT >= 0 ? dt * 0.35 : dt;
-    this.view(dt, vis);
-    this.sounds(dt);
-    this.show(dt);
+    this.guard(() => this.view(dt, vis));
+    this.guard(() => this.sounds(dt));
+    this.guard(() => this.show(dt));
     if (this.overT >= 0) {
       this.overT -= dt;
       if (this.overT < 0 && !this.done) this.end();
@@ -468,6 +482,7 @@ export class Play {
     }
     a.ads = g.ads > 0.5;
     a.reloading = g.reloading;
+    a.blade = g.knife;
     if (this.d.cfg.mode !== 'gunladder' || !this.match.authority) a.weapon = g.slot.id;
     a.tier = g.slot.tier;
     a.suppressed = g.stats.suppressed;
@@ -490,8 +505,10 @@ export class Play {
       !this.me.downed &&
       !m.over &&
       !['tac_sprint'].includes(this.player.stance);
-    if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing();
+    if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing(!input.isDown('fire'));
     this.stage.hands.pick = this.d.progress.knife;
+    if (this.guns.knife && !this.hadKnife) this.stage.audio.knife();
+    this.hadKnife = this.guns.knife;
     const once = this.onceFrame;
     once.clear();
     for (const a of ['fire', 'reload', 'swap', 'slot1', 'slot2', 'slot3'] as const) if (!this.paused && input.framePressed(a)) once.add(a);
@@ -621,13 +638,13 @@ export class Play {
     }
     if (!this.match.authority) me.tacticals--;
   }
-  private swing(): void {
+  private swing(heavy = false): void {
     if (!this.free()) return;
-    this.busy = 0.5;
-    this.stage.hands.swing();
+    this.busy = heavy ? 1.05 : 0.5;
+    this.stage.hands.swing(heavy);
     this.sync();
-    if (this.match.authority) this.match.arsenal.swing(this.me);
-    else this.d.session!.swing();
+    if (this.match.authority) this.match.arsenal.swing(this.me, heavy);
+    else this.d.session!.swing(heavy);
   }
   private callStreak(i: number): void {
     const { me, match: m } = this;

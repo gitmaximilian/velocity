@@ -327,6 +327,13 @@ const effects: Recipes = {
     s.noise(0.05, 0.3, 4600, 3200, 0.4, { q: 1, attack: 0.02 });
     for (const [i, f] of [F4, C5, F5].entries()) s.tone(0.2 + i * 0.05, 0.6, f, f, 0.26, 0.14);
   }),
+  /** Steel leaves the hand rest: a scrape, then a short bright ring. */
+  'knife.draw': {
+    ...signal(0.42, -21, (s) =>
+      s.noise(0, 0.09, 3200, 6800, 0.5, { q: 1.2, attack: 0.02 }).strike(0.08, 3400, 0.09, 0.35).strike(0.16, 4700, 0.16, 0.22)
+    ),
+    takes: 2,
+  },
   'melee.swing': {
     ...signal(0.3, -17, (s) => sweep(s, 0, 0.16, 700, 3000, 0.8).noise(0, 0.05, 700, 500, 0.3, { attack: 0.015 })),
     takes: 2,

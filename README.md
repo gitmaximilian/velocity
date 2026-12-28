@@ -56,7 +56,7 @@ Speed is something you build up, not something you switch on. The training cours
 
 Jump can be put on the mouse wheel in the settings.
 
-`3` draws the knife: Karambit, Flip or Butterfly in six finishes. `Q` goes back to the last weapon.
+`3` draws the knife: Karambit, Flip or Butterfly in eight finishes. Left click cuts, right click stabs, `I` looks at it. `Q` goes back to the last weapon.
 
 Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 metres through walls. It is ready again after 14 seconds.
 
@@ -78,6 +78,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 | `npm run build && npm run test:e2e`    | Plays the finished build in a browser                     |
 | `npm run maps`                         | Checks that every spawn, zone and ring can be reached     |
 | `npm run sim -- 10 tdm`                | Ten minutes of bots per map, heat maps in `docs/heatmaps` |
+| `npm run bots`                         | How long somebody survives in the open, per difficulty    |
 | `npm run ttk`                          | Time to kill per gun and distance                         |
 | `npm run pictures`, `npm run guns`     | Renders map pictures, icons and gun pictures              |
 | `npm run trailer`                      | Records `docs/trailer.webm`                               |

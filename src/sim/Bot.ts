@@ -13,9 +13,10 @@ export type Persona = 'rusher' | 'flanker' | 'anchor';
 interface Skill {
   /** Seconds between seeing and shooting. */
   react: number;
-  /** Aim error in radians and how fast it settles. */
+  /** Aim error in radians: right after spotting somebody, and what is left of it after `calm` seconds. */
   error: number;
-  settle: number;
+  rest: number;
+  calm: number;
   turn: number;
   /** Field of view, half angle. */
   fov: number;
@@ -23,11 +24,51 @@ interface Skill {
   burst: number;
   /** Uses cover, slides, grenades and calls out enemies. */
   smart: number;
+  /** Share of the damage that reaches people. */
+  dmg: number;
+  /** So many bots shoot at one person at a time, the others move. */
+  crowd: number;
 }
 export const SKILL: Record<Difficulty, Skill> = {
-  recruit: { react: 0.62, error: 0.11, settle: 1.6, turn: 4.2, fov: 0.85, hearing: 14, burst: 0.45, smart: 0.25 },
-  mercenary: { react: 0.38, error: 0.075, settle: 2.6, turn: 6.5, fov: 1.05, hearing: 24, burst: 0.7, smart: 0.65 },
-  veteran: { react: 0.24, error: 0.052, settle: 4, turn: 9.5, fov: 1.25, hearing: 34, burst: 1, smart: 1 },
+  recruit: {
+    react: 0.95,
+    error: 0.16,
+    rest: 0.062,
+    calm: 3,
+    turn: 3.2,
+    fov: 0.75,
+    hearing: 12,
+    burst: 0.4,
+    smart: 0.15,
+    dmg: 0.5,
+    crowd: 1,
+  },
+  mercenary: {
+    react: 0.7,
+    error: 0.12,
+    rest: 0.04,
+    calm: 2.2,
+    turn: 5,
+    fov: 0.95,
+    hearing: 20,
+    burst: 0.6,
+    smart: 0.5,
+    dmg: 0.6,
+    crowd: 2,
+  },
+  veteran: {
+    react: 0.42,
+    error: 0.08,
+    rest: 0.024,
+    calm: 1.5,
+    turn: 8,
+    fov: 1.15,
+    hearing: 30,
+    burst: 0.9,
+    smart: 0.9,
+    dmg: 0.8,
+    crowd: 2,
+  },
 };
 const WEAPONS: Record<Persona, WeaponId[]> = {
   rusher: ['wasp', 'breaker', 'vesper', 'rook', 'swift', 'sable'],
@@ -60,6 +101,12 @@ export class Bot {
   private burstLeft = 0;
   private pause = 0;
   private reloadT = 0;
+  /** Clock of the last shot. */
+  public firedAt = -9;
+  /** Where the hand drifts to, changed a few times a second. */
+  private aimX = 0;
+  private aimY = 0;
+  private aimT = 0;
   private errX = 0;
   private errY = 0;
   private strafe = 1;
@@ -332,6 +379,8 @@ export class Bot {
     const kit = a.kit!;
     const smart = this.skill.smart;
     if (a.tacticals > 0 && kit.tactical === 'stim' && a.hp < 45 && !k?.visible && this.rng.next() < smart) m.arsenal.stim(a);
+    // Beginners get nothing dropped on their heads
+    if (smart < 0.3) return;
     kit.streaks.forEach((s, i) => {
       if (a.bank[i] <= 0 || this.rng.next() > 0.3) return;
       if (s === 'airstrike' && !k) return;
@@ -492,11 +541,20 @@ export class Bot {
     const dx = p.x - a.x;
     const dz = p.z - a.z;
     const d = Math.hypot(dx, dz) || 0.1;
-    const settle = 1 - Math.exp(-this.skill.settle * dt);
-    const lead = Math.hypot(t.vx, t.vz) * 0.0045;
-    this.errX += (this.rng.range(-1, 1) * (this.skill.error * 0.35 + lead) - this.errX) * settle;
-    this.errY += (this.rng.range(-1, 1) * this.skill.error * 0.3 - this.errY) * settle;
-    const aimY = p.y + (p.height ?? 1.8) * (this.skill.smart > 0.9 ? 0.74 : 0.62) - a.eyeY;
+    // The aim wanders around the target. It gets calmer with time, and restless when either of the two moves fast
+    this.aimT -= dt;
+    if (this.aimT <= 0) {
+      this.aimT = this.rng.range(0.22, 0.5);
+      const s = this.skill;
+      const left = s.rest + (s.error - s.rest) * Math.max(0, 1 - k.seen / s.calm);
+      const wide = left * (1 + Math.hypot(t.vx, t.vz) * 0.07 + Math.hypot(a.vx, a.vz) * 0.04 + (t.grounded ? 0 : 0.25));
+      this.aimX = this.rng.range(-1, 1) * wide;
+      this.aimY = this.rng.range(-1, 1) * wide * 0.6;
+    }
+    const settle = 1 - Math.exp(-7 * dt);
+    this.errX += (this.aimX - this.errX) * settle;
+    this.errY += (this.aimY - this.errY) * settle;
+    const aimY = p.y + (p.height ?? 1.8) * (this.skill.smart > 0.8 ? 0.7 : 0.62) - a.eyeY;
     a.yaw = turn(a.yaw, Math.atan2(-dx, -dz) + this.errX, this.skill.turn, dt);
     a.pitch += (Math.atan2(aimY, d) + this.errY - a.pitch) * Math.min(1, dt * this.skill.turn * 1.4);
     if (!k.visible || this.reloadT > 0) return;
@@ -514,6 +572,15 @@ export class Bot {
       return;
     }
     const w = this.stats.base;
+    if (this.burstLeft <= 0 && t.kind === 'player') {
+      let n = 0;
+      for (const b of m.bots.values()) if (b !== this && b.target === t && m.clock - b.firedAt < 0.8) n++;
+      if (n >= this.skill.crowd) {
+        this.pause = this.rng.range(0.25, 0.6);
+        return;
+      }
+    }
+    this.firedAt = m.clock;
     if (this.burstLeft <= 0)
       this.burstLeft =
         w.fireMode === 'auto'
