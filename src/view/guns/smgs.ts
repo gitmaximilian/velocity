@@ -1,5 +1,5 @@
 import { BRASS, CHALK, FOG, INK, METAL, STEEL, type Gun, type Spec } from './Gun';
-import { band, BLUED, bow, cover, ergo, GRAPHITE, NIGHT, polyMag, RUBBER, shroud, SIGNAL, topRound } from './kit';
+import { band, BLUED, bow, cover, ergo, GRAPHITE, NIGHT, RUBBER, SIGNAL, topRound } from './kit';
 
 /** Halden's runner: the magazine sits in the grip, everything else is as short as it can be. */
 export function dart(g: Gun): Spec {

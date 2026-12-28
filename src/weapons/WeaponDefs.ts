@@ -202,7 +202,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 400,
     inertia: 0.45,
-    accent: 0x6b3f26,
+    accent: 0x74401f,
   },
   racket: {
     id: 'racket',
@@ -229,7 +229,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 400,
     inertia: 0.6,
-    accent: 0x394048,
+    accent: 0xe9edf0,
   },
   bison: {
     id: 'bison',
@@ -256,7 +256,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 740,
     inertia: 1,
-    accent: 0x4b5140,
+    accent: 0x7a4824,
   },
   meridian: {
     id: 'meridian',
@@ -283,7 +283,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 850,
     inertia: 0.6,
-    accent: 0xb59f78,
+    accent: 0x74401f,
   },
   monarch: {
     id: 'monarch',
@@ -310,7 +310,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 3,
     muzzleVelocity: 900,
     inertia: 0.9,
-    accent: 0x55604c,
+    accent: 0xe9edf0,
   },
   pip: {
     id: 'pip',
@@ -337,7 +337,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 360,
     inertia: 0.05,
-    accent: 0x20242a,
+    accent: 0xe9edf0,
   },
   /** Made for fun: silent, and any hit to the head ends it. */
   nightjar: {
@@ -365,7 +365,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 420,
     inertia: 0.05,
-    accent: 0x20242a,
+    accent: 0x23272d,
   },
   baron: {
     id: 'baron',
@@ -392,7 +392,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 430,
     inertia: 0.15,
-    accent: 0xaab0b8,
+    accent: 0x74401f,
   },
   hush: {
     id: 'hush',
@@ -500,7 +500,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 820,
     inertia: 0.42,
-    accent: 0xf1f3f4,
+    accent: 0xe9edf0,
   },
   torrent: {
     id: 'torrent',
@@ -527,7 +527,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 760,
     inertia: 0.95,
-    accent: 0xffc21a,
+    accent: 0xe9edf0,
   },
   sparrow: {
     id: 'sparrow',
@@ -554,7 +554,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 900,
     inertia: 0.55,
-    accent: 0xdfe5e9,
+    accent: 0x8a5a34,
   },
   stitch: {
     id: 'stitch',
@@ -581,7 +581,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 400,
     inertia: 0.1,
-    accent: 0x39434c,
+    accent: 0x262a30,
   },
   trey: {
     id: 'trey',
@@ -608,7 +608,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 430,
     inertia: 0.1,
-    accent: 0x2f5bff,
+    accent: 0xe9edf0,
   },
   stump: {
     id: 'stump',
@@ -635,7 +635,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 400,
     inertia: 0.15,
-    accent: 0x8a5a36,
+    accent: 0x7a4824,
   },
 };
 

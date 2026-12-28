@@ -45,7 +45,7 @@ const CAMO: Paint[] = [
 ];
 
 /** Guns whose furniture is wood as long as nobody paints it. */
-const WOOD: WeaponId[] = ['karst', 'gavel', 'stump'];
+const WOOD: WeaponId[] = ['karst', 'gavel', 'bison', 'stump', 'meridian', 'sparrow', 'baron'];
 
 const skins = new Map<WeaponId, Paint>();
 function skinOf(id: WeaponId, camo: number): Paint {

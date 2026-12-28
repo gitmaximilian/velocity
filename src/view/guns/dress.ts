@@ -115,7 +115,7 @@ export function dress(g: Gun, into: Baker, name: string, small: boolean): void {
     };
     const text = (t: string, h: number, f: number, y: number) => {
       const w = ((t.length * 2.9 - 0.9) * h) / 4;
-      const at = side.find(f, y, w + 0.004, h + 0.003, true);
+      const at = side.find(f, y, w + 0.012, h + 0.009, true);
       if (at) g.print(t, at.f, at.y, at.x, h, at.l > 0.22 ? DARK : PALE, s, into);
     };
     if (small) {

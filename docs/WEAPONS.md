@@ -65,3 +65,7 @@ Freely selectable like the knives, with a picture, without unlocking. The paint 
 4. Pistols
 5. Moves and sounds, pictures
 6. Skins
+
+## After the guns: people
+
+Players, enemies and bots get new bodies that look like people instead of robots: natural proportions, a face, hair, clothes with folds, softer movement. Athletic runners in streetwear, made for the white city, teams still told apart by colour at a glance. Comes after the skins and before the zombies, so the zombies are built on the new bodies.
