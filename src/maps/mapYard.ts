@@ -1,24 +1,31 @@
+import { both, hops, launch, pierced, rim, runWall, withParts } from './flow';
+import { span } from './helpers';
 import type { DressDef, MapDefinition } from './MapTypes';
 
-// Shoot House 2.0: THE FINALS × MW 3-Lane Alpine Arena (56m x 44m)
-export const MAP_YARD: MapDefinition = {
+const X = 42;
+const Z = 33;
+/** Depth of the siding in the north lane. */
+const PIT = -1.5;
+
+// A shoot house in the middle, fast lanes around it: wagons to hop over in the north, container roofs in the south
+const YARD: MapDefinition = {
   id: 'yard',
   backdrop: 'city',
-  bounds: { minX: -28, maxX: 28, minZ: -22, maxZ: 22 },
+  bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -12,
-  previewCamera: { radius: 33, height: 17, lookY: 3.2 },
+  previewCamera: { radius: 46, height: 23, lookY: 2.6 },
   blocks: [
     // Arena Court Slab + Subtle Center Tactical Court Markings
-    { x: 0, y: -0.5, z: 0, w: 58, h: 1, d: 46, material: 'floor_tile', minimap: false },
+    span(-X - 1, X + 1, -1, 0, -25.5, Z + 1, 'floor_tile', { minimap: false }),
+    span(-X - 1, X + 1, -1, 0, -Z - 1, -30.5, 'floor_tile', { minimap: false }),
+    span(-X - 1, -22, -1, 0, -30.5, -25.5, 'floor_tile', { minimap: false }),
+    span(22, X + 1, -1, 0, -30.5, -25.5, 'floor_tile', { minimap: false }),
+    span(-23, 23, PIT - 0.5, PIT, -31, -25, 'concrete', { minimap: false }),
+    span(-22, 22, PIT, -0.02, -25.5, -25.3, 'concrete', { minimap: false, vaultable: true }),
+    span(-22, 22, PIT, -0.02, -30.7, -30.5, 'concrete', { minimap: false, vaultable: true }),
+    ...[-22, 22].map((x) => span(x - 0.1, x + 0.1, PIT, -0.02, -30.5, -25.5, 'concrete', { minimap: false, vaultable: true })),
+    ...[-28.9, -27.1].map((z) => span(-22, 22, PIT, PIT + 0.14, z - 0.05, z + 0.05, 'steel', { collidable: false, minimap: false })),
     { x: 0, y: 0.012, z: 0, w: 0.25, h: 0.02, d: 42, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
-
-    // Tiered Perimeter Arena Walls (low architectural wall so 360° city skyline towers above!)
-    { x: 0, y: 2.3, z: -22.5, w: 58, h: 4.6, d: 1, material: 'arch_white', vaultable: false },
-    { x: 0, y: 4.66, z: -22.5, w: 58, h: 0.14, d: 1.08, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
-    { x: 0, y: 2.3, z: 22.5, w: 58, h: 4.6, d: 1, material: 'arch_white', vaultable: false },
-    { x: 0, y: 4.66, z: 22.5, w: 58, h: 0.14, d: 1.08, material: 'arch_white', tone: 'main', collidable: false, minimap: false },
-    { x: -28.5, y: 2.3, z: 0, w: 1, h: 4.6, d: 46, material: 'arch_white', vaultable: false },
-    { x: 28.5, y: 2.3, z: 0, w: 1, h: 4.6, d: 46, material: 'arch_white', vaultable: false },
 
     // Spawn Overhang Pavilions (East & West)
     { x: -25.5, y: 3.9, z: 0, w: 5, h: 0.35, d: 14, material: 'arch_white', vaultable: false },
@@ -86,10 +93,10 @@ export const MAP_YARD: MapDefinition = {
     { kind: 'hvac_cluster', x: 21.5, y: 0, z: 9.5 },
 
     // Stadium Floodlight Towers & THE FINALS-style VELOCITY Arena Banners
-    { kind: 'floodlight_tower', x: -26.8, y: 0, z: -20.8, yaw: Math.PI * 0.25, height: 11.5 },
-    { kind: 'floodlight_tower', x: 26.8, y: 0, z: -20.8, yaw: -Math.PI * 0.25, height: 11.5 },
-    { kind: 'floodlight_tower', x: -26.8, y: 0, z: 20.8, yaw: Math.PI * 0.75, height: 11.5 },
-    { kind: 'floodlight_tower', x: 26.8, y: 0, z: 20.8, yaw: -Math.PI * 0.75, height: 11.5 },
+    { kind: 'floodlight_tower', x: -40.6, y: 0, z: -31.6, yaw: Math.PI * 0.25, height: 13 },
+    { kind: 'floodlight_tower', x: 40.6, y: 0, z: -31.6, yaw: -Math.PI * 0.25, height: 13 },
+    { kind: 'floodlight_tower', x: -40.6, y: 0, z: 31.6, yaw: Math.PI * 0.75, height: 13 },
+    { kind: 'floodlight_tower', x: 40.6, y: 0, z: 31.6, yaw: -Math.PI * 0.75, height: 13 },
     { kind: 'arena_banner', x: -15, y: 6.4, z: -21.8, yaw: 0, label: 'NORTH', subLabel: 'OFFICE' },
     { kind: 'arena_banner', x: 15, y: 6.4, z: -21.8, yaw: 0, label: 'NORTH', subLabel: 'OFFICE' },
     { kind: 'arena_banner', x: 0, y: 6.4, z: 21.8, yaw: Math.PI, label: 'SOUTH', subLabel: 'CONTAINERS' },
@@ -103,15 +110,11 @@ export const MAP_YARD: MapDefinition = {
     { x: -7.98, y: 2.2, z: -11.4, yaw: -Math.PI / 2, text: 'OFFICE', w: 2.4, h: 0.8, color: '#14202b' },
   ],
   dress: [
-    { k: 'wall', x: 0, y: 0, z: -22, yaw: 0, w: 56, h: 4.6, c: 'main', every: 6, lamp: true },
-    { k: 'wall', x: 0, y: 0, z: 22, yaw: Math.PI, w: 56, h: 4.6, c: 'main', every: 6, lamp: true },
-    { k: 'wall', x: -28, y: 0, z: 0, yaw: Math.PI / 2, w: 44, h: 4.6, c: 'main', every: 6, lamp: true },
-    { k: 'wall', x: 28, y: 0, z: 0, yaw: -Math.PI / 2, w: 44, h: 4.6, c: 'main', every: 6, lamp: true },
     // Big slanted fields of colour behind the lettering
     { k: 'paint', x: -14, y: 2.35, z: 22, yaw: Math.PI, w: 11, h: 4, c: 'main', skew: 0.35 },
     { k: 'paint', x: 14, y: 2.35, z: 22, yaw: Math.PI, w: 11, h: 4, c: 'main', skew: 0.35 },
-    { k: 'paint', x: -15, y: 2.35, z: -22, yaw: 0, w: 9, h: 4, c: 'main', skew: 0.35 },
-    { k: 'stripes', x: 17, y: 2.35, z: -22, yaw: 0, w: 9, h: 4, c: 'main', n: 6 },
+    { k: 'paint', x: -16, y: 2.35, z: -22, yaw: 0, w: 6.4, h: 4, c: 'main', skew: 0.35 },
+    { k: 'stripes', x: 16, y: 2.35, z: -22, yaw: 0, w: 6.4, h: 4, c: 'main', n: 6 },
     { k: 'paint', x: -28, y: 2.35, z: 12, yaw: Math.PI / 2, w: 5, h: 4, c: 'main', skew: 0.35 },
     { k: 'paint', x: 28, y: 2.35, z: 12, yaw: -Math.PI / 2, w: 5, h: 4, c: 'main', skew: 0.35 },
     { k: 'paint', x: -23.5, y: 0, z: 0, yaw: Math.PI / 2, w: 13, h: 6, c: 'main', floor: true },
@@ -126,9 +129,9 @@ export const MAP_YARD: MapDefinition = {
     ]),
     { k: 'stripes', x: 0, y: 0, z: 8.2, yaw: 0, w: 7.4, h: 0.7, c: 'main', n: 9, floor: true },
     { k: 'chevrons', x: -8, y: 1.3, z: -14.5, yaw: -Math.PI / 2, h: 1.2, c: 'main', n: 4 },
-    { k: 'screen', x: 0, y: 9.4, z: -27, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },
+    { k: 'screen', x: 0, y: 9.8, z: -38, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },
     { k: 'truss', x: 0, y: 6.1, z: 21, axis: 'x', length: 30, spots: 6 },
-    { k: 'camera', x: -10, y: 4.2, z: -22, yaw: 0 },
+    { k: 'camera', x: -13, y: 4.2, z: -22, yaw: 0 },
     { k: 'camera', x: 10, y: 4.2, z: 22, yaw: Math.PI },
   ],
   movers: [
@@ -153,18 +156,22 @@ export const MAP_YARD: MapDefinition = {
     { x: 18.5, y: 0, z: 14.5, radius: 1.35, boostY: 11.2, boostX: -3.4, boostZ: 0 },
   ],
   playerSpawns: [
-    { x: -24, y: 0.1, z: 0, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -39.5, y: 3.7, z: 0, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -39.5, y: 3.7, z: -5, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -39.5, y: 3.7, z: 5, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -36, y: 0.1, z: 24.5, yaw: -Math.PI * 0.5, team: 0 },
+    { x: -36, y: 0.1, z: -24, yaw: -Math.PI * 0.5, team: 0 },
     { x: -24, y: 0.1, z: -6.5, yaw: -Math.PI * 0.45, team: 0 },
-    { x: -24, y: 0.1, z: 6.5, yaw: -Math.PI * 0.55, team: 0 },
-    { x: -19, y: 0.1, z: 19, yaw: -Math.PI * 0.65, team: 0 },
   ],
   enemySpawns: [
-    { x: 24, y: 0.1, z: 0, yaw: Math.PI * 0.5, team: 1 },
-    { x: 24, y: 0.1, z: -6.5, yaw: Math.PI * 0.45, team: 1 },
+    { x: 39.5, y: 3.7, z: 0, yaw: Math.PI * 0.5, team: 1 },
+    { x: 39.5, y: 3.7, z: -5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 39.5, y: 3.7, z: 5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 36, y: 0.1, z: -24, yaw: Math.PI * 0.5, team: 1 },
+    { x: 36, y: 0.1, z: 24.5, yaw: Math.PI * 0.5, team: 1 },
     { x: 24, y: 0.1, z: 6.5, yaw: Math.PI * 0.55, team: 1 },
     { x: 0, y: 3.9, z: -14.5, yaw: 0, team: 1 },
-    { x: 19, y: 0.1, z: 19, yaw: Math.PI * 0.7, team: 1 },
-    { x: -2, y: 0.1, z: 19.2, yaw: Math.PI, team: 1 },
+    { x: 0, y: 0.1, z: 24.6, yaw: Math.PI, team: 1 },
   ],
   zombieStations: [
     { kind: 'overclock', x: 0, y: 3.8, z: -17.2, yaw: 0 },
@@ -202,3 +209,108 @@ export const MAP_YARD: MapDefinition = {
     { x: -20, y: 1.4, z: -6 },
   ],
 };
+
+export const MAP_YARD = withParts(
+  YARD,
+  rim(X, Z, 5.2),
+  // The old hall walls, now with gates at the corners and between the lettering
+  pierced(
+    'x',
+    -22.4,
+    [
+      [-20, -12],
+      [-7.6, 7.6],
+      [12, 20],
+    ],
+    { h: 4.6 }
+  ),
+  pierced(
+    'x',
+    22.4,
+    [
+      [-20.4, -7.6],
+      [-3.6, 3.6],
+      [7.6, 20.4],
+    ],
+    { h: 4.6 }
+  ),
+  ...both((s) =>
+    pierced(
+      'z',
+      s * 28.4,
+      [
+        [-22.8, -9],
+        [9, 22.8],
+      ],
+      { h: 4.6 }
+    )
+  ),
+  // Gate beams keep the two high starts from seeing each other
+  ...both((s) => ({
+    blocks: [span(s * 28.4 - 0.5, s * 28.4 + 0.5, 4.2, 7.8, -9.6, 9.6, 'arch_white', { tone: 'main', trim: 'dark' })],
+    graphics: [
+      { x: s * 28.95, y: 6, z: 0, yaw: (s * Math.PI) / 2, text: 'THE YARD', w: 16, h: 2.6, color: '#14202b' },
+      { x: s * 27.85, y: 6, z: 0, yaw: (-s * Math.PI) / 2, text: s < 0 ? 'WEST' : 'EAST', w: 10, h: 2.6, color: '#14202b' },
+    ],
+  })),
+  ...both((s) => launch(s, { x: 36.6, back: X, foot: 29.4, z: 8, y: 3.6 })),
+  // North: wagons in a siding, one clean hop apart
+  hops(
+    'x',
+    -28,
+    3.4,
+    0.7,
+    [
+      [-17.6, -10.4],
+      [-3.6, 3.6],
+      [10.4, 17.6],
+    ],
+    { foot: PIT + 0.4, material: 'corrugated', tone: 'dark', paint: 'main' }
+  ),
+  ...both((s) => ({
+    blocks: [
+      span(s * 28 - 3.4, s * 28 + 3.4, 1.25, 4.6, -30.6, -30, 'arch_white', { trim: 'main' }),
+      span(s * 28 - 0.45, s * 28 + 0.45, 1.25, 3.4, -30, -25.6, 'arch_white', { tone: 'main', trim: 'dark' }),
+      span(s * 28 - 0.45, s * 28 + 0.45, 0, 4.6, -25.6, -25, 'arch_white', { trim: 'main' }),
+    ],
+    // South: container roofs, up the slope and across three gaps
+    ramps: [
+      {
+        minX: Math.min(s * 24.4, s * 32.4),
+        maxX: Math.max(s * 24.4, s * 32.4),
+        minZ: 26.6,
+        maxZ: 29.4,
+        yStart: s < 0 ? 0 : 3,
+        yEnd: s < 0 ? 3 : 0,
+        axis: 'x',
+        material: 'charcoal',
+      },
+    ],
+    props: [
+      { kind: 'iso_container', x: s * 20, y: 0, z: 28, axis: 'x', theme: s < 0 ? 'white' : 'navy' },
+      { kind: 'iso_container', x: s * 6.6, y: 0, z: 28, axis: 'x', theme: 'glut', openThrough: true },
+      { kind: 'jersey_barrier', x: s * 33, y: 0, z: -18, axis: 'x', length: 3.6 },
+      { kind: 'jersey_barrier', x: s * 33, y: 0, z: 18, axis: 'x', length: 3.6 },
+      { kind: 'crates', x: s * 39.6, y: 0, z: 14.6, cols: 2, rows: 2, axis: 'z' },
+      { kind: 'crates', x: s * 39.6, y: 0, z: -14.6, cols: 2, rows: 2, axis: 'z' },
+    ],
+    dress: [
+      ...[-30, -10, 10, 30].map((x): DressDef => ({
+        k: 'chevrons',
+        x,
+        y: 2.5,
+        z: s * Z,
+        yaw: s < 0 ? 0 : Math.PI,
+        h: 1.9,
+        c: 'main',
+        n: 4,
+      })),
+      { k: 'paint', x: s * X, y: 2.6, z: 20, yaw: (-s * Math.PI) / 2, w: 13, h: 4.6, c: 'main', skew: 0.35 },
+      { k: 'stripes', x: s * X, y: 2.6, z: -20, yaw: (-s * Math.PI) / 2, w: 13, h: 4.6, c: 'main', n: 8 },
+      { k: 'chevrons', x: s * 33, y: 0, z: 24.6, yaw: s < 0 ? 0 : Math.PI, h: 1.8, c: 'main', n: 4, floor: true },
+      { k: 'chevrons', x: s * 33, y: 0, z: -24, yaw: s < 0 ? 0 : Math.PI, h: 1.8, c: 'main', n: 4, floor: true },
+      { k: 'stripes', x: 0, y: 0, z: s < 0 ? -25 : 25.6, yaw: 0, w: 42, h: 0.5, c: 'main', n: 42, floor: true },
+    ],
+  })),
+  runWall('x', 31.2, -8, 8, { y: 3.4, h: 3.6, thick: 0.5 })
+);

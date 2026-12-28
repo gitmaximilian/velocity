@@ -178,7 +178,11 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
         out.push(ground(0xb4c2cc, -62));
         out.push(
           buildings([
-            { x: 0, z: 0, w: b.maxX - b.minX + 0.4, d: b.maxZ - b.minZ + 0.4, y0: -62, y1: -3.6, c: 0xf1f4f5, f: FRONTS[1] },
+            { x: 0, z: 0, w: 60, d: 46.2, y0: -62, y1: -3.6, c: 0xf1f4f5, f: FRONTS[1] },
+            ...[-1, 1].flatMap((k) => [
+              { x: k * 37.2, z: 0, w: 14.2, d: 55.6, y0: -62, y1: -0.98, c: 0xeaeff2, f: FRONTS[0] },
+              { x: 0, z: k * 32.2, w: b.maxX - b.minX + 0.6, d: 8.3, y0: -62, y1: -0.98, c: 0xf4f6f7, f: FRONTS[1] },
+            ]),
             ...ring(30, 64, 26, () => r.range(20, 54), -62),
             ...ring(70, 160, 60, () => r.range(20, 104), -62),
           ])
