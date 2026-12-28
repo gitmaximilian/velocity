@@ -384,20 +384,22 @@ uniform float uNight; uniform float uWet; uniform float uHeat; uniform sampler2D
       )
       .replace(
         '#include <color_fragment>',
-        `float e1 = max(fwidth(vTwo.a), .004), e2 = max(fwidth(vOne.a), .004);
-        diffuseColor.rgb = mix(vOne.rgb, vTwo.rgb, smoothstep(.5 - e1, .5 + e1, vTwo.a));
+        `// Smooth edges sample a little outside the triangle, where these values leave their range
+        vec4 surf = vec4(clamp(vSurf.x, .05, 1.), max(vSurf.yzw, 0.));
+        float e1 = max(fwidth(vTwo.a), .004), e2 = max(fwidth(vOne.a), .004);
+        diffuseColor.rgb = mix(max(vOne.rgb, 0.), max(vTwo.rgb, 0.), smoothstep(.5 - e1, .5 + e1, vTwo.a));
         diffuseColor.rgb *= 1. - .58 * smoothstep(.5 - e2, .5 + e2, vOne.a);
-        float flesh = smoothstep(1., 2., vSurf.y), open = vPrint.w;
+        float flesh = smoothstep(1., 2., surf.y), open = clamp(vPrint.w, 0., 1.);
         diffuseColor.rgb *= vec3(mix(open, pow(open, .6), flesh), open, open);
         vec4 ink = texture2D(uSheet, vPrint.xy);
         ink.a *= smoothstep(.3, .7, vPrint.z);
         vec2 yarn = vec2(vRest.x + vRest.z, vRest.y) * 2300.;
-        float fine = (1. - smoothstep(.2, .6, max(fwidth(yarn.x), fwidth(yarn.y)))) * clamp(vSurf.y, 0., 1.) * (1. - flesh);
+        float fine = (1. - smoothstep(.2, .6, max(fwidth(yarn.x), fwidth(yarn.y)))) * min(surf.y, 1.) * (1. - flesh);
         diffuseColor.rgb *= 1. + fine * .1 * sin(yarn.x + 1.57 * sign(sin(yarn.y))) * sin(yarn.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);`
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vSurf.x, vSurf.x * .6, uWet);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.z + uNight * vSurf.w) * open;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(surf.x, surf.x * .6, uWet);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (surf.z + uNight * surf.w) * open;')
       .replace(
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
