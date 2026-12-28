@@ -25,6 +25,12 @@ import { classOf, kitOf, loadLoadout, partsOf, loadProgress, loadSettings, saveL
 import type { MatchConfig } from './types';
 
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+/** Chrome refuses a new lock for 1.25 s after Escape. */
+const LOCK_REST = 1500;
+/** The hint waits this long, in seconds, so it does not flash up while the browser is still answering. */
+const LOOSE_HINT = 0.3;
+/** No hint on a phone, which counts as a mouse until the first touch. */
+const MOUSE = matchMedia('(any-pointer: fine)');
 const today = (): number => Math.floor(Date.now() / 86400000);
 
 /** Ties menu, match, network and storage together. */
@@ -57,6 +63,8 @@ export class App implements MenuHost {
   private rival: Rival | null = null;
   private busy = false;
   private offering = false;
+  private looseT = 0;
+  private relock = 0;
   private editing: { frame(dt: number): void } | null = null;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
@@ -89,10 +97,12 @@ export class App implements MenuHost {
       else if (!p.me.alive && !p.paused && !p.done) this.takeClass(n - 1, false);
     });
     addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') this.input.device = 'touch';
+      if (e.pointerType === 'touch' || e.pointerType === 'mouse') this.input.device = e.pointerType;
       this.touch.el.hidden = !(this.play_ && !this.play_.paused && this.input.device === 'touch');
     });
     this.input.onLockChange = (on) => {
+      // Granted too late, the menu is open again
+      if (on && !this.busy && !this.input.active) this.input.exitPointerLock();
       if (!on && this.play_ && !this.play_.done && !this.busy && this.input.active) this.pause();
     };
     this.input.onAction = (a) => {
@@ -106,10 +116,19 @@ export class App implements MenuHost {
         }
       }
     };
-    canvas.addEventListener('pointerdown', () => {
-      if (this.play_ && this.input.active && !this.input.pointerLocked && !this.input.free && this.input.device === 'mouse')
-        void this.lock();
-    });
+    this.input.onLoose = () => {
+      if (this.loose) void this.lock();
+    };
+    // Browsers release the mouse with Escape. Without a lock the game has to listen itself.
+    this.input.onEscape = () => {
+      if (!this.play_ || this.play_.done || this.busy) return;
+      if (this.menu.inGame) this.screen('home');
+      else if (this.over.kind === 'settings') {
+        // A name typed so far counts
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        this.pause();
+      } else this.input.onAction?.('pause');
+    };
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.input.exitPointerLock();
@@ -172,6 +191,8 @@ export class App implements MenuHost {
       return;
     }
     this.stage.renderer.adapt(dt);
+    this.looseT = this.loose && !this.input.free && MOUSE.matches ? this.looseT + dt : 0;
+    this.hud.grab(this.looseT > LOOSE_HINT);
     if (this.play_) {
       this.play_.frame(dt);
       // The class can be changed with the number keys until the next life starts
@@ -321,7 +342,7 @@ export class App implements MenuHost {
       return;
     }
     const id = this.menu.gun;
-    const { kind, skin } = this.progress.knife;
+    const { kind, skin } = classOf(this.loadout).knife;
     const { shows } = this.menu;
     const w = shows === 'gun' ? buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.skins[id] ?? 0) : null;
     const m = w ? w.group : shows === 'knife' ? buildKnife(kind, skin).group : buildSleeve(outfitOf(this.progress));
@@ -458,12 +479,27 @@ export class App implements MenuHost {
     this.resume();
   }
 
+  /** A mouse player is in a running match, but the mouse is not captured. */
+  private get loose(): boolean {
+    const { input, play_: p } = this;
+    return !!p && !p.paused && !p.done && !this.busy && input.active && !input.pointerLocked && input.device === 'mouse';
+  }
+  /**
+   * Browsers want a click or a key just before. A guest has none, because the host starts the match, and nobody
+   * gets a new lock right after Escape. Only a refusal without such a reason is final, as in an embedded page.
+   */
   private async lock(): Promise<void> {
-    if (this.input.device !== 'mouse') return;
-    if (await this.input.lock()) return;
-    // Some browsers refuse right after Escape, embedded pages always do
-    await new Promise((r) => setTimeout(r, 1400));
-    if (this.play_ && !this.play_.paused && this.input.active && !(await this.input.lock())) this.input.free = true;
+    const { input } = this;
+    if (input.device !== 'mouse') return;
+    const fair = (navigator.userActivation?.isActive ?? true) && document.hasFocus() && performance.now() - input.leftAt > LOCK_REST;
+    // Another click may have got it in the meantime
+    if ((await input.lock()) || input.pointerLocked) return;
+    if (fair) {
+      input.free = true;
+      return;
+    }
+    clearTimeout(this.relock);
+    this.relock = window.setTimeout(() => this.loose && !input.free && void this.lock(), LOCK_REST);
   }
   private resume(): void {
     const p = this.play_;

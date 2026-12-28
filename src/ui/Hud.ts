@@ -258,6 +258,8 @@ export class Hud {
   private promptKey = '';
   private vPrompt = new Var(this.promptFill, '--v');
 
+  private grabEl = h('div', { class: 'prompt grab', role: 'status', hidden: true });
+
   private deadEl = h('div', { class: 'dead', hidden: true });
   private deadTitle = h('b', null);
   private deadGun = div('how');
@@ -343,6 +345,7 @@ export class Hud {
       this.countEl,
       this.waveEl,
       this.promptEl,
+      this.grabEl,
       this.callEl,
       this.deadEl,
       this.tipEl,
@@ -625,6 +628,12 @@ export class Hud {
       }
     }
     this.vPrompt.set(p?.k ?? 0);
+  }
+  /** Asks for the click that captures the mouse. */
+  grab(on: boolean): void {
+    if (this.grabEl.hidden !== on) return;
+    this.grabEl.hidden = !on;
+    if (on) fill(this.grabEl, sign('mouse'), h('span', null, t('mouse_grab')));
   }
   /** Shakes the prompt: not like this. */
   refuse(): void {

@@ -174,7 +174,7 @@ export class ClassEditor {
       row('secondary', t('secondary'), gunName(c.secondary), gunPicture(c.secondary, this.g.progress.skins[c.secondary])),
       row('lethal', t('lethal'), tx(`t_${c.lethal}`), equipmentIcon(c.lethal)),
       row('tactical', t('tactical'), tx(`t_${c.tactical}`), equipmentIcon(c.tactical)),
-      row('knife', t('knife'), KNIVES[this.g.progress.knife.kind], knifePicture(this.g.progress.knife.kind, this.g.progress.knife.skin)),
+      row('knife', t('knife'), KNIVES[c.knife.kind], knifePicture(c.knife.kind, c.knife.skin)),
       row('outfit', t('outfit'), tx(`outfit_${outfitOf(this.g.progress)}`), swatch(outfitOf(this.g.progress))),
       row('perks', t('perks'), c.perks.map((p) => tx(`perk_${p}`)).join(', '), ...c.perks.map(perkIcon)),
       row('streaks', t('streaks'), c.streaks.map((s) => tx(`st_${s}`)).join(', '), ...c.streaks.map(streakIcon))
@@ -189,7 +189,7 @@ export class ClassEditor {
     const skin = GUN_SKINS[this.gun][(this.g.progress.skins[this.gun] ?? 0) - 1];
     const part = (p: Page, label: string, value: string) =>
       h('button', { 'data-k': p, 'aria-pressed': String(p === this.page), onclick: () => this.open(p) }, h('small', null, label), value);
-    const knife = this.g.progress.knife;
+    const { knife } = classOf(this.g.loadout);
     if (this.shows !== 'gun') {
       const worn = outfitOf(this.g.progress);
       this.pinEls = [];
@@ -368,10 +368,10 @@ export class ClassEditor {
         )
       );
     } else if (p === 'knife') {
-      const k = this.g.progress.knife;
+      const k = c.knife;
       title = t('knife');
       kids = [
-        h('h3', null, t('knife_all')),
+        h('h3', null, t('knife_model')),
         ...KNIVES.map((name, i) =>
           this.option(`knife${i}`, k.kind === i, () => (k.kind = i), [h('span', null, name), knifePicture(i, k.skin)])
         ),
@@ -388,7 +388,7 @@ export class ClassEditor {
       const { level } = levelOf(P.xp);
       title = t('outfit');
       kids = [
-        h('h3', null, t('knife_all')),
+        h('h3', null, t('every_class')),
         ...OUTFITS.map((o, i) =>
           this.option(
             `outfit${i}`,

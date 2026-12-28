@@ -547,21 +547,21 @@ export function baron(g: Gun): Spec {
     });
   }
   g.tube(STEEL, 0, 0.0185, 0.084, 0.196, 0.0042, 14);
-  // Hammer with a wide spur
+  // Hammer with a wide spur, just below the notch of the rear sight
   g.prof(
     BRIGHT,
     [
       [-0.042, 0.048],
-      [-0.05, 0.07, 0.006],
-      [-0.072, 0.083, 0.004],
-      [-0.068, 0.0885, 0.003],
-      [-0.044, 0.081, 0.01],
+      [-0.05, 0.0655, 0.006],
+      [-0.072, 0.0782, 0.004],
+      [-0.068, 0.0837, 0.003],
+      [-0.044, 0.0765, 0.01],
       [-0.03, 0.056],
     ],
     0.0092,
     { bevel: 0.0024, steps: 2, into: g.bolt }
   );
-  g.box(BRIGHT, 0, 0.0853, -0.063, 0.0145, 0.005, 0.014, { rx: -0.55, bevel: 0.002, into: g.bolt });
+  g.box(BRIGHT, 0, 0.0805, -0.063, 0.0145, 0.005, 0.014, { rx: -0.55, bevel: 0.002, into: g.bolt });
   g.guardBow(0.006, -0.003, 0.066, 0.038, M, 0.013);
   // Walnut grip with a flare at the bottom and a gold medal
   const k = (d: number, o: number, r: number): Pt => [-0.03 - d * 0.42 + o, 0.024 - d, r];

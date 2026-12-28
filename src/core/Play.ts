@@ -1,7 +1,7 @@
 import { PULSE } from '../view/Pulse';
-import { KNIVES } from '../view/Knife';
+import { KNIVES, paintKnife } from '../view/Knife';
 import * as THREE from 'three';
-import type { CaptionKey } from '../audio/Audio';
+import { FEET, type CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
@@ -136,7 +136,6 @@ export class Play {
   constructor(private d: PlayDeps) {
     this.stage = d.stage;
     this.hud = d.hud;
-    this.stage.hands.pick = this.d.progress.knife;
     this.stage.hands.outfit = outfitOf(this.d.progress);
     this.stage.hands.cue = (s) => (s === 'knife' ? d.stage.audio.knife() : d.stage.audio.reload(s, null, this.guns.slot.id, 0.55));
     this.rig = new CameraRig(d.stage.camera);
@@ -280,6 +279,8 @@ export class Play {
   }
   private equip(): void {
     const l = classOf(this.d.loadout);
+    // A copy: what the class editor changes during a life counts with the guns, not before
+    this.stage.hands.pick = { ...l.knife };
     if (this.d.cfg.mode === 'gunladder') this.guns.equip([LADDER[Math.min(this.me.level, LADDER.length - 1)]], {});
     else this.guns.equip([l.primary, l.secondary], l.book);
   }
@@ -290,7 +291,12 @@ export class Play {
     if (this.course || this.match.canSuit(this.me)) {
       this.match.suit(this.me);
       this.equip();
-    } else this.pendingGear = true;
+    } else {
+      this.pendingGear = true;
+      // Now, while a menu or the death screen is open, and not at the start of the next life
+      const { kind, skin } = classOf(this.d.loadout).knife;
+      paintKnife(kind, skin);
+    }
   }
   private held(s: WeaponSlot): void {
     this.stage.hands.equip(s, s.skin ?? this.d.progress.skins[s.id] ?? 0);
@@ -538,7 +544,6 @@ export class Play {
       // Nobody shoots in a full sprint, the knife cuts at any speed
       (this.guns.knife || this.player.stance !== 'tac_sprint');
     if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing(!input.isDown('fire'));
-    this.stage.hands.pick = this.d.progress.knife;
     this.stage.hands.outfit = outfitOf(this.d.progress);
     if (this.guns.knife && !this.hadKnife) this.stage.audio.knife();
     this.hadKnife = this.guns.knife;
@@ -1299,8 +1304,11 @@ export class Play {
       const d = (this.others.get(o.id) ?? 0) + v * dt;
       if (d > 2.3) {
         this.others.set(o.id, 0);
-        if (Math.hypot(o.x - c.x, o.z - c.z) < 26)
-          a.step('concrete', [o.x, o.y, o.z], o.kind === 'zombie' ? o.size * 0.8 : v > 7 ? 1 : 0.6);
+        const feet = o.kind === 'zombie' ? 'horde' : m.hostile(me, o) ? 'foe' : 'ally';
+        if (Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z) < FEET[feet].reach) {
+          const floor = stage.world.col.raycast(o.x, o.y + 0.3, o.z, 0, -1, 0, 1)?.surface ?? 'concrete';
+          a.step(floor, [o.x, o.y + 0.1, o.z], o.kind === 'zombie' ? o.size : v > 6 ? 1 : 0.7, feet);
+        }
       } else this.others.set(o.id, d);
     }
     this.groanT -= dt;
@@ -1354,7 +1362,7 @@ export class Play {
         mag: slot.mag,
         cap: g.magCap(slot),
         reserve: this.course || this.d.cfg.mode === 'gunladder' ? Infinity : slot.reserve,
-        gun: g.knife ? KNIVES[this.d.progress.knife.kind] : st2.base.name.split(' ')[1],
+        gun: g.knife ? KNIVES[this.stage.hands.pick.kind] : st2.base.name.split(' ')[1],
         knife: g.knife,
         tier: slot.tier,
         kmh: me.alive ? this.player.currentSpeedKmh : 0,

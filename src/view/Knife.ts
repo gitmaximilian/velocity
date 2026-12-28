@@ -327,6 +327,9 @@ function finish(kind: number, skin: number): THREE.Material {
   return m;
 }
 
+/** Paints a finish ahead of its first use, which takes longer than a frame. */
+export const paintKnife = (kind: number, skin: number): void => void finish(kind, skin);
+
 const K = sheet([850, 450], [-0.629, -0.777], 0.000192);
 const F = sheet([800, 625], [-0.762, -0.647], 0.000238);
 const B = sheet([775, 545], [-0.715, -0.699], 0.000212);

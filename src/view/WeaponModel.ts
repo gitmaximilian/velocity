@@ -42,6 +42,9 @@ export interface WeaponModel {
   pane: THREE.Mesh | null;
 }
 
+/** Distance from the eye to the sight while aiming. `lens` is 0 without a magnifying glass. */
+export const eyeRelief = (lens: number, pistol: boolean): number => (lens ? (pistol ? 0.11 : 0.088) : pistol ? 0.34 : 0.17);
+
 /** Guns whose furniture is wood as long as nobody paints it. */
 const WOOD: WeaponId[] = ['karst', 'gavel', 'bison', 'stump', 'meridian', 'sparrow', 'baron'];
 

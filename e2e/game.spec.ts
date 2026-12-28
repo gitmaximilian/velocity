@@ -96,6 +96,52 @@ test('class editor keeps a changed gun and the FPS counter can be switched on', 
   expect(errors).toEqual([]);
 });
 
+test('every class keeps its own knife, and a match uses the one of the class in play', async ({ page }) => {
+  const errors = await open(page);
+  const row = page.locator('.slots [data-k="knife"]');
+  const show = async (name: string) => {
+    await page.getByRole('button', { name: 'Classes', exact: true }).click();
+    await page.getByRole('radio', { name, exact: true }).click();
+  };
+  const choose = async (name: string, knife: string, finish: string) => {
+    await show(name);
+    await row.click();
+    await page.getByRole('radio', { name: knife, exact: true }).click();
+    await page.getByRole('radio', { name: finish, exact: true }).click();
+  };
+  await choose('Runner', 'Flip', 'Ruby Doppler');
+  await choose('Support', 'Butterfly', 'Vanilla');
+  await page.reload();
+  await show('Support');
+  await expect(row).toContainText('Butterfly');
+  await expect(row.locator('img')).toHaveAttribute('src', /knife2-8/);
+  await show('Runner');
+  await expect(row).toContainText('Flip');
+  await expect(row.locator('img')).toHaveAttribute('src', /knife1-2/);
+
+  await page.evaluate(() => window.velocity.start({ mode: 'tdm', mapId: 'yard', time: 'day', difficulty: 'recruit', bots: 1, seed: 3 }));
+  await live(page);
+  const held = () => page.evaluate(() => ({ ...window.velocity.stage.hands.pick, gun: window.velocity.play_.guns.slots[0].id }));
+  expect(await held()).toEqual({ kind: 1, skin: 2, gun: 'zip' });
+  await page.evaluate(() => window.velocity.play_.guns.drawKnife());
+  await expect(page.locator('.hud')).toContainText('Flip');
+  // In the middle of a life the new class waits, with its guns and its knife
+  await page.evaluate(() => {
+    window.velocity.play_.me.shield = 0;
+    window.velocity.takeClass(2, true);
+  });
+  await page.waitForTimeout(300);
+  expect(await held()).toEqual({ kind: 1, skin: 2, gun: 'zip' });
+  await page.evaluate(() => {
+    const { match, me } = window.velocity.play_;
+    match.kill(me, null, 'fall', false, [0, -1, 0]);
+  });
+  await expect.poll(held, { timeout: 15_000 }).toEqual({ kind: 2, skin: 8, gun: 'torrent' });
+  await page.evaluate(() => window.velocity.play_.guns.drawKnife());
+  await expect(page.locator('.hud')).toContainText('Butterfly');
+  expect(errors).toEqual([]);
+});
+
 test('editor builds a map that can be played', async ({ page }) => {
   const errors = await open(page);
   await page.getByRole('button', { name: 'Map editor' }).click();
@@ -176,4 +222,145 @@ test('a match ends properly even if the sound breaks', async ({ page }) => {
     match.finish(0, false);
   });
   await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible({ timeout: 8000 });
+});
+
+/**
+ * Chrome's rules for capturing the mouse, without depending on the window the test runs in: a click or key within the
+ * last five seconds, and not right after Escape. With `framed` nobody gets it.
+ */
+async function strictMouse(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let held: Element | null = null;
+    let gesture = -1e9;
+    let escape = -1e9;
+    const hold = (e: Element | null) => {
+      held = e;
+      document.dispatchEvent(new Event('pointerlockchange'));
+    };
+    const w = Object.assign(window as any, {
+      framed: false,
+      /** What Chrome does with Escape while the mouse is captured. The key itself may or may not arrive. */
+      browserEscape: (arrives: boolean) => {
+        escape = performance.now();
+        hold(null);
+        if (arrives) dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+      },
+    });
+    const active = () => performance.now() - gesture < 5000;
+    addEventListener('pointerdown', () => (gesture = performance.now()), true);
+    addEventListener('keydown', (e) => e.code !== 'Escape' && (gesture = performance.now()), true);
+    Object.defineProperty(navigator, 'userActivation', { value: Object.defineProperty({}, 'isActive', { get: active }) });
+    Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => held });
+    Document.prototype.exitPointerLock = () => void (held && hold(null));
+    Element.prototype.requestPointerLock = async function (this: Element) {
+      await new Promise((r) => setTimeout(r, 5));
+      if (w.framed || !active() || performance.now() - escape < 1250) throw new DOMException('refused', 'NotAllowedError');
+      hold(this);
+    };
+  });
+}
+const start = (page: Page) =>
+  page.evaluate(() => window.velocity.start({ mapId: 'yard', mode: 'tdm', difficulty: 'recruit', bots: 1, time: 'day', seed: 3 }));
+const mouse = (page: Page) =>
+  page.evaluate(() => {
+    const { input, play_ } = window.velocity;
+    return { locked: input.pointerLocked as boolean, free: input.free as boolean, mag: play_.guns.slot.mag as number };
+  });
+
+test('a match that starts without a click takes the mouse with the first one', async ({ page }) => {
+  await strictMouse(page);
+  const errors = await open(page);
+  await start(page);
+  await live(page);
+  const hint = page.getByText('Click to capture the mouse');
+  await expect(hint).toBeVisible();
+  // Asking again on its own must not end in the plain mouse, which stops at the edge of the screen
+  await page.waitForTimeout(3500);
+  await expect(hint).toBeVisible();
+  const before = await mouse(page);
+  expect(before).toMatchObject({ locked: false, free: false });
+  await page.mouse.move(550, 200);
+  await page.mouse.down();
+  await expect(hint).toBeHidden();
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  expect(await mouse(page)).toEqual({ locked: true, free: false, mag: before.mag });
+  await page.mouse.down();
+  await expect.poll(async () => (await mouse(page)).mag).toBeLessThan(before.mag);
+  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
+test('Escape opens the pause menu and the settings without a captured mouse', async ({ page }) => {
+  await strictMouse(page);
+  const errors = await open(page);
+  const menu = page.getByRole('button', { name: 'Keep playing' });
+  const settings = page.getByText('Mouse sensitivity');
+  const escape = async () => {
+    // Two presses in a row count as one, like the one that releases the mouse
+    await page.waitForTimeout(350);
+    await page.keyboard.press('Escape');
+  };
+  await start(page);
+  // Still counting down
+  expect(await page.evaluate(() => window.velocity.play_.match.state.phase)).toBe('countdown');
+  await escape();
+  await expect(menu).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
+  await expect(settings).toBeVisible();
+  // Choosing a key: Escape stops that and nothing else
+  await page.locator('.over .bind').first().click();
+  await escape();
+  await expect(settings).toBeVisible();
+  await escape();
+  await expect(settings).toBeHidden();
+  await expect(menu).toBeVisible();
+  await escape();
+  await expect(menu).toBeHidden();
+  await live(page);
+  // Out of the match, waiting for the next life
+  await page.evaluate(() => {
+    const { match, me } = window.velocity.play_;
+    match.kill(me, null, 'fall', false, [0, 0, 0]);
+  });
+  await escape();
+  await expect(menu).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Escape that releases the mouse opens the pause menu once, and playing on gets the mouse back', async ({ page }) => {
+  await strictMouse(page);
+  await open(page);
+  await page.getByRole('radio', { name: 'Yard' }).click();
+  await page.getByRole('button', { name: 'Play' }).last().click();
+  await live(page);
+  const menu = page.getByRole('button', { name: 'Keep playing' });
+  for (const arrives of [true, false]) {
+    await expect.poll(async () => (await mouse(page)).locked).toBe(true);
+    await page.evaluate((a) => (window as any).browserEscape(a), arrives);
+    await page.waitForTimeout(200);
+    await expect(menu).toBeVisible();
+    // Too early for the browser, so a quiet second try has to get it
+    await menu.click();
+    await expect.poll(() => mouse(page)).toMatchObject({ locked: true, free: false });
+    await expect(page.getByText('Click to capture the mouse')).toBeHidden();
+  }
+});
+
+test('inside a frame the plain mouse plays, until a click gets it after all', async ({ page }) => {
+  await strictMouse(page);
+  await open(page);
+  await page.evaluate(() => ((window as any).framed = true));
+  await start(page);
+  await live(page);
+  await page.mouse.click(550, 200);
+  await expect.poll(async () => (await mouse(page)).free).toBe(true);
+  await expect(page.getByText('Click to capture the mouse')).toBeHidden();
+  const { mag } = await mouse(page);
+  await page.mouse.down();
+  await expect.poll(async () => (await mouse(page)).mag).toBeLessThan(mag);
+  await page.mouse.up();
+  await page.evaluate(() => ((window as any).framed = false));
+  await page.mouse.click(550, 200);
+  await expect.poll(() => mouse(page)).toMatchObject({ locked: true, free: false });
 });
