@@ -50,7 +50,7 @@ function effects(s: AttachmentSpec): HTMLElement {
     if (v === undefined || v === 1) continue;
     (v > 1 !== !!less ? good : bad).push(`${tx(label)} ${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)} %`);
   }
-  if (s.id === 'thermal') good.unshift(t('e_heat'));
+  if (s.heat) good.unshift(t('e_heat'));
   if (s.suppressed) good.unshift(t('e_quiet'));
   if (s.flatDamage) good.unshift(t('e_flat'));
   return h(

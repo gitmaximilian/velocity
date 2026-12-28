@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heat } from '../maps/Materials';
 
 const COLUMNS = 28;
 const GROUND = 56;
@@ -72,6 +73,7 @@ function mesh(g: THREE.BufferGeometry, n: number, vertexShader: string, fragment
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
+      uniforms: { uHeat: heat.uHeat },
       vertexShader,
       fragmentShader,
     }),
@@ -95,8 +97,9 @@ void main(){ float k = 1. - h; gl_FragColor = vec4(c * k * k * smoothstep(0., .8
 const VERT_GROUND = `attribute float look; varying vec2 p; varying float w; varying vec3 c;
 void main(){ p = position.xz; w = look; c = instanceColor;
 gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }`;
-const FRAG_GROUND = `varying vec2 p; varying float w; varying vec3 c;
+// Red means danger, a thermal sight shows that as well
+const FRAG_GROUND = `uniform float uHeat; varying vec2 p; varying float w; varying vec3 c;
 void main(){ float r = length(p); float a;
 if (w <= 0.) { a = max(0., 1. - r); a *= a; }
 else { float e = fwidth(r) + .004; a = smoothstep(1., 1. - e, r) * (smoothstep(1. - w - e, 1. - w, r) + .16 * smoothstep(1. - w * 5., 1. - w, r)); }
-gl_FragColor = vec4(c * a, 1.); }`;
+gl_FragColor = vec4(c * a * (1. + 7. * uHeat * step(c.b * 2., c.r)), 1.); }`;

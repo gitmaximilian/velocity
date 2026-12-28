@@ -178,9 +178,11 @@ describe('parts', () => {
   const build = (id: WeaponId, p: Partial<WeaponAttachments>) => computeStats(id, { ...defaultAttachments(id), ...p });
   it('offers every sight on every gun, one of them without zoom', () => {
     for (const id of WEAPON_ORDER)
-      for (const optic of ['iron', 'lv', 'reflex', 'holo', 'mid', 'thermal', 'scope'] as const) {
+      for (const optic of ['iron', 'lv', 'lvt', 'reflex', 'holo', 'mid', 'thermal', 'scope'] as const) {
         expect(sanitizeAttachments(id, { optic }).optic).toBe(optic);
-        expect(build(id, { optic }).zoom).toBe({ iron: 1.1, lv: 1, reflex: 1.2, holo: 1.4, mid: 2.6, thermal: 3, scope: 5.5 }[optic]);
+        expect(build(id, { optic }).zoom).toBe(
+          { iron: 1.1, lv: 1, lvt: 1, reflex: 1.2, holo: 1.4, mid: 2.6, thermal: 2, scope: 5.5 }[optic]
+        );
       }
   });
   it('makes a sniper rifle quicker with a small sight', () => {
@@ -190,6 +192,17 @@ describe('parts', () => {
     for (const id of WEAPON_ORDER) {
       expect(build(id, {}).adsMs).toBeLessThanOrEqual(130);
       expect(build(id, { optic: 'scope', muzzle: 'suppressor', barrel: 'heavy', magazine: 'extended' }).adsMs).toBeLessThanOrEqual(165);
+    }
+  });
+  it('asks a little more time for the open thermal sight than for the plain dot, on every gun', () => {
+    for (const id of WEAPON_ORDER) {
+      const [dot, warm] = [build(id, { optic: 'lv' }), build(id, { optic: 'lvt' })];
+      expect(warm.adsMs).toBeGreaterThan(dot.adsMs);
+      expect(warm.adsMs).toBeGreaterThanOrEqual(35);
+      expect(warm.adsMs).toBeLessThanOrEqual(130);
+      expect(warm.moveMult).toBeLessThan(dot.moveMult);
+      // Bots carry the standard parts, so they never get it
+      expect(defaultAttachments(id).optic).not.toBe('lvt');
     }
   });
   it('lets a built sidearm keep up with a rifle in the open and move faster', () => {

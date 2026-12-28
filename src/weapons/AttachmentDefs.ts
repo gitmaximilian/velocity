@@ -15,6 +15,8 @@ export interface AttachmentSpec {
   head?: number;
   flatDamage?: boolean;
   suppressed?: boolean;
+  /** Warm bodies glow in this sight, smoke is no cover any more. */
+  heat?: boolean;
   laser?: boolean;
   rpm?: number;
   /** Aimed spread. */
@@ -29,11 +31,12 @@ export const ATTACHMENTS: { [K in Slot]: Record<WeaponAttachments[K], Attachment
     iron: { id: 'iron', zoom: 1.1, adsMs: -3 },
     // Smallest sight there is: no magnification at all, the whole view stays free
     lv: { id: 'lv', zoom: 1, adsMs: -2, move: 1.01 },
+    // The same small window as a thermal screen. The better picture costs the plain dot's lead in speed
+    lvt: { id: 'lvt', zoom: 1, adsMs: 5, heat: true },
     reflex: { id: 'reflex', zoom: 1.2 },
     holo: { id: 'holo', zoom: 1.4, adsMs: 4, recoilV: 0.95 },
     mid: { id: 'mid', zoom: 2.6, adsMs: 10, recoilV: 0.9 },
-    // Warm bodies glow, smoke is no cover any more
-    thermal: { id: 'thermal', zoom: 3, adsMs: 15, move: 0.97 },
+    thermal: { id: 'thermal', zoom: 2, adsMs: 15, move: 0.97, heat: true },
     scope: { id: 'scope', zoom: 5.5, adsMs: 17, move: 0.98 },
   },
   muzzle: {

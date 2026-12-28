@@ -30,7 +30,7 @@ export type Stance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'dow
 export type Surface = 'concrete' | 'metal' | 'wood' | 'glass' | 'grass' | 'tile' | 'snow' | 'flesh';
 export type Vec3 = [number, number, number];
 
-export type OpticId = 'iron' | 'lv' | 'reflex' | 'holo' | 'mid' | 'thermal' | 'scope';
+export type OpticId = 'iron' | 'lv' | 'lvt' | 'reflex' | 'holo' | 'mid' | 'thermal' | 'scope';
 export type TriggerId = 'standard' | 'light' | 'steady';
 export type MuzzleId = 'none' | 'suppressor' | 'compensator' | 'brake';
 export type BarrelId = 'standard' | 'short' | 'heavy';

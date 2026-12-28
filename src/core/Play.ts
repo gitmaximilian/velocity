@@ -1211,8 +1211,10 @@ export class Play {
     const low = me.alive ? clamp(1 - me.hp / (me.maxHp * 0.45), 0, 1) : 0;
     fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
     fx.grey = damp(fx.grey, !me.alive && !this.replay.playing ? 0.85 : low * 0.5, 5, dt);
-    lens.up = hands && this.guns.magnified && !this.guns.knife && !this.covered ? clamp(this.guns.ads * 1.6 - 0.6, 0, 1) : 0;
-    lens.kind = this.guns.stats.attachments.optic as LensKind;
+    const { optic } = this.guns.stats.attachments;
+    lens.up =
+      hands && (this.guns.magnified || optic === 'lvt') && !this.guns.knife && !this.covered ? clamp(this.guns.ads * 1.6 - 0.6, 0, 1) : 0;
+    lens.kind = optic as LensKind;
     lens.tan = Math.tan((vertical(s.fov) * Math.PI) / 360);
     lens.zoom = this.guns.stats.zoom;
     this.blur = damp(this.blur, s.reducedMotion || !me.alive ? 0 : clamp((this.player.currentSpeedKmh - 38) / 34, 0, 1), 5, dt);

@@ -38,6 +38,8 @@ export interface WeaponModel {
   pistol: boolean;
   /** Half height of a magnifying glass, 0 without one. */
   lens: number;
+  /** Window of the open thermal sight. */
+  pane: THREE.Mesh | null;
 }
 
 /** Guns whose furniture is wood as long as nobody paints it. */
@@ -126,7 +128,12 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   const pump = some(part(g.pump));
   const swing = some(part(g.swing));
   if (!far) detail(group, true, art);
-  if (sight.glass) {
+  let pane: THREE.Mesh | null = null;
+  if (sight.glass && a.optic === 'lvt') {
+    pane = lens.window(...sight.glass, pistol ? 0.00085 : 0.00044);
+    pane.position.set(0, sight.y, -sight.f);
+    group.add(pane);
+  } else if (sight.glass) {
     const [w, h] = sight.glass;
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2), glassMat);
     glass.position.set(0, sight.y, -sight.f);
@@ -171,6 +178,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
     rock: !!s.rock,
     pistol,
     lens: sight.lens?.[1] ?? 0,
+    pane,
   };
 }
 

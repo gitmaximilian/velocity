@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heat } from '../maps/Materials';
 import type { Actor } from '../sim/Actor';
 
 const MAX = 24;
@@ -20,6 +21,7 @@ export class Bars {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
+        uniforms: { uHeat: heat.uHeat },
         // Always faces the camera and keeps a readable size
         vertexShader: `attribute vec3 info; varying vec2 q; varying vec3 vInfo; varying float px;
 void main(){
@@ -32,7 +34,7 @@ void main(){
   px = w / h;
   gl_Position = projectionMatrix * p;
 }`,
-        fragmentShader: `varying vec2 q; varying vec3 vInfo; varying float px;
+        fragmentShader: `uniform float uHeat; varying vec2 q; varying vec3 vInfo; varying float px;
 void main(){
   // Rounded ends
   vec2 c = vec2((q.x - .5) * px, q.y - .5);
@@ -40,6 +42,7 @@ void main(){
   float a = 1. - smoothstep(-fwidth(d), 0., d);
   float full = 1. - smoothstep(-fwidth(q.x), fwidth(q.x), q.x - vInfo.x);
   gl_FragColor = vec4(mix(vec3(.02, .03, .04), vec3(.93, .95, .96), full), a * vInfo.y * mix(.38, .78, full));
+  if (uHeat > .5) gl_FragColor = vec4(mix(vec3(0.), vec3(2., 5., 5.), full), a * vInfo.y);
 }`,
       }),
       MAX

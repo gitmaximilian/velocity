@@ -33,6 +33,8 @@ export class Cast {
   public palette = PALETTES.default;
 
   private near: number[] = [];
+  private aside: THREE.Object3D[] = [];
+  private round = new THREE.Sphere();
   private ranks: number[] = [];
 
   constructor(
@@ -169,6 +171,21 @@ export class Cast {
     all[0].root.add(heldMesh('argon'), heldKnife());
     this.sight.wrap(all[0]);
     return all.map((f) => f.root);
+  }
+  /** Leaves out every body that a narrow view cannot see, null brings them back. */
+  cull(f: THREE.Frustum | null): void {
+    for (const o of this.aside) o.visible = true;
+    this.aside = [];
+    if (!f) return;
+    for (const { root } of [...this.map.values(), ...this.dying]) {
+      const k = root.scale.x;
+      this.round.center.copy(root.position).y += 0.9 * k;
+      // Wide enough for a raised gun and somebody lying on the floor
+      this.round.radius = 2.1 * k;
+      if (!root.visible || f.intersectsSphere(this.round)) continue;
+      root.visible = false;
+      this.aside.push(root);
+    }
   }
   private drop(id: string): void {
     this.map.get(id)?.dispose();

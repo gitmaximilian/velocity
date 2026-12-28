@@ -267,7 +267,7 @@ export class Renderer {
     const even = this.frame++ % 2 === 0;
     const all = this.level === 'ultra' || this.frame < 3;
     if (all || even) gl.shadowMap.needsUpdate = true;
-    lens.render(gl, scene, cam, this.target.height, this.tier.samples);
+    lens.render(gl, scene, cam, this.target.width, this.target.height, this.tier.samples);
     gl.setRenderTarget(this.target);
     gl.render(scene, cam);
     this.stats.calls = gl.info.render.calls;

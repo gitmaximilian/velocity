@@ -300,6 +300,7 @@ export class ViewModel {
     const steady = lerp(1, 0.25, a);
     const eye = m.lens ? (m.pistol ? 0.11 : 0.088) : m.pistol ? 0.34 : 0.17;
     if (m.lens) lens.share = m.lens / eye / LENS;
+    lens.pane = m.pane;
     const r = this.pose.position;
     r.lerpVectors(m.pistol || w.knife ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
     const down = 1 - ease(w.raise);

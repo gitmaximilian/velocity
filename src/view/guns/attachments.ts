@@ -161,12 +161,42 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
   if (kind === 'iron') return irons(g, s, pistol);
   if (!s.rail) g.box(POLY, 0, s.top + 0.002, f, 0.0215, 0.006, pistol ? 0.044 : 0.07, { bevel: 0.0015 });
   const seat = s.rail ? base : s.top + 0.004;
-  if (kind === 'lv') {
+  if (kind === 'lv' || kind === 'lvt') {
     // Open to the top: a low cradle, two slim posts and a small emitter, the dot floats between them.
     // Never wider than the gun it sits on
     const h = Math.min(0.0165, Math.max(0.0105, g.halfWidth(f - 0.05, f + 0.03, s.top - 0.016, s.top + 0.002)));
     const y = seat + 0.0095 + h * 0.62;
     g.box(POLY, 0, seat + 0.0015, f + 0.004, h * 2 - 0.002, 0.003, 0.034, { bevel: 0.001 });
+    if (kind === 'lvt') {
+      // The same window with a hair of a frame all around, the screen sits in it. The dot is its middle
+      const [w, v] = [h - 0.0011, Math.min(0.0115, h * 0.8)];
+      g.slab(
+        METAL,
+        [
+          [-h, seat + 0.002, 0.0015],
+          [h, seat + 0.002, 0.0015],
+          [h, y + v + 0.0011, 0.0032],
+          [-h, y + v + 0.0011, 0.0032],
+        ],
+        f - 0.004,
+        f + 0.0005,
+        {
+          bevel: 0.0004,
+          holes: [
+            [
+              [-w, y - v, 0.0024],
+              [w, y - v, 0.0024],
+              [w, y + v, 0.0024],
+              [-w, y + v, 0.0024],
+            ],
+          ],
+        }
+      );
+      // Sensor below the window, hidden from the eye
+      g.box(INK, 0, seat + 0.0048, f + 0.007, h * 1.2, 0.0046, 0.013, { bevel: 0.0011 });
+      g.box(LENS, 0, seat + 0.0049, f + 0.0138, h * 0.9, 0.0026, 0.0008, { bevel: 0 });
+      return { y, f: f - 0.001, glass: [w + 0.0003, v + 0.0003] };
+    }
     g.slab(
       METAL,
       [

@@ -71,6 +71,7 @@ export class Stage {
   }
   load(def: MapDefinition, time: TimeOfDay): void {
     lens.hide = (gone) => this.fx.smoke(!gone);
+    lens.crowd = (f) => this.cast.cull(f);
     this.cast.clear();
     this.props.clear();
     this.night.clear();
