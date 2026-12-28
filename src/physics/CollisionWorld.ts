@@ -325,6 +325,19 @@ export class CollisionWorld {
     }
   }
 
+  /** Rise per metre of the ramp under the feet, along x and z. */
+  slopeAt(x: number, y: number, z: number, out: { x: number; z: number }): void {
+    out.x = out.z = 0;
+    for (const r of this.ramps) {
+      if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
+      const run = r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ;
+      const k = (r.yEnd - r.yStart) / run;
+      if (Math.abs(r.yStart + k * (r.axis === 'x' ? x - r.minX : z - r.minZ) - y) > 0.3) continue;
+      out[r.axis] = k;
+      return;
+    }
+  }
+
   /** Outward normal of a tall wall next to the body. */
   probeWall(pos: THREE.Vector3, radius: number, height: number, dist: number, out: THREE.Vector3): boolean {
     for (let d = 0; d < 4; d++) {

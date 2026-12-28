@@ -15,6 +15,7 @@ export class CameraRig {
   private t = 0;
   private pos = new THREE.Vector3();
   private punchY = 0;
+  private wide = 0;
 
   constructor(public camera: THREE.PerspectiveCamera) {
     camera.rotation.order = 'YXZ';
@@ -50,16 +51,17 @@ export class CameraRig {
     const s = this.trauma * this.trauma * o.shake;
     const n = (k: number) => Math.sin(this.t * 41 * k) * 0.6 + Math.sin(this.t * 67 * k + k) * 0.4;
     const c = this.camera;
-    c.position.set(this.pos.x, this.pos.y + p.eyeHeight + p.stepSpringOffset + p.landingImpulse, this.pos.z);
+    c.position.set(this.pos.x, this.pos.y + lerp(p.prevEye, p.eye, alpha), this.pos.z);
     c.rotation.set(
       clamp(p.pitch + this.pitch + n(1.1) * s * 0.035, -1.54, 1.54),
       p.yaw + this.yaw + n(0.9) * s * 0.035,
       this.roll + this.punchY + n(1.3) * s * 0.05
     );
     const base = vertical(o.fov);
-    const wide = o.speedFov ? clamp((p.currentSpeedKmh - 27) / 34, 0, 1) * 7 : 0;
+    // Slow, a short stop at an edge must not make the view jump
+    this.wide = damp(this.wide, o.speedFov ? clamp((p.currentSpeedKmh - 27) / 34, 0, 1) * 7 : 0, 5, dt);
     const aimed = (Math.atan(Math.tan((base * Math.PI) / 360) / o.zoom) * 360) / Math.PI;
-    this.set(damp(this.fov, lerp(base + wide, aimed, o.ads * o.ads * (3 - 2 * o.ads)), 22, dt));
+    this.set(damp(this.fov, lerp(base + this.wide, aimed, o.ads * o.ads * (3 - 2 * o.ads)), 22, dt));
   }
   set(fov: number): void {
     this.fov = fov;

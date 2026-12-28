@@ -40,6 +40,9 @@ const AIR_MAX = 34;
 const WALL_RUN = 1.15;
 const WALL_KICKS = 3;
 const VAULT_TIME = 0.2;
+const LAND_SPRING = 18;
+/** Pull of a slope on a sliding player, per unit of steepness. */
+const SLOPE_PULL = 74;
 
 export interface MovementModState {
   weaponSpeedMult: number;
@@ -94,6 +97,11 @@ export class PlayerController {
 
   public stepSpringOffset = 0;
   public landingImpulse = 0;
+  private landingVel = 0;
+  private slope = { x: 0, z: 0 };
+  /** Height of the eye above the feet, now and one step ago: the camera blends the two like the position. */
+  public eye = STAND_EYE;
+  public prevEye = STAND_EYE;
   public topSpeedKmh = 0;
   public currentSpeedKmh = 0;
   public lateralBankInput = 0;
@@ -153,7 +161,8 @@ export class PlayerController {
     this.tacSprintStamina = 4.0;
     this.evadeCooldown = 0;
     this.stepSpringOffset = 0;
-    this.landingImpulse = 0;
+    this.landingImpulse = this.landingVel = 0;
+    this.eye = this.prevEye = this.eyeHeight;
     this.evadeActiveTimer = 0;
     this.wallRunTimer = 0;
     this.wallRunUsed = false;
@@ -168,6 +177,11 @@ export class PlayerController {
   }
 
   stepPhysics(dt: number, input: MoveInput, world: CollisionWorld, mods: MovementModState): void {
+    this.prevEye = this.eye;
+    this.move(dt, input, world, mods);
+    this.eye = this.eyeHeight + this.stepSpringOffset + this.landingImpulse;
+  }
+  private move(dt: number, input: MoveInput, world: CollisionWorld, mods: MovementModState): void {
     this.prevPosition.copy(this.position);
 
     this.evadeMaxCooldown = mods.endurance ? 2.0 : 3.0;
@@ -179,7 +193,9 @@ export class PlayerController {
 
     // Smooth step spring decay
     this.stepSpringOffset = THREE.MathUtils.lerp(this.stepSpringOffset, 0, Math.min(1, dt * 18));
-    this.landingImpulse = THREE.MathUtils.lerp(this.landingImpulse, 0, Math.min(1, dt * 14));
+    // The knees give way and come back, never within a single picture
+    this.landingVel += (-LAND_SPRING * LAND_SPRING * this.landingImpulse - 2 * LAND_SPRING * this.landingVel) * dt;
+    this.landingImpulse += this.landingVel * dt;
 
     // Downed state (Co-op Zombies Last Stand)
     if (mods.isDowned) {
@@ -201,10 +217,16 @@ export class PlayerController {
     if (this.vaultActive) {
       this.vaultTimer += dt;
       const t = Math.min(1, this.vaultTimer / this.vaultTime);
-      const eased = 1 - (1 - t) * (1 - t);
+      const eased = t * t * (3 - 2 * t);
       this.position.y = THREE.MathUtils.lerp(this.vaultStartY, this.vaultTargetY + 0.04, eased);
-      this.position.x += this.vaultDir.x * 3.8 * dt;
-      this.position.z += this.vaultDir.z * 3.8 * dt;
+      // Back up to speed while climbing, so a fast run flows over the edge
+      const pace = THREE.MathUtils.lerp(3, this.vaultSpeed, t) * dt;
+      const nx = this.position.x + this.vaultDir.x * pace;
+      const nz = this.position.z + this.vaultDir.z * pace;
+      if (world.hasHeadroom(nx, this.vaultTargetY + 0.04, nz, PLAYER_RADIUS * 0.85, 1)) {
+        this.position.x = nx;
+        this.position.z = nz;
+      }
       this.velocity.y = 0;
       if (t >= 1) {
         this.vaultActive = false;
@@ -365,8 +387,15 @@ export class PlayerController {
       this.velocity.x *= drag;
       this.velocity.z *= drag;
     } else if (this.slideTimer > 0) {
-      this.slideTimer -= dt;
       this.stance = 'slide';
+      // Downhill the slide does not run out, it picks up speed
+      world.slopeAt(this.position.x, this.position.y, this.position.z, this.slope);
+      const fall = -(this.slope.x * this.velocity.x + this.slope.z * this.velocity.z);
+      if (fall > 0.5) {
+        const pull = (SLOPE_PULL * dt) / (1 + this.slope.x * this.slope.x + this.slope.z * this.slope.z);
+        this.velocity.x -= this.slope.x * pull;
+        this.velocity.z -= this.slope.z * pull;
+      } else this.slideTimer -= dt;
       // Gentle steering during 360° slide + smooth deceleration
       this.velocity.x += this.wishDir.x * 5.2 * dt;
       this.velocity.z += this.wishDir.z * 5.2 * dt;
@@ -492,6 +521,7 @@ export class PlayerController {
       // Low edges cost less time, and speed survives the climb
       this.vaultTime = VAULT_TIME * THREE.MathUtils.clamp((res.vaultY - this.position.y) / 1.2, 0.55, 1.1);
       this.vaultSpeed = THREE.MathUtils.clamp(carry * 0.92, 4, 14);
+      this.vaultTime *= THREE.MathUtils.clamp(9 / this.vaultSpeed, 0.65, 1);
       this.vaultDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
       this.slideTimer = 0;
       this.diveTimer = 0;
@@ -512,7 +542,8 @@ export class PlayerController {
     // Landing feel
     if (!wasGrounded && this.grounded && prevVelY < -4.5) {
       const intensity = Math.min(1, Math.abs(prevVelY) / 16);
-      this.landingImpulse = -intensity * 0.14;
+      // A chain of hops stays level, otherwise the picture pumps on every touch
+      this.landingVel -= intensity * (input.isDown('jump') ? 0.05 : 0.14) * LAND_SPRING * Math.E;
       this.onLand?.(intensity);
     }
 

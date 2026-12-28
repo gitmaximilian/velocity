@@ -196,6 +196,53 @@ describe('movement', () => {
     expect(speed(p)).toBeGreaterThan(7);
   });
 
+  it('never lets the view jump: landing, hopping and climbing at speed', () => {
+    const { p, q, go, forward } = sim(-Math.PI / 2);
+    p.position.x = 10;
+    p.position.z = 15;
+    forward();
+    q.press('jump');
+    let eye = p.eye;
+    let y = p.position.y + p.eye;
+    let slow = 99;
+    let climbed = false;
+    let jolt = 0;
+    let drop = 0;
+    for (let i = 0; i < 400 && p.position.x < 24; i++) {
+      if (p.position.x < 16) p.velocity.x = 12;
+      const x = p.position.x;
+      go(1 / 120);
+      jolt = Math.max(jolt, Math.abs(p.position.y + p.eye - y));
+      drop = Math.max(drop, eye - p.eye);
+      if (climbed && p.position.x < 22) slow = Math.min(slow, (p.position.x - x) * 120);
+      climbed = p.lastVaultCount > 0;
+      eye = p.eye;
+      y = p.position.y + p.eye;
+    }
+    expect(p.lastVaultCount).toBeGreaterThan(0);
+    // 25 m/s for a single step would be a jerk, a fall at full pace is not
+    expect(jolt * 120).toBeLessThan(25);
+    expect(drop).toBeLessThan(0.02);
+    expect(slow).toBeGreaterThan(2.9);
+  });
+
+  it('gets faster when sliding downhill', () => {
+    const slope = { minX: -40, maxX: 0, minZ: -5, maxZ: 5, yStart: 12, yEnd: 0, axis: 'x' as const, material: 'concrete' as const };
+    const slide = (map: MapDefinition, y: number) => {
+      const { p, q, forward, go } = sim(-Math.PI / 2, map);
+      p.spawn(-38, y, 0, -Math.PI / 2);
+      forward();
+      q.press('sprint');
+      go(0.6);
+      q.press('slide');
+      go(1.2);
+      return speed(p);
+    };
+    const down = slide({ ...flat, ramps: [slope] }, 11.5);
+    expect(down).toBeGreaterThan(14);
+    expect(down).toBeGreaterThan(slide(flat, 0.05) + 4);
+  });
+
   /** Runs the course from a place, with a script of what to press where. */
   function course(from: number, seconds: number, act: (s: ReturnType<typeof sim>, x: number) => void) {
     const s = sim(-Math.PI / 2, MAP_ACADEMY);
