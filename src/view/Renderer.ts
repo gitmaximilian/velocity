@@ -175,6 +175,7 @@ export class Renderer {
   private beat = 1000 / 60;
   private seen: number[] = [];
   private frame = 0;
+  private late = 0;
   private slow = 0;
   private fast = 0;
   private ceiling = 1;
@@ -386,6 +387,16 @@ export class Renderer {
     this.ceilingT -= dt;
     if (this.ceilingT <= 0) this.ceiling = 1;
     const want = Math.max(this.beat, this.goal > 0 ? 1000 / this.goal : 0);
+    // The average hides single late frames, but the eye sees them. Three within a few seconds mean the card has no reserve
+    this.late = Math.max(0, this.late - dt * 0.4) + (ms > want * 1.4 ? 1 : 0);
+    if (this.late > 2.2 && this.scale > 0.76) {
+      this.scale = Math.max(0.76, this.scale - 0.12);
+      this.ceiling = this.scale;
+      this.ceilingT = 180;
+      this.late = this.slow = this.fast = 0;
+      this.resize();
+      return;
+    }
     this.slow = this.stats.ms > want * 1.1 ? this.slow + dt : 0;
     this.fast = this.stats.ms < want * 1.03 ? this.fast + dt : 0;
     // Above 80 pictures a second sharpness is worth more than the last few of them

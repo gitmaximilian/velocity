@@ -523,7 +523,8 @@ h2 {
   grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 .tiles h2 {
-  display: none;
+  grid-column: 1 / -1;
+  margin-bottom: 8px;
 }
 .tiles div {
   display: grid;

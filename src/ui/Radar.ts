@@ -62,16 +62,9 @@ export class Radar {
     g.clearRect(0, 0, this.size, this.size);
     // Two corners are cut like everything else that is slanted here
     const [a, cut] = [this.size - 3, 46];
-    g.beginPath();
-    g.moveTo(cut, 3);
-    g.lineTo(a, 3);
-    g.lineTo(a, a - cut);
-    g.lineTo(a - cut, a);
-    g.lineTo(3, a);
-    g.lineTo(3, cut);
-    g.closePath();
+    const edge = new Path2D(`M${cut} 3H${a}V${a - cut}L${a - cut} ${a}H3V${cut}Z`);
     g.save();
-    g.clip();
+    g.clip(edge);
     g.fillStyle = 'rgba(20,32,43,.66)';
     g.fillRect(0, 0, this.size, this.size);
     this.inside(x, z, yaw, blips, colors);
@@ -79,7 +72,7 @@ export class Radar {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.strokeStyle = 'rgba(245,247,248,.85)';
     g.lineWidth = 4;
-    g.stroke();
+    g.stroke(edge);
   }
   private inside(x: number, z: number, yaw: number, blips: Blip[], colors: { ally: string; foe: string }): void {
     const g = this.g;

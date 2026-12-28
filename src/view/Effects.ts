@@ -13,6 +13,37 @@ const UP = new THREE.Vector3(0, 1, 0);
 type SpriteKind = 'smoke' | 'spark' | 'glow' | 'flash' | 'ring';
 const KIND: Record<SpriteKind, number> = { smoke: 0, spark: 1, glow: 2, flash: 3, ring: 4 };
 
+/** Two layers of soft noise in one small picture that repeats. Smoke covers much of the screen, so it may not cost much. */
+function billowTexture(): THREE.DataTexture {
+  const N = 128;
+  const layer = (cells: number, amp: number, out: Float32Array) => {
+    const g = Float32Array.from({ length: cells * cells }, () => Math.random());
+    const at = (x: number, y: number) => g[(y % cells) * cells + (x % cells)];
+    const s = (t: number) => t * t * (3 - 2 * t);
+    for (let i = 0; i < N * N; i++) {
+      const [x, y] = [((i % N) / N) * cells, (Math.floor(i / N) / N) * cells];
+      const [a, b] = [Math.floor(x), Math.floor(y)];
+      const [u, v] = [s(x - a), s(y - b)];
+      const top = at(a, b) * (1 - u) + at(a + 1, b) * u;
+      const low = at(a, b + 1) * (1 - u) + at(a + 1, b + 1) * u;
+      out[i] += (top * (1 - v) + low * v) * amp;
+    }
+  };
+  const f = new Float32Array(N * N);
+  layer(12, 0.65, f);
+  layer(31, 0.35, f);
+  const t = new THREE.DataTexture(
+    Uint8Array.from(f, (v) => v * 255),
+    N,
+    N,
+    THREE.RedFormat
+  );
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Ring buffers on the graphics card. A burst writes a few attributes and costs nothing afterwards. */
 export class Effects {
   private group = new THREE.Group();
@@ -55,7 +86,7 @@ export class Effects {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTime, clear: { value: 0 }, star: { value: flashTexture() } },
+      uniforms: { uTime, clear: { value: 0 }, star: { value: flashTexture() }, billow: { value: billowTexture() } },
       // p0.w birth, v0.w life, sz: start size, end size, gravity, kind
       vertexShader: `attribute vec4 p0, v0, sz, col; uniform float uTime; varying vec2 vUv, vLit; varying vec4 vC; varying float vK, vT;
 void main(){
@@ -80,15 +111,14 @@ void main(){
   }
   gl_Position = projectionMatrix * mv;
 }`,
-      fragmentShader: `varying vec2 vUv, vLit; varying vec4 vC; varying float vK, vT; uniform sampler2D star; uniform float clear;
-float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      fragmentShader: `varying vec2 vUv, vLit; varying vec4 vC; varying float vK, vT; uniform sampler2D star, billow; uniform float clear;
 void main(){
   float r = length(vUv), a; vec3 c = vC.rgb;
   if (vK < .5) { if (clear > .5) discard; 
     // Billows: noise eats into the edge as the cloud ages, light comes from above
-    float b = n(vUv * 2.1 + vLit.y) * .65 + n(vUv * 5.3 + vLit.y) * .35;
+    float b = texture2D(billow, vUv * .17 + vLit.y * .31).r;
     a = smoothstep(1., .15, r + (b - .35) * (.55 + vT * .5)); a *= vC.a * (1. - vT) * min(1., vT * 14.);
+    if (a < .004) discard;
     c *= .72 + .42 * smoothstep(-.8, .8, vLit.x + (b - .5) * 1.3); gl_FragColor = vec4(c * a, a); return; }
   if (vK < 1.5) { a = (1. - abs(vUv.x)) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   if (vK < 2.5) { a = pow(max(0., 1. - r), 2.) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
