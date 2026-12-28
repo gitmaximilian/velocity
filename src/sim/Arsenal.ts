@@ -52,7 +52,7 @@ export const LIGHT_CUT = 0.45;
 export const HEAVY_CUT = 1;
 
 const gun = (damage: number, range: number): WeaponStats => ({
-  ...computeStats('wasp', defaultAttachments('wasp')),
+  ...computeStats('dart', defaultAttachments('dart')),
   damage,
   headDamage: damage,
   range,

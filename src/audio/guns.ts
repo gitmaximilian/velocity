@@ -27,7 +27,7 @@ interface Voice {
 
 const VOICES: Record<ShotId, Voice> = {
   // Rifles: dry and centred, dark and slow, hard and tight, crisp with a hollow stock
-  kestrel: {
+  argon: {
     snap: [0.7, 5200, 0.02],
     wave: [1.1, 0.0011],
     body: [0.9, 2300, 520, 0.7, 0.13],
@@ -37,7 +37,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -13,
     tail: 0.8,
   },
-  hammer: {
+  karst: {
     snap: [0.45, 3900, 0.024],
     wave: [1.4, 0.0019],
     body: [1, 1350, 300, 0.6, 0.18],
@@ -47,7 +47,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -12.4,
     tail: 1,
   },
-  triton: {
+  trident: {
     snap: [0.85, 6000, 0.015],
     wave: [1.2, 0.0009],
     body: [0.9, 2900, 800, 0.9, 0.095],
@@ -57,7 +57,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -13.4,
     tail: 0.7,
   },
-  lynx: {
+  hush: {
     snap: [0.95, 6900, 0.017],
     wave: [0.8, 0.0008],
     body: [0.8, 3300, 1050, 1.1, 0.1],
@@ -68,7 +68,7 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 0.65,
   },
   // Submachine guns: dry nine, round slow one, heavy one, tiny ripper
-  wasp: {
+  dart: {
     snap: [0.35, 5200, 0.012],
     wave: [0.7, 0.0007],
     body: [1, 2700, 900, 0.9, 0.08],
@@ -78,7 +78,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -14.6,
     tail: 0.45,
   },
-  vesper: {
+  thud: {
     snap: [0.1, 3400, 0.012],
     wave: [0.9, 0.0016],
     body: [1, 1300, 430, 0.8, 0.12],
@@ -88,7 +88,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -14.2,
     tail: 0.5,
   },
-  sable: {
+  reel: {
     snap: [0.2, 3000, 0.016],
     wave: [1.2, 0.0021],
     body: [1, 1000, 330, 0.7, 0.14],
@@ -98,7 +98,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -13.8,
     tail: 0.6,
   },
-  swift: {
+  zip: {
     snap: [0.5, 7600, 0.009],
     wave: [0.45, 0.0005],
     body: [0.9, 4100, 1700, 1.1, 0.055],
@@ -109,7 +109,7 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 0.35,
   },
   // Shotguns: a wide wall of air
-  breaker: {
+  gavel: {
     snap: [0.25, 3000, 0.03],
     wave: [1.7, 0.0034],
     body: [1.3, 1050, 170, 0.45, 0.3],
@@ -119,7 +119,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -9.6,
     tail: 1.2,
   },
-  rook: {
+  racket: {
     snap: [0.25, 3400, 0.022],
     wave: [1.5, 0.0027],
     body: [1.2, 1350, 260, 0.5, 0.2],
@@ -129,7 +129,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -10.8,
     tail: 0.95,
   },
-  stub: {
+  stump: {
     snap: [0.5, 4300, 0.03],
     wave: [1.8, 0.0024],
     body: [1.4, 1900, 260, 0.4, 0.24],
@@ -140,7 +140,7 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 1.1,
   },
   // Machine guns: long body, loose parts
-  mule: {
+  bison: {
     snap: [0.45, 4100, 0.024],
     wave: [1.3, 0.0016],
     body: [1, 1700, 390, 0.6, 0.16],
@@ -150,7 +150,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -12.2,
     tail: 0.95,
   },
-  anvil: {
+  torrent: {
     snap: [0.7, 5400, 0.019],
     wave: [1.1, 0.0011],
     body: [1, 2500, 650, 0.7, 0.12],
@@ -161,7 +161,7 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 0.85,
   },
   // Marksman rifles: hard snap, room to ring
-  pike: {
+  meridian: {
     snap: [1.1, 4500, 0.034],
     wave: [1.5, 0.002],
     body: [1, 1700, 330, 0.55, 0.23],
@@ -171,7 +171,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -11.2,
     tail: 1.15,
   },
-  heron: {
+  tally: {
     snap: [1.2, 6200, 0.026],
     wave: [1.1, 0.0013],
     body: [0.85, 2600, 600, 0.7, 0.17],
@@ -182,7 +182,7 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 1,
   },
   // Snipers: cannon, and whip
-  condor: {
+  monarch: {
     snap: [1.1, 3300, 0.05],
     wave: [2, 0.0042],
     body: [1.3, 900, 130, 0.45, 0.42],
@@ -192,7 +192,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -8.8,
     tail: 1.5,
   },
-  lance: {
+  sparrow: {
     snap: [1.6, 5600, 0.046],
     wave: [1.5, 0.0022],
     body: [1, 1900, 300, 0.55, 0.3],
@@ -203,7 +203,7 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 1.35,
   },
   // Sidearms: small nine, big revolver, buzz, tight burst
-  finch: {
+  pip: {
     snap: [0.35, 4700, 0.013],
     wave: [0.8, 0.0009],
     body: [1, 2200, 700, 0.8, 0.1],
@@ -223,7 +223,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -13,
     tail: 0.5,
   },
-  raven: {
+  baron: {
     snap: [0.55, 3500, 0.026],
     wave: [1.5, 0.0024],
     body: [1.1, 1450, 300, 0.55, 0.22],
@@ -233,7 +233,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -11.8,
     tail: 1,
   },
-  fang: {
+  stitch: {
     snap: [0.4, 6200, 0.01],
     wave: [0.55, 0.0006],
     body: [1, 3300, 1350, 1, 0.062],
@@ -243,7 +243,7 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -14.6,
     tail: 0.4,
   },
-  jay: {
+  trey: {
     snap: [0.6, 5600, 0.012],
     wave: [0.8, 0.0007],
     body: [0.9, 2800, 1000, 1.2, 0.075],
@@ -352,17 +352,17 @@ function paintTail(s: Sketch, big: number, indoor: boolean, ch: number): void {
 /** How a gun is loaded. */
 export type Action = 'box' | 'slide' | 'belt' | 'tube' | 'cylinder' | 'hinge' | 'turnbolt';
 const ACTIONS: Partial<Record<WeaponId, Action>> = {
-  mule: 'belt',
-  anvil: 'belt',
-  breaker: 'tube',
-  raven: 'cylinder',
-  stub: 'hinge',
-  condor: 'turnbolt',
-  lance: 'turnbolt',
-  finch: 'slide',
+  bison: 'belt',
+  torrent: 'belt',
+  gavel: 'tube',
+  baron: 'cylinder',
+  stump: 'hinge',
+  monarch: 'turnbolt',
+  sparrow: 'turnbolt',
+  pip: 'slide',
   nightjar: 'slide',
-  fang: 'slide',
-  jay: 'slide',
+  stitch: 'slide',
+  trey: 'slide',
 };
 export const actionOf = (id: WeaponId | undefined): Action => (id && ACTIONS[id]) || 'box';
 
@@ -534,9 +534,9 @@ function turn(s: Sketch): void {
 }
 /** Seconds from the shot to the hand that loads the next round, for guns that need one. */
 export const CYCLE: Partial<Record<WeaponId, { key: string; at: number }>> = {
-  breaker: { key: 'cycle.pump', at: 0.27 },
-  condor: { key: 'cycle.bolt', at: 0.42 },
-  lance: { key: 'cycle.bolt', at: 0.3 },
+  gavel: { key: 'cycle.pump', at: 0.27 },
+  monarch: { key: 'cycle.bolt', at: 0.42 },
+  sparrow: { key: 'cycle.bolt', at: 0.3 },
 };
 
 export function gunRecipes(): Record<string, Recipe> {

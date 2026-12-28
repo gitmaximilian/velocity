@@ -71,9 +71,9 @@ export const SKILL: Record<Difficulty, Skill> = {
   },
 };
 const WEAPONS: Record<Persona, WeaponId[]> = {
-  rusher: ['wasp', 'breaker', 'vesper', 'rook', 'swift', 'sable'],
-  flanker: ['kestrel', 'triton', 'hammer', 'lynx'],
-  anchor: ['pike', 'mule', 'condor', 'heron', 'anvil', 'lance'],
+  rusher: ['dart', 'gavel', 'thud', 'racket', 'zip', 'reel'],
+  flanker: ['argon', 'trident', 'karst', 'hush'],
+  anchor: ['meridian', 'bison', 'monarch', 'tally', 'torrent', 'sparrow'],
 };
 const PREFERRED: Record<Persona, [number, number]> = { rusher: [3, 11], flanker: [9, 22], anchor: [17, 45] };
 
@@ -137,7 +137,7 @@ export class Bot {
     private rng: Rng
   ) {
     const id = rng.pick(WEAPONS[persona]);
-    this.side = computeStats('finch', defaultAttachments('finch'));
+    this.side = computeStats('pip', defaultAttachments('pip'));
     this.stats = computeStats(id, defaultAttachments(id));
     this.mag = 0;
     a.kit = this.pack(id);

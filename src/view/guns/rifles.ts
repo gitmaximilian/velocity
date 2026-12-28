@@ -1,7 +1,7 @@
 import { BRIGHT, CHALK, FOG, INK, METAL, POLY, STEEL, type Gun, type Spec } from './Gun';
 
 /** Modular rifle: long free handguard, sliding stock, sand shell. */
-export function kestrel(g: Gun): Spec {
+export function argon(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     POLY,
@@ -117,7 +117,7 @@ export function kestrel(g: Gun): Spec {
 }
 
 /** Heavy rifle: deep curved magazine, gas tube over the barrel, open angular stock. */
-export function hammer(g: Gun): Spec {
+export function karst(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     METAL,
@@ -278,7 +278,7 @@ export function hammer(g: Gun): Spec {
 }
 
 /** Burst rifle: one flowing shell with a bridge over the receiver. */
-export function triton(g: Gun): Spec {
+export function trident(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -393,7 +393,7 @@ export function triton(g: Gun): Spec {
 }
 
 /** White bullpup: everything heavy sits behind the grip, a large bow protects the front hand. */
-export function lynx(g: Gun): Spec {
+export function hush(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,

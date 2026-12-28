@@ -48,11 +48,11 @@ const slot = (
   streaks: StreakId[]
 ): ClassSlot => ({ name, primary, secondary, book: {}, lethal, tactical, perks, streaks });
 export const defaultClasses = (): ClassSlot[] => [
-  slot('Assault', 'kestrel', 'finch', 'frag', 'stim', ['hands', 'scavenger'], ['radar', 'airstrike', 'overdrive']),
-  slot('Runner', 'swift', 'stub', 'sticky', 'flash', ['run', 'ghost'], ['radar', 'wingman', 'overdrive']),
-  slot('Support', 'anvil', 'jay', 'fire', 'smoke', ['padding', 'scavenger'], ['resupply', 'sentry', 'gunship']),
-  slot('Marksman', 'lance', 'fang', 'frag', 'smoke', ['tracker', 'hands'], ['radar', 'jammer', 'airstrike']),
-  slot('Ghost', 'sable', 'raven', 'sticky', 'smoke', ['ghost', 'tracker'], ['jammer', 'sentry', 'wingman']),
+  slot('Assault', 'argon', 'pip', 'frag', 'stim', ['hands', 'scavenger'], ['radar', 'airstrike', 'overdrive']),
+  slot('Runner', 'zip', 'stump', 'sticky', 'flash', ['run', 'ghost'], ['radar', 'wingman', 'overdrive']),
+  slot('Support', 'torrent', 'trey', 'fire', 'smoke', ['padding', 'scavenger'], ['resupply', 'sentry', 'gunship']),
+  slot('Marksman', 'sparrow', 'stitch', 'frag', 'smoke', ['tracker', 'hands'], ['radar', 'jammer', 'airstrike']),
+  slot('Ghost', 'reel', 'baron', 'sticky', 'smoke', ['ghost', 'tracker'], ['jammer', 'sentry', 'wingman']),
 ];
 
 const pickFrom = <T extends string>(raw: unknown, all: readonly T[], n: number, fallback: readonly T[]): T[] => {

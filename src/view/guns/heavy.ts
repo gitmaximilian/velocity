@@ -9,7 +9,7 @@ export function bipod(g: Gun, f: number, y: number, l = 0.17): void {
 }
 
 /** Pump gun: long barrel over a tube, ribbed fore-end, full stock. */
-export function breaker(g: Gun): Spec {
+export function gavel(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     METAL,
@@ -86,7 +86,7 @@ export function breaker(g: Gun): Spec {
 }
 
 /** Automatic shotgun: square shroud and a big drum. */
-export function rook(g: Gun): Spec {
+export function racket(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -152,7 +152,7 @@ export function rook(g: Gun): Spec {
 }
 
 /** Long machine gun: finned barrel, carry handle, bipod, box below. */
-export function mule(g: Gun): Spec {
+export function bison(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -257,7 +257,7 @@ export function mule(g: Gun): Spec {
 }
 
 /** Short machine gun: vented yellow shroud, belt box on the left. */
-export function anvil(g: Gun): Spec {
+export function torrent(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     POLY,
@@ -337,7 +337,7 @@ export function anvil(g: Gun): Spec {
 }
 
 /** Sawn-off: two short barrels that tip down. */
-export function stub(g: Gun): Spec {
+export function stump(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     METAL,

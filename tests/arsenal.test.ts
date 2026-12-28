@@ -53,7 +53,7 @@ describe('classes', () => {
   it('survive broken storage and foreign input', () => {
     const l = cleanLoadout({
       active: 99,
-      classes: [{ primary: 'finch', secondary: 'nope', perks: ['run', 'run', 7], streaks: 'x' }],
+      classes: [{ primary: 'pip', secondary: 'nope', perks: ['run', 'run', 7], streaks: 'x' }],
     } as never);
     expect(l.classes).toHaveLength(5);
     expect(l.classes[l.active]).toBeDefined();
@@ -61,7 +61,7 @@ describe('classes', () => {
       expect(new Set(c.perks).size).toBe(2);
       expect(new Set(c.streaks).size).toBe(3);
     }
-    expect(cleanGun({ id: 'condor' }, 'secondary', 'finch')).toBe('finch');
+    expect(cleanGun({ id: 'monarch' }, 'secondary', 'pip')).toBe('pip');
   });
 });
 
@@ -80,7 +80,7 @@ describe('scorestreaks', () => {
   it('stay after a death, the points do not', () => {
     const { m, a, b } = duel(kit({ streaks: ['radar', 'jammer', 'sentry'] }));
     m.arsenal.earn(a, 350);
-    m.kill(a, b, 'kestrel', false, [0, 0, 1]);
+    m.kill(a, b, 'argon', false, [0, 0, 1]);
     expect(a.run).toBe(0);
     expect(a.bank[0]).toBe(1);
   });
@@ -113,7 +113,7 @@ describe('scorestreaks', () => {
     expect(ev.some((e) => e.t === 'hurt' && e.id === 'b')).toBe(true);
     const u = m.arsenal.units[0];
     const p = m.arsenal.unitAt(u, [0, 0, 0]);
-    const st = computeStats('condor', defaultAttachments('condor'));
+    const st = computeStats('monarch', defaultAttachments('monarch'));
     m.respawnNow(b);
     b.shield = 0;
     for (let i = 0; i < 4 && m.arsenal.units.length; i++) m.fire(b, [p[0], p[1], p[2] - 0.8], [[0, 0, 1]], st, null);

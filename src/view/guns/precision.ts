@@ -9,7 +9,7 @@ function boltHandle(g: Gun, f: number, y: number): void {
 }
 
 /** Marksman rifle with a flowing thumbhole stock and a long slim barrel. */
-export function pike(g: Gun): Spec {
+export function meridian(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -90,7 +90,7 @@ export function pike(g: Gun): Spec {
 }
 
 /** Light marksman rifle: skeleton chassis, exposed fluted barrel. */
-export function heron(g: Gun): Spec {
+export function tally(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -209,7 +209,7 @@ export function heron(g: Gun): Spec {
 }
 
 /** Heavy bolt action: thick barrel, tall chassis, folded bipod. */
-export function condor(g: Gun): Spec {
+export function monarch(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -290,7 +290,7 @@ export function condor(g: Gun): Spec {
 }
 
 /** Fast bolt action: thin triangles, slim barrel, short magazine. */
-export function lance(g: Gun): Spec {
+export function sparrow(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,

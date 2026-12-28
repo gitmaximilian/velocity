@@ -47,7 +47,7 @@ function pistol(
 }
 
 /** Service pistol. */
-export function finch(g: Gun): Spec {
+export function pip(g: Gun): Spec {
   const grip = pistol(
     g,
     0.15,
@@ -136,7 +136,7 @@ export function nightjar(g: Gun): Spec {
 }
 
 /** Big revolver with a heavy barrel weight. */
-export function raven(g: Gun): Spec {
+export function baron(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -207,7 +207,7 @@ export function raven(g: Gun): Spec {
 }
 
 /** Machine pistol: vented slide, long magazine, hook in front. */
-export function fang(g: Gun): Spec {
+export function stitch(g: Gun): Spec {
   const grip = pistol(
     g,
     0.18,
@@ -262,7 +262,7 @@ export function fang(g: Gun): Spec {
 }
 
 /** Burst pistol: tall square nose and cobalt slide. */
-export function jay(g: Gun): Spec {
+export function trey(g: Gun): Spec {
   const grip = pistol(
     g,
     0.165,

@@ -4,7 +4,7 @@ import { config, match } from './helpers';
 
 it('goes back to the last used weapon, the knife included', () => {
   const g = new WeaponSystem();
-  g.equip(['kestrel', 'finch'], {});
+  g.equip(['argon', 'pip'], {});
   g.swapLast();
   expect([g.active, g.knife]).toEqual([1, false]);
   g.swapLast();

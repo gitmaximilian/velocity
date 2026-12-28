@@ -39,7 +39,7 @@ export class Actor {
   /** Enemies see the actor on the radar while above zero. */
   public marked = 0;
 
-  public weapon: WeaponId = 'kestrel';
+  public weapon: WeaponId = 'argon';
   public tier = 0;
   public suppressed = false;
   public scoped = false;

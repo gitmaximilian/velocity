@@ -42,9 +42,9 @@ const FLAT = [0.2, -0.2, 0.3, -0.3];
 
 /** One table for all balance values. `npm run ttk` prints the time to kill for each row. */
 export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
-  kestrel: {
-    id: 'kestrel',
-    name: 'KR-5 Kestrel',
+  argon: {
+    id: 'argon',
+    name: 'HA-4 Argon',
     weaponClass: 'ar',
     slot: 'primary',
     fireMode: 'auto',
@@ -69,9 +69,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.4,
     accent: 0xd8ccb0,
   },
-  hammer: {
-    id: 'hammer',
-    name: 'HM-62 Hammer',
+  karst: {
+    id: 'karst',
+    name: 'OK-7 Karst',
     weaponClass: 'ar',
     slot: 'primary',
     fireMode: 'auto',
@@ -96,9 +96,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.6,
     accent: 0x7b4a2c,
   },
-  triton: {
-    id: 'triton',
-    name: 'BT-3 Triton',
+  trident: {
+    id: 'trident',
+    name: 'HB-3 Trident',
     weaponClass: 'ar',
     slot: 'primary',
     fireMode: 'burst',
@@ -123,9 +123,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.45,
     accent: 0x3f5d73,
   },
-  wasp: {
-    id: 'wasp',
-    name: 'WS-9 Wasp',
+  dart: {
+    id: 'dart',
+    name: 'HS-5 Dart',
     weaponClass: 'smg',
     slot: 'primary',
     fireMode: 'auto',
@@ -150,9 +150,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.15,
     accent: 0x23272d,
   },
-  vesper: {
-    id: 'vesper',
-    name: 'VS-45 Vesper',
+  thud: {
+    id: 'thud',
+    name: 'NS-45 Thud',
     weaponClass: 'smg',
     slot: 'primary',
     fireMode: 'auto',
@@ -177,9 +177,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.22,
     accent: 0x5c6a52,
   },
-  breaker: {
-    id: 'breaker',
-    name: 'BR-12 Breaker',
+  gavel: {
+    id: 'gavel',
+    name: 'OP-12 Gavel',
     weaponClass: 'shotgun',
     slot: 'primary',
     fireMode: 'semi',
@@ -204,9 +204,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.45,
     accent: 0x6b3f26,
   },
-  rook: {
-    id: 'rook',
-    name: 'AS-20 Rook',
+  racket: {
+    id: 'racket',
+    name: 'HX-20 Racket',
     weaponClass: 'shotgun',
     slot: 'primary',
     fireMode: 'auto',
@@ -231,9 +231,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.6,
     accent: 0x394048,
   },
-  mule: {
-    id: 'mule',
-    name: 'LM-8 Mule',
+  bison: {
+    id: 'bison',
+    name: 'OM-8 Bison',
     weaponClass: 'lmg',
     slot: 'primary',
     fireMode: 'auto',
@@ -258,9 +258,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 1,
     accent: 0x4b5140,
   },
-  pike: {
-    id: 'pike',
-    name: 'PX-7 Pike',
+  meridian: {
+    id: 'meridian',
+    name: 'OD-7 Meridian',
     weaponClass: 'dmr',
     slot: 'primary',
     fireMode: 'semi',
@@ -285,9 +285,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.6,
     accent: 0xb59f78,
   },
-  condor: {
-    id: 'condor',
-    name: 'LR-50 Condor',
+  monarch: {
+    id: 'monarch',
+    name: 'HL-50 Monarch',
     weaponClass: 'sniper',
     slot: 'primary',
     fireMode: 'semi',
@@ -312,9 +312,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.9,
     accent: 0x55604c,
   },
-  finch: {
-    id: 'finch',
-    name: 'P-18 Finch',
+  pip: {
+    id: 'pip',
+    name: 'HP-18 Pip',
     weaponClass: 'pistol',
     slot: 'secondary',
     fireMode: 'semi',
@@ -367,9 +367,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.05,
     accent: 0x20242a,
   },
-  raven: {
-    id: 'raven',
-    name: 'RV-6 Raven',
+  baron: {
+    id: 'baron',
+    name: 'OR-6 Baron',
     weaponClass: 'pistol',
     slot: 'secondary',
     fireMode: 'semi',
@@ -394,9 +394,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.15,
     accent: 0xaab0b8,
   },
-  lynx: {
-    id: 'lynx',
-    name: 'LX-8 Lynx',
+  hush: {
+    id: 'hush',
+    name: 'NX-9 Hush',
     weaponClass: 'ar',
     slot: 'primary',
     fireMode: 'auto',
@@ -421,9 +421,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.35,
     accent: 0xe9ecee,
   },
-  sable: {
-    id: 'sable',
-    name: 'SB-45 Sable',
+  reel: {
+    id: 'reel',
+    name: 'NS-50 Reel',
     weaponClass: 'smg',
     slot: 'primary',
     fireMode: 'auto',
@@ -448,9 +448,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.32,
     accent: 0x2d3a45,
   },
-  swift: {
-    id: 'swift',
-    name: 'SW-4 Swift',
+  zip: {
+    id: 'zip',
+    name: 'OS-2 Zip',
     weaponClass: 'smg',
     slot: 'primary',
     fireMode: 'auto',
@@ -475,9 +475,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.18,
     accent: 0x2f5bff,
   },
-  heron: {
-    id: 'heron',
-    name: 'HR-6 Heron',
+  tally: {
+    id: 'tally',
+    name: 'HD-6 Tally',
     weaponClass: 'dmr',
     slot: 'primary',
     fireMode: 'semi',
@@ -502,9 +502,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.42,
     accent: 0xf1f3f4,
   },
-  anvil: {
-    id: 'anvil',
-    name: 'AV-9 Anvil',
+  torrent: {
+    id: 'torrent',
+    name: 'HM-9 Torrent',
     weaponClass: 'lmg',
     slot: 'primary',
     fireMode: 'auto',
@@ -529,9 +529,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.95,
     accent: 0xffc21a,
   },
-  lance: {
-    id: 'lance',
-    name: 'LN-3 Lance',
+  sparrow: {
+    id: 'sparrow',
+    name: 'OL-3 Sparrow',
     weaponClass: 'sniper',
     slot: 'primary',
     fireMode: 'semi',
@@ -556,9 +556,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.55,
     accent: 0xdfe5e9,
   },
-  fang: {
-    id: 'fang',
-    name: 'FG-18 Fang',
+  stitch: {
+    id: 'stitch',
+    name: 'NP-20 Stitch',
     weaponClass: 'pistol',
     slot: 'secondary',
     fireMode: 'auto',
@@ -583,9 +583,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.1,
     accent: 0x39434c,
   },
-  jay: {
-    id: 'jay',
-    name: 'JB-3 Jay',
+  trey: {
+    id: 'trey',
+    name: 'HP-3 Trey',
     weaponClass: 'pistol',
     slot: 'secondary',
     fireMode: 'burst',
@@ -610,9 +610,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     inertia: 0.1,
     accent: 0x2f5bff,
   },
-  stub: {
-    id: 'stub',
-    name: 'ST-2 Stub',
+  stump: {
+    id: 'stump',
+    name: 'OB-2 Stump',
     weaponClass: 'shotgun',
     slot: 'secondary',
     fireMode: 'semi',
@@ -640,27 +640,27 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
 };
 
 export const WEAPON_ORDER: WeaponId[] = [
-  'kestrel',
-  'hammer',
-  'triton',
-  'lynx',
-  'wasp',
-  'vesper',
-  'sable',
-  'swift',
-  'breaker',
-  'rook',
-  'mule',
-  'anvil',
-  'pike',
-  'heron',
-  'condor',
-  'lance',
-  'finch',
-  'raven',
-  'fang',
-  'jay',
-  'stub',
+  'argon',
+  'karst',
+  'trident',
+  'hush',
+  'dart',
+  'thud',
+  'reel',
+  'zip',
+  'gavel',
+  'racket',
+  'bison',
+  'torrent',
+  'meridian',
+  'tally',
+  'monarch',
+  'sparrow',
+  'pip',
+  'baron',
+  'stitch',
+  'trey',
+  'stump',
   'nightjar',
 ];
 export const PRIMARY_IDS = WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'primary');
@@ -669,18 +669,18 @@ export const FIRST_IDS = [...PRIMARY_IDS, ...WEAPON_ORDER.filter((id) => WEAPON_
 export const SECONDARY_IDS = WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'secondary');
 /** Order for the gun ladder: easy to demanding, sidearms last. */
 export const LADDER: WeaponId[] = [
-  'wasp',
-  'kestrel',
-  'vesper',
-  'hammer',
-  'rook',
-  'triton',
-  'mule',
-  'breaker',
-  'pike',
-  'finch',
-  'raven',
-  'condor',
+  'dart',
+  'argon',
+  'thud',
+  'karst',
+  'racket',
+  'trident',
+  'bison',
+  'gavel',
+  'meridian',
+  'pip',
+  'baron',
+  'monarch',
 ];
 
 export function defaultAttachments(id: WeaponId): WeaponAttachments {

@@ -81,7 +81,7 @@ export const streakIcon = (id: StreakId): SVGSVGElement => draw(STREAK[id]);
 export const sign = (id: SignId): SVGSVGElement => draw(SIGN[id]);
 
 export const isGun = (id: string): id is WeaponId => id in WEAPON_DEFS;
-/** "KR-5 Kestrel" is Kestrel everywhere in the interface. */
+/** "HA-4 Argon" is Argon everywhere in the interface. */
 export const gunName = (id: WeaponId): string => WEAPON_DEFS[id].name.split(' ')[1];
 /** Full address: inside a style variable a relative one would start at the style sheet. */
 const gunUrl = (id: string): string => new URL(`guns/${id}.webp`, document.baseURI).href;

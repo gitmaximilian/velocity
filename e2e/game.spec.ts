@@ -88,7 +88,7 @@ test('class editor keeps a changed gun and the FPS counter can be switched on', 
   await page.getByRole('button', { name: 'Classes', exact: true }).click();
   await page.getByRole('radio', { name: 'Runner' }).click();
   await page.getByRole('radio', { name: 'Lynx' }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('velocity.classes.v1')!).classes[1].primary)).toBe('lynx');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('velocity.classes.v1')!).classes[1].primary)).toBe('hush');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Video' }).click();
   await page.getByRole('switch', { name: 'FPS counter' }).click();

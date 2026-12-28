@@ -1030,7 +1030,7 @@ export class Play {
       g.overclock();
       this.stage.hands.equip(g.slot, this.d.progress.camo[g.slot.id] ?? 0);
     } else if (e.what === 'arsenal') {
-      const free = [...PRIMARY_IDS, 'raven' as const].filter((id) => !g.slots.some((s) => s.id === id));
+      const free = [...PRIMARY_IDS, 'baron' as const].filter((id) => !g.slots.some((s) => s.id === id));
       g.replaceActive(free[Math.floor(Math.random() * free.length)], classOf(this.d.loadout).book);
       this.hud.banner(g.stats.base.name.split(' ')[1], 'good');
     } else if (e.what.startsWith('perk_')) {

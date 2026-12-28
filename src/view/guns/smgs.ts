@@ -8,7 +8,7 @@ function wire(g: Gun, y: number, f: number, l: number, drop = 0.07): void {
 }
 
 /** Slim gun with a cocking tube above the barrel and a long thin magazine. */
-export function wasp(g: Gun): Spec {
+export function dart(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -84,7 +84,7 @@ export function wasp(g: Gun): Spec {
 }
 
 /** Quiet .45: flat receiver, magazine in the grip, thick shroud over the barrel. */
-export function vesper(g: Gun): Spec {
+export function thud(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -175,7 +175,7 @@ export function vesper(g: Gun): Spec {
 }
 
 /** Heavy .45: tall blunt front that grows into the magazine well. */
-export function sable(g: Gun): Spec {
+export function reel(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     S,
@@ -266,7 +266,7 @@ export function sable(g: Gun): Spec {
 }
 
 /** Tiny PDW: a wedge with a round magazine lying under the barrel. */
-export function swift(g: Gun): Spec {
+export function zip(g: Gun): Spec {
   const S = g.skin;
   g.prof(
     CHALK,

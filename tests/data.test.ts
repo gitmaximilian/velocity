@@ -53,7 +53,7 @@ describe('weapons', () => {
   });
   it('drops attachments that do not exist', () => {
     for (const bad of [null, 7, { optic: 'hack', muzzle: {} }])
-      expect(sanitizeAttachments('kestrel', bad)).toEqual(sanitizeAttachments('kestrel', {}));
+      expect(sanitizeAttachments('argon', bad)).toEqual(sanitizeAttachments('argon', {}));
   });
 });
 
@@ -88,7 +88,7 @@ describe('progress', () => {
     round: 0,
     slideKills: 1,
     airKills: 0,
-    weaponKills: { kestrel: 30 },
+    weaponKills: { argon: 30 },
   };
   it('pays more for every win in a row and starts again after a loss', () => {
     const p = emptyProgress();
@@ -135,7 +135,7 @@ describe('progress', () => {
     const w = applyMatch(p, r);
     expect(w.xp).toBeGreaterThan(200);
     expect(p.xp).toBeGreaterThanOrEqual(w.xp);
-    expect(w.camos).toContainEqual({ id: 'kestrel', tier: 1 });
+    expect(w.camos).toContainEqual({ id: 'argon', tier: 1 });
   });
   it('levels up without gaps', () => {
     let last = 1;
@@ -181,7 +181,7 @@ describe('parts', () => {
       }
   });
   it('makes a sniper rifle quicker with a small sight', () => {
-    expect(build('condor', { optic: 'lv' }).adsMs).toBeLessThan(build('condor', { optic: 'scope' }).adsMs - 10);
+    expect(build('monarch', { optic: 'lv' }).adsMs).toBeLessThan(build('monarch', { optic: 'scope' }).adsMs - 10);
   });
   it('aims almost at once with every gun, heavy parts included', () => {
     for (const id of WEAPON_ORDER) {
@@ -190,8 +190,8 @@ describe('parts', () => {
     }
   });
   it('lets a built sidearm keep up with a rifle in the open and move faster', () => {
-    const gun = build('finch', { optic: 'lv', barrel: 'heavy', trigger: 'light', magazine: 'extended', muzzle: 'compensator' });
-    const rifle = build('kestrel', {});
+    const gun = build('pip', { optic: 'lv', barrel: 'heavy', trigger: 'light', magazine: 'extended', muzzle: 'compensator' });
+    const rifle = build('argon', {});
     expect(timeToKill(gun, 35)).toBeLessThan(timeToKill(rifle, 35) * 1.05);
     expect(gun.moveMult).toBeGreaterThan(rifle.moveMult);
     expect(gun.magSize).toBeGreaterThan(24);
@@ -208,12 +208,12 @@ describe('parts', () => {
     const l = cleanLoadout({
       active: 0,
       classes: [
-        { primary: 'finch', secondary: 'finch' },
-        { primary: 'raven', secondary: 'jay' },
+        { primary: 'pip', secondary: 'pip' },
+        { primary: 'baron', secondary: 'trey' },
       ],
     });
-    expect(l.classes[0].primary).toBe('finch');
-    expect(l.classes[0].secondary).not.toBe('finch');
-    expect([l.classes[1].primary, l.classes[1].secondary]).toEqual(['raven', 'jay']);
+    expect(l.classes[0].primary).toBe('pip');
+    expect(l.classes[0].secondary).not.toBe('pip');
+    expect([l.classes[1].primary, l.classes[1].secondary]).toEqual(['baron', 'trey']);
   });
 });

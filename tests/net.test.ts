@@ -138,7 +138,7 @@ describe('rooms at 80 ms and 5 % loss', () => {
       hold();
       const own = guest.match!.actors.get('guest')!;
       const f = guest.match!.actors.get(foe.id)!;
-      Object.assign(own, { x: 0, y: 30, z: 0, weapon: 'kestrel', alive: true });
+      Object.assign(own, { x: 0, y: 30, z: 0, weapon: 'argon', alive: true });
       if (Math.floor(t * 8) <= shots) return;
       shots = Math.floor(t * 8);
       foe.hp = foe.maxHp;
@@ -147,7 +147,7 @@ describe('rooms at 80 ms and 5 % loss', () => {
       const l = Math.hypot(...d);
       own.yaw = Math.atan2(-d[0], -d[2]);
       own.pitch = Math.asin(d[1] / l);
-      guest.fire(o, [[d[0] / l, d[1] / l, d[2] / l]], 'kestrel');
+      guest.fire(o, [[d[0] / l, d[1] / l, d[2] / l]], 'argon');
     });
     expect(me.hits - before).toBeGreaterThan(12);
   });
@@ -165,7 +165,7 @@ describe('rooms at 80 ms and 5 % loss', () => {
     rig.hub.advance(0.3);
     expect(Math.hypot(a.x - at.x, a.z - at.z)).toBeLessThan(3);
     const fired = a.shots;
-    guest.transport.send('host', { t: 'fire', o: [a.x + 20, a.y, a.z], d: [[0, 0, -1]], w: 'kestrel', when: m.clock } as never, true);
+    guest.transport.send('host', { t: 'fire', o: [a.x + 20, a.y, a.z], d: [[0, 0, -1]], w: 'argon', when: m.clock } as never, true);
     rig.hub.advance(0.3);
     expect(a.shots).toBe(fired);
   });

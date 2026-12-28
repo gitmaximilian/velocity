@@ -5,7 +5,7 @@ import type { ModeState, SimEvent } from '../sim/events';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -97,6 +97,6 @@ export const FLAG = {
   blade: 2048,
 } as const;
 export const weaponIndex = (id: WeaponId): number => WEAPON_ORDER.indexOf(id);
-export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'kestrel';
+export const weaponAt = (i: number): WeaponId => WEAPON_ORDER[i] ?? 'argon';
 export const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 export const isVec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(num);

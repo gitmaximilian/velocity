@@ -5,6 +5,32 @@ import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
 import type { MapId, ModeId, WeaponAttachments, WeaponId } from './types';
 
+/** Guns that were replaced hand over their place in stored classes and counts. */
+const NEW_GUNS: Record<string, string> = {
+  kestrel: 'argon',
+  hammer: 'karst',
+  triton: 'trident',
+  lynx: 'hush',
+  wasp: 'dart',
+  vesper: 'thud',
+  sable: 'reel',
+  swift: 'zip',
+  breaker: 'gavel',
+  rook: 'racket',
+  mule: 'bison',
+  anvil: 'torrent',
+  pike: 'meridian',
+  heron: 'tally',
+  condor: 'monarch',
+  lance: 'sparrow',
+  finch: 'pip',
+  raven: 'baron',
+  fang: 'stitch',
+  jay: 'trey',
+  stub: 'stump',
+};
+const OLD_GUNS = new RegExp(`"(${Object.keys(NEW_GUNS).join('|')})"`, 'g');
+
 export type Quality = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
 export type ColorMode = 'default' | 'deuter' | 'protan' | 'tritan';
 
@@ -180,7 +206,7 @@ const OLD_MAP: Record<string, MapId> = { shoot_house: 'yard', highrise: 'skydeck
 function read<T>(key: string): Partial<T> | null {
   try {
     const raw = localStorage.getItem(key);
-    const v: unknown = raw ? JSON.parse(raw) : null;
+    const v: unknown = raw ? JSON.parse(raw.replace(OLD_GUNS, (_, id: string) => `"${NEW_GUNS[id]}"`)) : null;
     return v && typeof v === 'object' ? (v as Partial<T>) : null;
   } catch {
     return null;

@@ -133,7 +133,7 @@ export class Cast {
   /** Bodies, guns and the thermal look, to be drawn once before the match. */
   samples(): THREE.Object3D[] {
     const f = new Fighter('rusher', this.palette.foe);
-    f.root.add(heldMesh('kestrel'), heldKnife());
+    f.root.add(heldMesh('argon'), heldKnife());
     this.sight.wrap(f);
     return [f.root];
   }
