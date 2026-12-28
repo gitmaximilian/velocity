@@ -12,6 +12,15 @@ import { RATE } from './Sketch';
 
 export type { Bus, Volumes };
 /** Sounds that get a caption when subtitles are on. */
+/** Whose feet: your own, somebody on your side, an opponent, or one of the horde. */
+export type Feet = 'own' | 'ally' | 'foe' | 'horde';
+/** Opponents are heard early and from far away, your own side stays in the background. */
+export const FEET: Record<Feet, { gain: number; ref: number; reach: number; through: number }> = {
+  own: { gain: 0.3, ref: 3.6, reach: 45, through: 0 },
+  ally: { gain: 0.45, ref: 3.6, reach: 22, through: 0 },
+  foe: { gain: 1.25, ref: 6, reach: 38, through: 0.35 },
+  horde: { gain: 0.8, ref: 4.2, reach: 28, through: 0.1 },
+};
 export type CaptionKey = 'steps' | 'shots' | 'boom' | 'glass' | 'train' | 'zombie' | 'boss' | 'reload' | 'planks';
 
 /** Level of our own gun. Others fire at the same level and lose it with distance. */
@@ -254,18 +263,20 @@ export class Audio {
 
   // ---- movement ------------------------------------------------------------
 
-  step(s: Surface, at: Vec3 | null, k = 1): void {
+  step(s: Surface, at: Vec3 | null, k = 1, feet: Feet = 'own'): void {
+    const f = FEET[feet];
     this.play(`step.${s}`, {
       at,
-      gain: k * (at ? 0.72 : 0.3),
+      gain: k * f.gain,
       rate: 0.93 + Math.random() * 0.14,
       wet: at ? 0.12 : 0.05,
-      ref: 3.6,
-      reach: 45,
+      ref: f.ref,
+      reach: f.reach,
+      through: f.through,
       air: 60,
-      prio: at ? PRIO.step : PRIO.detail,
+      prio: feet === 'foe' ? PRIO.step : at ? PRIO.event : PRIO.detail,
     });
-    if (at) this.say('steps', at);
+    if (at && feet !== 'ally') this.say('steps', at);
   }
   move(kind: 'jump' | 'land' | 'dive' | 'evade' | 'pulse' | 'vault' | 'pad' | 'wall', k = 1, at: Vec3 | null = null): void {
     this.play(`move.${kind}`, { at, gain: 0.55 * k, rate: 0.95 + Math.random() * 0.1, wet: 0.08, ref: 4 });

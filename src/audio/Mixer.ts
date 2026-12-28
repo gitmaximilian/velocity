@@ -28,6 +28,8 @@ export interface Cue {
   reach?: number;
   /** Metres over which the air takes the highs. */
   air?: number;
+  /** Share of itself, 0 to 1, that a wall in between does not take away. */
+  through?: number;
   prio?: number;
   delay?: number;
   /** Sound needs its time to get here. */
@@ -227,7 +229,7 @@ export class Mixer {
     s.prio = prio;
     s.end = start + (cue.hold ?? src.buffer.duration / rate);
 
-    const occ = at ? this.occlusion(at[0], at[1], at[2]) : 0;
+    const occ = at ? this.occlusion(at[0], at[1], at[2]) * (1 - (cue.through ?? 0)) : 0;
     const g = cue.gain * (1 - occ * 0.35);
     s.gain.gain.cancelScheduledValues(0);
     s.gain.gain.setValueAtTime(g, now);

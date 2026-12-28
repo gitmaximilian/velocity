@@ -1,7 +1,7 @@
 import { PULSE } from '../view/Pulse';
 import { KNIVES, paintKnife } from '../view/Knife';
 import * as THREE from 'three';
-import type { CaptionKey } from '../audio/Audio';
+import { FEET, type CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
@@ -1302,8 +1302,11 @@ export class Play {
       const d = (this.others.get(o.id) ?? 0) + v * dt;
       if (d > 2.3) {
         this.others.set(o.id, 0);
-        if (Math.hypot(o.x - c.x, o.z - c.z) < 26)
-          a.step('concrete', [o.x, o.y, o.z], o.kind === 'zombie' ? o.size * 0.8 : v > 7 ? 1 : 0.6);
+        const feet = o.kind === 'zombie' ? 'horde' : m.hostile(me, o) ? 'foe' : 'ally';
+        if (Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z) < FEET[feet].reach) {
+          const floor = stage.world.col.raycast(o.x, o.y + 0.3, o.z, 0, -1, 0, 1)?.surface ?? 'concrete';
+          a.step(floor, [o.x, o.y + 0.1, o.z], o.kind === 'zombie' ? o.size : v > 6 ? 1 : 0.7, feet);
+        }
       } else this.others.set(o.id, d);
     }
     this.groanT -= dt;

@@ -1,3 +1,4 @@
+import { FEET } from '../src/audio/Audio';
 import { PAINTERS } from '../src/view/GunArt';
 import { GUN_SKINS } from '../src/view/GunSkins';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -297,5 +298,18 @@ describe('skins', () => {
       });
     });
     expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe('footsteps', () => {
+  const level = (feet: keyof typeof FEET, d: number) =>
+    d > FEET[feet].reach
+      ? 0
+      : (FEET[feet].gain * FEET[feet].ref) / (FEET[feet].ref + 1.15 * (Math.max(d, FEET[feet].ref) - FEET[feet].ref));
+  it('an opponent stands out from the own side at every distance', () => {
+    for (let d = 1; d < 38; d++) expect(level('foe', d)).toBeGreaterThan(level('ally', d) * 2);
+  });
+  it('an opponent at fifteen metres is louder than your own feet', () => {
+    expect(level('foe', 15)).toBeGreaterThan(FEET.own.gain);
   });
 });
