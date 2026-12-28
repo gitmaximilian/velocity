@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { Rng } from '../core/Rng';
-import type { WeaponId } from '../core/types';
+import type { GunId, WeaponId } from '../core/types';
 import { PAINTERS, type Painter } from './GunArt';
 
 /** Name, kind of painting, colours. The order of the colours is described at each painter. */
 export type GunSkin = [name: string, art: Painter, colors: string[]];
 
 /** Five of its own for every gun. In the menu and in saves they count from 1, 0 is the plain gun. */
-export const GUN_SKINS: Record<WeaponId, GunSkin[]> = {
+const PAINTS: Record<GunId, GunSkin[]> = {
   argon: [
     ['Red Growl', 'beast', ['#c81e12', '#ff5a1c', '#8c0f1c', '#ffd21e', '#ff9a2a', '#5a0a18']],
     ['Offset', 'print', ['#f2f3f1', '#101216', '#ff4b1f']],
@@ -163,6 +163,8 @@ export const GUN_SKINS: Record<WeaponId, GunSkin[]> = {
     ['Dusk', 'fade', ['#2b1a5a', '#8c2f8f', '#ff6a5a', '#ffc46a']],
   ],
 };
+/** The guns of the box stay as they were built. */
+export const GUN_SKINS: Record<WeaponId, GunSkin[]> = { ...PAINTS, undertow: [], tramline: [], firstfrost: [], pinball: [], encore: [] };
 
 /** Roughness and how much it behaves like metal. */
 const FINISH: Record<Painter, [number, number]> = {

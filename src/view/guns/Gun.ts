@@ -14,7 +14,9 @@ export const LENS: Paint = { c: 0x173448, r: 0.05, m: 0.7 };
 export const TRITIUM: Paint = { c: 0xff4a24, r: 0.5, glow: 2.2 };
 
 /** How the gun is loaded. The view model has one set of moves for each. */
-export type ReloadKind = 'mag' | 'bullpup' | 'belt' | 'pump' | 'cylinder' | 'break' | 'pistol' | 'bolt' | 'top';
+export type ReloadKind = 'mag' | 'bullpup' | 'belt' | 'pump' | 'cylinder' | 'break' | 'pistol' | 'bolt' | 'top' | WonderKind;
+/** The guns of the box: marbles through a hatch, a spool of wire, a bottle, a lane of balls, a cassette. */
+export type WonderKind = 'orb' | 'spool' | 'flask' | 'plunger' | 'tape';
 
 /** What a gun tells the attachments and the hands about itself. */
 export interface Spec {

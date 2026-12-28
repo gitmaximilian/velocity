@@ -260,7 +260,7 @@ export function cornered(w: number, h: number, c: number, steps: number): V2[] {
 }
 
 /** Turned part around the bore axis. Points are distance and radius; going back inside makes a bore. */
-export function turned(b: Baker, p: Paint, x: number, y: number, prof: readonly V2[], seg: number): void {
+export function turned(b: Baker, p: Paint, x: number, y: number, prof: readonly V2[], seg: number, caps = true): void {
   const t = new Tris();
   const cs = Array.from({ length: seg + 1 }, (_, i) => [Math.cos((i / seg) * Math.PI * 2), Math.sin((i / seg) * Math.PI * 2)]);
   const at = (i: number, f: number, r: number): V3 => [x + cs[i][0] * r, y + cs[i][1] * r, -f];
@@ -282,7 +282,8 @@ export function turned(b: Baker, p: Paint, x: number, y: number, prof: readonly 
     [prof[0], 1],
     [prof[prof.length - 1], -1],
   ] as const)
-    if (r > 1e-5) for (let i = 1; i < seg - 1; i++) t.tri(at(0, f, r), at(i, f, r), at(i + 1, f, r), [0, 0, z], [0, 0, z], [0, 0, z]);
+    if (caps && r > 1e-5)
+      for (let i = 1; i < seg - 1; i++) t.tri(at(0, f, r), at(i, f, r), at(i + 1, f, r), [0, 0, z], [0, 0, z], [0, 0, z]);
   t.into(b, p);
 }
 

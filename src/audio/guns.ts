@@ -253,6 +253,57 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -14.2,
     tail: 0.45,
   },
+  // The box: heavy water, a spark, a breath of ice, a spring, a chord. What makes them themselves is in OWN
+  undertow: {
+    snap: [0.08, 2200, 0.02],
+    wave: [1.2, 0.003],
+    body: [0.9, 900, 180, 0.7, 0.3],
+    thump: [1.5, 190, 38, 0.34],
+    action: [0, 900],
+    drive: 1.7,
+    loud: -11,
+    tail: 1.1,
+  },
+  tramline: {
+    snap: [0.7, 6200, 0.02],
+    wave: [0.7, 0.0009],
+    body: [0.7, 3600, 1400, 1.6, 0.16],
+    thump: [0.7, 320, 90, 0.12],
+    action: [0, 1400],
+    drive: 2.6,
+    loud: -12.6,
+    tail: 0.7,
+  },
+  firstfrost: {
+    snap: [0.12, 7000, 0.012],
+    wave: [0.1, 0.0006],
+    body: [0.45, 5200, 3600, 1.2, 0.13],
+    thump: [0.16, 520, 420, 0.1],
+    action: [0, 3000],
+    drive: 1.1,
+    loud: -19,
+    tail: 0.35,
+  },
+  pinball: {
+    snap: [0.3, 4200, 0.012],
+    wave: [0.8, 0.0014],
+    body: [0.6, 1900, 700, 1, 0.1],
+    thump: [1, 280, 80, 0.14],
+    action: [0, 2600],
+    drive: 1.6,
+    loud: -12.8,
+    tail: 0.7,
+  },
+  encore: {
+    snap: [0.25, 3600, 0.014],
+    wave: [0.9, 0.0018],
+    body: [0.5, 1500, 600, 0.9, 0.16],
+    thump: [1, 174.6, 87.3, 0.26],
+    action: [0, 1500],
+    drive: 1.5,
+    loud: -12.4,
+    tail: 0.9,
+  },
   // Machines of the scorestreaks
   sentry: {
     snap: [0.5, 5000, 0.014],
@@ -289,6 +340,29 @@ const UNIT_RPM: Record<UnitKind, number> = { sentry: 600, wingman: 700, gunship:
 const isUnit = (id: ShotId): id is UnitKind => id in UNIT_RPM;
 const rpmOf = (id: ShotId): number => (isUnit(id) ? UNIT_RPM[id] : WEAPON_DEFS[id].rpm);
 
+/** What the guns of the box add to a shot: none of them sounds like powder. */
+const OWN: Partial<Record<ShotId, (s: Sketch, j: number) => void>> = {
+  undertow: (s, j) => {
+    s.tone(0.01, 0.3, 120 * j, 410, 0.5, 0.03).noise(0.02, 0.3, 380, 1500, 0.5, { q: 2.2, attack: 0.08 });
+  },
+  tramline: (s, j) => {
+    s.strike(0, 1240 * j, 0.24, 0.32).grains(0.005, 0.16, 16, 2600, 7600, 0.7, 0.006);
+  },
+  firstfrost: (s, j) => {
+    s.tone(0, 0.13, 1760 * j, 1810, 0.16, 0.02)
+      .tone(0, 0.13, 2637 * j, 2600, 0.1, 0.02)
+      .grains(0, 0.12, 5, 5000, 9000, 0.35, 0.006);
+  },
+  pinball: (s, j) => {
+    s.strike(0.01, 1480 * j, 0.24, 0.42)
+      .tone(0, 0.09, 190, 640, 0.5)
+      .strike(0.06, 2220 * j, 0.16, 0.2);
+  },
+  encore: (s, j) => {
+    for (const [i, hz] of [349.2, 440, 523.3, 698.5].entries()) s.tone(i * 0.004, 0.3, hz * j, hz * j * 0.99, 0.26 - i * 0.04, 0.004);
+  },
+};
+
 const SHOT_IDS = Object.keys(VOICES) as ShotId[];
 export const tailLevel = (id: ShotId): number => VOICES[id].tail;
 export const tailSize = (id: ShotId): 'small' | 'mid' | 'big' => (VOICES[id].tail < 0.6 ? 'small' : VOICES[id].tail < 1.05 ? 'mid' : 'big');
@@ -316,6 +390,7 @@ function paintShot(s: Sketch, id: ShotId, quiet: boolean): void {
     s.tone(0, thump[3], thump[1] * j, thump[2], thump[0]);
     s.drive(drive);
   }
+  OWN[id]?.(s, j);
   if (action[0]) {
     const beat = 60 / rpmOf(id);
     const g = action[0] * (quiet ? 1.5 : 1);
@@ -350,7 +425,7 @@ function paintTail(s: Sketch, big: number, indoor: boolean, ch: number): void {
 // ---- hands on metal --------------------------------------------------------
 
 /** How a gun is loaded. */
-export type Action = 'box' | 'slide' | 'belt' | 'tube' | 'cylinder' | 'hinge' | 'turnbolt';
+export type Action = 'box' | 'slide' | 'belt' | 'tube' | 'cylinder' | 'hinge' | 'turnbolt' | 'orb' | 'spool' | 'flask' | 'plunger' | 'tape';
 const ACTIONS: Partial<Record<WeaponId, Action>> = {
   bison: 'belt',
   torrent: 'belt',
@@ -363,6 +438,11 @@ const ACTIONS: Partial<Record<WeaponId, Action>> = {
   nightjar: 'slide',
   stitch: 'slide',
   trey: 'slide',
+  undertow: 'orb',
+  tramline: 'spool',
+  firstfrost: 'flask',
+  pinball: 'plunger',
+  encore: 'tape',
 };
 export const actionOf = (id: WeaponId | undefined): Action => (id && ACTIONS[id]) || 'box';
 
@@ -530,6 +610,93 @@ const HANDS: Record<Action, Record<Exclude<ReloadStage, 'start'>, (s: Sketch) =>
       s.tone(0, 0.08, 165, 66, 0.8);
     },
     bolt: (s) => turn(s),
+  },
+  // Marbles that roll down into water
+  orb: {
+    out: (s) => {
+      clack(s, 0, 1500, 0.6, 0.06);
+      s.tone(0.03, 0.16, 420, 190, 0.35, 0.02);
+    },
+    in: (s) => {
+      for (let i = 0; i < 3; i++)
+        s.strike(i * 0.095, 1900 + i * 160, 0.05, 0.4, HOLLOW).tone(i * 0.095 + 0.03, 0.09, 260 + i * 60, 620 + i * 80, 0.45);
+    },
+    seat: (s) => {
+      clack(s, 0, 1050, 1, 0.09);
+      s.tone(0.02, 0.24, 130, 330, 0.5, 0.04);
+    },
+    bolt: (s) => void s.tone(0, 0.26, 200, 420, 0.4, 0.06).noise(0, 0.24, 500, 1300, 0.3, { q: 2, attack: 0.08 }),
+  },
+  // A spool of wire: ratchet, wood, hum
+  spool: {
+    out: (s) => {
+      clack(s, 0, 1250, 0.7);
+      for (let i = 0; i < 6; i++) clack(s, 0.05 + i * 0.026, 2500, 0.3, 0.012);
+    },
+    in: (s) => {
+      s.strike(0, 420, 0.09, 0.7, HOLLOW);
+      scrape(s, 0.02, 0.08, 1100, 2000, 0.6);
+    },
+    seat: (s) => {
+      clack(s, 0, 900, 1, 0.08);
+      s.grains(0.03, 0.14, 12, 3000, 7000, 0.7, 0.006);
+    },
+    bolt: (s) => void s.tone(0, 0.3, 100, 100, 0.5, 0.05).tone(0, 0.3, 200, 201, 0.25, 0.05).grains(0.08, 0.16, 8, 3500, 7500, 0.5, 0.005),
+  },
+  // A bottle of cold: thread, hiss, crackle
+  flask: {
+    out: (s) => {
+      scrape(s, 0, 0.07, 1700, 2400, 0.6);
+      scrape(s, 0.09, 0.07, 1700, 2500, 0.6);
+      s.noise(0.14, 0.18, 6200, 3000, 0.7, { type: 'high', attack: 0.01 });
+    },
+    in: (s) => {
+      s.strike(0, 1650, 0.14, 0.45, HOLLOW);
+      scrape(s, 0.05, 0.08, 2300, 1700, 0.5);
+    },
+    seat: (s) => {
+      scrape(s, 0, 0.05, 2500, 1700, 0.6);
+      clack(s, 0.06, 1500, 0.8, 0.05);
+      s.grains(0.09, 0.2, 14, 4200, 9000, 0.5, 0.008);
+    },
+    bolt: (s) => void s.tone(0, 0.28, 880, 1760, 0.22, 0.05).tone(0, 0.28, 1320, 2640, 0.14, 0.05),
+  },
+  // Steel balls down a lane, and the spring
+  plunger: {
+    out: (s) => {
+      clack(s, 0, 2300, 0.6, 0.03);
+      s.strike(0.05, 1500, 0.1, 0.3);
+    },
+    in: (s) => {
+      for (let i = 0; i < 4; i++) s.strike(i * 0.062, 1750 + i * 190, 0.08, 0.36).noise(i * 0.062, 0.03, 2400, 1700, 0.3, { q: 2 });
+    },
+    seat: (s) => {
+      clack(s, 0, 1600, 0.9, 0.05);
+      s.tone(0.01, 0.1, 330, 180, 0.4);
+    },
+    bolt: (s) => {
+      for (let i = 0; i < 5; i++) clack(s, i * 0.018, 2100 + i * 240, 0.3, 0.012);
+      s.strike(0.15, 720, 0.18, 0.7).tone(0.15, 0.12, 240, 620, 0.4);
+    },
+  },
+  // A tape goes into its machine
+  tape: {
+    out: (s) => {
+      clack(s, 0, 1700, 0.8, 0.03);
+      clack(s, 0.05, 900, 0.5, 0.05);
+    },
+    in: (s) => {
+      s.strike(0, 760, 0.04, 0.5, HOLLOW);
+      scrape(s, 0.01, 0.06, 1300, 1900, 0.5);
+    },
+    seat: (s) => {
+      clack(s, 0, 1150, 1, 0.04);
+      s.tone(0, 0.05, 210, 100, 0.6);
+    },
+    bolt: (s) => {
+      clack(s, 0, 1900, 0.9, 0.03);
+      s.tone(0.03, 0.26, 180, 440, 0.35, 0.05).noise(0.03, 0.26, 2600, 4200, 0.2, { q: 3, attack: 0.05 });
+    },
   },
 };
 function pump(s: Sketch): void {

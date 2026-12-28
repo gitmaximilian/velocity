@@ -1,18 +1,8 @@
 import * as THREE from 'three';
-import { clamp } from '../core/Rng';
 import type { ReloadStage } from '../weapons/WeaponSystem';
+import { ease, hump, seg, turnAt } from './moves';
 import type { WeaponModel } from './WeaponModel';
-
-export const seg = (t: number, a: number, b: number): number => clamp((t - a) / (b - a), 0, 1);
-export const ease = (t: number): number => t * t * (3 - 2 * t);
-/** Up between the first two, down between the last two. */
-const hump = (t: number, a: number, a1: number, b: number, b1: number): number => ease(seg(t, a, a1)) * (1 - ease(seg(t, b, b1)));
-
-/** Turns a part around an axis that is not its origin. */
-export function turnAt(o: THREE.Object3D, c: THREE.Vector3, rx: number, rz: number): void {
-  o.rotation.set(rx, 0, rz);
-  o.position.copy(c).negate().applyEuler(o.rotation).add(c);
-}
+import { wonderKind, wonderLook } from './wonderHands';
 
 interface Hands {
   pose: THREE.Object3D;
@@ -20,6 +10,7 @@ interface Hands {
   right: THREE.Group;
   pump(t: number): void;
   bolt(t: number): void;
+  spin: number;
 }
 type Kind = WeaponModel['kind'];
 
@@ -54,6 +45,26 @@ export const LOOK_CUES: Record<Kind, [number, ReloadStage][]> = {
   break: [
     [0.65, 'out'],
     [0.86, 'seat'],
+  ],
+  orb: [
+    [0.2, 'bolt'],
+    [0.66, 'bolt'],
+  ],
+  spool: [
+    [0.2, 'out'],
+    [0.5, 'bolt'],
+  ],
+  flask: [
+    [0.24, 'in'],
+    [0.6, 'bolt'],
+  ],
+  plunger: [
+    [0.18, 'in'],
+    [0.7, 'bolt'],
+  ],
+  tape: [
+    [0.18, 'out'],
+    [0.41, 'seat'],
   ],
 };
 
@@ -94,6 +105,8 @@ export function inspectGun(h: Hands, m: WeaponModel, t: number, k: number): void
     r.z += one * -0.13 - two * 0.09;
   }
 
+  const own = wonderKind(m);
+  if (own) return wonderLook(h, own, m, t, k);
   const reach = (to: THREE.Vector3, n: number): void => void left.position.lerp(to, n);
   if (m.kind === 'mag' || m.kind === 'bullpup' || m.kind === 'pistol') {
     // Halfway out, a look at the rounds, back in with the palm

@@ -3,6 +3,7 @@ import type { OpticId, WeaponAttachments, WeaponId } from '../src/core/types';
 import type { Baker } from '../src/maps/Baker';
 import { ATTACHMENTS } from '../src/weapons/AttachmentDefs';
 import { defaultAttachments, WEAPON_DEFS, WEAPON_ORDER } from '../src/weapons/WeaponDefs';
+import { WONDER_IDS } from '../src/weapons/WonderDefs';
 import { GUNS } from '../src/view/guns';
 import { barrel, optic, underbarrel, type Sight } from '../src/view/guns/attachments';
 import { CHALK, Gun, type Spec } from '../src/view/guns/Gun';
@@ -137,6 +138,13 @@ describe('line of sight', () => {
         if (hit) bad.push(`${kind}: ${hit}`);
       }
       expect(bad).toEqual([]);
+    });
+  for (const id of WONDER_IDS)
+    it(`the sights of the ${id} are free`, () => {
+      const { spec, shapes, sights } = body(id);
+      // No workbench takes these, so they only ever come with what they were built with
+      const own = shapes.filter((s) => !/ barrel, /.test(s.name) || s.name.startsWith('standard barrel, none'));
+      expect(blocked(own, sights.get('iron')!, spec, false)).toBeNull();
     });
   it('notices a handle that stands up', () => {
     const { spec, sights } = body('bison');

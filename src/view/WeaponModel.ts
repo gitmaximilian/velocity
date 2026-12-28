@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { WeaponAttachments, WeaponId } from '../core/types';
 import type { Baker, Paint } from '../maps/Baker';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { isWonder } from '../weapons/WonderDefs';
 import { GUNS } from './guns';
 import { barrel, optic, underbarrel } from './guns/attachments';
 import { dress } from './guns/dress';
@@ -101,7 +102,8 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   const shell = shellOf(id);
   const g = new Gun(shell, bright(shell.c) ? POLY : CHALK, a, !far);
   const parts = [g.b, g.mag, g.bolt, g.pump, g.swing];
-  const painted = !far && skin > 0;
+  const own = isWonder(id);
+  const painted = !far && skin > 0 && !own;
   // Rubber, bare steel, springs and sights stay as they are
   if (painted) for (const b of parts) b.coat = [shell, CHALK, GRAPHITE, NIGHT, BLUED, SIGNAL, NICKEL];
   const s = GUNS[id](g);
@@ -110,12 +112,12 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   // Barrels that tip open take whatever sits on the muzzle along
   const frame = g.b;
   if (s.kind === 'break') g.b = g.swing;
-  const end = barrel(g, s, pistol);
+  const end = own ? s.barrel[1] : barrel(g, s, pistol);
   g.b = frame;
   if (s.rail) g.rail(s.rail[0], s.rail[1], s.top);
   const sight = optic(g, s, pistol);
   const laser = underbarrel(g, s, pistol);
-  if (!far) dress(g, pistol ? g.bolt : g.b, id, pistol);
+  if (!far && !own) dress(g, pistol ? g.bolt : g.b, id, pistol);
   const group = new THREE.Group();
   const part = (b: Baker): THREE.Group => {
     const o = new THREE.Group();

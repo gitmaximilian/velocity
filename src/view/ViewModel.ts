@@ -4,7 +4,9 @@ import type { Stance, ThrowId } from '../core/types';
 import type { ReloadStage, WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
 import { lens } from './Lens';
 import { buildArm, buildItem, dress } from './Arms';
-import { ease, inspectGun, LOOK_CUES, lookTime, seg, turnAt } from './inspect';
+import { inspectGun, LOOK_CUES, lookTime } from './inspect';
+import { ease, seg, turnAt } from './moves';
+import { spinRate, wonderKind, wonderParts, wonderReload } from './wonderHands';
 import { tierLook } from './guns/forge';
 import { KnifeHand } from './KnifeHand';
 import { buildWeapon, disposeModel, eyeRelief, type WeaponModel } from './WeaponModel';
@@ -72,6 +74,8 @@ export class ViewModel {
   private boltT = 0;
   /** Seconds since the last shot, for pump and bolt action. */
   private cycle = 9;
+  /** How far the moving part of a gun from the box has turned. */
+  private spin = 0;
   /** How far a look at the gun has come, from 0 to 1, and how much of it still shows after it was broken off. */
   private lookT = 1;
   private lookK = 0;
@@ -368,12 +372,18 @@ export class ViewModel {
     // The bolt stays open on an empty magazine
     const open = w.slot.mag === 0 && m.kind !== 'bolt' && m.kind !== 'pump' && m.kind !== 'belt';
     m.bolt.position.z = m.throw * (open ? 1 : Math.sin(this.boltT * Math.PI));
+    const own = wonderKind(m);
+    if (own) {
+      this.spin = (this.spin + dt * spinRate(own, this.cycle)) % (Math.PI * 200);
+      wonderParts(own, m, this.spin, this.cycle, w.slot.mag > 0);
+    }
     if (!w.reloading) {
       if (m.kind === 'pump') this.pumpAction(m, hand, seg(this.cycle, 0.13, 0.56));
       if (m.kind === 'bolt') this.boltAction(m, right, seg(this.cycle, 0.14, 0.82));
       if (this.first > 0 && w.raise > 0.5 && m.kind !== 'cylinder' && m.kind !== 'break')
         this.charge(m, hand, right, seg(1 - this.first, 0.35, 0.95));
-    } else this.reload(w, m, hand, right);
+    } else if (own) wonderReload(this.handles, own, m, w.reloadProgress, w.reloadEmpty);
+    else this.reload(w, m, hand, right);
     if (this.act !== 'none') this.action(dt, m, hand);
   }
 
@@ -387,6 +397,9 @@ export class ViewModel {
     },
     get right() {
       return v.right!;
+    },
+    get spin() {
+      return v.spin;
     },
     pump: (t: number) => v.pumpAction(v.model!, v.left!, t),
     bolt: (t: number) => v.boltAction(v.model!, v.right!, t),
@@ -422,7 +435,9 @@ export class ViewModel {
     const near = ease(seg(t, 0, 0.35)) * (1 - ease(seg(t, 0.72, 1)));
     const pull = ease(seg(t, 0.38, 0.6)) * (1 - seg(t, 0.62, 0.68));
     m.bolt.position.z = pull * Math.max(0.03, m.throw);
-    hand.position.lerp(this.tmp.set(-0.035, m.sightY - 0.03, m.pistol ? 0.03 : 0.02), near);
+    if (m.kind === 'plunger') this.tmp.set(-0.03, 0.035, 0.17);
+    else this.tmp.set(-0.035, m.sightY - 0.03, m.pistol ? 0.03 : 0.02);
+    hand.position.lerp(this.tmp, near);
     hand.position.z += pull * 0.04;
     this.pose.rotation.z += near * -0.16;
     this.pose.rotation.x += near * 0.08 - pull * 0.05;
