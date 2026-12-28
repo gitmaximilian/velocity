@@ -9,8 +9,10 @@ export interface Paint {
   m?: number;
   glow?: number;
   night?: number;
-  /** In the hands only: 1 is cloth, 2 is wood. */
-  kind?: 1 | 2;
+  /** In the hands only: 1 is cloth, 2 is wood, 3 carries the painting of the gun. */
+  kind?: 1 | 2 | 3;
+  /** The colour this one was mixed from, for lighter edges. */
+  of?: Paint;
 }
 export type Fill = MaterialTag | Paint;
 export interface Placement {
@@ -206,6 +208,8 @@ export class Baker implements GeoSink {
   private e = new THREE.Euler();
   private v = new THREE.Vector3();
   private c = new THREE.Color();
+  /** Everything in one of these colours is covered by the painting of the gun. */
+  coat: Paint[] = [];
   private static ONE = new THREE.Vector3(1, 1, 1);
 
   at(x: number, y: number, z: number, yaw: number, fn: () => void, roll = 0): void {
@@ -266,7 +270,9 @@ export class Baker implements GeoSink {
     const { r: cr, g: cg, b: cb } = this.c;
     const turned = !!(p.rx || p.rz || p.ry);
     const scale = isTag(f) ? 1 / tileSize(f) : 1;
-    const surf = isTag(f) ? null : [f.r ?? 0.7, f.m ?? 0, f.glow ?? 0, f.kind ? -f.kind : (f.night ?? 0)];
+    const surf = isTag(f)
+      ? null
+      : [f.r ?? 0.7, f.m ?? 0, f.glow ?? 0, this.coat.includes(f.of ?? f) ? -3 : f.kind ? -f.kind : (f.night ?? 0)];
     return (lx, ly, lz, nx, ny, nz) => {
       const i = b.n++;
       const k = i * 3;

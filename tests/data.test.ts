@@ -1,3 +1,5 @@
+import { PAINTERS } from '../src/view/GunArt';
+import { GUN_SKINS } from '../src/view/GunSkins';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMatch, levelOf, OUTFITS, outfitOf, refreshGoals, seriesBonus, type MatchResult } from '../src/core/Progression';
 import { decodeRun, encodeRun } from '../src/core/runLink';
@@ -129,13 +131,14 @@ describe('progress', () => {
     expect(applyMatch(p, r).records).toEqual([]);
     expect(applyMatch(p, { ...r, kills: 20, bestStreak: 9 }).records).toEqual(['map', 'streak']);
   });
-  it('rewards a match and unlocks camos', () => {
+  it('rewards a match and counts what every gun did', () => {
     const p = emptyProgress();
     refreshGoals(p);
     const w = applyMatch(p, r);
     expect(w.xp).toBeGreaterThan(200);
     expect(p.xp).toBeGreaterThanOrEqual(w.xp);
-    expect(w.camos).toContainEqual({ id: 'argon', tier: 1 });
+    expect(p.mastery.argon).toBe(r.weaponKills.argon);
+    expect(p.skins).toEqual({});
   });
   it('levels up without gaps', () => {
     let last = 1;
@@ -215,5 +218,19 @@ describe('parts', () => {
     expect(l.classes[0].primary).toBe('pip');
     expect(l.classes[0].secondary).not.toBe('pip');
     expect([l.classes[1].primary, l.classes[1].secondary]).toEqual(['baron', 'trey']);
+  });
+});
+
+describe('skins', () => {
+  it('gives every gun five of its own with names nobody else has', () => {
+    const names = WEAPON_ORDER.flatMap((id) => {
+      expect(GUN_SKINS[id]).toHaveLength(5);
+      return GUN_SKINS[id].map(([name, art, colors]) => {
+        expect(PAINTERS[art]).toBeTypeOf('function');
+        for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+        return name;
+      });
+    });
+    expect(new Set(names).size).toBe(names.length);
   });
 });

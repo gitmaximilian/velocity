@@ -3,6 +3,8 @@ import { band, cover, GRAPHITE, NIGHT, RUBBER, SIGNAL, topRound } from './kit';
 import type { Paint } from '../../maps/Baker';
 import type { Pt } from './Mesher';
 
+/** Frame and barrel of the revolver. */
+export const NICKEL: Paint = { c: 0x7d868e, r: 0.27, m: 0.62 };
 const VIOLET: Paint = { c: 0x8a5cff, r: 0.4 };
 
 interface PistolShape {
@@ -372,7 +374,7 @@ export function nightjar(g: Gun): Spec {
 /** Orsa's hand cannon: a heavy frame, six deep chambers, a vented rib and a walnut grip. */
 export function baron(g: Gun): Spec {
   const W = g.skin;
-  const M: Paint = { c: 0x7d868e, r: 0.27, m: 0.62 };
+  const M = NICKEL;
   // Frame around the cylinder
   g.prof(
     M,

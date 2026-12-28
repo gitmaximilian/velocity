@@ -318,7 +318,7 @@ export class App implements MenuHost {
     const id = this.menu.gun;
     const { kind, skin } = this.progress.knife;
     const { shows } = this.menu;
-    const w = shows === 'gun' ? buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0) : null;
+    const w = shows === 'gun' ? buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.skins[id] ?? 0) : null;
     const m = w ? w.group : shows === 'knife' ? buildKnife(kind, skin).group : buildSleeve(outfitOf(this.progress));
     const box = new THREE.Box3().setFromObject(m);
     const c = box.getCenter(new THREE.Vector3());
@@ -506,6 +506,7 @@ export class App implements MenuHost {
   private chooseClass(): void {
     this.over.classes(
       this.loadout,
+      this.progress.skins,
       (i) => this.takeClass(i, true),
       () => this.gear(),
       () => this.pause()

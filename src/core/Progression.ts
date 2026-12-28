@@ -35,7 +35,6 @@ export interface Reward {
   level: number;
   levelsUp: number;
   goals: string[];
-  camos: { id: WeaponId; tier: number }[];
 }
 
 /** Every level costs a little more than the one before. */
@@ -65,10 +64,6 @@ export const OUTFITS = [
 export const outfitOf = (p: Progress): number => (levelOf(p.xp).level >= (OUTFITS[p.outfit]?.level ?? Infinity) ? p.outfit : 0);
 /** Every win in a row is worth a tenth more, up to half. */
 export const seriesBonus = (series: number): number => Math.min(0.5, Math.max(0, series - 1) * 0.1);
-
-/** Kills for the finishes: painted, carbon, signal, gold. */
-export const CAMO_STEPS = [25, 75, 180, 400];
-export const camoTier = (kills: number): number => CAMO_STEPS.filter((n) => kills >= n).length;
 
 type Key = 'kills' | 'heads' | 'slideKills' | 'airKills' | 'wins' | 'matches' | 'assists' | 'round' | 'modes';
 interface GoalDef {
@@ -132,7 +127,7 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
     series: 0,
   };
   if (isPvp(r.mode) && r.won) parts.series = Math.round((parts.kills + parts.help + parts.end + parts.time) * seriesBonus(p.series));
-  const out: Reward = { xp: 0, parts: [], series: p.series, outfits: [], records: [], level: 0, levelsUp: 0, goals: [], camos: [] };
+  const out: Reward = { xp: 0, parts: [], series: p.series, outfits: [], records: [], level: 0, levelsUp: 0, goals: [] };
   const add: Record<Key, number> = {
     kills: r.kills,
     heads: r.heads,
@@ -156,12 +151,7 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
     }
   }
   for (const [id, n] of Object.entries(r.weaponKills) as [WeaponId, number][]) {
-    const old = p.mastery[id] ?? 0;
-    p.mastery[id] = old + n;
-    if (camoTier(old + n) > camoTier(old)) {
-      p.camo[id] = camoTier(old + n);
-      out.camos.push({ id, tier: camoTier(old + n) });
-    }
+    p.mastery[id] = (p.mastery[id] ?? 0) + n;
   }
   const t = p.totals;
   // The first round ever is no record

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sharedPaint } from '../../maps/Materials';
+import type { Art } from '../GunSkins';
 
 /**
  * Surface of everything held in front of the camera. All detail is computed in the space of the part itself:
@@ -117,6 +118,11 @@ varying vec3 vObjN;
 uniform highp sampler3D uVol;
 uniform vec3 uMin, uInv;
 uniform float uHas;
+#ifdef ART
+uniform sampler2D uArt;
+uniform vec4 uArtBox;
+uniform vec2 uArtFin;
+#endif
 uniform mat3 normalMatrix;
 float fRough, fMetal, fAo;
 vec3 fGrad;
@@ -140,6 +146,17 @@ const BODY = /* glsl */ `
   else if (an.y > an.z) { uv = vObj.zx; T = vec3(0., 0., 1.); B = vec3(1., 0., 0.); }
   else { uv = vObj.xy; T = vec3(1., 0., 0.); B = vec3(0., 1., 0.); }
   uv *= 1000.;
+#ifdef ART
+  if (kind > 2.5) {
+    // The painting folds over the top and around the ends. Its slopes come from the part, so no seam shows at the folds
+    vec3 wrap = an.x > an.y && an.x > an.z ? vec3(0.) : an.y > an.z ? vec3(0., -sign(on.y) * sign(vObj.x), 0.) : vec3(sign(vObj.x) * .7, 0., 0.);
+    vec3 ox = dFdx(vObj), oy = dFdy(vObj);
+    vec2 at = vec2(-vObj.z + wrap.x * vObj.x, vObj.y + wrap.y * vObj.x);
+    vec2 ax = vec2(-ox.z + wrap.x * ox.x, ox.y + wrap.y * ox.x), ay = vec2(-oy.z + wrap.x * oy.x, oy.y + wrap.y * oy.x);
+    diffuseColor.rgb = textureGrad(uArt, (at - uArtBox.xy) * uArtBox.zw, ax * uArtBox.zw, ay * uArtBox.zw).rgb;
+    fRough = uArtFin.x; fMetal = uArtFin.y;
+  }
+#endif
   float px = max(length(dFdx(uv)), length(dFdy(uv)));
   float full = .3;
   if (uHas > .5) full = texture(uVol, (vObj + on * .003 - uMin) * uInv).r;
@@ -158,7 +175,7 @@ const BODY = /* glsl */ `
     g += fold.yz * vec2(.05, .11) * 3.2;
     diffuseColor.rgb *= .8 + .34 * big + .12 * (over - .5) * on2;
     fRough = .92;
-  } else if (kind > 1.5) {
+  } else if (kind > 1.5 && kind < 2.5) {
     // Oiled wood: long grain, a few darker rings
     vec3 q = fn(uv * vec2(.035, .75) + fn(uv * vec2(.012, .06)).x * 5.);
     float ring = .5 + .5 * sin((uv.y * .42 + fn(uv * vec2(.01, .05)).x * 9.) * 2.2);
@@ -166,7 +183,7 @@ const BODY = /* glsl */ `
     diffuseColor.rgb *= mix(vec3(.66, .58, .53), vec3(1.2, 1.13, 1.04), q.x * .5 + ring * .24 + fine * .26);
     g += vec2(0., q.z) * .08;
     fRough = mix(.36, .56, q.x);
-  } else if (fMetal > .45) {
+  } else if (fMetal > .45 && kind < 2.5) {
     // Turned and brushed metal
     float line = fn(vec2(uv.x * .05, uv.y * 3.1)).x * .6 + fn(vec2(uv.x * .11 + 9., uv.y * 7.3)).x * .4;
     line = mix(.5, line, smoothstep(1., .25, px * 1.4));
@@ -237,14 +254,16 @@ NONE.format = THREE.RedFormat;
 NONE.unpackAlignment = 1;
 NONE.needsUpdate = true;
 
-function forge(v: Volume | null): THREE.MeshStandardMaterial {
+function forge(v: Volume | null, art: Art | null = null): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
   const own = {
     uVol: { value: v?.tex ?? NONE },
     uMin: { value: v?.min ?? new THREE.Vector3() },
     uInv: { value: v?.inv ?? new THREE.Vector3(1, 1, 1) },
     uHas: { value: v ? 1 : 0 },
+    ...(art && { uArt: { value: art.tex }, uArtBox: { value: art.box }, uArtFin: { value: new THREE.Vector2(...art.finish) } }),
   };
+  if (art) m.defines = { ...m.defines, ART: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, own);
     s.vertexShader = s.vertexShader
@@ -259,19 +278,19 @@ function forge(v: Volume | null): THREE.MeshStandardMaterial {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vSurf.z;')
       .replace('#include <aomap_fragment>', LIGHTS);
   };
-  m.customProgramCacheKey = () => 'forge';
+  m.customProgramCacheKey = () => (art ? 'forge-art' : 'forge');
   m.userData.volume = v?.tex;
   return m;
 }
 let plain: THREE.MeshStandardMaterial | null = null;
 
 /** Gives everything painted below `o` the detailed surface. With `solid` it also gets its own dirt and wear. */
-export function detail(o: THREE.Object3D, solid = false): void {
+export function detail(o: THREE.Object3D, solid = false, art: Art | null = null): void {
   const list: THREE.Mesh[] = [];
   o.traverse((m) => {
     if (m instanceof THREE.Mesh && m.material === sharedPaint()) list.push(m);
   });
   if (!list.length) return;
-  const mat = solid ? forge(volumeOf(list.map((m) => m.geometry))) : (plain ??= forge(null));
+  const mat = solid ? forge(volumeOf(list.map((m) => m.geometry)), art) : (plain ??= forge(null));
   for (const m of list) m.material = mat;
 }

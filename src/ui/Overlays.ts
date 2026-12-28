@@ -5,7 +5,7 @@ import { fmt, t, tx } from '../i18n';
 import { fill, h } from './dom';
 import { table, type BoardRow } from './Hud';
 import { swatch } from './Classes';
-import { gunName, gunPicture } from './icons';
+import { gunPicture } from './icons';
 import { goalRow, thumb } from './Menu';
 
 export interface ResultView {
@@ -83,7 +83,7 @@ export class Overlays {
     );
   }
   /** Quick choice during a match. Keys 1 to 5 work as well. */
-  classes(l: Loadout, pick: (i: number) => void, edit: () => void, back: () => void): void {
+  classes(l: Loadout, skins: Progress['skins'], pick: (i: number) => void, edit: () => void, back: () => void): void {
     this.open(
       'classes',
       h(
@@ -99,8 +99,8 @@ export class Overlays {
               { class: `btn${i === l.active ? ' lead' : ''}`, 'aria-current': i === l.active ? 'true' : undefined, onclick: () => pick(i) },
               h('span', { class: 'keycap' }, String(i + 1)),
               c.name,
-              gunPicture(c.primary),
-              gunPicture(c.secondary)
+              gunPicture(c.primary, skins[c.primary]),
+              gunPicture(c.secondary, skins[c.secondary])
             )
           )
         ),
@@ -149,7 +149,6 @@ export class Overlays {
     const l = levelOf(P.xp);
     const news: (string | Node)[][] = [
       ...r.outfits.map((i) => [swatch(i), t('outfit_new', { name: tx(`outfit_${i}`) })]),
-      ...r.camos.map((c) => [t('camo_new', { name: gunName(c.id), camo: tx(`camo_${c.tier}`) })]),
       ...r.records.map((k) => [t(`record_${k}`)]),
       ...r.goals.map((g) => [t('goal_done', { name: tx(`g_${g}`, { n: goalDef(g)?.need ?? 0 }) })]),
     ];

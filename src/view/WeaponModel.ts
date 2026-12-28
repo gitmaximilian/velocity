@@ -6,7 +6,10 @@ import { GUNS } from './guns';
 import { barrel, optic, underbarrel } from './guns/attachments';
 import { dress } from './guns/dress';
 import { detail } from './guns/forge';
-import { CHALK, Gun, POLY, type ReloadKind } from './guns/Gun';
+import { CHALK, Gun, POLY, type ReloadKind, type Spec } from './guns/Gun';
+import { BLUED, GRAPHITE, NIGHT, SIGNAL } from './guns/kit';
+import { NICKEL } from './guns/sidearms';
+import { artOf, type Frame } from './GunSkins';
 import { lens, type LensKind } from './Lens';
 
 export interface WeaponModel {
@@ -37,22 +40,13 @@ export interface WeaponModel {
   lens: number;
 }
 
-/** Finishes earned with kills: painted, carbon, signal, gold. */
-const CAMO: Paint[] = [
-  { c: 0x5a7382, r: 0.6 },
-  { c: 0x2a2d31, r: 0.2, m: 0.75 },
-  { c: 0xff4b1f, r: 0.5 },
-  { c: 0xd9a83a, r: 0.2, m: 1 },
-];
-
 /** Guns whose furniture is wood as long as nobody paints it. */
 const WOOD: WeaponId[] = ['karst', 'gavel', 'bison', 'stump', 'meridian', 'sparrow', 'baron'];
 
-const skins = new Map<WeaponId, Paint>();
-function skinOf(id: WeaponId, camo: number): Paint {
-  if (camo > 0) return CAMO[camo - 1];
-  let p = skins.get(id);
-  if (!p) skins.set(id, (p = { c: WEAPON_DEFS[id].accent, r: 0.5, m: 0.05, kind: WOOD.includes(id) ? 2 : undefined }));
+const shells = new Map<WeaponId, Paint>();
+function shellOf(id: WeaponId): Paint {
+  let p = shells.get(id);
+  if (!p) shells.set(id, (p = { c: WEAPON_DEFS[id].accent, r: 0.5, m: 0.05, kind: WOOD.includes(id) ? 2 : undefined }));
   return p;
 }
 const bright = (c: number) => ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.6 + (c & 255) * 0.1 > 130;
@@ -72,14 +66,42 @@ const pointMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
+/** Side view of everything that gets paint. */
+function frameOf(parts: Baker[], s: Spec, pistol: boolean): Frame {
+  const q = [9, -9, 9, -9];
+  for (const b of parts) {
+    const { pos, ext, n } = b.painted();
+    for (let i = 0; i < n; i++) {
+      if (ext[i * 4 + 3] > -2.5) continue;
+      q[0] = Math.min(q[0], -pos[i * 3 + 2]);
+      q[1] = Math.max(q[1], -pos[i * 3 + 2]);
+      q[2] = Math.min(q[2], pos[i * 3 + 1]);
+      q[3] = Math.max(q[3], pos[i * 3 + 1]);
+    }
+  }
+  const [f0, f1, y0, y1] = [q[0] - 0.02, q[1] + 0.02, q[2] - 0.02, q[3] + 0.02];
+  const f = pistol
+    ? s.grip[0] + (s.kind === 'pistol' ? 0.06 : 0.13)
+    : s.kind === 'bullpup'
+      ? (s.grip[0] + s.mag[0]) / 2
+      : (s.grip[0] + s.mag[0]) / 2 + 0.03;
+  return { f0, f1, y0, y1, at: [f, s.bore - (pistol ? 0.004 : 0.012)], pistol };
+}
+
 /** `far` leaves out pins, lettering and other parts nobody can see on somebody else's gun. */
-export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = false): WeaponModel {
+export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = false): WeaponModel {
   const pistol = WEAPON_DEFS[id].slot === 'secondary';
   // A second can on a silent gun would only be in the way
   if (WEAPON_DEFS[id].quiet && a.muzzle !== 'none') a = { ...a, muzzle: 'none' };
-  const skin = skinOf(id, camo);
-  const g = new Gun(skin, bright(skin.c) ? POLY : CHALK, a, !far);
+  const shell = shellOf(id);
+  const g = new Gun(shell, bright(shell.c) ? POLY : CHALK, a, !far);
+  const parts = [g.b, g.mag, g.bolt, g.pump, g.swing];
+  const painted = !far && skin > 0;
+  // Rubber, bare steel, springs and sights stay as they are
+  if (painted) for (const b of parts) b.coat = [shell, CHALK, GRAPHITE, NIGHT, BLUED, SIGNAL, NICKEL];
   const s = GUNS[id](g);
+  const art = painted ? artOf(id, skin, frameOf(parts, s, pistol)) : null;
+  for (const b of parts) b.coat = [];
   const end = barrel(g, s, pistol);
   if (s.rail) g.rail(s.rail[0], s.rail[1], s.top);
   const sight = optic(g, s, pistol);
@@ -99,7 +121,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
   const bolt = part(g.bolt);
   const pump = some(part(g.pump));
   const swing = some(part(g.swing));
-  if (!far) detail(group, true);
+  if (!far) detail(group, true, art);
   if (sight.glass) {
     const [w, h] = sight.glass;
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2), glassMat);

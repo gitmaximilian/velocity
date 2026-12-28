@@ -14,7 +14,7 @@ function edgeOf(p: Paint): Paint {
   let e = lighter.get(p);
   if (!e) {
     tmp.setHex(p.c).lerp(WHITE, 0.07);
-    e = { ...p, c: tmp.getHex(), r: (p.r ?? 0.7) * 0.78 };
+    e = { ...p, of: p.of ?? p, c: tmp.getHex(), r: (p.r ?? 0.7) * 0.78 };
     lighter.set(p, e);
   }
   return e;

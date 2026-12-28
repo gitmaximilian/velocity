@@ -194,8 +194,8 @@ export class Play {
     prepareFighters(night);
     // Modes that hand out guns may bring any of them
     const more = mode === 'gunladder' ? LADDER.map((id) => makeSlot(id, undefined)) : [];
-    const extra = this.stage.hands.prepare([...this.guns.slots, ...more], (id) => this.d.progress.camo[id] ?? 0);
-    if (night) for (const id of PRIMARY_IDS) this.stage.hands.prepare([makeSlot(id, book[id])], (k) => this.d.progress.camo[k] ?? 0);
+    const extra = this.stage.hands.prepare([...this.guns.slots, ...more], (id) => this.d.progress.skins[id] ?? 0);
+    if (night) for (const id of PRIMARY_IDS) this.stage.hands.prepare([makeSlot(id, book[id])], (k) => this.d.progress.skins[k] ?? 0);
     this.guard(() => this.view(0, 0));
     const { supports, props, cast } = this.stage;
     const units = supports.samples();
@@ -284,7 +284,7 @@ export class Play {
     } else this.pendingGear = true;
   }
   private held(s: WeaponSlot): void {
-    this.stage.hands.equip(s, this.d.progress.camo[s.id] ?? 0);
+    this.stage.hands.equip(s, this.d.progress.skins[s.id] ?? 0);
     this.stage.audio.swap();
     this.sync();
   }
@@ -1028,7 +1028,7 @@ export class Play {
     if (e.what === 'refill' || e.what === 'ammo') g.refill();
     else if (e.what === 'overclock') {
       g.overclock();
-      this.stage.hands.equip(g.slot, this.d.progress.camo[g.slot.id] ?? 0);
+      this.stage.hands.equip(g.slot, this.d.progress.skins[g.slot.id] ?? 0);
     } else if (e.what === 'arsenal') {
       const free = [...PRIMARY_IDS, 'baron' as const].filter((id) => !g.slots.some((s) => s.id === id));
       g.replaceActive(free[Math.floor(Math.random() * free.length)], classOf(this.d.loadout).book);

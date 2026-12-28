@@ -17,6 +17,9 @@ export class Rng {
   int(n: number): number {
     return Math.floor(this.next() * n);
   }
+  chance(p: number): boolean {
+    return this.next() < p;
+  }
   pick<T>(list: readonly T[]): T {
     return list[this.int(list.length)];
   }

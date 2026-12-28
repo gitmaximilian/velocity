@@ -91,8 +91,15 @@ export function setGunShape(e: HTMLElement, id: WeaponId | null): void {
   e.style.setProperty('--gun', id ? `url("${gunUrl(id)}")` : 'none');
 }
 export const knifePicture = (kind: number, skin: number): HTMLImageElement => gunPicture(`knife${kind}-${skin}`);
-export function gunPicture(id: WeaponId | `knife${number}-${number}`): HTMLImageElement {
-  const e = h('img', { class: 'gunpic', src: gunUrl(id), alt: '', width: 640, height: 240, draggable: 'false' });
+export function gunPicture(id: WeaponId | `knife${number}-${number}`, skin = 0): HTMLImageElement {
+  const e = h('img', {
+    class: skin ? 'gunpic skinned' : 'gunpic',
+    src: gunUrl(skin ? `${id}-${skin}` : id),
+    alt: '',
+    width: 640,
+    height: 240,
+    draggable: 'false',
+  });
   e.addEventListener('error', () => (e.style.visibility = 'hidden'));
   return e;
 }

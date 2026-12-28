@@ -1,6 +1,7 @@
 import { KNIVES } from '../view/Knife';
+import { GUN_SKINS } from '../view/GunSkins';
 import { KNIFE_SKINS } from '../view/KnifeFinish';
-import { camoTier, CAMO_STEPS, levelOf, outfitOf, OUTFITS } from '../core/Progression';
+import { levelOf, outfitOf, OUTFITS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
 import type { WeaponAttachments, WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
@@ -13,10 +14,13 @@ import { equipmentIcon, gunName, gunPicture, knifePicture, perkIcon, sign, strea
 import type { MenuHost } from './Menu';
 
 type Slot = keyof WeaponAttachments;
-type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'outfit' | 'perks' | 'streaks' | 'camo' | Slot;
+type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'outfit' | 'perks' | 'streaks' | 'skin' | Slot;
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 /** Sleeve, strap and glove side by side. */
+/** Hard stripes in the colours of a skin. */
+const stripes = (c: string[]) =>
+  `linear-gradient(90deg,${c.map((v, i) => `${v} ${(i * 100) / c.length}% ${((i + 1) * 100) / c.length}%`).join(',')})`;
 export const swatch = (i: number): HTMLElement => {
   const o = OUTFITS[i];
   const [a, b, c] = [o.sleeve, o.strap, o.glove].map(css);
@@ -24,8 +28,6 @@ export const swatch = (i: number): HTMLElement => {
 };
 /** Three above the gun, three below, each from the muzzle to the stock. */
 const PINS: Slot[] = ['muzzle', 'barrel', 'optic', 'underbarrel', 'magazine', 'trigger'];
-const CAMO_COLOR = ['#8a939b', '#5a7382', '#2a2d31', '#ff4b1f', '#d9a83a'];
-
 /** What a part changes, best news first. Lower is better where `less` is set. */
 const EFFECTS: { k: keyof AttachmentSpec; label: string; less?: boolean }[] = [
   { k: 'range', label: 'r_range' },
@@ -168,8 +170,8 @@ export class ClassEditor {
     return h(
       'div',
       { class: 'slots scroll' },
-      row('primary', t('primary'), gunName(c.primary), gunPicture(c.primary)),
-      row('secondary', t('secondary'), gunName(c.secondary), gunPicture(c.secondary)),
+      row('primary', t('primary'), gunName(c.primary), gunPicture(c.primary, this.g.progress.skins[c.primary])),
+      row('secondary', t('secondary'), gunName(c.secondary), gunPicture(c.secondary, this.g.progress.skins[c.secondary])),
       row('lethal', t('lethal'), tx(`t_${c.lethal}`), equipmentIcon(c.lethal)),
       row('tactical', t('tactical'), tx(`t_${c.tactical}`), equipmentIcon(c.tactical)),
       row('knife', t('knife'), KNIVES[this.g.progress.knife.kind], knifePicture(this.g.progress.knife.kind, this.g.progress.knife.skin)),
@@ -184,7 +186,7 @@ export class ClassEditor {
   }
   private bench(): HTMLElement {
     const att = partsOf(classOf(this.g.loadout), this.gun);
-    const camo = this.g.progress.camo[this.gun] ?? 0;
+    const skin = GUN_SKINS[this.gun][(this.g.progress.skins[this.gun] ?? 0) - 1];
     const part = (p: Page, label: string, value: string) =>
       h('button', { 'data-k': p, 'aria-pressed': String(p === this.page), onclick: () => this.open(p) }, h('small', null, label), value);
     const knife = this.g.progress.knife;
@@ -211,9 +213,9 @@ export class ClassEditor {
         h('h1', null, gunName(this.gun)),
         h(
           'button',
-          { class: 'paint', 'data-k': 'camo', 'aria-pressed': String(this.page === 'camo'), onclick: () => this.open('camo') },
-          h('i', { class: 'swatch', style: `background:${CAMO_COLOR[camo]}` }),
-          h('span', null, `${t('camo')}: `, h('b', null, tx(`camo_${camo}`)))
+          { class: 'paint', 'data-k': 'skin', 'aria-pressed': String(this.page === 'skin'), onclick: () => this.open('skin') },
+          h('i', { class: 'swatch', style: `background:${stripes(skin?.[2] ?? [css(WEAPON_DEFS[this.gun].accent)])}` }),
+          h('span', null, `${t('camo')}: `, h('b', null, skin?.[0] ?? t('skin_plain')))
         )
       ),
       h('div', { class: 'partbar' }, ...this.pinEls.slice(0, 3)),
@@ -326,7 +328,7 @@ export class ClassEditor {
                     c[p] = id;
                     c.secondary = otherGun(c.primary, c.secondary);
                   },
-                  [h('span', null, gunName(id)), gunPicture(id)],
+                  [h('span', null, gunName(id)), gunPicture(id, this.g.progress.skins[id])],
                   { hover: { id }, disabled: p === 'secondary' && c.primary === id }
                 )
               ),
@@ -397,22 +399,16 @@ export class ClassEditor {
           )
         ),
       ];
-    } else if (p === 'camo') {
-      const P = this.g.progress;
-      const kills = P.mastery[this.gun] ?? 0;
+    } else if (p === 'skin') {
+      const { skins, mastery } = this.g.progress;
+      const id = this.gun;
       title = t('camo');
-      kids = CAMO_COLOR.map((color, i) =>
-        this.option(
-          `camo${i}`,
-          (P.camo[this.gun] ?? 0) === i,
-          () => (P.camo[this.gun] = i),
-          [
-            h('i', { class: 'swatch', style: `background:${color}` }),
-            text(tx(`camo_${i}`), i > camoTier(kills) ? t('camo_need', { n: CAMO_STEPS[i - 1] }) : t('kills_with', { n: fmt(kills) })),
-          ],
-          { disabled: i > camoTier(kills) }
-        )
-      );
+      kids = [
+        h('h3', null, t('kills_with', { n: fmt(mastery[id] ?? 0) })),
+        ...[t('skin_plain'), ...GUN_SKINS[id].map((v) => v[0])].map((name, i) =>
+          this.option(`skin${i}`, (skins[id] ?? 0) === i, () => (skins[id] = i), [h('span', null, name), gunPicture(id, i)])
+        ),
+      ];
     } else {
       const att = partsOf(c, this.gun);
       const all = ATTACHMENTS[p] as Record<string, AttachmentSpec>;

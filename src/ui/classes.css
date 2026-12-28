@@ -131,6 +131,7 @@
   filter: brightness(1.7);
 }
 .classes .gunpic,
+.gunpic.skinned.skinned,
 .btn.lead .gunpic {
   filter: none;
 }

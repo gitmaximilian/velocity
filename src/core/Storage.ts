@@ -102,7 +102,8 @@ export interface Goal {
 export interface Progress {
   xp: number;
   mastery: Partial<Record<WeaponId, number>>;
-  camo: Partial<Record<WeaponId, number>>;
+  /** The painting on each gun, 0 is the plain one. */
+  skins: Partial<Record<WeaponId, number>>;
   /** Which knife, and its finish. */
   knife: { kind: number; skin: number };
   /** Colours of gloves and sleeves, see `OUTFITS`. */
@@ -341,7 +342,7 @@ export function emptyProgress(): Progress {
   return {
     xp: 0,
     mastery: {},
-    camo: {},
+    skins: {},
     knife: { kind: 0, skin: 0 },
     outfit: 0,
     series: 0,

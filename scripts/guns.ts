@@ -1,4 +1,4 @@
-/** Renders the side view of every gun and knife with its own model: `npm run guns`. The interface also uses them as silhouettes. */
+/** Renders the side view of every gun and knife in every skin with its own model: `npm run guns`. The interface also uses them as silhouettes. */
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
@@ -15,8 +15,9 @@ const pictures = await page.evaluate(async () => {
   const load = (p: string) => import(/* @vite-ignore */ p);
   const app = (window as unknown as { velocity: any }).velocity;
   app.tick = () => {};
-  const { buildWeapon } = await load('/src/view/WeaponModel.ts');
+  const { buildWeapon, disposeModel } = await load('/src/view/WeaponModel.ts');
   const { KNIVES, buildKnife } = await load('/src/view/Knife.ts');
+  const { GUN_SKINS } = await load('/src/view/GunSkins.ts');
   const { KNIFE_SKINS } = await load('/src/view/KnifeFinish.ts');
   const { WEAPON_ORDER, defaultAttachments } = await load('/src/weapons/WeaponDefs.ts');
   const THREE = await load('/node_modules/.vite/deps/three.js').catch(() => load('/@id/three'));
@@ -29,7 +30,12 @@ const pictures = await page.evaluate(async () => {
   gl.setClearColor(0, 0);
   const out: Record<string, string> = {};
   const models: [string, () => any][] = [
-    ...WEAPON_ORDER.map((id: any) => [id, () => buildWeapon(id, defaultAttachments(id)).group]),
+    ...WEAPON_ORDER.flatMap((id: any) =>
+      [0, ...GUN_SKINS[id].keys().map((k: number) => k + 1)].map((k) => [
+        k ? `${id}-${k}` : id,
+        () => buildWeapon(id, defaultAttachments(id), k).group,
+      ])
+    ),
     ...KNIVES.flatMap((_: string, i: number) => KNIFE_SKINS.map((__: any, k: number) => [`knife${i}-${k}`, () => buildKnife(i, k).group])),
   ];
   for (const [id, build] of models) {
@@ -57,7 +63,8 @@ const pictures = await page.evaluate(async () => {
     const x = k.getContext('2d')!;
     x.imageSmoothingQuality = 'high';
     x.drawImage(gl.domElement, 0, 0, W, H);
-    out[id] = k.toDataURL('image/webp', 0.86);
+    out[id] = k.toDataURL('image/webp', 0.82);
+    disposeModel(g);
   }
   return out;
 });

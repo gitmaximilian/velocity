@@ -288,7 +288,7 @@ export class Menu {
           { class: 'kit-now', onclick: () => this.go('loadout') },
           h('span', null, h('small', null, t('class_now')), kit.name),
           h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
-          gunPicture(kit.primary)
+          gunPicture(kit.primary, this.g.progress.skins[kit.primary])
         ),
         guest
           ? h('button', { class: 'cta', onclick: () => this.go('room') }, t('waiting'))
@@ -371,7 +371,7 @@ export class Menu {
         card(
           t('most_used'),
           ...used.map(([id, n]) =>
-            h('div', { class: 'usedgun' }, gunPicture(id), h('b', null, gunName(id)), h('span', { class: 'num' }, fmt(n)))
+            h('div', { class: 'usedgun' }, gunPicture(id, P.skins[id]), h('b', null, gunName(id)), h('span', { class: 'num' }, fmt(n)))
           )
         ),
       wide(
