@@ -39,8 +39,8 @@ const PLAYERS: Record<string, Player> = {
   decent: {
     hit: 0.52,
     head: 0.15,
-    pace: 6.3,
-    slip: 6.5,
+    pace: 6.5,
+    slip: 8,
     wary: 5,
     daze: 1.7,
     tricks: false,
@@ -50,9 +50,9 @@ const PLAYERS: Record<string, Player> = {
     hit: 0.72,
     head: 0.42,
     pace: 8,
-    slip: 18,
+    slip: 14,
     wary: 8,
-    daze: 1,
+    daze: 1.2,
     tricks: true,
     want: [
       'greed',
