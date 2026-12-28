@@ -1,7 +1,7 @@
 import type { Action } from '../core/InputManager';
 import { DEFAULT_BINDINGS } from '../core/InputManager';
 import { goalDef, levelOf } from '../core/Progression';
-import { classOf, cleanName, type Goal, type Loadout, type Progress, type Settings } from '../core/Storage';
+import { classOf, cleanName, type Goal, type Loadout, type NightBook, type Progress, type SavedRun, type Settings } from '../core/Storage';
 import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponId } from '../core/types';
 import { fmt, lap, setLang, t, tx } from '../i18n';
 import { PLAYABLE } from '../maps';
@@ -12,11 +12,13 @@ import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { ClassEditor } from './Classes';
 import { fill, h } from './dom';
 import { table } from './Hud';
-import { gunName, gunPicture } from './icons';
+import { gunName, gunPicture, sign } from './icons';
 import { keyName } from './keys';
+import { records, savedLine, workshop, type Shopper } from './Night';
 
-export type Screen = 'home' | 'loadout' | 'profile' | 'settings' | 'room';
-export interface MenuHost {
+export type Screen = 'home' | 'loadout' | 'workshop' | 'profile' | 'settings' | 'room';
+export interface MenuHost extends Shopper {
+  book: NightBook;
   settings: Settings;
   loadout: Loadout;
   progress: Progress;
@@ -25,6 +27,10 @@ export interface MenuHost {
   hasCustom: boolean;
   changed(what: 'settings' | 'loadout' | 'pick'): void;
   play(): void;
+  /** The night shift to go on with on a map. */
+  savedOn(map: MapId): SavedRun | null;
+  continueRun(): void;
+  newRun(): void;
   tutorial(): void;
   dailyRun(): void;
   editor(): void;
@@ -36,7 +42,7 @@ export interface MenuHost {
   sound(k: 'hover' | 'click' | 'back' | 'start'): void;
   screen(s: Screen): void;
 }
-const MODES: ModeId[] = ['ffa', 'tdm', 'domination', 'elimination', 'gunladder', 'duel', 'zombies', 'parcours'];
+const MODES: ModeId[] = ['zombies', 'tdm', 'ffa', 'domination', 'elimination', 'gunladder', 'duel', 'parcours'];
 const accentCss = (m: MapId): string => `#${accentOf(m).main.toString(16).padStart(6, '0')}`;
 export const thumb = (m: MapId): string => `${import.meta.env.BASE_URL}maps/${m}.webp`;
 
@@ -124,6 +130,7 @@ export class Menu {
       ['home', t('play')],
       ['room', t('together')],
       ['loadout', t('classes')],
+      ['workshop', t('workshop')],
       ['profile', t('profile')],
       ['settings', t('settings')],
     ];
@@ -142,6 +149,7 @@ export class Menu {
     const make = {
       home: () => this.home(),
       loadout: () => this.editor.view(),
+      workshop: () => this.workshop(),
       profile: () => this.profile(),
       settings: () => this.settings_(),
       room: () => this.room(),
@@ -210,7 +218,11 @@ export class Menu {
     const about = h('p', { class: 'about' });
     const extra = h('div', { class: 'stack', style: 'gap:8px' });
     const maps: MapId[] = g.hasCustom ? [...PLAYABLE, 'custom'] : [...PLAYABLE];
+    const today = this.today();
+    const start = h('div', { class: 'start' });
     const say = () => {
+      this.start(start, guest);
+      today.classList.toggle('brief', p.mode === 'zombies');
       fill(about, h('b', null, tx(`map_${p.mapId}`)), h('span', null, `${tx(`mapd_${p.mapId}`)}. ${tx(`md_${p.mode}`)}`));
       const solo = p.mode === 'parcours';
       fill(
@@ -280,7 +292,7 @@ export class Menu {
       h(
         'div',
         { class: 'go' },
-        this.today(),
+        today,
         about,
         extra,
         h(
@@ -290,17 +302,57 @@ export class Menu {
           h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
           gunPicture(kit.primary, this.g.progress.skins[kit.primary])
         ),
-        guest
-          ? h('button', { class: 'cta', onclick: () => this.go('room') }, t('waiting'))
-          : h('button', { class: 'cta', onclick: () => g.play() }, t('play')),
-        h(
-          'div',
-          { style: 'display:flex;justify-content:space-between' },
-          h('button', { class: g.settings.tutorialDone ? 'link' : 'btn lead', onclick: () => g.tutorial() }, t('training')),
-          h('button', { class: 'link', onclick: () => g.editor() }, t('editor'))
-        )
+        start
       )
     );
+  }
+  /** The way into the match. The night shift has more of them: go on, start anew, or build first. */
+  private start(box: HTMLElement, guest: boolean): void {
+    const g = this.g;
+    const p = g.pick;
+    const night = p.mode === 'zombies';
+    const run = night && !g.session ? g.savedOn(p.mapId) : null;
+    fill(
+      box,
+      night && p.mapId !== 'custom' && records(g.progress, p.mapId),
+      night &&
+        h(
+          'button',
+          { class: 'to-forge', onclick: () => this.go('workshop') },
+          sign('scrap'),
+          h('span', null, t('workshop')),
+          h('b', { class: 'num' }, fmt(g.book.scrap)),
+          h('small', null, t('scrap'))
+        ),
+      guest
+        ? h('button', { class: 'cta', onclick: () => this.go('room') }, t('waiting'))
+        : run
+          ? h(
+              'button',
+              { class: 'cta more', onclick: () => g.continueRun() },
+              t('n_continue', { n: run.round }),
+              h('small', null, savedLine(run))
+            )
+          : h('button', { class: 'cta', onclick: () => g.play() }, t('play')),
+      h(
+        'div',
+        { class: 'ways' },
+        run && h('button', { class: 'btn', onclick: () => g.newRun() }, t('n_new')),
+        h('button', { class: g.settings.tutorialDone || run ? 'link' : 'btn lead', onclick: () => g.tutorial() }, t('training')),
+        h('button', { class: 'link', onclick: () => g.editor() }, t('editor'))
+      )
+    );
+  }
+
+  private workshop(): HTMLElement {
+    return workshop(this.g, (b) => {
+      const top = this.body.querySelector('.forge')?.scrollTop ?? 0;
+      this.render();
+      this.body.querySelector('.forge')!.scrollTop = top;
+      const e = this.body.querySelector<HTMLElement>(`[data-branch="${b}"]`);
+      e?.focus({ preventScroll: true });
+      e?.animate([{ backgroundColor: '#ffc21a', color: '#14202b' }, {}], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
   }
 
   /** The three tasks of the day, and what the current series is worth. */
@@ -559,6 +611,7 @@ export class Menu {
             }
           ),
           sample,
+          flip('marketShut', t('set_market')),
           flip('killcam', t('set_killcam')),
           flip('hitStop', t('set_hitstop')),
           h(

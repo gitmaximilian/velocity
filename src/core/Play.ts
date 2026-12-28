@@ -8,6 +8,7 @@ import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
 import type { AmmoMod, WareId } from '../modes/goods';
 import { BOX_GUNS, boxSkin, CHAIN } from '../modes/night';
+import { headStart } from '../modes/nightMarket';
 import { airJumps, fireRate, handSpeed, loot, paceOf, tierOf } from '../modes/nightPerks';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
@@ -32,10 +33,12 @@ import { tierShown } from '../weapons/Gunsmith';
 import { LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import type { Action, InputManager } from './InputManager';
-import { NightDesk } from './NightDesk';
+import { NightDesk, type NightReport } from './NightDesk';
+import type { MarketView } from '../ui/Market';
 import { type MatchResult, outfitOf } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
 import type { Rival } from './runLink';
+import { headOf, type Shop } from './Workshop';
 import { classOf, kitOf, type Loadout, type Progress, type Settings } from './Storage';
 import { TEAM_MODES, type MatchConfig, type StreakId, type Surface, type ThrowId, type Vec3, type WeaponId } from './types';
 
@@ -57,6 +60,12 @@ export interface PlayDeps {
   /** Run from a link, shown as the ghost. */
   rival: Rival | null;
   onOver: (r: PlayResult) => void;
+  /** Levels of the own workshop. */
+  shop?: Shop;
+  /** Night shift: a new round begins, the moment to save a run. */
+  onRound?: () => void;
+  /** This player was hit. */
+  onHurt?: () => void;
 }
 export interface PlayResult extends MatchResult {
   winner: string | number | null;
@@ -67,6 +76,7 @@ export interface PlayResult extends MatchResult {
   ghost: number[] | null;
   /** Path of this run, best or not. */
   run: number[] | null;
+  night: NightReport | null;
 }
 interface Dmg {
   id: string;
@@ -148,7 +158,7 @@ export class Play {
       this.guard(() => this.on(e));
     });
     const id = ses?.id ?? 'me';
-    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout)));
+    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout), d.shop));
     if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
       ses.onEvent = (e) => this.guard(() => this.on(e));
@@ -185,12 +195,26 @@ export class Play {
     this.hud.radar.load(d.stage.world);
     this.hud.show(true);
     d.stage.props.load(this.match);
-    if (d.cfg.mode === 'zombies') this.desk = new NightDesk(d.stage, this.hud, this.match, this.me, this.guns, d.settings.reducedMotion);
+    if (d.cfg.mode === 'zombies') {
+      this.desk = new NightDesk(d.stage, this.hud, this.match, this.me, this.guns, d.settings.reducedMotion);
+      this.desk.onRound = () => d.onRound?.();
+    }
     if (this.course) d.stage.props.course(this.course);
   }
   /** Host and solo: puts everyone on the map. Guests wait for the first events. */
   begin(): void {
     this.match.begin();
+  }
+  /** A new night shift begins with what everybody built in the own workshop. Prices and breaks follow the host's. */
+  openShift(): void {
+    const { match: m, me } = this;
+    if (!this.desk || !m.authority) return;
+    for (const a of [...m.people().filter((x) => x !== me), me])
+      headStart(
+        m,
+        a,
+        headOf(a.kit?.shop, (n) => m.rng.int(n))
+      );
   }
   /** Builds and draws everything once behind the loading screen, so that nothing has to be made in the middle of a fight. */
   async prime(): Promise<void> {
@@ -311,11 +335,6 @@ export class Play {
     if (this.match.authority) this.match.mode.buy?.(this.match, this.me, ware);
     else this.d.session?.buy(ware);
   }
-  /** Ready for the next round. */
-  next(on: boolean): void {
-    if (this.match.authority) this.match.mode.ready?.(this.match, this.me, on);
-    else this.d.session?.next(on);
-  }
   /** The loadout screen was used during the match. */
   gearChanged(): void {
     if (this.d.cfg.mode === 'gunladder' || this.d.cfg.mode === 'zombies') return;
@@ -425,6 +444,7 @@ export class Play {
     if (p('inspect') && this.me.alive && !this.usable) this.stage.hands.startInspect();
     if (p('skip')) {
       if (this.replay.playing) this.stopReplay();
+      else if (this.desk) this.next();
       else if (this.tutorial && !this.tutorial.finished) this.tutorial.skip();
       else if (this.d.cfg.mode === 'parcours') this.restartRun();
     }
@@ -432,6 +452,28 @@ export class Play {
     if (p('scores')) this.boardT = 0;
     if (!input.isDown('scores')) hud.board(null);
   }
+
+  // ---- market of the night shift ------------------------------------------------
+
+  get night(): NightDesk | null {
+    return this.desk;
+  }
+  get canShop(): boolean {
+    return !!this.desk?.canShop && !this.replay.playing && !this.done;
+  }
+  stall(): MarketView {
+    return this.desk!.stall();
+  }
+  /** Ready for the next round, or not after all. */
+  next(): void {
+    const { match: m, me } = this;
+    if (!this.desk?.resting) return;
+    const on = !m.state.ready?.includes(me.id);
+    if (m.authority) m.mode.ready?.(m, me, on);
+    else this.d.session?.next(on);
+    this.stage.audio.ui('click');
+  }
+
   /** 0 right after a pulse, 1 when it is ready again. */
   private get pulseReady(): number {
     return clamp((this.match.clock - this.pulseAt) / PULSE.cooldown, 0, 1);
@@ -806,6 +848,7 @@ export class Play {
         const z = actor?.kind === 'zombie';
         cast.get(e.id)?.hit();
         if (e.id === me.id) {
+          this.d.onHurt?.();
           this.hurtFx = Math.min(1, this.hurtFx + e.dmg / 45);
           audio.hurt(Math.min(1, e.dmg / 40));
           const a = Math.atan2(-(e.from[0] - me.x), -(e.from[2] - me.z));
@@ -1417,6 +1460,7 @@ export class Play {
     const px = (deg: number) => (Math.tan((deg * Math.PI) / 180) / Math.tan((this.rig.fov * Math.PI) / 360)) * innerHeight * 0.5;
     const move = this.player.currentSpeedKmh / 30;
     const kit = me.kit ?? kitOf(classOf(this.d.loadout));
+    this.aimed = crossOn || (this.desk && me.alive) ? this.aimedAt() : null;
     hud.frame(
       {
         hp: me.alive ? me.hp : 0,
@@ -1446,7 +1490,7 @@ export class Play {
         kmh: me.alive ? this.player.currentSpeedKmh : 0,
         gap: s.crosshair === 'static' ? 7 : clamp(4 + px(st2.hipDeg + g.bloom) * 0.62 + move * 4 + (this.player.grounded ? 0 : 6), 5, 90),
         crossOn,
-        foe: crossOn && this.aimedAt(),
+        foe: crossOn && !!this.aimed,
         strafe: this.player.strafeGain,
         points: this.d.cfg.mode === 'zombies' ? me.points : null,
         fps: s.showFps ? this.stage.renderer.stats.fps : null,
@@ -1502,7 +1546,8 @@ export class Play {
   }
   private lastCd = -1;
 
-  private aimedAt(): boolean {
+  private aimed: Actor | null = null;
+  private aimedAt(): Actor | null {
     const c = this.stage.camera;
     c.getWorldDirection(this.v);
     const o = c.position;
@@ -1513,9 +1558,9 @@ export class Play {
       if (d < 0 || d > 70) continue;
       const y = Math.abs(this.v2.y - this.v.y * d);
       const h = Math.hypot(this.v2.x - this.v.x * d, this.v2.z - this.v.z * d);
-      if (h < 0.4 && y < a.height * 0.5 && this.stage.world.col.canSee(o.x, o.y, o.z, a.x, a.y + a.height * 0.6, a.z)) return true;
+      if (h < 0.4 && y < a.height * 0.5 && this.stage.world.col.canSee(o.x, o.y, o.z, a.x, a.y + a.height * 0.6, a.z)) return a;
     }
-    return false;
+    return null;
   }
 
   private score(): void {
@@ -1525,7 +1570,9 @@ export class Play {
     const pal = this.stage.cast.palette;
     let line: ScoreLine | null = null;
     if (this.desk) {
-      this.desk.show();
+      const { device } = this.d.input;
+      const key = (a: Action) => (device === 'touch' ? '' : keyFor(this.d.settings.bindings, a, device === 'pad'));
+      this.desk.show({ market: key('loadout'), next: key('skip') }, this.aimed);
       return;
     }
     if (TEAM_MODES.has(mode)) {
@@ -1654,7 +1701,8 @@ export class Play {
         });
       }
       m.world.def.zones.forEach((z, i) => {
-        const s = m.state.zones?.[i];
+        // A contract of the night shift may ask for kills out of one of them
+        const s = m.state.zones?.[i] ?? (this.desk?.zone === i ? { owner: me.team } : null);
         if (!s) return;
         const p = this.project(z.x, z.y + 2.6, z.z, true);
         if (p)
@@ -1822,6 +1870,7 @@ export class Play {
       best: this.finished?.best ?? false,
       ghost: this.finished?.best ? (this.course?.record ?? null) : null,
       run: this.finished ? (this.course?.record ?? null) : null,
+      night: this.desk?.report(!!w.won) ?? null,
     });
   }
   /** Saves the best run of a normal course or the course of the day. */

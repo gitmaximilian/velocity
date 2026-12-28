@@ -1,6 +1,7 @@
 import { clamp, wrapAngle } from '../core/Rng';
 import { cleanName, sanitizeAttachments } from '../core/Storage';
 import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
+import { cleanShop } from '../core/Workshop';
 import type { WareId } from '../modes/goods';
 import { fireRate, handSpeed, tierOf } from '../modes/nightPerks';
 import { Actor, DOING } from '../sim/Actor';
@@ -875,7 +876,7 @@ export class Session {
 }
 
 function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> } {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown };
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown; shop?: unknown };
   const stats = new Map<WeaponId, WeaponStats>();
   const d = defaultClasses()[0];
   const list = Array.isArray(r.guns) ? (r.guns as { id?: unknown; att?: unknown }[]) : [];
@@ -885,7 +886,7 @@ function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> 
     stats.set(id, computeStats(id, att));
     return { id, att };
   });
-  return { gear: { guns, ...cleanPicks(raw, d) }, stats };
+  return { gear: { guns, ...cleanPicks(raw, d), shop: cleanShop(r.shop) }, stats };
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;

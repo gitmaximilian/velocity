@@ -1,4 +1,5 @@
 import type { LethalId, PickPerk, StreakId, TacticalId, WeaponAttachments, WeaponId } from '../core/types';
+import type { Shop } from '../core/Workshop';
 import { FIRST_IDS, SECONDARY_IDS } from './WeaponDefs';
 
 /** Everything a class brings into a match. Travels to the host as it is. */
@@ -8,6 +9,8 @@ export interface Kit {
   tactical: TacticalId;
   perks: PickPerk[];
   streaks: StreakId[];
+  /** Workshop of the night shift. Everybody brings their own. */
+  shop?: Shop;
 }
 export const LETHALS: LethalId[] = ['frag', 'sticky', 'fire'];
 export const TACTICALS: TacticalId[] = ['flash', 'smoke', 'stim'];

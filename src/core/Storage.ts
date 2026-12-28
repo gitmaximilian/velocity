@@ -3,7 +3,8 @@ import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
 import { cleanGun, cleanKnife, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit, type KnifePick } from '../weapons/Kit';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
-import type { MapId, ModeId, WeaponAttachments, WeaponId } from './types';
+import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponAttachments, WeaponId } from './types';
+import { cleanShop, noTally, type Shop, type Tally } from './Workshop';
 
 /** Guns that were replaced hand over their place in stored classes and counts. */
 const NEW_GUNS: Record<string, string> = {
@@ -74,6 +75,8 @@ export interface Settings {
   crossColor: 'white' | 'yellow' | 'green' | 'cyan' | 'pink';
   bindings: Bindings;
   tutorialDone: boolean;
+  /** A hit closes the market of the night shift. */
+  marketShut: boolean;
 }
 
 export interface MapTimes {
@@ -82,6 +85,9 @@ export interface MapTimes {
   ghost?: number[];
   round: number;
   kills: number;
+  /** Night shift: most shifts in one run, and most points earned in one. */
+  shift?: number;
+  points?: number;
 }
 export interface MatchSummary {
   d: number;
@@ -134,19 +140,41 @@ export interface Loadout {
 }
 export const classOf = (l: Loadout): ClassSlot => l.classes[l.active];
 export const partsOf = (c: ClassSlot, id: WeaponId): WeaponAttachments => c.book[id] ?? defaultAttachments(id);
-export const kitOf = (c: ClassSlot): Kit => ({
+export const kitOf = (c: ClassSlot, shop?: Shop): Kit => ({
   guns: [c.primary, c.secondary].map((id) => ({ id, att: partsOf(c, id) })),
   lethal: c.lethal,
   tactical: c.tactical,
   perks: c.perks,
   streaks: c.streaks,
+  ...(shop && { shop }),
 });
+
+/** A night shift somebody plays alone, as it stood at the start of a round. */
+export interface SavedRun {
+  cfg: MatchConfig;
+  round: number;
+  /** When it was saved, in milliseconds. */
+  at: number;
+  tally: Tally;
+  /** Points earned so far. */
+  earned: number;
+  /** Whatever `snapshot` in modes/nightSave wrote. */
+  data: unknown;
+}
+/** What stays from night shifts: scrap, the workshop, and one run to go on with for each map. */
+export interface NightBook {
+  scrap: number;
+  shop: Shop;
+  runs: Partial<Record<MapId, SavedRun>>;
+}
 
 const KEYS = {
   settings: 'velocity.settings.v3',
   loadout: 'velocity.classes.v1',
   progress: 'velocity.progress.v1',
   maps: 'velocity.maps.v1',
+  night: 'velocity.night.v1',
+  pick: 'velocity.pick.v1',
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -187,6 +215,7 @@ const DEFAULT_SETTINGS: Settings = {
   crossColor: 'white',
   bindings: DEFAULT_BINDINGS,
   tutorialDone: false,
+  marketShut: true,
 };
 
 const OLD_PART: Record<string, string> = {
@@ -382,3 +411,54 @@ export function loadProgress(): Progress {
 export const saveProgress = (p: Progress): void => write(KEYS.progress, p);
 export const loadCustomMaps = (): Record<string, unknown> => read<Record<string, unknown>>(KEYS.maps) ?? {};
 export const saveCustomMaps = (m: Record<string, unknown>): void => write(KEYS.maps, m);
+
+const count = (v: unknown, max = 1e9): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, max) : 0);
+/** Keeps what is valid. A run that cannot be read is gone, everything else stays. */
+export function cleanNight(raw: unknown): NightBook {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out: NightBook = { scrap: count(r.scrap), shop: cleanShop(r.shop), runs: {} };
+  const runs = (r.runs && typeof r.runs === 'object' ? r.runs : {}) as Record<string, Partial<SavedRun> | null>;
+  for (const [map, v] of Object.entries(runs)) {
+    // Maps made in the editor change, so a run on one of them is never stored
+    if (!v || typeof v !== 'object' || !v.data || typeof v.data !== 'object' || v.cfg?.mapId !== map || v.cfg.mode !== 'zombies') continue;
+    const round = count(v.round, 1e6);
+    if (round < 1) continue;
+    const t = (v.tally ?? {}) as Partial<Tally>;
+    const tally = noTally();
+    for (const k of Object.keys(tally) as (keyof Tally)[]) tally[k] = count(t[k], round);
+    out.runs[map as MapId] = {
+      cfg: { ...v.cfg, bots: 0, seed: count(v.cfg.seed), difficulty: cleanDifficulty(v.cfg.difficulty), time: cleanTime(v.cfg.time) },
+      round,
+      at: count(v.at, 1e15),
+      tally,
+      earned: typeof v.earned === 'number' && Number.isFinite(v.earned) ? Math.max(0, v.earned) : 0,
+      data: v.data,
+    };
+  }
+  return out;
+}
+export const loadNight = (): NightBook => cleanNight(read<NightBook>(KEYS.night));
+export const saveNight = (n: NightBook): void => write(KEYS.night, n);
+
+const cleanDifficulty = (v: unknown): Difficulty => (v === 'recruit' || v === 'veteran' ? v : 'mercenary');
+const cleanTime = (v: unknown): TimeOfDay => (v === 'day' || v === 'dusk' ? v : 'night');
+const MENU_MODES: readonly ModeId[] = ['zombies', 'ffa', 'tdm', 'domination', 'elimination', 'gunladder', 'duel', 'parcours'];
+/**
+ * Mode and map chosen last. Whoever is new starts with the night shift; whoever has played before the choice was stored
+ * keeps the mode that used to be the first one.
+ */
+export function loadPick(played: boolean, maps: readonly MapId[]): MatchConfig {
+  const d: MatchConfig = played
+    ? { mapId: 'gemeindebau', mode: 'tdm', difficulty: 'mercenary', bots: 7, time: 'day', seed: 1 }
+    : { mapId: 'gemeindebau', mode: 'zombies', difficulty: 'mercenary', bots: 7, time: 'night', seed: 1 };
+  const v = read<MatchConfig>(KEYS.pick);
+  if (!v) return d;
+  return {
+    ...d,
+    mapId: maps.includes(v.mapId as MapId) ? v.mapId! : d.mapId,
+    mode: MENU_MODES.includes(v.mode as ModeId) ? v.mode! : d.mode,
+    difficulty: cleanDifficulty(v.difficulty),
+    time: cleanTime(v.time ?? d.time),
+  };
+}
+export const savePick = ({ mapId, mode, difficulty, time }: MatchConfig): void => write(KEYS.pick, { mapId, mode, difficulty, time });

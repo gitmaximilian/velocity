@@ -98,3 +98,39 @@ describe('Escape', () => {
     expect(chosen).not.toHaveBeenCalled();
   });
 });
+
+describe('a page over the running match', () => {
+  const used: string[] = [];
+  beforeEach(() => {
+    used.length = 0;
+    doc.hold(canvas);
+    input.page = (code, down) => code === 'Digit1' && (down && used.push(code), true);
+  });
+  it('gets its keys first, walking goes on, and shooting waits', () => {
+    key('KeyW');
+    key('Digit1');
+    expect(used).toEqual(['Digit1']);
+    expect(input.isDown('forward')).toBe(true);
+    expect(input.isDown('slot1')).toBe(false);
+    key('KeyR');
+    expect(input.isDown('reload')).toBe(false);
+    send('mousedown', { button: 0 });
+    expect(input.isDown('fire')).toBe(false);
+  });
+  it('keeps the player walking when the mouse comes free, and nobody asks for it', () => {
+    key('KeyW');
+    doc.exitPointerLock();
+    expect(input.isDown('forward')).toBe(true);
+    key('KeyD');
+    send('mousedown', { button: 0 });
+    expect(input.onLoose).not.toHaveBeenCalled();
+    input.page = null;
+    send('mousedown', { button: 0 });
+    expect(input.onLoose).toHaveBeenCalledTimes(1);
+  });
+  it('leaves Escape to whoever opened it', () => {
+    doc.exitPointerLock();
+    key('Escape');
+    expect(input.onEscape).toHaveBeenCalledTimes(1);
+  });
+});

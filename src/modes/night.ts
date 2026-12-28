@@ -1,3 +1,4 @@
+import { startOf } from '../core/Workshop';
 import type { Actor, BossKind, Trait, ZombieKind } from '../sim/Actor';
 import { ZOMBIES } from '../sim/Horde';
 import type { Match } from '../sim/Match';
@@ -230,7 +231,12 @@ export class Night implements Mode {
   /** Shifts, greed and drops make every point worth more. */
   pay(m: Match, a: Actor, n: number): number {
     const s = m.state;
-    const mult = (s.effects!.double > 0 ? 2 : 1) * (s.rules?.includes('bounty') ? 1.5 : 1) * payAt(s.shift ?? 0) * greedOf(a);
+    const mult =
+      (s.effects!.double > 0 ? 2 : 1) *
+      (s.rules?.includes('bounty') ? 1.5 : 1) *
+      payAt(s.shift ?? 0) *
+      greedOf(a) *
+      startOf(a.kit?.shop).bonus;
     return Math.round(n * mult);
   }
   /** Worth more for the head, and a little more for each kill of a chain. */
