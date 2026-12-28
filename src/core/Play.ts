@@ -195,7 +195,7 @@ export class Play {
   async prime(): Promise<void> {
     const { mode } = this.d.cfg;
     const night = mode === 'zombies';
-    prepareFighters(night);
+    await prepareFighters(night, this.stage.cast.fine);
     // Modes that hand out guns may bring any of them
     const more = mode === 'gunladder' ? LADDER.map((id) => makeSlot(id, undefined)) : [];
     const extra = this.stage.hands.prepare([...this.guns.slots, ...more], (id) => this.d.progress.skins[id] ?? 0);
@@ -208,7 +208,7 @@ export class Play {
     this.guard(() => this.view(0, 0));
     const { supports, cast } = this.stage;
     const units = supports.samples();
-    await this.stage.warm([...extra, ...units, ...(night ? this.stage.night.samples() : []), ...cast.samples()]);
+    await this.stage.warm([...extra, ...units, ...(night ? this.stage.night.samples() : []), ...cast.samples(night)]);
     units.forEach(free);
   }
   private startCourse(): void {
