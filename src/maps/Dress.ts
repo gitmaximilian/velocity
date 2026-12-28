@@ -74,7 +74,7 @@ export class Dress {
     const ring = (f: Fill, y: number, h: number, out: number) => s.box(f, b.x, y, b.z, b.w + out * 2, h, b.d + out * 2, { bevel: 0.012 });
     if (b.trim) {
       // Ends just above the underside: on roofs both would flicker in the same plane
-      ring(this.tone('dark'), b.y - b.h / 2 + 0.076, 0.136, 0.012);
+      ring(this.tone('dark'), b.y - b.h / 2 + 0.09, 0.136, 0.012);
       ring(this.tone(b.trim), top - 0.05, 0.13, 0.03);
     }
     if (b.ledge) ring(FLARE, top - 0.06, 0.128, 0.02);
@@ -95,14 +95,14 @@ export class Dress {
       const py = (r.yStart + r.yEnd) / 2 + along * Math.sin(a) + y * Math.cos(a);
       this.s.box(f, px, py, pz, x ? l : w, h, x ? w : l, { ...turn, bevel: 0.01 });
     };
-    for (const e of [-1, 1]) put(FLARE, 0, e * (wide / 2 - 0.05), -0.02, len, 0.16, 0.13);
+    for (const e of [-1, 1]) put(FLARE, 0, e * (wide / 2 - 0.05), -0.02, len - 0.016, 0.16, 0.13);
     const n = Math.max(1, Math.round(len / 2.6));
     const h = Math.min(1.1, wide * 0.36);
     for (let i = 0; i < n; i++) {
       const along = ((i + 0.5) / n - 0.5) * len;
       const g = chevron(h).rotateX(-Math.PI / 2);
       g.rotateY((x ? 0 : -Math.PI / 2) + (rise < 0 ? Math.PI : 0));
-      const y = 0.012;
+      const y = 0.02;
       this.s.geo(
         FLARE,
         g,
@@ -178,8 +178,9 @@ export class Dress {
 
   private wall(d: Extract<DressDef, { k: 'wall' }>): void {
     const { s } = this;
-    s.box(this.tone('dark'), 0, 0.09, 0.02, d.w, 0.18, 0.06, { bevel: 0.01 });
-    s.box(this.tone(d.c), 0, d.h - 0.02, 0, d.w, 0.16, 0.14, { bevel: 0.03 });
+    // Both end a little before the wall does: flush ends would flicker
+    s.box(this.tone('dark'), 0, 0.094, 0.02, d.w - 0.016, 0.172, 0.06, { bevel: 0.01 });
+    s.box(this.tone(d.c), 0, d.h - 0.02, 0, d.w - 0.016, 0.16, 0.14, { bevel: 0.03 });
     const n = Math.max(1, Math.round(d.w / (d.every ?? 6)));
     for (let i = 0; i <= n; i++) {
       const x = (i / n - 0.5) * (d.w - 0.3);
