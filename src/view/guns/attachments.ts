@@ -1,7 +1,11 @@
+import type { Paint } from '../../maps/Baker';
 import type { Pt } from './Mesher';
 import { BRIGHT, FOG, INK, LENS, METAL, POLY, STEEL, TRITIUM, type Gun, type Spec } from './Gun';
 
 /** Barrel with muzzle device. Returns the distance of the muzzle. */
+/** Barrels are dark, only the worn edge shines. */
+const GUNMETAL: Paint = { c: 0x4a5058, r: 0.3, m: 0.85 };
+
 export function barrel(g: Gun, s: Spec, pistol: boolean): number {
   const { barrel: kind, muzzle } = g.a;
   const [f0, f1, r0] = s.barrel;
@@ -10,7 +14,7 @@ export function barrel(g: Gun, s: Spec, pistol: boolean): number {
   const y = s.bore;
   let end = f0 + (f1 - f0) * long;
   const bare = muzzle === 'none' && (pistol || s.crown === false);
-  g.turn(STEEL, 0, y, [
+  g.turn(GUNMETAL, 0, y, [
     [f0 - 0.06, 0],
     [f0 - 0.06, r],
     [end - 0.001, r],

@@ -67,7 +67,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 720,
     inertia: 0.4,
-    accent: 0xd8ccb0,
+    accent: 0xe9edf0,
   },
   karst: {
     id: 'karst',
@@ -94,7 +94,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 700,
     inertia: 0.6,
-    accent: 0x7b4a2c,
+    accent: 0x74401f,
   },
   trident: {
     id: 'trident',
@@ -121,7 +121,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 760,
     inertia: 0.45,
-    accent: 0x3f5d73,
+    accent: 0xe9edf0,
   },
   dart: {
     id: 'dart',
@@ -148,7 +148,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 420,
     inertia: 0.15,
-    accent: 0x23272d,
+    accent: 0xe9edf0,
   },
   thud: {
     id: 'thud',
@@ -175,7 +175,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 380,
     inertia: 0.22,
-    accent: 0x5c6a52,
+    accent: 0x23272d,
   },
   gavel: {
     id: 'gavel',
@@ -419,7 +419,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 700,
     inertia: 0.35,
-    accent: 0xe9ecee,
+    accent: 0x23272d,
   },
   reel: {
     id: 'reel',
@@ -446,7 +446,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 1,
     muzzleVelocity: 460,
     inertia: 0.32,
-    accent: 0x2d3a45,
+    accent: 0x262a30,
   },
   zip: {
     id: 'zip',
@@ -473,7 +473,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 480,
     inertia: 0.18,
-    accent: 0x2f5bff,
+    accent: 0x5b636b,
   },
   tally: {
     id: 'tally',
