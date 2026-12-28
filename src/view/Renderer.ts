@@ -129,6 +129,10 @@ export class Renderer {
   public level: Exclude<Quality, 'auto'> = 'high';
   public scale = 1;
   public dynamic = true;
+  /** Nobody chose a quality by hand, so it may follow the rate of the screen. */
+  public auto = false;
+  /** The finest quality was too much for this screen. Stays so until the page is loaded again. */
+  private eased = false;
   public fx = { hurt: 0, grey: 0, speed: 0 };
   public stats = { calls: 0, tris: 0, fps: 60, ms: 16 };
   private target!: THREE.WebGLRenderTarget;
@@ -200,9 +204,14 @@ export class Renderer {
     this.gl.shadowMap.type = q === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.scale = 1;
     this.ceiling = 1;
+    this.late = this.slow = this.fast = 0;
     this.frame = 0;
     this.resize();
     this.onTier?.(this.tier);
+  }
+  best(): Exclude<Quality, 'auto'> {
+    const q = Renderer.guess(this.gl);
+    return this.eased && q === 'ultra' ? 'high' : q;
   }
   /** A guess from the graphics chip; dynamic resolution corrects the rest. */
   static guess(gl: THREE.WebGLRenderer): Exclude<Quality, 'auto'> {
@@ -374,7 +383,9 @@ export class Renderer {
     if (!this.dynamic) return;
     this.ceilingT -= dt;
     if (this.ceilingT <= 0) this.ceiling = 1;
-    const want = Math.max(this.beat, this.goal > 0 ? 1000 / this.goal : 0);
+    const quick = this.beat < 7.5;
+    // 144 is what counts on a fast screen, also on one that could show 240
+    const want = Math.max(this.beat, this.goal > 0 ? 1000 / this.goal : quick ? 6.9 : 0);
     // The average hides single late frames, but the eye sees them. Three within a few seconds mean the card has no reserve
     this.late = Math.max(0, this.late - dt * 0.4) + (ms > want * 1.4 ? 1 : 0);
     if (this.late > 2.2 && this.scale > 0.76) {
@@ -385,10 +396,16 @@ export class Renderer {
       this.resize();
       return;
     }
-    this.slow = this.stats.ms > want * 1.1 ? this.slow + dt : 0;
+    this.slow = this.stats.ms > want * (quick ? 1.04 : 1.1) ? this.slow + dt : 0;
     this.fast = this.stats.ms < want * 1.03 ? this.fast + dt : 0;
-    // Above 80 pictures a second sharpness is worth more than the last few of them
-    const floor = this.stats.ms > 12.5 ? 0.55 : 0.75;
+    // Above 80 pictures a second sharpness is worth more than the last few of them. Not on a fast screen: that one was
+    // bought for its rate, so it gets at least 144
+    const floor = this.stats.ms > (quick ? 6.95 : 12.5) ? 0.55 : 0.75;
+    // Four samples per pixel and the finest shadows go before the picture gets blurred
+    if (quick && this.auto && this.level === 'ultra' && this.slow > 0.7 && this.scale < 0.9) {
+      this.eased = true;
+      return this.setQuality('high');
+    }
     if (this.slow > 0.7 && this.scale > floor) {
       this.scale = Math.max(floor, this.scale - 0.09);
       // Remember where it got slow, so the picture does not pump

@@ -60,7 +60,8 @@ export class Stage {
     this.renderer.resize();
   }
   apply(s: Settings): void {
-    const q = s.quality === 'auto' ? Renderer.guess(this.renderer.gl) : s.quality;
+    this.renderer.auto = s.quality === 'auto';
+    const q = s.quality === 'auto' ? this.renderer.best() : s.quality;
     if (q !== this.renderer.level || !this.def) this.renderer.setQuality(q);
     this.renderer.dynamic = s.dynamicRes;
     this.renderer.goal = s.targetFps;
