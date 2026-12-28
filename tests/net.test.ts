@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { MatchConfig } from '../src/core/types';
 import { createMode } from '../src/modes';
 import { Session } from '../src/net/Session';
+import type { SimEvent } from '../src/sim/events';
 import { LoopHub } from '../src/net/Transport';
 import { Match } from '../src/sim/Match';
 import { kitOf } from '../src/core/Storage';
@@ -108,6 +109,43 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(guest.match!.arsenal.sweeps).toHaveLength(1);
     expect(there.bank).toEqual(me.bank);
     expect(there.tacticals).toBe(0);
+  });
+  it('shows a guest the weapon box and what the horde is up to', () => {
+    rig = new Rig(0.08, 0.05, config('zombies', 'yard', { bots: 0 }));
+    host = rig.add('host', true);
+    guest = rig.add('guest');
+    rig.run(3);
+    const m = rig.launch(host);
+    rig.run(4);
+    const me = m.actors.get('guest')!;
+    me.maxHp = me.hp = 1e6;
+    const s = m.world.def.zombieStations.find((x) => x.kind === 'arsenal')!;
+    const there = guest.match!.actors.get('guest')!;
+    // The host has to believe the place: put both there
+    [me.x, me.y, me.z] = [there.x, there.y, there.z] = [s.x, s.y, s.z];
+    me.points = 2000;
+    const press = () => {
+      rig.all[1].update(1 / 60, true);
+      for (let i = 0; i < 12; i++) {
+        for (const x of rig.all) {
+          if (x.isHost && x.match) x.match.tick(1 / 60);
+          x.update(1 / 60, x === guest);
+        }
+        rig.hub.advance(1 / 60);
+      }
+      rig.run(0.3);
+    };
+    const doing = new Set<string>();
+    press();
+    expect(guest.match!.state.box).toMatchObject({ by: 'guest', w: m.state.box!.w });
+    rig.run(3, () => guest.match!.actors.forEach((a) => a.doing && doing.add(a.doing)));
+    const w = m.state.box!.w;
+    const got: SimEvent[] = [];
+    guest.onEvent = (e) => got.push(e);
+    press();
+    expect(got.find((e) => e.t === 'grant' && e.what === 'weapon')).toMatchObject({ id: 'guest', weapon: w });
+    expect(guest.match!.state.box).toBeUndefined();
+    expect(doing.has('rise') || doing.has('swing')).toBe(true);
   });
   it('lets a guest hit what the guest sees', () => {
     const m = rig.launch(host);

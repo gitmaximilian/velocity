@@ -7,7 +7,7 @@ import type { ZombieStationDef } from '../maps/MapTypes';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
-import { overclockCost, STATION_COST, USE_RANGE } from '../modes/night';
+import { priceOf, USE_RANGE } from '../modes/night';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { MAX_PLANKS } from '../maps/World';
 import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
@@ -1523,7 +1523,7 @@ export class Play {
     hud.prompt(p);
   }
   private price(s: ZombieStationDef): number {
-    return s.kind === 'overclock' ? overclockCost(this.guns.slot.tier) : STATION_COST[s.kind];
+    return priceOf(s.kind, this.guns.slot.tier);
   }
   private lesson(pad: boolean): void {
     const T = this.tutorial!;
@@ -1788,6 +1788,7 @@ const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke'> = {
   bomber: 'bomber',
   spit: 'spit',
   nuke: 'nuke',
+  slam: 'bomber',
 };
 
 /** Input of someone who may not move yet. */

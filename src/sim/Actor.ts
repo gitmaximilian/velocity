@@ -4,6 +4,10 @@ import { NO_TEAM } from './events';
 
 export type ActorKind = 'player' | 'bot' | 'zombie';
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'spitter' | 'bomber' | 'boss';
+/** What a zombie is busy with. A swing lands when `attackT` has run down to `HIT_AT`. */
+export type Doing = 'swing' | 'slam' | 'fuse' | 'rise' | 'board';
+export const DOING: (Doing | null)[] = [null, 'swing', 'slam', 'fuse', 'rise', 'board'];
+export const HIT_AT = 0.36;
 /** The night shift sells plates and tempo, classes bring the others. */
 export type PerkId = 'plates' | 'tempo' | PickPerk;
 
@@ -31,6 +35,8 @@ export class Actor {
   public maxHp = 100;
   public alive = false;
   public downed = false;
+  /** Gets up without help when the timer ends: the second chance of the last one standing. */
+  public second = false;
   /** Seconds until a downed player dies, or until a dead one returns. */
   public timer = 0;
   public shield = 0;
@@ -83,6 +89,7 @@ export class Actor {
   public armLost = false;
   public crawl = false;
   public attackT = 0;
+  public doing: Doing | null = null;
   public size = 1;
 
   private hist = new Float64Array(HIST * 5);

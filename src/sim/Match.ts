@@ -357,6 +357,7 @@ export class Match {
       if (others || !this.selfRevives.has(v.id)) {
         if (!others) this.selfRevives.add(v.id);
         v.downed = true;
+        v.second = !others;
         v.stance = 'downed';
         v.hp = 1;
         v.timer = others ? 30 : 5;
@@ -436,11 +437,11 @@ export class Match {
       if (d > b.r) continue;
       const own = b.by === a;
       if (b.by && !own && !this.hostile(b.by, a)) continue;
+      if (!this.world.col.canSee(b.p[0], b.p[1] + 0.3, b.p[2], a.x, a.y + a.height * 0.6, a.z)) continue;
       if (b.kind === 'bomber' && a.kind === 'player') {
-        this.hurt(a, null, 45 * (1 - d / b.r), false, 'blast', b.p);
+        this.hurt(a, null, 55 * (1 - d / b.r), false, 'blast', b.p);
         continue;
       }
-      if (!this.world.col.canSee(b.p[0], b.p[1] + 0.3, b.p[2], a.x, a.y + a.height * 0.6, a.z)) continue;
       this.hurt(a, b.by, b.dmg * (own ? 0.6 : 1) * (1 - 0.75 * (d / b.r)), false, CAUSE[b.kind] ?? 'blast', b.p);
     }
     if (b.by)
@@ -489,6 +490,12 @@ export class Match {
     if (w.kind === 'double' && fx) fx.double = 25;
     if (w.kind === 'instakill' && fx) fx.instakill = 20;
     if (w.kind === 'repair') for (const b of this.world.barricades) this.setPlanks(b.id, 5);
+    if (w.kind === 'forge')
+      for (const p of this.people()) {
+        if (!p.mobile) continue;
+        if (p.tier < 3) this.emit({ t: 'grant', id: p.id, what: 'overclock', cost: 0 });
+        else p.points += 2000;
+      }
     if (w.kind === 'nuke') {
       this.emit({ t: 'boom', id: 0, p: w.p, r: 30, kind: 'nuke' });
       for (const z of [...this.horde.brains.values()]) if (z.a.zombie !== 'boss') this.kill(z.a, null, 'blast', false, [0, 1, 0]);
@@ -536,6 +543,8 @@ export class Match {
         if (a) {
           a.revive(e.p[0], e.p[1], e.p[2], e.yaw);
           a.shield = 2;
+          // Zombies climb out of the ground: hidden until the first position arrives
+          if (a.zombie) a.y -= 1.9 * a.size;
         }
         break;
       case 'hurt':
@@ -651,7 +660,7 @@ export class Match {
       if (a.downed) {
         a.timer -= dt;
         if (a.timer <= 0) {
-          if (this.people().some((p) => p !== a && p.mobile)) {
+          if (!a.second) {
             a.timer = -1;
             a.alive = false;
             a.downed = false;
@@ -748,8 +757,11 @@ export class Match {
     this.projectiles.splice(this.projectiles.indexOf(p), 1);
     if (!this.authority) return;
     this.emit({ t: 'boom', id: p.id, p: [p.x, p.y, p.z], r: 2.2, kind: 'spit' });
+    // A little back from the wall it hit, so that it only reaches this side of it
+    const l = Math.hypot(p.vx, p.vy, p.vz) || 1;
+    const [x, y, z] = [p.x - (p.vx / l) * 0.2, p.y - (p.vy / l) * 0.2, p.z - (p.vz / l) * 0.2];
     for (const a of this.people())
-      if (Math.hypot(a.x - p.x, a.y + 0.9 - p.y, a.z - p.z) < 2.2)
+      if (Math.hypot(a.x - p.x, a.y + 0.9 - p.y, a.z - p.z) < 2.2 && this.world.col.canSee(x, y, z, a.x, a.y + 0.9, a.z))
         this.hurt(a, this.actors.get(p.by) ?? null, p.dmg, false, 'zombie', [p.x, p.y, p.z]);
   }
 }

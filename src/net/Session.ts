@@ -1,12 +1,13 @@
 import { clamp, wrapAngle } from '../core/Rng';
 import { cleanName, sanitizeAttachments } from '../core/Storage';
 import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
-import { Actor } from '../sim/Actor';
+import { Actor, DOING } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
 import { computeStats, type WeaponStats } from '../weapons/Gunsmith';
 import { cleanGun, cleanPicks, defaultClasses, type Kit } from '../weapons/Kit';
 import {
+  DOING_AT,
   FLAG,
   isVec,
   MAX_PLAYERS,
@@ -227,8 +228,18 @@ export class Session {
         a.tier = Math.min(3, a.tier + 1);
         g.tiers.set(a.weapon, a.tier);
       }
+      if (e.what === 'weapon' && e.weapon) g.tiers.set(e.weapon, 0);
       // A full weapon starts counting its shots again
       g.fired = 0;
+    }
+    if (e.t === 'spawn' && this.match?.cfg.mode === 'zombies') {
+      // A new life starts with the plain guns of the class
+      const who = this.guests.get(e.id);
+      const b = this.match.actors.get(e.id);
+      if (who && b) {
+        who.tiers.clear();
+        b.tier = 0;
+      }
     }
     if (local) this.onEvent?.(e);
   }
@@ -563,6 +574,7 @@ export class Session {
       x.weapon = weaponAt(rb[11]);
       x.height = rb[13];
       x.attackT = rb[14];
+      x.doing = DOING[Math.floor(rb[9] / DOING_AT) % 8] ?? null;
     }
   }
 
@@ -805,7 +817,8 @@ function rowOf(a: Actor): Row {
     (a.marked > 0 ? FLAG.marked : 0) |
     (a.suppressed ? FLAG.quiet : 0) |
     (a.ghost ? FLAG.ghost : 0) |
-    (a.blade ? FLAG.blade : 0);
+    (a.blade ? FLAG.blade : 0) |
+    (a.doing ? DOING.indexOf(a.doing) * DOING_AT : 0);
   return [
     a.id,
     r2(a.x),

@@ -28,12 +28,39 @@ export class NavGrid {
   private gateOf = new Map<number, string>();
   public closedGates = new Set<string>();
   private cells = new Map<number, number[]>();
+  /** 1 where the floor is even in all eight directions: room to rise, to walk side by side, to cut across. */
+  public open: Uint8Array = new Uint8Array(0);
 
   static build(world: CollisionWorld, seeds: P3[]): NavGrid {
     const g = new NavGrid();
     g.flood(world, seeds);
     g.pruneOneWay(seeds.length);
+    g.open = Uint8Array.from(g.edges, (l, i) => {
+      let even = 0;
+      for (const e of l) if (e.kind === 0 && Math.abs(g.nodes[e.to].y - g.nodes[i].y) < 0.12) even++;
+      return even >= 8 ? 1 : 0;
+    });
     return g;
+  }
+  /** Something to stand on below this node: an upper floor, a bridge, a roof. */
+  above(i: number): boolean {
+    const n = this.nodes[i];
+    return (this.cells.get(Math.round(n.x / CELL) * 4096 + Math.round(n.z / CELL)) ?? []).some((k) => this.nodes[k].y < n.y - 1);
+  }
+  /** A straight walk over even floor, no ledge, no gate and nothing in the way. */
+  straight(a: P3, b: P3): boolean {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const steps = Math.ceil(len / 0.8);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const x = a.x + (b.x - a.x) * t;
+      const z = a.z + (b.z - a.z) * t;
+      const y = a.y + (b.y - a.y) * t;
+      const cell = this.cells.get(Math.round(x / CELL) * 4096 + Math.round(z / CELL));
+      const n = cell?.find((k) => Math.abs(this.nodes[k].y - y) < 0.5);
+      if (n === undefined || this.shut(n)) return false;
+    }
+    return true;
   }
 
   private flood(world: CollisionWorld, seeds: P3[]): void {

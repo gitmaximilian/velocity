@@ -5,10 +5,11 @@ import type { ZombieKind } from './Actor';
 export const NO_TEAM = -1;
 export const ZOMBIE_TEAM = 9;
 
-export type PowerupKind = 'max_ammo' | 'nuke' | 'double' | 'instakill' | 'repair';
+/** `forge` upgrades the gun in the hands of everybody for free. Only a boss leaves it behind. */
+export type PowerupKind = 'max_ammo' | 'nuke' | 'double' | 'instakill' | 'repair' | 'forge';
 export type CloudKind = 'smoke' | 'fire';
 export type UnitKind = 'sentry' | 'wingman' | 'gunship';
-export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber' | 'spit' | 'nuke';
+export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber' | 'spit' | 'nuke' | 'slam';
 /** What ended someone, apart from a gun. */
 export type Cause = 'frag' | 'sticky' | 'fire' | 'melee' | 'airstrike' | UnitKind | 'train' | 'zombie' | 'blast' | 'fall';
 export type BannerKey =
@@ -71,8 +72,8 @@ export type SimEvent =
   | { t: 'unithit'; id: number; by: string }
   | { t: 'unitend'; id: number; boom: boolean; p: Vec3 }
   | { t: 'power'; id: number; kind: PowerupKind; p?: Vec3; by?: string }
-  | { t: 'grant'; id: string; what: ZombieStationKind | 'refill' | 'weapon'; weapon?: WeaponId; cost: number }
-  | { t: 'deny'; id: string; why: 'points' | 'max' | 'owned' | 'place' }
+  | { t: 'grant'; id: string; what: ZombieStationKind | 'refill' | 'weapon'; weapon?: WeaponId; skin?: number; cost: number }
+  | { t: 'deny'; id: string; why: 'points' | 'max' | 'owned' | 'place' | 'busy' }
   | { t: 'banner'; key: BannerKey; n?: number; to?: string; team?: number; name?: string }
   | { t: 'limb'; id: string; part: 'arm' | 'legs' | 'head' }
   | { t: 'melee'; id: string; target: string }
@@ -101,6 +102,15 @@ export interface QuestState {
   k: number;
   at?: Vec3;
 }
+/** The weapon box while it is open: it rolls until `t` passes BOX_ROLL, then the gun waits for whoever paid. */
+export interface BoxState {
+  /** Index of the station. */
+  at: number;
+  by: string;
+  w: WeaponId;
+  skin: number;
+  t: number;
+}
 /** Rule state shown on the HUD. */
 export interface ModeState {
   phase: 'countdown' | 'live' | 'over';
@@ -115,5 +125,10 @@ export interface ModeState {
   quest?: QuestState;
   effects?: { double: number; instakill: number };
   waitNext?: number;
+  /** What is special about this round. */
+  special?: 'boss' | 'rush';
+  box?: BoxState;
+  /** Who lies on the ground, and the seconds left. `self` gets up alone when they are over. */
+  down?: { id: string; t: number; self: boolean }[];
 }
 export type SpawnedZombie = ZombieKind;

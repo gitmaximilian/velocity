@@ -10,6 +10,7 @@ const POWER_COLOR: Record<PowerupKind, number> = {
   nuke: 0xf01f45,
   double: 0xffc21a,
   instakill: 0xf5f7f8,
+  forge: 0xffffff,
   repair: 0x4f9bff,
 };
 

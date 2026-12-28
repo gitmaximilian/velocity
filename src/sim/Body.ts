@@ -15,7 +15,9 @@ export function moveBody(a: Actor, wx: number, wz: number, accel: number, dt: nu
   a.vy = Math.max(-40, a.vy - GRAVITY * dt);
   pos.set(a.x, a.y, a.z);
   vel.set(a.vx, a.vy, a.vz);
-  const r = world.resolveMovement(pos, vel, radius, a.height * Math.min(1.25, a.size), dt);
+  // The big ones duck: paths are only sure to be as high as a person, and nobody may get stuck under a beam
+  const tall = a.zombie ? Math.min(1.74, a.height * a.size) : a.height;
+  const r = world.resolveMovement(pos, vel, radius, tall, dt);
   a.x = pos.x;
   a.y = pos.y;
   a.z = pos.z;
