@@ -1,4 +1,4 @@
-import type { MapDefinition } from './MapTypes';
+import type { DressDef, MapDefinition } from './MapTypes';
 
 // Cargo Docks 2.0: Corrugated Container Terminal, Overhead Port Gantry Crane & Rooftop Parkour
 export const MAP_PIER: MapDefinition = {
@@ -87,6 +87,14 @@ export const MAP_PIER: MapDefinition = {
     { k: 'paint', x: 29, y: 2.25, z: -9, yaw: -Math.PI / 2, w: 11, h: 3.8, c: 'main', skew: 0.35 },
     { k: 'stripes', x: -16, y: 0, z: 0, yaw: Math.PI / 2, w: 14, h: 0.8, c: 'main', n: 14, floor: true },
     { k: 'stripes', x: 16, y: 0, z: 0, yaw: Math.PI / 2, w: 14, h: 0.8, c: 'main', n: 14, floor: true },
+    // Berths: a frame for every container row and arrows to the water
+    ...[-1, 1].flatMap((s): DressDef[] => [
+      { k: 'paint', x: s * 12, y: 0, z: s * 7.6, yaw: 0, w: 13, h: 0.2, c: 'main', floor: true },
+      { k: 'paint', x: s * 12, y: 0, z: -s * 7.6, yaw: 0, w: 13, h: 0.2, c: 'main', floor: true },
+      { k: 'chevrons', x: s * 9.6, y: 0, z: 0, yaw: Math.PI / 2, h: 1.7, c: 'main', n: 4, floor: true },
+      { k: 'stripes', x: s * 25.6, y: 0, z: s * 16, yaw: 0, w: 5, h: 2.6, c: 'main', n: 5, floor: true },
+      { k: 'paint', x: 0, y: 0, z: 15.4 + s * 0.6, yaw: 0, w: 34, h: 0.2, c: 'main', floor: true },
+    ]),
     { k: 'paint', x: 0, y: 0, z: -15, yaw: 0, w: 30, h: 1.4, c: 'main', floor: true },
     { k: 'screen', x: 0, y: 8.6, z: 29, yaw: Math.PI, w: 11, h: 3.6, text: 'BIG JUMP', sub: 'SPONSOR OF PIER 9', legs: 7 },
     { k: 'camera', x: 10, y: 4, z: 24, yaw: Math.PI },

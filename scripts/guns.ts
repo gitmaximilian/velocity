@@ -1,4 +1,4 @@
-/** Renders the side view of every gun with its own model: `npm run guns`. The interface also uses them as silhouettes. */
+/** Renders the side view of every gun and knife with its own model: `npm run guns`. The interface also uses them as silhouettes. */
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
@@ -16,6 +16,8 @@ const pictures = await page.evaluate(async () => {
   const app = (window as unknown as { velocity: any }).velocity;
   app.tick = () => {};
   const { buildWeapon } = await load('/src/view/WeaponModel.ts');
+  const { KNIVES, buildKnife } = await load('/src/view/Knife.ts');
+  const { KNIFE_SKINS } = await load('/src/view/KnifeFinish.ts');
   const { WEAPON_ORDER, defaultAttachments } = await load('/src/weapons/WeaponDefs.ts');
   const THREE = await load('/node_modules/.vite/deps/three.js').catch(() => load('/@id/three'));
   const W = 640;
@@ -26,13 +28,17 @@ const pictures = await page.evaluate(async () => {
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   gl.setClearColor(0, 0);
   const out: Record<string, string> = {};
-  for (const id of WEAPON_ORDER) {
+  const models: [string, () => any][] = [
+    ...WEAPON_ORDER.map((id: any) => [id, () => buildWeapon(id, defaultAttachments(id)).group]),
+    ...KNIVES.flatMap((_: string, i: number) => KNIFE_SKINS.map((__: any, k: number) => [`knife${i}-${k}`, () => buildKnife(i, k).group])),
+  ];
+  for (const [id, build] of models) {
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xf2f7ff, 0x5d6b78, 2.6));
     const sun = new THREE.DirectionalLight(0xffffff, 2.8);
     sun.position.set(3, 4, -1.5);
     scene.add(sun);
-    const g = buildWeapon(id, defaultAttachments(id)).group;
+    const g = build();
     scene.add(g);
     g.updateMatrixWorld(true);
     const b = new THREE.Box3();
@@ -56,7 +62,7 @@ const pictures = await page.evaluate(async () => {
   return out;
 });
 for (const [id, url] of Object.entries(pictures)) writeFileSync(`public/guns/${id}.webp`, Buffer.from(url.split(',')[1], 'base64'));
-console.log(`${Object.keys(pictures).length} guns`);
+console.log(`${Object.keys(pictures).length} pictures`);
 await browser.close();
 await server.close();
 process.exit(0);

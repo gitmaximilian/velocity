@@ -1,4 +1,4 @@
-import type { MapDefinition } from './MapTypes';
+import type { DressDef, MapDefinition } from './MapTypes';
 
 // Shoot House 2.0: THE FINALS × MW 3-Lane Alpine Arena (56m x 44m)
 export const MAP_YARD: MapDefinition = {
@@ -116,6 +116,14 @@ export const MAP_YARD: MapDefinition = {
     { k: 'paint', x: 28, y: 2.35, z: 12, yaw: -Math.PI / 2, w: 5, h: 4, c: 'main', skew: 0.35 },
     { k: 'paint', x: -23.5, y: 0, z: 0, yaw: Math.PI / 2, w: 13, h: 6, c: 'main', floor: true },
     { k: 'paint', x: 23.5, y: 0, z: 0, yaw: Math.PI / 2, w: 13, h: 6, c: 'main', floor: true },
+    // Lanes of a goods yard: arrows along the long sides, hatched bays at the spawns
+    ...[-1, 1].flatMap((s): DressDef[] => [
+      { k: 'chevrons', x: -10, y: 0, z: s * 11, yaw: 0, h: 1.8, c: 'main', n: 5, floor: true },
+      { k: 'chevrons', x: 10, y: 0, z: s * 11, yaw: Math.PI, h: 1.8, c: 'main', n: 5, floor: true },
+      { k: 'stripes', x: s * 25, y: 0, z: -9.6, yaw: 0, w: 5, h: 2.4, c: 'main', n: 5, floor: true },
+      { k: 'stripes', x: s * 25, y: 0, z: 9.6, yaw: 0, w: 5, h: 2.4, c: 'main', n: 5, floor: true },
+      { k: 'paint', x: 0, y: 0, z: s * 5.6, yaw: 0, w: 22, h: 0.18, c: 'main', floor: true },
+    ]),
     { k: 'stripes', x: 0, y: 0, z: 8.2, yaw: 0, w: 7.4, h: 0.7, c: 'main', n: 9, floor: true },
     { k: 'chevrons', x: -8, y: 1.3, z: -14.5, yaw: -Math.PI / 2, h: 1.2, c: 'main', n: 4 },
     { k: 'screen', x: 0, y: 9.4, z: -27, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },

@@ -84,13 +84,14 @@ export const isGun = (id: string): id is WeaponId => id in WEAPON_DEFS;
 /** "KR-5 Kestrel" is Kestrel everywhere in the interface. */
 export const gunName = (id: WeaponId): string => WEAPON_DEFS[id].name.split(' ')[1];
 /** Full address: inside a style variable a relative one would start at the style sheet. */
-const gunUrl = (id: WeaponId): string => new URL(`guns/${id}.webp`, document.baseURI).href;
+const gunUrl = (id: string): string => new URL(`guns/${id}.webp`, document.baseURI).href;
 /** Silhouette in the colour of the text. */
 const gunShape = (id: WeaponId): HTMLElement => h('i', { class: 'gunshape', style: `--gun:url("${gunUrl(id)}")` });
 export function setGunShape(e: HTMLElement, id: WeaponId | null): void {
   e.style.setProperty('--gun', id ? `url("${gunUrl(id)}")` : 'none');
 }
-export function gunPicture(id: WeaponId): HTMLImageElement {
+export const knifePicture = (kind: number, skin: number): HTMLImageElement => gunPicture(`knife${kind}-${skin}`);
+export function gunPicture(id: WeaponId | `knife${number}-${number}`): HTMLImageElement {
   const e = h('img', { class: 'gunpic', src: gunUrl(id), alt: '', width: 640, height: 240, draggable: 'false' });
   e.addEventListener('error', () => (e.style.visibility = 'hidden'));
   return e;

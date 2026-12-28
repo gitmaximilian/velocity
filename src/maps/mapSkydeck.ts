@@ -1,4 +1,4 @@
-import type { MapDefinition } from './MapTypes';
+import type { DressDef, MapDefinition } from './MapTypes';
 
 // Highrise 2.0: Skyscraper Penthouse Deck with Helipad, Walkable Tunnel, Tower Crane & Glass Offices
 export const MAP_SKYDECK: MapDefinition = {
@@ -104,6 +104,8 @@ export const MAP_SKYDECK: MapDefinition = {
   ],
   graphics: [
     { x: 0, y: 0.03, z: 20.2, yaw: 0, floor: true, text: 'SKYDECK', w: 14, h: 2.8, color: '#0a5c80' },
+    { x: -13.6, y: 0.03, z: 8, yaw: Math.PI / 2, floor: true, text: '09', w: 6, h: 5, color: '#00a9c9' },
+    { x: 13.6, y: 0.03, z: -8, yaw: -Math.PI / 2, floor: true, text: '27', w: 6, h: 5, color: '#00a9c9' },
     { x: -29.38, y: 5.6, z: 16.5, yaw: Math.PI / 2, text: 'WEST', w: 6, h: 2, color: '#14202b' },
     { x: 29.38, y: 5.6, z: 16.5, yaw: -Math.PI / 2, text: 'EAST', w: 6, h: 2, color: '#14202b' },
   ],
@@ -116,6 +118,13 @@ export const MAP_SKYDECK: MapDefinition = {
     { k: 'stripes', x: 29.4, y: 2.2, z: -16, yaw: -Math.PI / 2, w: 9, h: 4, c: 'main', n: 6 },
     { k: 'paint', x: -17.6, y: 0, z: 0, yaw: Math.PI / 2, w: 12, h: 4, c: 'main', floor: true },
     { k: 'paint', x: 17.6, y: 0, z: 0, yaw: Math.PI / 2, w: 12, h: 4, c: 'main', floor: true },
+    // Taxiway along the long sides, with arrows to the penthouses
+    ...[-1, 1].flatMap((s): DressDef[] => [
+      { k: 'paint', x: 0, y: 0, z: s * 13.2, yaw: 0, w: 38, h: 0.2, c: 'main', floor: true },
+      { k: 'paint', x: 0, y: 0, z: s * 13.7, yaw: 0, w: 38, h: 0.2, c: 'main', floor: true },
+      { k: 'chevrons', x: -15.5, y: 0, z: s * 15.4, yaw: Math.PI, h: 1.8, c: 'main', n: 4, floor: true },
+      { k: 'chevrons', x: 15.5, y: 0, z: s * 15.4, yaw: 0, h: 1.8, c: 'main', n: 4, floor: true },
+    ]),
     { k: 'stripes', x: 0, y: 0, z: -11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
     { k: 'stripes', x: 0, y: 0, z: 11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
     { k: 'box', x: 0, y: 1.84, z: -22.8, w: 60, h: 0.08, d: 0.42, c: 'white' },
