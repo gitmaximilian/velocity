@@ -4,7 +4,7 @@ import type { MapDefinition } from '../maps/MapTypes';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { Bank } from './Bank';
 import { effectRecipes, slideHz } from './effects';
-import { actionOf, CYCLE, gunRecipes, type ReloadStage, tailLevel, tailSize, type UnitKind } from './guns';
+import { actionOf, CYCLE, gunRecipes, makerOf, type ReloadStage, tailLevel, tailSize, type UnitKind } from './guns';
 import { Machines, type Unit } from './Machines';
 import { type Bus, type Cue, Mixer, PRIO, type Strip, type Volumes } from './Mixer';
 import { Music } from './Music';
@@ -198,7 +198,7 @@ export class Audio {
     // Light guns click higher than heavy ones
     const rate = id ? 1.14 - WEAPON_DEFS[id].inertia * 0.24 : 1;
     if (stage === 'start') this.drop(this.cycle, 0.03);
-    this.play(stage === 'start' ? 'reload.start' : `reload.${actionOf(id)}.${stage}`, {
+    this.play(stage === 'start' ? 'reload.start' : `reload.${actionOf(id)}.${makerOf(id)}.${stage}`, {
       at,
       gain: at ? 0.5 : 0.6,
       rate: rate * (0.98 + Math.random() * 0.04),

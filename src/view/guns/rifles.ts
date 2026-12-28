@@ -380,6 +380,7 @@ export function karst(g: Gun): Spec {
   steelMag(g, 0.104, -0.008, 0.166 * g.magLen, 0.064, 0.082, 0.0268);
   return {
     kind: 'mag',
+    rock: true,
     bore: 0.026,
     top: 0.0635,
     rail: [-0.08, 0.135],

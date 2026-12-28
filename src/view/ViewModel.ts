@@ -69,6 +69,7 @@ export class ViewModel {
   /** Seconds since the last shot, for pump and bolt action. */
   private cycle = 9;
   private inspect = 0;
+  private quat = new THREE.Quaternion();
   /** Quick actions of the left hand run from 1 to 0. */
   private knife = false;
   private act: 'none' | 'swing' | 'throw' | 'stim' = 'none';
@@ -298,6 +299,7 @@ export class ViewModel {
       r.x += one * -0.09 - two * 0.03;
       r.y += (one + two) * 0.045;
       r.z -= (one + two) * 0.04;
+      this.show(m, t);
     }
     m.group.visible = !w.knife;
     this.blade.pick(this.pick.kind, this.pick.skin, this.outfit);
@@ -314,6 +316,8 @@ export class ViewModel {
     this.boltT = Math.max(0, this.boltT - dt / 0.075);
     // Aiming skips the rest of the first raise, the sight has to be true
     this.first = w.ads > 0 ? 0 : Math.max(0, this.first - dt / 0.75);
+    m.group.position.set(0, 0, 0);
+    m.group.rotation.set(0, 0, 0);
     m.mag.position.set(0, 0, 0);
     m.mag.rotation.set(0, 0, 0);
     m.mag.visible = true;
@@ -341,6 +345,33 @@ export class ViewModel {
         this.charge(m, hand, right, seg(1 - this.first, 0.35, 0.95));
     } else this.reload(w, m, hand, right);
     if (this.act !== 'none') this.action(dt, m, hand);
+  }
+
+  /** What each kind of gun has to show while it is looked at. */
+  private show(m: WeaponModel, t: number): void {
+    const left = this.left!;
+    const peek = ease(seg(t, 0.2, 0.28)) * (1 - ease(seg(t, 0.36, 0.42)));
+    if (m.kind === 'cylinder') {
+      // Out with the cylinder, a look at the rounds, back in
+      turnAt(m.mag, m.hinge, 0, ease(seg(t, 0.6, 0.68)) * (1 - ease(seg(t, 0.8, 0.86))) * 1.35);
+    } else if (m.kind === 'break' && m.swing) {
+      const gap = ease(seg(t, 0.6, 0.68)) * (1 - ease(seg(t, 0.8, 0.87))) * -0.5;
+      turnAt(m.swing, m.hinge, gap, 0);
+      turnAt(m.mag, m.hinge, gap, 0);
+    } else if (m.kind === 'bolt') return this.boltAction(m, this.right!, seg(t, 0.56, 0.86));
+    else if (m.kind === 'pump') return this.pumpAction(m, left, seg(t, 0.62, 0.8) * 0.5);
+    else if (m.kind !== 'belt') m.bolt.position.z = peek * m.throw * 0.6;
+    if (!m.pistol || m.kind === 'pistol') return;
+    // Heavy sidearms turn once around the finger, the hands stay where they are
+    const turn = ease(seg(t, 0.06, 0.3)) * Math.PI * 2;
+    if (turn <= 0 || turn >= Math.PI * 2) return;
+    const c = this.tmp.set(0, m.grip.y - 0.012, m.grip.z - 0.062);
+    turnAt(m.group, c, turn, 0);
+    for (const h of [left, this.right!]) {
+      h.position.sub(c).applyAxisAngle(AXIS_X, -turn).add(c);
+      h.quaternion.premultiply(this.quat.setFromAxisAngle(AXIS_X, -turn));
+    }
+    left.position.y -= Math.sin(turn / 2) * 0.12;
   }
 
   private pumpAction(m: WeaponModel, hand: THREE.Group, t: number): void {
@@ -419,22 +450,32 @@ export class ViewModel {
       e.x -= Math.sin(seg(t, 0.8, 0.9) * Math.PI) * 0.1;
       return;
     }
+    if (m.kind === 'top') return this.topReload(w, m, hand, t, hold, thump);
     const bull = m.kind === 'bullpup';
     const belt = m.kind === 'belt';
     const from = belt ? 0.24 : 0.12;
     const out = ease(seg(t, from, from + 0.18));
     const back = ease(seg(t, 0.46, 0.7));
     const drop = out * (1 - back);
-    e.z += hold * (bull ? 0.62 : m.pistol ? 0.3 : belt ? 0.22 : 0.42);
-    e.x += hold * (m.pistol ? 0.36 : bull ? 0.34 : 0.2);
-    e.y += hold * (bull ? 0.3 : m.pistol ? 0.16 : 0);
-    r.y += hold * (m.pistol ? 0.05 : 0.02) + thump * 0.012;
+    // Long guns roll over to the right, so that the well and both magazines can be seen
+    e.z += hold * (m.pistol ? 0.3 : belt ? 0.22 : bull ? -0.5 : -0.42);
+    e.x += hold * (m.pistol ? 0.36 : belt ? 0.2 : bull ? 0.42 : 0.26);
+    e.y += hold * (m.pistol ? 0.16 : belt ? 0 : bull ? -0.12 : -0.2);
+    r.x -= hold * (m.pistol || belt ? 0 : 0.03);
+    if (bull) r.z -= hold * 0.2;
+    r.y += hold * (m.pistol ? 0.05 : belt ? 0.02 : bull ? 0.07 : 0.075) + thump * 0.012;
     e.x += thump * 0.035;
     // An empty magazine falls, a half full one goes back to the belt
     const gone = w.reloadEmpty && !belt && t < 0.46;
     m.mag.position.set(gone ? 0 : drop * -0.05, drop * (gone ? -0.34 : -0.24), drop * 0.06);
     m.mag.rotation.x = drop * (gone ? 0.15 : 0.45);
     m.mag.visible = drop < 0.97;
+    if (m.rock) {
+      // Curved steel hooks in at the front lip and swings back until it clicks
+      const swing = ease(seg(t, 0.05, 0.16)) * (1 - seg(t, 0.16, 0.3)) + (1 - ease(seg(t, 0.6, 0.72))) * seg(t, 0.46, 0.5);
+      m.mag.rotation.x += swing * 0.55;
+      m.mag.position.z -= swing * 0.012;
+    }
     if (m.swing) {
       const lid = ease(seg(t, 0.1, 0.22)) * (1 - ease(seg(t, 0.76, 0.86)));
       turnAt(m.swing, m.hinge, lid * -1.1, 0);
@@ -456,6 +497,29 @@ export class ViewModel {
     const snap = Math.sin(seg(t, 0.8, 0.94) * Math.PI);
     e.y -= snap * 0.09;
     e.z -= snap * 0.08;
+  }
+
+  /** The magazine lies on top: tail up, off to the left, the new one front first and pressed down. */
+  private topReload(w: WeaponSystem, m: WeaponModel, hand: THREE.Group, t: number, hold: number, thump: number): void {
+    const e = this.pose.rotation;
+    const r = this.pose.position;
+    const tail = ease(seg(t, 0.1, 0.2)) * (1 - ease(seg(t, 0.6, 0.72)));
+    const away = ease(seg(t, 0.18, 0.34)) * (1 - ease(seg(t, 0.44, 0.62)));
+    e.z += hold * -0.3;
+    e.x += hold * 0.05 - thump * 0.05;
+    r.y -= hold * 0.035 + thump * 0.014;
+    m.mag.rotation.x = tail * 0.3;
+    m.mag.position.set(away * -0.2, tail * 0.03 - away * 0.13, tail * 0.05 - away * 0.03);
+    m.mag.rotation.z = away * 0.7;
+    m.mag.visible = away < 0.97;
+    const grab = ease(seg(t, 0.02, 0.1)) * (1 - ease(seg(t, 0.76, 0.88)));
+    this.tmp.copy(m.magAt).add(m.mag.position);
+    this.tmp.x -= 0.02;
+    this.tmp.y += 0.012;
+    this.tmp.z += 0.05;
+    hand.position.lerp(this.tmp, grab);
+    hand.rotation.set(grab * 0.35, 0, grab * -0.35);
+    if (w.reloadEmpty) m.bolt.position.z = m.throw * (1 - seg(t, 0.86, 0.885));
   }
 
   private action(dt: number, m: WeaponModel, hand: THREE.Group): void {
@@ -517,6 +581,7 @@ export class ViewModel {
 }
 
 /** Turns a part around an axis that is not its origin. */
+const AXIS_X = new THREE.Vector3(1, 0, 0);
 function turnAt(o: THREE.Object3D, c: THREE.Vector3, rx: number, rz: number): void {
   o.rotation.set(rx, 0, rz);
   o.position.copy(c).negate().applyEuler(o.rotation).add(c);

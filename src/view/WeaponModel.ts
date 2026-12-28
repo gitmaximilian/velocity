@@ -31,6 +31,7 @@ export interface WeaponModel {
   /** Half width and half height of what the left hand holds. */
   hold: [number, number];
   throw: number;
+  rock: boolean;
   pistol: boolean;
   /** Half height of a magnifying glass, 0 without one. */
   lens: number;
@@ -74,6 +75,8 @@ const pointMat = new THREE.MeshBasicMaterial({
 /** `far` leaves out pins, lettering and other parts nobody can see on somebody else's gun. */
 export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = false): WeaponModel {
   const pistol = WEAPON_DEFS[id].slot === 'secondary';
+  // A second can on a silent gun would only be in the way
+  if (WEAPON_DEFS[id].quiet && a.muzzle !== 'none') a = { ...a, muzzle: 'none' };
   const skin = skinOf(id, camo);
   const g = new Gun(skin, bright(skin.c) ? POLY : CHALK, a, !far);
   const s = GUNS[id](g);
@@ -139,6 +142,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
     grip: new THREE.Vector3(0, s.grip[1], -s.grip[0]),
     hold: [s.fore[2] / 2, s.fore[3] / 2],
     throw: s.throw,
+    rock: !!s.rock,
     pistol,
     lens: sight.lens?.[1] ?? 0,
   };

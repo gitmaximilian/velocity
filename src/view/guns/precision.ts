@@ -161,6 +161,7 @@ export function meridian(g: Gun): Spec {
   steelMag(g, 0.094, -0.004, 0.092 * g.magLen, 0.068, 0.018, 0.0265);
   return {
     kind: 'mag',
+    rock: true,
     bore: 0.034,
     top: 0.0645,
     rail: [-0.085, 0.14],

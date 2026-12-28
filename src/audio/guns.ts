@@ -28,85 +28,85 @@ interface Voice {
 const VOICES: Record<ShotId, Voice> = {
   // Rifles: dry and centred, dark and slow, hard and tight, crisp with a hollow stock
   argon: {
-    snap: [0.7, 5200, 0.02],
-    wave: [1.1, 0.0011],
-    body: [0.9, 2300, 520, 0.7, 0.13],
-    thump: [0.9, 330, 78, 0.13],
-    action: [0.13, 2300],
-    drive: 2.6,
+    snap: [0.8, 5600, 0.018],
+    wave: [1.15, 0.001],
+    body: [0.95, 2500, 560, 0.75, 0.12],
+    thump: [1, 320, 74, 0.13],
+    action: [0.16, 2700],
+    drive: 2.8,
     loud: -13,
-    tail: 0.8,
+    tail: 0.85,
   },
   karst: {
-    snap: [0.45, 3900, 0.024],
-    wave: [1.4, 0.0019],
-    body: [1, 1350, 300, 0.6, 0.18],
-    thump: [1.25, 235, 52, 0.19],
-    action: [0.2, 1350],
-    drive: 3.4,
-    loud: -12.4,
-    tail: 1,
+    snap: [0.55, 3700, 0.026],
+    wave: [1.55, 0.0021],
+    body: [1.1, 1250, 260, 0.55, 0.2],
+    thump: [1.35, 220, 48, 0.2],
+    action: [0.36, 880],
+    drive: 3.9,
+    loud: -12.2,
+    tail: 1.05,
   },
   trident: {
-    snap: [0.85, 6000, 0.015],
-    wave: [1.2, 0.0009],
-    body: [0.9, 2900, 800, 0.9, 0.095],
-    thump: [0.85, 400, 98, 0.1],
-    action: [0.12, 3100],
+    snap: [0.95, 6300, 0.014],
+    wave: [1.15, 0.0008],
+    body: [0.9, 3100, 850, 1, 0.09],
+    thump: [0.85, 410, 100, 0.095],
+    action: [0.1, 3300],
     drive: 3,
     loud: -13.4,
     tail: 0.7,
   },
   hush: {
-    snap: [0.95, 6900, 0.017],
-    wave: [0.8, 0.0008],
-    body: [0.8, 3300, 1050, 1.1, 0.1],
-    thump: [0.6, 440, 122, 0.09],
-    action: [0.24, 1750],
-    drive: 2.2,
-    loud: -13.6,
-    tail: 0.65,
+    snap: [0.5, 3000, 0.012],
+    wave: [0.7, 0.0012],
+    body: [1, 1500, 420, 0.7, 0.115],
+    thump: [1.1, 210, 62, 0.1],
+    action: [0.2, 1250],
+    drive: 1.6,
+    loud: -13.4,
+    tail: 0.4,
   },
   // Submachine guns: dry nine, round slow one, heavy one, tiny ripper
   dart: {
-    snap: [0.35, 5200, 0.012],
+    snap: [0.45, 5600, 0.011],
     wave: [0.7, 0.0007],
-    body: [1, 2700, 900, 0.9, 0.08],
-    thump: [0.6, 390, 125, 0.075],
-    action: [0.24, 2700],
-    drive: 2.2,
+    body: [1, 2900, 980, 0.95, 0.075],
+    thump: [0.65, 400, 128, 0.07],
+    action: [0.26, 3100],
+    drive: 2.3,
     loud: -14.6,
     tail: 0.45,
   },
   thud: {
-    snap: [0.1, 3400, 0.012],
-    wave: [0.9, 0.0016],
-    body: [1, 1300, 430, 0.8, 0.12],
-    thump: [1, 270, 84, 0.12],
-    action: [0.22, 1900],
+    snap: [0.08, 3000, 0.012],
+    wave: [1, 0.0019],
+    body: [1, 1150, 380, 0.8, 0.13],
+    thump: [1.25, 245, 70, 0.13],
+    action: [0.18, 1300],
     drive: 1.8,
-    loud: -14.2,
+    loud: -14,
     tail: 0.5,
   },
   reel: {
-    snap: [0.2, 3000, 0.016],
-    wave: [1.2, 0.0021],
-    body: [1, 1000, 330, 0.7, 0.14],
-    thump: [1.3, 225, 62, 0.14],
-    action: [0.3, 1150],
-    drive: 3.2,
-    loud: -13.8,
-    tail: 0.6,
+    snap: [0.75, 6700, 0.012],
+    wave: [0.7, 0.0008],
+    body: [0.95, 3000, 1150, 1.1, 0.082],
+    thump: [0.75, 350, 104, 0.085],
+    action: [0.14, 1700],
+    drive: 2.4,
+    loud: -14.2,
+    tail: 0.5,
   },
   zip: {
-    snap: [0.5, 7600, 0.009],
-    wave: [0.45, 0.0005],
-    body: [0.9, 4100, 1700, 1.1, 0.055],
-    thump: [0.4, 520, 190, 0.05],
-    action: [0.2, 3700],
-    drive: 1.9,
-    loud: -15.2,
-    tail: 0.35,
+    snap: [0.4, 6900, 0.009],
+    wave: [0.6, 0.0006],
+    body: [0.95, 3500, 1400, 1, 0.056],
+    thump: [0.55, 430, 150, 0.052],
+    action: [0.42, 1900],
+    drive: 2.8,
+    loud: -14.8,
+    tail: 0.4,
   },
   // Shotguns: a wide wall of air
   gavel: {
@@ -204,12 +204,12 @@ const VOICES: Record<ShotId, Voice> = {
   },
   // Sidearms: small nine, big revolver, buzz, tight burst
   pip: {
-    snap: [0.35, 4700, 0.013],
-    wave: [0.8, 0.0009],
-    body: [1, 2200, 700, 0.8, 0.1],
-    thump: [0.7, 360, 112, 0.09],
-    action: [0.26, 3000],
-    drive: 2,
+    snap: [0.45, 5000, 0.013],
+    wave: [0.85, 0.0009],
+    body: [1, 2350, 740, 0.85, 0.095],
+    thump: [0.75, 370, 112, 0.09],
+    action: [0.24, 3400],
+    drive: 2.1,
     loud: -14,
     tail: 0.5,
   },
@@ -224,14 +224,14 @@ const VOICES: Record<ShotId, Voice> = {
     tail: 0.5,
   },
   baron: {
-    snap: [0.55, 3500, 0.026],
-    wave: [1.5, 0.0024],
-    body: [1.1, 1450, 300, 0.55, 0.22],
-    thump: [1.2, 225, 54, 0.2],
+    snap: [0.7, 3600, 0.03],
+    wave: [1.8, 0.0028],
+    body: [1.2, 1350, 250, 0.5, 0.26],
+    thump: [1.4, 205, 46, 0.24],
     action: [0, 1000],
-    drive: 3.8,
-    loud: -11.8,
-    tail: 1,
+    drive: 4.2,
+    loud: -11.2,
+    tail: 1.15,
   },
   stitch: {
     snap: [0.4, 6200, 0.01],
@@ -366,13 +366,28 @@ const ACTIONS: Partial<Record<WeaponId, Action>> = {
 };
 export const actionOf = (id: WeaponId | undefined): Action => (id && ACTIONS[id]) || 'box';
 
-const clack = (s: Sketch, at: number, hz: number, g: number, dur = 0.05) =>
-  s
+/** The three makers sound different in the hand: Halden dry and light, Orsa clanks, Nox thuds softly. */
+export type Maker = 'halden' | 'orsa' | 'nox';
+const FEEL: Record<Maker, [pitch: number, length: number, body: number]> = {
+  halden: [1.14, 0.8, 0.8],
+  orsa: [0.84, 1.75, 1.15],
+  nox: [0.66, 0.6, 1.3],
+};
+const MAKER: Record<string, Maker> = { H: 'halden', O: 'orsa', N: 'nox' };
+/** The first letter of the model number names the maker. */
+export const makerOf = (id: WeaponId | undefined): Maker => (id && MAKER[WEAPON_DEFS[id].name[0]]) || 'halden';
+let feel = FEEL.halden;
+
+const clack = (s: Sketch, at: number, f: number, g: number, len = 0.05) => {
+  const hz = f * feel[0];
+  const dur = len * feel[1];
+  return s
     .strike(at, hz, dur, g * 0.4)
     .noise(at, 0.014, hz * 1.9, hz * 1.1, g * 0.8, { q: 1.2, attack: 0.0003 })
-    .tone(at, 0.035, 210, 95, g * 0.4);
+    .tone(at, 0.035, 210 * feel[0], 95 * feel[0], g * 0.4 * feel[2]);
+};
 const scrape = (s: Sketch, at: number, dur: number, f0: number, f1: number, g: number) =>
-  s.noise(at, dur * 1.6, f0, f1, g * 0.5, { q: 1.6, attack: dur * 0.35 });
+  s.noise(at, dur * 1.6, f0 * feel[0], f1 * feel[0], g * 0.5, { q: 1.6, attack: dur * 0.35 });
 const cloth = (s: Sketch, at: number, dur: number, g: number) => s.noise(at, dur * 1.8, 900, 520, g * 0.5, { q: 0.6, attack: dur * 0.4 });
 
 const HANDS: Record<Action, Record<Exclude<ReloadStage, 'start'>, (s: Sketch) => void>> = {
@@ -557,16 +572,21 @@ export function gunRecipes(): Record<string, Recipe> {
       s.loud(-20);
     },
   };
-  for (const a of Object.keys(HANDS) as Action[])
+  const kits = new Set((Object.keys(WEAPON_DEFS) as WeaponId[]).map((id) => `${actionOf(id)}.${makerOf(id)}`));
+  for (const kit of [...kits, 'box.halden']) {
+    const [a, maker] = kit.split('.') as [Action, Maker];
     for (const [stage, paint] of Object.entries(HANDS[a]))
-      r[`reload.${a}.${stage}`] = {
+      r[`reload.${kit}.${stage}`] = {
         sec: a === 'turnbolt' && stage === 'bolt' ? 0.55 : 0.36,
         takes: 1,
         paint: (s) => {
+          feel = FEEL[maker];
           paint(s);
+          feel = FEEL.halden;
           s.loud(-17);
         },
       };
+  }
   r['reload.start'] = {
     sec: 0.24,
     paint: (s) => {

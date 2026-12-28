@@ -33,6 +33,8 @@ export interface WeaponDef {
   /** Turns the view model follows late: 0 light, 1 heavy. */
   inertia: number;
   accent: number;
+  /** Built around a suppressor. */
+  quiet?: boolean;
 }
 
 const AR = [0, 0.1, -0.2, -0.5, -0.7, -0.4, 0.1, 0.6, 0.9, 0.7, 0.2, -0.3];
@@ -366,6 +368,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     muzzleVelocity: 420,
     inertia: 0.05,
     accent: 0x23272d,
+    quiet: true,
   },
   baron: {
     id: 'baron',
@@ -414,12 +417,13 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     hipDeg: 2.1,
     adsDeg: 0.12,
     moveMult: 1.02,
-    range: 15,
+    range: 13,
     minMult: 0.7,
     penetration: 1,
     muzzleVelocity: 700,
     inertia: 0.35,
     accent: 0x23272d,
+    quiet: true,
   },
   reel: {
     id: 'reel',
@@ -427,22 +431,22 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
     weaponClass: 'smg',
     slot: 'primary',
     fireMode: 'auto',
-    rpm: 600,
-    magSize: 25,
-    reserveMags: 6,
-    damage: 34,
+    rpm: 800,
+    magSize: 50,
+    reserveMags: 4,
+    damage: 26,
     headMult: 1.35,
     pellets: 1,
     adsMs: 60,
-    reloadSec: 1.95,
-    recoilV: 0.0088,
-    recoilH: 0.0036,
+    reloadSec: 2.4,
+    recoilV: 0.0062,
+    recoilH: 0.0034,
     pattern: AR,
     hipDeg: 1.9,
     adsDeg: 0.18,
-    moveMult: 1.03,
+    moveMult: 1.02,
     range: 15,
-    minMult: 0.58,
+    minMult: 0.6,
     penetration: 1,
     muzzleVelocity: 460,
     inertia: 0.32,

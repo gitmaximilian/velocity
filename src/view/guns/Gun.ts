@@ -39,6 +39,8 @@ export interface Spec {
   throw: number;
   /** Axis for a part that swings open: height and distance. */
   hinge?: [y: number, f: number];
+  /** The magazine hooks in at the front and swings back. */
+  rock?: boolean;
   /** Plain muzzle: `none` when the gun brings its own. */
   crown?: boolean;
 }
