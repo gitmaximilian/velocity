@@ -66,6 +66,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 - Six maps and a training course, each by day, at dusk and at night, plus a map editor
 - 22 guns with six part slots, seven sights for every one of them (from a dot without zoom to thermal), and sidearms that can carry a whole match
 - Five classes with two guns, throwables, perks and three scorestreaks each
+- Levels with eight outfits for gloves and sleeves, three tasks a day, two a week, and more XP for every win in a row
 - Eight scorestreaks: radar, jammer, resupply, sentry, airstrike, wingman, overdrive, gunship
 - English and German, colour modes, subtitles, less motion, FPS counter, target frame rate
 - Can be installed and works offline against bots
