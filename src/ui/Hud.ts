@@ -1,10 +1,11 @@
 import type { Settings } from '../core/Storage';
 import type { LethalId, StreakId, TacticalId, WeaponId } from '../core/types';
 import { clock, fmt, lap, t, tx } from '../i18n';
+import type { PerkId } from '../sim/Actor';
 import type { ModeState } from '../sim/events';
 import { STREAK_COST } from '../weapons/Kit';
 import { fill, h, Int, toggle, Txt, Var } from './dom';
-import { causeMark, equipmentIcon, gunName, isGun, setGunShape, sign, streakIcon } from './icons';
+import { causeMark, equipmentIcon, gunName, isGun, nightIcon, setGunShape, sign, streakIcon } from './icons';
 import { Radar, type Blip } from './Radar';
 
 export interface HudStreak {
@@ -76,6 +77,22 @@ export interface Prompt {
   poor?: boolean;
   hold?: boolean;
   k: number;
+  /** Shown instead of a price, when there is nothing to buy here. */
+  note?: string;
+  /** Colour of the machine it belongs to. */
+  color?: string;
+}
+/** Everything the night shift shows besides health and ammunition. */
+export interface NightHud {
+  round: number;
+  sub: string;
+  /** Name of a rule that only counts this round. */
+  rule: string;
+  effects: { id: 'double' | 'instakill'; k: number; t: number }[];
+  perks: { id: PerkId; color: string }[];
+  mates: { name: string; points: number; state: '' | 'down' | 'gone' }[];
+  /** Health of the boss in 0..1, null while there is none. */
+  boss: number | null;
 }
 export interface BoardRow {
   name: string;
@@ -156,6 +173,28 @@ export class Hud {
   private pts = div('points num');
   private vPts = NaN;
 
+  private nightEl = h('div', { class: 'shift', hidden: true });
+  private roundEl = b('num');
+  private nightSub = new Txt(this.nightEl.appendChild(h('div', { class: 'plate' }, h('small', null), this.roundEl)).firstChild as Element);
+  private nRound = new Int(this.roundEl);
+  private leftEl = h('div', { class: 'left num' });
+  private left = new Txt(this.leftEl);
+  private ruleEl = h('div', { class: 'rule' });
+  private rule = new Txt(this.ruleEl);
+  private fxEls = (['double', 'instakill'] as const).map((id) => {
+    const n = b();
+    const el = h('div', { class: `chip ${id}`, hidden: true }, nightIcon(id), h('span', null), n, h('i', null));
+    return { id, el, n: new Int(n), v: new Var(el, '--v', '', 0.01) };
+  });
+  private bossEl = h('div', { class: 'boss', hidden: true }, h('span', null), div('ticks'));
+  private vBoss = new Var(this.bossEl, '--v', '', 0.001);
+  private perksEl = div('perks');
+  private perksKey = '';
+  private matesEl = div('mates num');
+  private matesKey = '';
+  private waveEl = h('div', { class: 'wave', role: 'status' });
+  private gainEl = h('span', { class: 'gain' });
+
   private rows = [new StreakRow(), new StreakRow(), new StreakRow()];
   private streakBox = div('streaks');
   private ready = [false, false, false];
@@ -223,6 +262,8 @@ export class Hud {
   private deadTitle = h('b', null);
   private deadGun = div('how');
   private deadLine = h('p', { class: 'num' });
+  private deadBar = h('div', { class: 'meter', hidden: true });
+  private vDead = new Var(this.deadBar, '--v');
   private classEl = h('ol', { class: 'pickclass', hidden: true });
   private classKey = '';
   private killer: { name: string; how: FeedHow } | null = null;
@@ -233,7 +274,9 @@ export class Hud {
   private marksEl = div('marks');
   private marks = new Map<string, { el: HTMLElement; text: Txt; seen: number }>();
   private markRound = 0;
-  private corner = { w: 0, h: 0 };
+  /** Blocks of the display no label may cover: radar, account, gun and round. Measured now and then. */
+  private solid: DOMRect[] = [];
+  private solidT = 0;
   private boardEl = h('div', { class: 'board', hidden: true });
   private runEl = h('div', { class: 'run', hidden: true });
   private runT: Txt;
@@ -258,7 +301,9 @@ export class Hud {
     this.sub.append(subText);
     this.score.append(sa, time, sb, ga, span(), gb, this.sub, this.lastPoint);
     this.events.append(this.sumEl, this.lines);
-    this.deadEl.append(this.deadTitle, this.deadGun, this.deadLine, this.classEl);
+    this.deadEl.append(this.deadTitle, this.deadGun, this.deadLine, this.deadBar, this.classEl);
+    (this.bossEl.lastChild as HTMLElement).append(h('i', { class: 'lost' }), h('i', null));
+    this.nightEl.append(this.leftEl, this.ruleEl, h('div', { class: 'chips' }, ...this.fxEls.map((e) => e.el)), this.bossEl);
     const [rt, rs, jt, jm] = [b(), span(), h('div', null), div('meter')];
     this.runEl.append(rt, rs, this.runD);
     this.job.append(jt, jm);
@@ -273,13 +318,15 @@ export class Hud {
       this.cross,
       this.hitm,
       h('div', { class: 'tl' }, this.radar.canvas, this.job),
-      h('div', { class: 'tc' }, this.score, this.runEl),
+      h('div', { class: 'tc' }, this.score, this.nightEl, this.runEl),
       h('div', { class: 'tr' }, this.fpsEl, this.feedEl),
       h(
         'div',
         { class: 'bl' },
         this.chat,
+        this.matesEl,
         this.pts,
+        this.perksEl,
         h('div', { class: 'kits' }, this.pulse, this.evade, this.lethal, this.tactical),
         this.vital
       ),
@@ -295,6 +342,7 @@ export class Hud {
       this.events,
       this.bannerEl,
       this.countEl,
+      this.waveEl,
       this.promptEl,
       this.callEl,
       this.deadEl,
@@ -302,7 +350,7 @@ export class Hud {
       this.boardEl
     );
     root.append(this.el);
-    addEventListener('resize', () => (this.corner.w = 0));
+    addEventListener('resize', () => (this.solidT = 0));
     this.hp = new Int(hp);
     this.vHp = new Var(this.hpBar, '--v');
     this.mag = new Int(mag);
@@ -324,7 +372,7 @@ export class Hud {
 
   apply(s: Settings): void {
     this.cross.className = `cross ${s.crosshair} c-${s.crossColor}`;
-    this.corner.w = 0;
+    this.solidT = 0;
     this.fpsEl.hidden = !s.showFps;
     this.fpsT = 0;
   }
@@ -345,7 +393,10 @@ export class Hud {
     this.tip(null);
     this.runEl.hidden = true;
     this.score.hidden = false;
-    this.score.classList.remove('solo');
+    this.nightEl.hidden = true;
+    this.perksKey = this.matesKey = '';
+    this.vPts = NaN;
+    for (const e of [this.waveEl, this.perksEl, this.matesEl]) e.replaceChildren();
     this.subText.set('');
     this.zones([]);
     this.lastPoint.hidden = true;
@@ -380,8 +431,10 @@ export class Hud {
     if (this.nTactical.set(f.tactical.n)) toggle(this.tactical, 'off', f.tactical.n < 1);
     const pts = f.points ?? -1;
     if (pts !== this.vPts) {
+      const by = pts - this.vPts;
       this.vPts = pts;
-      this.pts.textContent = pts < 0 ? '' : t('cost', { n: fmt(pts) });
+      fill(this.pts, pts < 0 ? '' : t('cost', { n: fmt(pts) }), pts >= 0 && this.gainEl);
+      if (pts >= 0 && by) this.gain(by);
     }
     this.streaks(f);
 
@@ -428,6 +481,21 @@ export class Hud {
       e.style.opacity = String(Math.max(0, Math.min(1, this.dirT[i] * 1.6)));
       e.style.transform = `rotate(${yaw - this.dirA[i]}rad)`;
     }
+  }
+  /** What was just earned or paid, next to the account. */
+  private gain(by: number): void {
+    this.gainEl.textContent = `${by > 0 ? '+' : '−'}${fmt(Math.abs(by))}`;
+    toggle(this.gainEl, 'less', by < 0);
+    this.gainEl.getAnimations().forEach((a) => a.cancel());
+    this.gainEl.animate(
+      [
+        { opacity: 0, transform: 'translateX(-0.6em)' },
+        { opacity: 1, transform: 'none', offset: 0.15 },
+        { opacity: 1, transform: 'none', offset: 0.7 },
+        { opacity: 0, transform: 'none' },
+      ],
+      { duration: 1300, easing: 'cubic-bezier(.2,.8,.2,1)' }
+    );
   }
   private streaks(f: HudFrame): void {
     let next = true;
@@ -482,12 +550,14 @@ export class Hud {
     this.dirT[i] = 1.2;
   }
   /** Points next to the crosshair. Events that follow quickly add up to one number. */
-  kill(title: string, points: string, medals: string[]): void {
+  kill(title: string, points: string, medals: string[], alone = false): void {
+    // In a horde the last line is enough, a list would only repeat itself
+    if (alone) this.lines.replaceChildren();
     this.sum += parseInt(points.replace(/[^\d-]/g, ''), 10) || 0;
     this.eventT = EVENT_TIME;
     this.sumEl.textContent = `+${this.sum}`;
     this.sumEl.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    this.lines.prepend(h('p', null, title), ...medals.map((m) => h('p', { class: 'extra' }, m)));
+    this.lines.prepend(...(title ? [h('p', null, title)] : []), ...medals.map((m) => h('p', { class: 'extra' }, m)));
     while (this.lines.children.length > 5) this.lines.lastChild!.remove();
     toggle(this.events, 'on', true);
   }
@@ -537,25 +607,37 @@ export class Hud {
       );
   }
   prompt(p: Prompt | null): void {
-    const key = p ? `${p.key}|${p.label}|${p.cost}|${p.poor}` : '';
+    const key = p ? `${p.key}|${p.label}|${p.cost}|${p.poor}|${p.note}` : '';
     if (key !== this.promptKey) {
       this.promptKey = key;
       this.promptEl.hidden = !p;
       if (p) {
         fill(
           this.promptEl,
-          h('span', { class: 'keycap' }, p.key),
+          p.note === undefined && h('span', { class: 'keycap' }, p.key),
           h('span', null, p.label),
           p.hold && h('small', null, t('hold_key')),
-          p.cost ? h('em', null, t('cost', { n: fmt(p.cost) })) : null,
+          p.note ? h('small', null, p.note) : p.cost ? h('em', null, t('cost', { n: fmt(p.cost) })) : null,
           this.promptFill
         );
         toggle(this.promptEl, 'poor', !!p.poor);
+        toggle(this.promptEl, 'quiet', p.note !== undefined);
+        this.promptEl.style.setProperty('--pc', p.color ?? 'var(--sodium)');
       }
     }
     this.vPrompt.set(p?.k ?? 0);
   }
-  dead(v: { title: string; line: string } | null): void {
+  /** Shakes the prompt: not like this. */
+  refuse(): void {
+    this.promptEl.animate(
+      [0, -7, 6, -4, 0].map((x) => ({ transform: `translateX(calc(-50% + ${x}px))` })),
+      { duration: 260, easing: 'ease-out' }
+    );
+  }
+  /** `k` is the time left on the ground, 0..1. */
+  dead(v: { title: string; line: string; k?: number } | null): void {
+    if (this.deadBar.hidden !== (v?.k === undefined)) this.deadBar.hidden = v?.k === undefined;
+    if (v?.k !== undefined) this.vDead.set(v.k);
     const key = v ? v.title + v.line : '';
     if (key === this.deadKey) return;
     this.deadKey = key;
@@ -624,12 +706,52 @@ export class Hud {
       if (e.fill !== z.fill) e.el.style.setProperty('--fill', (e.fill = z.fill));
     });
   }
-  /** Night shift: the round in the middle, everything else below. */
-  night(round: string, sub: string): void {
-    this.score.hidden = false;
-    toggle(this.score, 'solo', true);
-    this.st.set(round);
-    this.subText.set(sub);
+  /** Night shift: the round in the middle, what counts right now below. */
+  night(v: NightHud): void {
+    if (this.nightEl.hidden) {
+      this.nightEl.hidden = false;
+      this.score.hidden = true;
+      this.nightSub.set(t('s_round'));
+      this.bossEl.firstChild!.textContent = t('boss_name');
+      for (const e of this.fxEls) e.el.children[1].textContent = t(`pu_${e.id}`);
+    }
+    this.nRound.set(v.round || NaN);
+    this.left.set(v.sub);
+    this.rule.set(v.rule);
+    for (const e of this.fxEls) {
+      const on = v.effects.find((x) => x.id === e.id);
+      if (e.el.hidden === !!on) e.el.hidden = !on;
+      if (!on) continue;
+      e.n.set(Math.ceil(on.t));
+      e.v.set(on.k);
+      toggle(e.el, 'ends', on.t < 4);
+    }
+    if (this.bossEl.hidden === (v.boss !== null)) this.bossEl.hidden = v.boss === null;
+    if (v.boss !== null) this.vBoss.set(v.boss);
+    const perks = v.perks.map((p) => p.id).join();
+    if (perks !== this.perksKey) {
+      this.perksKey = perks;
+      fill(this.perksEl, ...v.perks.map((p) => h('span', { style: `--c:${p.color}`, role: 'img', 'aria-label': p.id }, nightIcon(p.id))));
+    }
+    const mates = v.mates.map((m) => m.name + m.points + m.state).join();
+    if (mates !== this.matesKey) {
+      this.matesKey = mates;
+      fill(this.matesEl, ...v.mates.map((m) => h('p', { class: m.state }, h('span', null, m.name), h('b', null, fmt(m.points)))));
+    }
+  }
+  /** A new round is a moment of its own: the number in the middle of the screen. */
+  wave(n: number, sub: string, tone: 'bad' | '' = ''): void {
+    fill(this.waveEl, h('small', null, t('s_round')), h('b', { class: 'num' }, String(n)), sub && h('span', { class: tone }, sub));
+    this.waveEl.getAnimations().forEach((a) => a.cancel());
+    this.waveEl.animate(
+      [
+        { opacity: 0, transform: 'scale(1.5)' },
+        { opacity: 1, transform: 'scale(1)', offset: 0.1, easing: 'linear' },
+        { opacity: 1, transform: 'scale(.97)', offset: 0.8, easing: 'cubic-bezier(.6,0,.9,.4)' },
+        { opacity: 0, transform: 'scale(.6) translateY(-4em)' },
+      ],
+      { duration: 3000, easing: 'cubic-bezier(.2,.8,.2,1)' }
+    ).onfinish = () => this.waveEl.replaceChildren();
   }
   objective(text: string | null, k: number): void {
     if (this.job.hidden === !!text) this.job.hidden = !text;
@@ -664,11 +786,16 @@ export class Hud {
   /** Labels pinned to places in the world. */
   setMarks(list: Mark[]): void {
     this.markRound++;
-    // Nothing is pinned on top of the radar
-    const c = this.corner;
-    if (!c.w) {
-      const r = this.radar.canvas.getBoundingClientRect();
-      Object.assign(c, { w: r.right, h: r.bottom });
+    if (performance.now() > this.solidT) {
+      this.solidT = performance.now() + 1500;
+      this.solid = [
+        this.el.querySelector('.tl')!,
+        this.el.querySelector('.tc')!,
+        this.el.querySelector('.bl')!,
+        this.el.querySelector('.br')!,
+      ]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0);
     }
     for (const m of list) {
       let e = this.marks.get(m.id);
@@ -682,7 +809,12 @@ export class Hud {
       e.seen = this.markRound;
       if (e.el.className !== m.cls) e.el.className = m.cls;
       e.text.set(m.text);
-      const y = m.x < c.w + 24 && m.y < c.h + 24 ? c.h + 24 : m.y;
+      let y = m.y;
+      if (!m.cls.startsWith('dmg'))
+        for (const r of this.solid) {
+          if (m.x < r.left - 26 || m.x > r.right + 26 || y < r.top - 26 || y > r.bottom + 26) continue;
+          y = r.top < innerHeight / 2 ? r.bottom + 26 : r.top - 26;
+        }
       e.el.style.transform = `translate3d(${m.x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%)`;
       e.el.style.opacity = String(m.alpha ?? 1);
       if (m.color) e.el.style.setProperty('--c', m.color);

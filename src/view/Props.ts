@@ -1,35 +1,19 @@
 import * as THREE from 'three';
 import type { Course } from '../modes/course';
 import type { Match } from '../sim/Match';
-import type { PowerupKind } from '../sim/events';
 import { Baker, bevelBox } from '../maps/Baker';
-import { buildFuse, buildStations } from './Stations';
 
-const POWER_COLOR: Record<PowerupKind, number> = {
-  max_ammo: 0x3fd07a,
-  nuke: 0xf01f45,
-  double: 0xffc21a,
-  instakill: 0xf5f7f8,
-  forge: 0xffffff,
-  repair: 0x4f9bff,
-};
-
-/** Loose things of a match: grenades, drops, zones, rings, beacons. */
+/** Loose things of a match: grenades, drops, zones, rings, beacons. What only the night shift has is in NightView. */
 export class Props {
   private group = new THREE.Group();
   private nades: THREE.Mesh[] = [];
   private spit: THREE.Mesh[] = [];
-  private powers = new Map<number, THREE.Group>();
   private zones: { ring: THREE.Mesh; wall: THREE.Mesh }[] = [];
   private beam: THREE.Mesh;
   private rings: THREE.Mesh[] = [];
   private targets: THREE.Group[] = [];
   private ringGeo = new THREE.TorusGeometry(1.5, 0.075, 10, 48);
   private wallGeo = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0);
-  private powerGeo = new THREE.OctahedronGeometry(0.34);
-  private haloGeo = new THREE.TorusGeometry(0.55, 0.03, 8, 40);
-  private stations: THREE.Group | null = null;
-  private fuse: THREE.Group | null = null;
   private time = 0;
 
   constructor(scene: THREE.Scene) {
@@ -57,11 +41,6 @@ export class Props {
   }
   load(m: Match): void {
     this.clear();
-    if (m.cfg.mode === 'zombies') {
-      this.stations = buildStations(m.world.def);
-      this.fuse = buildFuse();
-      this.group.add(this.stations, this.fuse);
-    }
     if (m.cfg.mode === 'domination') {
       for (const z of m.world.def.zones) {
         const ring = new THREE.Mesh(
@@ -125,23 +104,6 @@ export class Props {
     for (; n < this.nades.length; n++) this.nades[n].visible = false;
     for (; s < this.spit.length; s++) this.spit[s].visible = false;
 
-    const live = new Set(m.powers.map((p) => p.id));
-    for (const [id, g] of this.powers)
-      if (!live.has(id)) {
-        this.group.remove(g);
-        this.powers.delete(id);
-      }
-    for (const p of m.powers) {
-      let g = this.powers.get(p.id);
-      if (!g) {
-        g = this.power(POWER_COLOR[p.kind]);
-        this.powers.set(p.id, g);
-        this.group.add(g);
-      }
-      g.position.set(p.p[0], p.p[1] + Math.sin(t * 2.4) * 0.08, p.p[2]);
-      g.rotation.y = t * 1.6;
-      g.visible = p.age < 22 || Math.sin(p.age * 14) > 0;
-    }
     this.zones.forEach((z, i) => {
       const st = m.state.zones?.[i];
       if (!st) return;
@@ -151,11 +113,6 @@ export class Props {
       u.c.value.setHex(c);
       u.a.value = st.contested ? 0.35 + Math.sin(t * 9) * 0.25 : 0.32;
     });
-    if (this.fuse) {
-      const q = m.state.quest;
-      this.fuse.visible = q?.key === 'fuse' && !!q.at;
-      if (q?.at) this.fuse.position.set(...q.at);
-    }
     this.beam.visible = !!beacon;
     if (beacon) {
       this.beam.position.set(...beacon.p);
@@ -177,38 +134,11 @@ export class Props {
       });
     }
   }
-  private power(color: number): THREE.Group {
-    const g = new THREE.Group();
-    const c = new THREE.Color(color);
-    const core = new THREE.Mesh(
-      this.powerGeo,
-      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.25 })
-    );
-    const halo = new THREE.Mesh(this.haloGeo, new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) }));
-    halo.rotation.x = Math.PI / 2;
-    const beam = new THREE.Mesh(this.wallGeo, glow(color, 0.35));
-    beam.scale.set(0.5, 5, 0.5);
-    beam.position.y = -0.8;
-    g.add(core, halo, beam);
-    return g;
-  }
-  /** Things that only turn up later, to be drawn once before the match. */
-  samples(): THREE.Object3D[] {
-    return [this.power(0xffffff)];
-  }
   clear(): void {
-    for (const g of [this.stations, this.fuse]) {
-      if (!g) continue;
-      this.group.remove(g);
-      g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-    }
-    this.stations = this.fuse = null;
-    for (const o of [...this.rings, ...this.targets, ...this.powers.values(), ...this.zones.flatMap((z) => [z.ring, z.wall])])
-      this.group.remove(o);
+    for (const o of [...this.rings, ...this.targets, ...this.zones.flatMap((z) => [z.ring, z.wall])]) this.group.remove(o);
     this.rings = [];
     this.targets = [];
     this.zones = [];
-    this.powers.clear();
     this.beam.visible = false;
   }
 }

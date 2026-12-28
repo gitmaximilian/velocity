@@ -3,13 +3,11 @@ import { KNIVES } from '../view/Knife';
 import * as THREE from 'three';
 import type { CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
-import type { ZombieStationDef } from '../maps/MapTypes';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
-import { priceOf, USE_RANGE } from '../modes/night';
+import { BOX_GUNS, boxSkin, CHAIN } from '../modes/night';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
-import { MAX_PLANKS } from '../maps/World';
 import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
 import { lens, type LensKind } from '../view/Lens';
 import { MAGNIFIED } from '../weapons/AttachmentDefs';
@@ -28,9 +26,10 @@ import { Replay } from '../view/Replay';
 import type { Stage } from '../view/Stage';
 import { free } from '../view/Supports';
 import { prepareFighters } from '../view/Fighter';
-import { LADDER, PRIMARY_IDS, WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import type { Action, InputManager } from './InputManager';
+import { NightDesk } from './NightDesk';
 import { type MatchResult, outfitOf } from './Progression';
 import { clamp, damp, lerp, wrapAngle } from './Rng';
 import type { Rival } from './runLink';
@@ -131,6 +130,8 @@ export class Play {
   private pendingGear = false;
   /** Something in reach waits for the use key. */
   private usable = false;
+  /** Only in the night shift. */
+  private desk: NightDesk | null = null;
 
   constructor(private d: PlayDeps) {
     this.stage = d.stage;
@@ -183,6 +184,7 @@ export class Play {
     this.hud.radar.load(d.stage.world);
     this.hud.show(true);
     d.stage.props.load(this.match);
+    if (d.cfg.mode === 'zombies') this.desk = new NightDesk(d.stage, this.hud, this.match, this.me, this.guns, d.settings.reducedMotion);
     if (this.course) d.stage.props.course(this.course);
   }
   /** Host and solo: puts everyone on the map. Guests wait for the first events. */
@@ -192,17 +194,21 @@ export class Play {
   /** Builds and draws everything once behind the loading screen, so that nothing has to be made in the middle of a fight. */
   async prime(): Promise<void> {
     const { mode } = this.d.cfg;
-    const book = classOf(this.d.loadout).book;
     const night = mode === 'zombies';
     prepareFighters(night);
     // Modes that hand out guns may bring any of them
     const more = mode === 'gunladder' ? LADDER.map((id) => makeSlot(id, undefined)) : [];
     const extra = this.stage.hands.prepare([...this.guns.slots, ...more], (id) => this.d.progress.skins[id] ?? 0);
-    if (night) for (const id of PRIMARY_IDS) this.stage.hands.prepare([makeSlot(id, book[id])], (k) => this.d.progress.skins[k] ?? 0);
+    // The weapon box only hands out guns that are fixed before the first round
+    if (night)
+      this.stage.hands.prepare(
+        BOX_GUNS.map((id) => makeSlot(id)),
+        (k) => boxSkin(this.d.cfg.seed, k)
+      );
     this.guard(() => this.view(0, 0));
-    const { supports, props, cast } = this.stage;
+    const { supports, cast } = this.stage;
     const units = supports.samples();
-    await this.stage.warm([...extra, ...units, ...props.samples(), ...cast.samples()]);
+    await this.stage.warm([...extra, ...units, ...(night ? this.stage.night.samples() : []), ...cast.samples()]);
     units.forEach(free);
   }
   private startCourse(): void {
@@ -287,7 +293,7 @@ export class Play {
     } else this.pendingGear = true;
   }
   private held(s: WeaponSlot): void {
-    this.stage.hands.equip(s, this.d.progress.skins[s.id] ?? 0);
+    this.stage.hands.equip(s, s.skin ?? this.d.progress.skins[s.id] ?? 0);
     this.stage.audio.swap();
     this.sync();
   }
@@ -582,7 +588,7 @@ export class Play {
     hands.fire(s.recoilV, s.recoilH, big);
     this.stage.camera.updateMatrixWorld(true);
     const mz = hands.muzzle(this.v);
-    fx.muzzle(mz, s.stats.suppressed, big);
+    fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[s.tier] : undefined);
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
     fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
     this.stage.audio.shot(s.weaponId, s.stats.suppressed, s.tier, null);
@@ -622,7 +628,7 @@ export class Play {
   }
   private trail(from: THREE.Vector3, p: Vec3, n: Vec3, s: Surface | null, tier: number): void {
     const fx = this.stage.fx;
-    if (this.v2.set(...p).distanceTo(from) > 3) fx.tracer(from, p, tier ? [0xffc21a, 0x4f9bff, 0xff5a2a, 0xf5f7f8][tier] : 0xffc98a);
+    if (this.v2.set(...p).distanceTo(from) > 3) fx.tracer(from, p, tier ? TIER_COLOR[tier] : 0xffc98a);
     if (s && s !== 'flesh') {
       fx.impact(p, n, s, this.stage.camera.position);
       this.stage.audio.impact(s, p);
@@ -715,6 +721,7 @@ export class Play {
   private on(e: SimEvent): void {
     const { hud, stage, me, match: m } = this;
     const { fx, audio, cast } = stage;
+    if (this.desk?.on(e)) return;
     const actor = 'id' in e && typeof e.id === 'string' ? m.actors.get(e.id) : undefined;
     switch (e.t) {
       case 'spawn': {
@@ -923,7 +930,7 @@ export class Play {
             fx.burst(
               this.v.set(actor.x, actor.y + (e.part === 'legs' ? 0.4 : e.part === 'arm' ? 1.2 : 1.65), actor.z),
               [0, 0.4, 0],
-              0x8f9782,
+              0x7a2f28,
               i
             );
         break;
@@ -982,9 +989,10 @@ export class Play {
       hud.hit('kill');
       stage.audio.hit('kill');
       this.hold = 0.05;
-      this.guns.scavenge();
+      // Ammunition has to stay worth something against a horde
+      this.guns.scavenge(z ? 0.3 : 1);
       this.multi = this.multiT > 0 ? this.multi + 1 : 1;
-      this.multiT = z ? 1.4 : 4;
+      this.multiT = z ? CHAIN : 4;
       this.heat = 1;
       const w = e.w as WeaponId;
       if (w in WEAPON_DEFS) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;
@@ -1008,7 +1016,8 @@ export class Play {
       if (!z && this.multi > 1)
         medals.push(this.multi === 2 ? t('double') : this.multi === 3 ? t('triple') : t('multi', { n: this.multi }));
       this.stats.best = Math.max(this.stats.best, me.streak);
-      hud.kill(z ? t('kill') : v.name, `+${e.pts}`, medals.slice(0, 2));
+      if (z) hud.kill(this.multi > 1 ? t('chain', { n: this.multi }) : '', `+${e.pts}`, medals.slice(0, 1), true);
+      else hud.kill(v.name, `+${e.pts}`, medals.slice(0, 2));
       this.dmg = this.dmg.filter((d) => d.id !== e.id);
     }
     if (v === me) {
@@ -1024,22 +1033,19 @@ export class Play {
   private onGrant(e: Extract<SimEvent, { t: 'grant' }>): void {
     const g = this.guns;
     const { audio } = this.stage;
-    if (e.cost > 0) audio.ui('buy');
+    if (e.cost > 0 && !this.desk) audio.ui('buy');
     if (e.what === 'weapon' && e.weapon) {
-      g.replaceActive(e.weapon, {});
+      g.replaceActive(e.weapon, {}, e.skin);
       return;
     }
     if (e.what === 'refill' || e.what === 'ammo') g.refill();
     else if (e.what === 'overclock') {
       g.overclock();
-      this.stage.hands.equip(g.slot, this.d.progress.skins[g.slot.id] ?? 0);
-    } else if (e.what === 'arsenal') {
-      const free = [...PRIMARY_IDS, 'baron' as const].filter((id) => !g.slots.some((s) => s.id === id));
-      g.replaceActive(free[Math.floor(Math.random() * free.length)], classOf(this.d.loadout).book);
-      this.hud.banner(g.stats.base.name.split(' ')[1], 'good');
+      this.stage.hands.forged();
     } else if (e.what.startsWith('perk_')) {
       this.me.perks.add(e.what.slice(5) as 'run');
-      this.hud.banner(tx(`use_${e.what}`).split(',')[0], 'good');
+      this.stage.hands.stim();
+      this.busy = 0.45;
     }
     this.sync();
   }
@@ -1211,8 +1217,7 @@ export class Play {
     lens.zoom = this.guns.stats.zoom;
     this.blur = damp(this.blur, s.reducedMotion || !me.alive ? 0 : clamp((this.player.currentSpeedKmh - 38) / 34, 0, 1), 5, dt);
     fx.speed = this.blur;
-    if (m.state.mutator === 'fog' && stage.scene.fog instanceof THREE.Fog) stage.scene.fog.far = damp(stage.scene.fog.far, 34, 1.5, dt);
-    else if (stage.scene.fog instanceof THREE.Fog) stage.scene.fog.far = damp(stage.scene.fog.far, stage.map.preset.fogFar, 1.5, dt);
+    this.desk?.view(vis);
     stage.draw(vis);
   }
   private deadCam(dt: number): void {
@@ -1261,8 +1266,6 @@ export class Play {
     }
   }
   private beacon(): { p: [number, number, number]; r: number } | null {
-    const q = this.match.state.quest;
-    if (q?.at) return { p: [...q.at], r: q.key === 'fuse' ? 0.7 : 4.2 };
     if (this.tutorial) {
       const x = this.tutorial.beacon;
       if (x !== null) return { p: [x, 0.02, 0], r: 1.1 };
@@ -1309,7 +1312,8 @@ export class Play {
     this.heat = Math.max(0, this.heat - dt * 0.12);
     if (me.sinceShot < 1 || me.sinceHurt < 1.5) this.heat = Math.min(1, this.heat + dt * 0.7);
     a.music?.set(this.d.cfg.mode === 'zombies' ? 'night' : 'match');
-    a.music?.intensity(this.done ? 0 : m.state.timeLeft > 0 && m.state.timeLeft < 60 ? Math.max(0.75, this.heat) : this.heat);
+    if (this.desk) a.music?.intensity(this.done ? 0 : Math.max(this.desk.intensity(dt), this.heat * 0.5));
+    else a.music?.intensity(this.done ? 0 : m.state.timeLeft > 0 && m.state.timeLeft < 60 ? Math.max(0.75, this.heat) : this.heat);
   }
 
   // ---- display ----------------------------------------------------------------------
@@ -1388,12 +1392,7 @@ export class Play {
             ? t('wait_round')
             : t('back_in', { n: Math.max(1, Math.ceil(wait)) }),
       });
-    } else if (me.downed)
-      hud.dead({
-        title: t('you_down'),
-        line: m.people().some((a) => a !== me && a.mobile) ? t('wait_help') : t('self_revive'),
-      });
-    else hud.dead(null);
+    } else hud.dead(me.downed && this.desk ? this.desk.down() : null);
 
     this.score();
     this.objective(pad);
@@ -1437,17 +1436,8 @@ export class Play {
     const mode = this.d.cfg.mode;
     const pal = this.stage.cast.palette;
     let line: ScoreLine | null = null;
-    if (mode === 'zombies') {
-      const fx = st.effects;
-      const sub = [
-        st.waitNext && st.waitNext > 0.1 ? t('next_wave', { n: Math.ceil(st.waitNext) }) : t('left', { n: st.left ?? 0 }),
-        st.mutator && tx(`mu_${st.mutator}`),
-        fx && fx.double > 0 && `${t('pu_double')} ${Math.ceil(fx.double)}`,
-        fx && fx.instakill > 0 && `${t('pu_instakill')} ${Math.ceil(fx.instakill)}`,
-      ]
-        .filter(Boolean)
-        .join('   ');
-      hud.night(t('b_round', { n: st.round }), sub);
+    if (this.desk) {
+      this.desk.show();
       return;
     }
     if (TEAM_MODES.has(mode)) {
@@ -1491,25 +1481,10 @@ export class Play {
     const q = st.quest;
     hud.objective(q && q.key !== 'done' ? tx(`q_${q.key}`, { n: q.step + 1 }) : null, q?.k ?? 0);
 
-    let p: Prompt | null = null;
-    if (this.d.cfg.mode === 'zombies' && me.mobile && !this.replay.playing) {
-      const w = this.stage.world;
-      const near = (x: { x: number; y: number; z: number }, r: number) =>
-        Math.hypot(me.x - x.x, me.z - x.z) < r && Math.abs(me.y - x.y) < 2;
-      const held = m.useHeld.get(me.id) ?? (this.useDown ? 0.1 : 0);
-      const down = m.people().find((o) => o !== me && o.downed && near(o, 2.2));
-      const board = w.barricades.find((b) => b.planks < MAX_PLANKS && near(b.def, b.def.w / 2 + 1.2));
-      const gate = w.gates.find((g) => !g.open && near(g.def, Math.max(g.def.w, g.def.d) / 2 + 1.6));
-      const sta = w.def.zombieStations.find((x) => near(x, USE_RANGE));
-      const key = keyFor(s.bindings, 'use', pad);
-      const cost = (n: number) => ({ cost: n, poor: me.points < n });
-      if (down) p = { key, label: t('use_revive', { name: down.name }), hold: true, k: clamp(held / 2.4, 0, 1) };
-      else if (q?.key === 'fuse' && q.at && near({ x: q.at[0], y: q.at[1], z: q.at[2] }, 2.4))
-        p = { key, label: t('use_fuse'), hold: true, k: q.k };
-      else if (board) p = { key, label: t('use_repair'), hold: true, k: clamp(held / 0.55, 0, 1) };
-      else if (gate) p = { key, label: t('use_gate'), k: 0, ...cost(gate.def.cost) };
-      else if (sta) p = { key, label: tx(`use_${sta.kind}`), k: 0, ...cost(this.price(sta)) };
-    }
+    let p: Prompt | null =
+      this.desk && !this.replay.playing
+        ? this.desk.prompt(keyFor(s.bindings, 'use', pad), m.useHeld.get(me.id) ?? (this.useDown ? 0.1 : 0))
+        : null;
     this.usable = !!p;
     if (
       !p &&
@@ -1521,9 +1496,6 @@ export class Play {
     )
       p = { key: keyFor(s.bindings, 'reload', pad), label: t('reload_hint'), k: 0 };
     hud.prompt(p);
-  }
-  private price(s: ZombieStationDef): number {
-    return priceOf(s.kind, this.guns.slot.tier);
   }
   private lesson(pad: boolean): void {
     const T = this.tutorial!;
@@ -1653,7 +1625,7 @@ export class Play {
     const y = me.alive ? me.y : c.position.y - 1.6;
     const pal = this.stage.cast.palette;
     const b: Blip[] = [];
-    if (this.d.cfg.mode === 'zombies') for (const s of m.world.def.zombieStations) b.push({ x: s.x, z: s.z, dy: s.y - y, kind: 'station' });
+    if (this.desk) b.push(...this.desk.blips(y));
     m.world.def.zones.forEach((q, i) => {
       const s = m.state.zones?.[i];
       if (s)
@@ -1768,6 +1740,7 @@ export class Play {
     this.hud.reset();
     this.stage.cast.clear();
     this.stage.props.clear();
+    this.desk?.dispose();
     this.stage.supports.clear();
     this.stage.audio.units([]);
     this.stage.fx.clear();
@@ -1790,6 +1763,9 @@ const LOUD: Record<BoomKind, 'grenade' | 'bomber' | 'spit' | 'nuke' | 'slam'> = 
   nuke: 'nuke',
   slam: 'slam',
 };
+
+/** Shots of an upgraded gun by its tier. */
+const TIER_COLOR = [0xffc27a, 0xffc21a, 0x4f9bff, 0xff5a2a];
 
 /** Input of someone who may not move yet. */
 const STILL = {

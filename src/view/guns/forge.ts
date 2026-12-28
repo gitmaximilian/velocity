@@ -124,7 +124,8 @@ uniform vec4 uArtBox;
 uniform vec2 uArtFin;
 #endif
 uniform mat3 normalMatrix;
-float fRough, fMetal, fAo;
+float fRough, fMetal, fAo, fFull;
+vec2 fUv;
 vec3 fGrad;
 float fh(vec2 p){ p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 43.7); }
 /** Value noise with its slope in yz. */
@@ -162,6 +163,7 @@ const BODY = /* glsl */ `
   if (uHas > .5) full = texture(uVol, (vObj + on * .003 - uMin) * uInv).r;
   float corner = smoothstep(.36, .74, full), edge = smoothstep(.165, .06, full) * uHas;
   fAo = 1. - corner * .78;
+  fFull = full; fUv = uv;
   float big = fn(uv * .045 + 7.).x, mid = fn(uv * .23 + 31.).x;
   vec2 g = vec2(0.);
   if (kind > .5 && kind < 1.5) {
@@ -249,6 +251,19 @@ const LIGHTS = /* glsl */ `
   reflectedLight.indirectSpecular *= mix(1., fAo, .8);
 }`;
 
+/** Look of the gun in the hands once it is upgraded: colour times strength, and a running clock. */
+export const tierLook = { uTier: { value: new THREE.Color(0) }, uTierT: { value: 0 } };
+/** Light creeps along worn edges and runs down the barrel. Only near the eye, so guns that stand in the world stay as they are. */
+const TIER = /* glsl */ `
+if (uTier.r + uTier.g + uTier.b > 0. && vViewPosition.z < 1.05) {
+  float rim = smoothstep(.2, .04, fFull) * uHas;
+  float run = fract(vObj.z * 1.15 + uTierT * .42);
+  float band = smoothstep(.0, .16, run) * smoothstep(.3, .16, run);
+  float cloud = fn(fUv * .034 + vec2(uTierT * .09, 3.)).x;
+  float vein = smoothstep(.62, .7, cloud) * smoothstep(.8, .72, cloud);
+  totalEmissiveRadiance += uTier * (rim * (.3 + band * 1.1) + vein * .45 + band * .06);
+}`;
+
 const NONE = new THREE.Data3DTexture(new Uint8Array([77]), 1, 1, 1);
 NONE.format = THREE.RedFormat;
 NONE.unpackAlignment = 1;
@@ -265,17 +280,17 @@ function forge(v: Volume | null, art: Art | null = null): THREE.MeshStandardMate
   };
   if (art) m.defines = { ...m.defines, ART: 1 };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, own);
+    Object.assign(s.uniforms, own, tierLook);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 surf;\nvarying vec4 vSurf;\nvarying vec3 vObj;\nvarying vec3 vObjN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vObj = position; vObjN = normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${HEAD}`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uTier;\nuniform float uTierT;\n${HEAD}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${BODY}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - normalMatrix * fGrad);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vSurf.z;')
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vSurf.z;\n${TIER}`)
       .replace('#include <aomap_fragment>', LIGHTS);
   };
   m.customProgramCacheKey = () => (art ? 'forge-art' : 'forge');

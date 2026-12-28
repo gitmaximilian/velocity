@@ -465,7 +465,10 @@ const effects: Recipes = {
     sec: 0.66,
     takes: 2,
     paint: (s) => (
-      s.throat(0, 0.62, s.rng.range(110, 130), 2.1, 0.9).tone(0, 0.62, 180, 620, 0.35, 0.3).noise(0, 0.62, 500, 2600, 0.5, { q: 1.2, attack: 0.5 }),
+      s
+        .throat(0, 0.62, s.rng.range(110, 130), 2.1, 0.9)
+        .tone(0, 0.62, 180, 620, 0.35, 0.3)
+        .noise(0, 0.62, 500, 2600, 0.5, { q: 1.2, attack: 0.5 }),
       s.loud(-13)
     ),
   },

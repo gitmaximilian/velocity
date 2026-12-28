@@ -176,6 +176,207 @@
   font-size: 1.25em;
   margin-bottom: 0.8em;
 }
+/* Night shift: round, account, perks, the others */
+.shift {
+  display: grid;
+  justify-items: center;
+  gap: 0.55em;
+  text-align: center;
+  white-space: nowrap;
+}
+.shift .plate {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.5em 1.35em;
+  line-height: 0.7;
+  text-shadow: none;
+}
+.shift .plate::before,
+.shift .chip::before,
+.perks span::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(20 32 43 / 0.78);
+  transform: skewX(-12deg);
+}
+.shift .plate small {
+  font-size: 1.15em;
+}
+.shift .plate b {
+  font-size: 2.3em;
+  line-height: 0.7;
+  font-style: italic;
+  font-weight: 750;
+  padding: 0.12em 0;
+}
+.shift .rule {
+  color: var(--sodium);
+}
+.shift :is(.rule, .left):empty {
+  display: none;
+}
+.shift .chips {
+  display: flex;
+  gap: 0.9em;
+}
+.shift .chip {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.35em 0.9em 0.5em;
+  line-height: 1;
+  text-shadow: none;
+  color: var(--sodium);
+  animation: pop 0.3s var(--ease);
+}
+.shift .chip.instakill {
+  color: var(--chalk);
+}
+.shift .chip .ic {
+  width: 1.4em;
+  height: 1.4em;
+}
+.shift .chip b {
+  min-width: 1.2em;
+  text-align: right;
+}
+.shift .chip i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.16em;
+  background: currentColor;
+  transform: scaleX(var(--v));
+  transform-origin: left;
+}
+.shift .chip.ends :is(.ic, b) {
+  animation: pulse 0.35s ease-in-out infinite alternate;
+}
+.shift .boss {
+  display: grid;
+  justify-items: center;
+  gap: 0.45em;
+  margin-top: 0.15em;
+  animation: rise 0.4s var(--ease);
+}
+.shift .boss > span {
+  font-style: italic;
+  font-weight: 700;
+  font-size: 1.15em;
+  line-height: 1;
+}
+.shift .boss .ticks {
+  --n: 20;
+  width: 25em;
+  height: 0.75em;
+}
+.shift .boss .ticks i {
+  background: var(--foe);
+}
+.shift .boss .ticks .lost {
+  background: var(--chalk);
+  transition: transform 0.45s 0.2s var(--ease);
+}
+.points .gain {
+  display: inline-block;
+  margin-left: 0.7em;
+  font-size: 0.85em;
+  opacity: 0;
+  color: var(--chalk);
+}
+.points .gain.less {
+  color: #ff9aa9;
+}
+.perks {
+  display: flex;
+  gap: 0.5em;
+  margin-bottom: 1.2em;
+}
+.perks:empty,
+.mates:empty {
+  display: none;
+}
+.perks span {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5em;
+  height: 2.1em;
+  color: var(--tarmac);
+  animation: pop 0.35s var(--ease);
+}
+.perks span::before {
+  background: var(--c);
+}
+.perks .ic {
+  width: 1.5em;
+  height: 1.5em;
+}
+.mates {
+  display: grid;
+  gap: 0.35em;
+  margin-bottom: 1em;
+  width: max-content;
+}
+.mates p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.2em;
+}
+.mates span {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mates .down {
+  color: #ff9aa9;
+}
+.mates .gone {
+  opacity: 0.5;
+}
+.wave {
+  left: 0;
+  right: 0;
+  top: 21%;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.wave small {
+  font-size: 1.7em;
+  font-weight: 700;
+  line-height: 1;
+}
+.wave b {
+  font-size: 9.5em;
+  line-height: 0.95;
+  font-style: italic;
+  font-weight: 800;
+  font-stretch: 125%;
+}
+.wave span {
+  padding: 0.35em 1em;
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--tarmac);
+  background: var(--sodium);
+  text-shadow: none;
+  clip-path: polygon(0.28em 0, 100% 0, calc(100% - 0.28em) 100%, 0 100%);
+}
+.wave span.bad {
+  color: var(--chalk);
+  background: var(--foe);
+}
 .chat {
   display: grid;
   gap: 0.25em;
@@ -374,7 +575,7 @@
   font-size: 1.5em;
 }
 /* One slanted bar: ours, time, theirs */
-.score:not(.solo) .t::before {
+.score .t::before {
   content: '';
   position: absolute;
   inset: 0 0.12em;
@@ -411,16 +612,8 @@
 .score .last {
   color: var(--sodium);
 }
-.score .sub span:empty,
-.score.solo :is(.s, .g, .g + span) {
+.score .sub span:empty {
   display: none;
-}
-.score.solo {
-  grid-template-columns: 1fr;
-}
-.score.solo .t {
-  font-size: 2.1em;
-  font-style: italic;
 }
 .zone {
   display: grid;
@@ -664,22 +857,36 @@
 .prompt {
   top: 59%;
   display: flex;
-  gap: 0.6em;
+  gap: 0.7em;
   align-items: center;
+  padding: 0.5em 1.1em;
   font-size: 1.1em;
+  line-height: 1.1;
   white-space: nowrap;
+  text-shadow: none;
+}
+.prompt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(20 32 43 / 0.82);
+  transform: skewX(-12deg);
 }
 .prompt .fill {
   position: absolute;
-  inset: auto 0 -0.55em;
-  height: 0.18em;
-  background: var(--sodium);
+  inset: auto 0 0;
+  height: 0.2em;
+  background: var(--pc, var(--sodium));
   transform-origin: left;
   transform: scaleX(var(--v));
 }
 .prompt em {
   font-style: normal;
   color: var(--sodium);
+}
+.prompt.quiet {
+  opacity: 0.85;
 }
 .prompt.poor em,
 .run .plus,
@@ -774,6 +981,10 @@
 }
 .dead .how .gunshape {
   width: 7em;
+}
+.dead .meter {
+  width: 16em;
+  height: 0.4em;
 }
 .pickclass {
   list-style: none;

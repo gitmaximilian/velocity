@@ -3,7 +3,7 @@ import type { TimeOfDay } from '../core/types';
 import { accentOf } from '../maps/accents';
 import { Baker, FLARE, type Fill } from '../maps/Baker';
 import { chevron } from '../maps/Dress';
-import type { MapDefinition, MoverDef } from '../maps/MapTypes';
+import type { GateDef, MapDefinition, MoverDef } from '../maps/MapTypes';
 import { glassMaterial, surfaceMaterial, surfaceTint, worldUniforms } from '../maps/Materials';
 import { cardMaterial } from '../maps/UrbanKit';
 import { MAX_PLANKS, type BreakKind, type World } from '../maps/World';
@@ -30,8 +30,10 @@ export class MapView {
   private sunDir = new THREE.Vector3(0.4, 0.8, 0.3);
   private pieces: Partial<Record<BreakKind, { mesh: THREE.InstancedMesh; index: Map<number, number> }>> = {};
   private movers: THREE.Group[] = [];
-  private gates = new Map<string, THREE.Object3D>();
-  private boards: THREE.Object3D[][] = [];
+  private gates = new Map<string, { o: THREE.Object3D; open: number }>();
+  private boards: { o: THREE.Object3D; home: THREE.Vector3; turn: number; k: number; on: boolean }[][] = [];
+  private last = 0;
+  private time: TimeOfDay = 'day';
   private pads: THREE.Mesh[] = [];
   private lamps: THREE.PointLight[] = [];
   private fall: THREE.LineSegments | THREE.Points | null = null;
@@ -107,41 +109,28 @@ export class MapView {
       this.group.add(g);
     }
     for (const g of world.gates) {
-      const o = new THREE.Group();
-      const b = new Baker();
-      const d = g.def;
-      b.box('arch_white', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
-      const x = d.w > d.d;
-      for (const s of [-1, 1])
-        b.box(
-          { c: accentOf(def.id).main, r: 0.5 },
-          x ? 0 : (s * d.w) / 2,
-          d.h * 0.62,
-          x ? (s * d.d) / 2 : 0,
-          x ? d.w * 0.9 : 0.04,
-          0.34,
-          x ? 0.04 : d.d * 0.9
-        );
-      b.flush(o, false, cardMaterial);
-      o.position.set(d.x, d.y, d.z);
+      const o = buildGate(g.def, accentOf(def.id).main);
+      o.position.set(g.def.x, g.def.y, g.def.z);
       o.visible = !g.open;
-      this.gates.set(d.id, o);
+      this.gates.set(g.def.id, { o, open: g.open ? 1 : 0 });
       this.group.add(o);
     }
     this.boards = world.barricades.map((b) => {
-      const list: THREE.Object3D[] = [];
-      for (let i = 0; i < MAX_PLANKS; i++) {
-        const k = new Baker();
-        k.box('wood', 0, 0, 0, b.def.w + 0.24, 0.17, 0.05, { bevel: 0.01 });
-        const o = new THREE.Group();
-        k.flush(o, false, cardMaterial);
-        o.position.set(b.def.x, b.def.y + 0.16 + i * 0.235, b.def.z);
-        o.rotation.set(0, b.def.axis === 'x' ? 0 : Math.PI / 2, (i % 2 ? 1 : -1) * 0.03, 'YXZ');
+      const x = b.def.axis === 'x';
+      const posts = buildPosts(b.def.w);
+      posts.position.set(b.def.x, b.def.y, b.def.z);
+      posts.rotation.y = x ? 0 : Math.PI / 2;
+      this.group.add(posts);
+      return Array.from({ length: MAX_PLANKS }, (_, i) => {
+        const o = buildPlank(b.def.w, i);
+        const home = new THREE.Vector3(b.def.x, b.def.y + 0.15 + i * 0.235, b.def.z);
+        const turn = (i % 2 ? 1 : -1) * Math.min(0.03, 0.09 / b.def.w);
+        o.position.copy(home);
+        o.rotation.set(0, x ? 0 : Math.PI / 2, turn, 'YXZ');
         o.visible = i < b.planks;
-        list.push(o);
         this.group.add(o);
-      }
-      return list;
+        return { o, home, turn, k: 1, on: o.visible };
+      });
     });
     // A few real lights near lamps after dark; the rest is glow
     for (const [x, y, z] of lampSpots(def)) {
@@ -156,6 +145,7 @@ export class MapView {
   setTime(time: TimeOfDay): void {
     const def = this.world.def;
     const p = LIGHT[time];
+    this.time = time;
     this.preset = p;
     this.weather = def.weather?.[time] ?? null;
     const overcast = this.weather !== null;
@@ -187,6 +177,13 @@ export class MapView {
     }
     this.buildWeather();
     this.scene.updateMatrixWorld();
+  }
+
+  /** Takes light out of every lamp and window, 1 is as usual. */
+  dim(k: number): void {
+    const inside = this.world.def.indoor;
+    worldUniforms.uNight.value = this.preset.night * k;
+    for (const l of this.lamps) if (l.visible) l.intensity = (inside ? INDOOR[this.time].lamps : this.preset.night * 34) * k;
   }
 
   private buildPieces(world: World): void {
@@ -280,8 +277,32 @@ vec4 mv = viewMatrix * vec4(p, 1.); a = ${rain ? '.34 * (1. - tail * .7)' : '.8'
     this.sun.target.position.copy(this.snap);
     this.sun.position.copy(this.snap).addScaledVector(this.sunDir, 80);
     this.world.movers.forEach((m, i) => this.movers[i].position.set(m.x, m.y, m.z));
-    this.world.barricades.forEach((b, i) => this.boards[i].forEach((o, k) => (o.visible = k < b.planks)));
-    for (const g of this.world.gates) this.gates.get(g.def.id)!.visible = !g.open;
+    const dt = Math.min(0.1, Math.max(0, t - this.last));
+    this.last = t;
+    this.world.barricades.forEach((b, i) =>
+      this.boards[i].forEach((p, k) => {
+        const on = k < b.planks;
+        if (on !== p.on) {
+          p.on = p.o.visible = on;
+          p.k = 0;
+        }
+        if (!on || p.k >= 1) return;
+        // Flies in turning, and sits with a knock
+        p.k = Math.min(1, p.k + dt * 4.5);
+        const far = (1 - p.k) ** 2;
+        const x = b.def.axis === 'x';
+        p.o.position.set(p.home.x + (x ? 0 : far * 0.9), p.home.y + far * 0.7, p.home.z + (x ? far * 0.9 : 0));
+        p.o.rotation.z = p.turn + far * 0.7 * (k % 2 ? 1 : -1);
+      })
+    );
+    for (const g of this.world.gates) {
+      const o = this.gates.get(g.def.id)!;
+      if (g.open === o.open >= 1) continue;
+      // Sinks into the ground instead of vanishing, but comes back at once
+      o.open = g.open ? Math.min(1, o.open + dt * 1.3) : 0;
+      o.o.visible = o.open < 1;
+      o.o.position.y = g.def.y - (g.def.h + 0.05) * o.open * o.open;
+    }
     this.pads.forEach((p, i) => {
       const k = (t * 0.9 + i * 0.3) % 1;
       p.scale.setScalar(0.5 + k);
@@ -341,6 +362,70 @@ function crateGeometry(): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
+}
+
+/** A door that costs something: price on both sides, bands of the map in between. */
+function buildGate(d: GateDef, accent: number): THREE.Group {
+  const o = new THREE.Group();
+  const b = new Baker();
+  const wide = d.w > d.d;
+  const W = wide ? d.w : d.d;
+  const D = (wide ? d.d : d.w) + 0.02;
+  const mark: Fill = { c: accent, r: 0.5, night: 0.55 };
+  const dark: Fill = { c: 0x232c36, r: 0.5 };
+  b.at(0, 0, 0, wide ? 0 : Math.PI / 2, () => {
+    b.box('arch_white', 0, d.h / 2, 0, W, d.h, D - 0.04, { bevel: 0.03 });
+    for (const x of [-1, 1]) b.box(dark, x * (W / 2 - 0.08), d.h / 2, 0, 0.16, d.h, D + 0.02, { bevel: 0.02 });
+    b.box(dark, 0, d.h - 0.09, 0, W, 0.18, D + 0.02, { bevel: 0.02 });
+    b.box(dark, 0, 0.09, 0, W, 0.18, D + 0.02, { bevel: 0.02 });
+    const mid = Math.min(d.h * 0.52, 1.55);
+    const plate = Math.min(W * 0.5, 2.1);
+    for (const s of [-1, 1])
+      b.at(0, 0, 0, s > 0 ? 0 : Math.PI, () => {
+        // Arrows from both sides towards the price
+        const n = Math.floor((W / 2 - plate / 2 - 0.35) / 0.42);
+        for (let i = 0; i < n; i++)
+          for (const x of [-1, 1]) {
+            const g = chevron(0.62).rotateZ(x > 0 ? Math.PI : 0);
+            b.geo(mark, g, x * (plate / 2 + 0.3 + i * 0.42), mid, D / 2 + 0.004);
+          }
+        b.box(dark, 0, mid, D / 2 + 0.005, plate, 0.78, 0.03, { bevel: 0.01 });
+        b.box({ c: accent, glow: 0.9 }, 0, mid - 0.36, D / 2 + 0.024, plate, 0.04, 0.012);
+        b.text({
+          x: 0,
+          y: mid + 0.02,
+          z: D / 2 + 0.03,
+          yaw: 0,
+          text: String(d.cost),
+          w: plate * 0.86,
+          h: 0.56,
+          color: '#ffffff',
+          lit: true,
+        });
+      });
+  });
+  b.flush(o, false, cardMaterial);
+  return o;
+}
+/** What the boards are nailed to. Stays when they are gone, so the way in can be found again. */
+function buildPosts(w: number): THREE.Group {
+  const o = new THREE.Group();
+  const b = new Baker();
+  for (const x of [-1, 1]) {
+    b.box({ c: 0x232c36, r: 0.5 }, x * (w / 2 + 0.04), 0.66, 0, 0.12, 1.32, 0.16, { bevel: 0.015 });
+    b.box({ c: 0xffc21a, r: 0.5, glow: 0.25, night: 0.9 }, x * (w / 2 + 0.04), 1.34, 0, 0.12, 0.05, 0.16);
+  }
+  b.flush(o, false, cardMaterial);
+  return o;
+}
+function buildPlank(w: number, i: number): THREE.Group {
+  const o = new THREE.Group();
+  const b = new Baker();
+  b.box('wood', 0, 0, i % 2 ? 0.03 : -0.03, w + 0.2 - (i % 3) * 0.05, 0.19, 0.05, { bevel: 0.012 });
+  for (const x of [-1, 1])
+    for (const y of [-0.045, 0.045]) b.box({ c: 0x39434c, r: 0.35, m: 0.8 }, x * (w / 2 + 0.03), y, 0, 0.03, 0.03, 0.12);
+  b.flush(o, false, cardMaterial);
+  return o;
 }
 
 function buildMover(d: MoverDef, accent: number): THREE.Group {

@@ -8,6 +8,7 @@ import { Cast, PALETTES } from './Cast';
 import { Effects } from './Effects';
 import { lens } from './Lens';
 import { MapView } from './MapView';
+import { NightView } from './NightView';
 import { Props } from './Props';
 import { Supports } from './Supports';
 import { Renderer } from './Renderer';
@@ -23,6 +24,7 @@ export class Stage {
   public readonly fx: Effects;
   public readonly cast: Cast;
   public readonly props: Props;
+  public readonly night: NightView;
   public readonly supports: Supports;
   public readonly hands: ViewModel;
   public readonly audio = new Audio();
@@ -42,6 +44,7 @@ export class Stage {
     this.supports = new Supports(this.scene);
     this.hands = new ViewModel(this.camera);
     this.hands.root.visible = false;
+    this.night = new NightView(this.scene, this.fx, this.map, this.hands);
     this.renderer.onTier = (t) => this.map.setShadow(t.shadow, t.span);
     this.audio.occlusion = (x, y, z) => {
       const p = this.camera.position;
@@ -69,6 +72,7 @@ export class Stage {
     lens.hide = (gone) => this.fx.smoke(!gone);
     this.cast.clear();
     this.props.clear();
+    this.night.clear();
     this.supports.clear();
     this.fx.clear();
     this.def = def;

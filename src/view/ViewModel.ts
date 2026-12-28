@@ -5,6 +5,7 @@ import type { ReloadStage, WeaponSlot, WeaponSystem } from '../weapons/WeaponSys
 import { lens } from './Lens';
 import { buildArm, buildItem, dress } from './Arms';
 import { ease, inspectGun, LOOK_CUES, lookTime, seg, turnAt } from './inspect';
+import { tierLook } from './guns/forge';
 import { KnifeHand } from './KnifeHand';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
 
@@ -33,6 +34,8 @@ interface Built {
   left: THREE.Group;
   right: THREE.Group;
 }
+/** Light of an upgraded gun, one colour for each tier. */
+const TIERS = [0x000000, 0xffb01a, 0x3f8cff, 0xff4a1f].map((c) => new THREE.Color(c));
 const ITEMS: (ThrowId | 'stim')[] = ['frag', 'sticky', 'fire', 'flash', 'smoke', 'stim'];
 
 /** The weapon in front of the camera: weight, recoil, and a reload you can read step by step. */
@@ -46,6 +49,8 @@ export class ViewModel {
   public outfit = 0;
   private blade = new KnifeHand((o) => this.inFront(o));
   /** Guns stay built, so changing weapons costs nothing in the middle of a fight. */
+  /** Rest of the moment after an upgrade, 1 to 0. */
+  private hot = 0;
   private rack = new Map<string, Built>();
   private left: THREE.Group | null = null;
   private right: THREE.Group | null = null;
@@ -163,6 +168,14 @@ export class ViewModel {
     }
     return b;
   }
+  /** The same gun without the arms, to stand somewhere in the world. Shares its geometry with the one in the hands. */
+  display(slot: WeaponSlot, camo: number): THREE.Group {
+    const { m, left, right } = this.built(slot, camo);
+    const g = new THREE.Group();
+    for (const o of m.group.children) if (![left, right, this.flash, this.laser].includes(o as THREE.Mesh)) g.add(o.clone());
+    g.traverse((o) => (o.renderOrder = 0));
+    return g;
+  }
   /** Builds everything the hands may need during a match. Returns it, so that it can be drawn once in advance. */
   prepare(slots: WeaponSlot[], camo: (id: WeaponSlot['id']) => number): THREE.Object3D[] {
     this.blade.pick(this.pick.kind, this.pick.skin, this.outfit);
@@ -204,6 +217,11 @@ export class ViewModel {
   }
   onLand(k: number): void {
     this.drop.v = Math.min(0.9, this.drop.v + k * 0.8);
+  }
+  /** The gun has just been made better: it turns once in the light. */
+  forged(): void {
+    this.hot = 1;
+    this.looking = false;
   }
   startInspect(): void {
     if (this.knife) this.blade.look(() => this.cue?.('knife'));
@@ -294,6 +312,16 @@ export class ViewModel {
     e.y = -side * lerp(1, 0.16, a) + lx * 2 * steady + run * 0.68 + tac * 0.22 + 0.035 * (1 - a);
     e.z = lx * -1.6 * steady + lean * 0.36 * (1 - a) + run * 0.16 - tac * 0.2 + bx * 3;
 
+    this.hot = Math.max(0, this.hot - dt * 1.1);
+    tierLook.uTierT.value = this.time % 1000;
+    tierLook.uTier.value.copy(TIERS[w.slot.tier] ?? TIERS[0]).multiplyScalar(0.55 + this.hot * this.hot * 5);
+    if (this.hot > 0) {
+      const k = Math.sin(Math.min(1, (1 - this.hot) * 1.25) * Math.PI) * (1 - a);
+      r.y += k * 0.035;
+      r.x -= k * 0.05;
+      e.y += k * 0.55;
+      e.z += k * 0.3;
+    }
     this.animateParts(dt, w, m);
     if (this.lookK > 0) {
       const from = this.lookT;

@@ -22,7 +22,7 @@ export interface MatchResult {
   weaponKills: Partial<Record<WeaponId, number>>;
 }
 type Part = 'kills' | 'help' | 'end' | 'time' | 'goals' | 'series';
-type RecordId = 'map' | 'streak' | 'speed';
+type RecordId = 'map' | 'streak' | 'speed' | 'round';
 export interface Reward {
   xp: number;
   /** Where the points come from, in the order they are shown. */
@@ -158,6 +158,8 @@ export function applyMatch(p: Progress, r: MatchResult, now = new Date()): Rewar
   if (t.matches > 0) {
     const old = p.maps[r.map]?.kills ?? 0;
     if (r.mode !== 'zombies' && old > 0 && r.kills > old) out.records.push('map');
+    const top = p.maps[r.map]?.round ?? 0;
+    if (r.mode === 'zombies' && top > 0 && r.round > top) out.records.push('round');
     if (r.bestStreak > t.bestStreak) out.records.push('streak');
     if (Math.round(r.topSpeed) > t.topSpeed) out.records.push('speed');
   }

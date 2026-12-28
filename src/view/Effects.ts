@@ -324,11 +324,11 @@ void main(){
       1.1 + Math.random() * 0.8
     );
   }
-  muzzle(p: THREE.Vector3, quiet: boolean, big: boolean): void {
+  muzzle(p: THREE.Vector3, quiet: boolean, big: boolean, color = 0xffc27a): void {
     if (!quiet) {
-      this.sprite('flash', p.x, p.y, p.z, 0, 0, 0, 0.05, big ? 0.34 : 0.18, 0.08, 0xffc27a, 2.2);
+      this.sprite('flash', p.x, p.y, p.z, 0, 0, 0, 0.05, big ? 0.34 : 0.18, 0.08, color, 2.2);
       // Above the barrel, so that it lights the room and not the top of the gun
-      this.flash(p.x, p.y + 0.5, p.z, big ? 20 : 11);
+      this.flash(p.x, p.y + 0.5, p.z, big ? 20 : 11, 0.05, color === 0xffc27a ? 0xffb066 : color);
     }
     this.sprite('smoke', p.x, p.y, p.z, (Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4, 0.5, 0.03, 0.24, 0xc8ccd0, 0.12);
   }
@@ -354,6 +354,31 @@ void main(){
       for (let i = 0; i < 9; i++)
         this.sprite('smoke', p[0], p[1], p[2], r() * 5, Math.random() * 2, r() * 5, 0.7, 0.12, 0.6, 0x9ad23a, 0.5);
       this.flash(p[0], p[1] + 0.3, p[2], 14, 0.18, 0xb6ff3a);
+      return;
+    }
+    if (kind === 'slam') {
+      // Weight, not fire: stone and dust jump up in a ring
+      for (let i = 0; i < 26 * this.amount; i++) {
+        const a = (i / 26) * 6.28 + r() * 0.3;
+        const v = 5 + Math.random() * 6;
+        this.sprite(
+          'smoke',
+          p[0],
+          p[1] + 0.1,
+          p[2],
+          Math.cos(a) * v,
+          0.8,
+          Math.sin(a) * v,
+          0.9,
+          0.3,
+          1.6,
+          i % 2 ? 0x9b958b : 0xcfc9bf,
+          0.5
+        );
+        if (i % 2)
+          this.piece(p[0], p[1] + 0.1, p[2], Math.cos(a) * v, 3 + Math.random() * 4, Math.sin(a) * v, 0.1, 0.07, 0.12, 0x8d8a84, 1.5);
+      }
+      this.flash(p[0], p[1] + 0.6, p[2], 150, 0.25, 0xff6a3a);
       return;
     }
     const k = radius / 6;

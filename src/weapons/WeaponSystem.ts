@@ -14,6 +14,8 @@ export interface WeaponSlot {
   reserve: number;
   /** Overclock tier 0..3 (night shift). */
   tier: number;
+  /** Paint that came with the gun, out of the weapon box. Without it the player's own choice counts. */
+  skin?: number;
 }
 
 export interface Shot {
@@ -103,8 +105,8 @@ export class WeaponSystem {
     this.onChange?.(this.slot);
   }
   /** Swaps the weapon in the active slot and keeps the other one. */
-  replaceActive(id: WeaponId, book: AttachmentBook): void {
-    this.slots[this.active] = makeSlot(id, book[id]);
+  replaceActive(id: WeaponId, book: AttachmentBook, skin?: number): void {
+    this.slots[this.active] = { ...makeSlot(id, book[id]), skin };
     this.interrupt();
     this.raise = 0;
     this.onChange?.(this.slot);
@@ -143,10 +145,11 @@ export class WeaponSystem {
     this.interrupt();
   }
   /** Ammo picked up from an elimination. */
-  scavenge(): void {
+  /** Ammunition from a fallen opponent, `share` of a magazine. */
+  scavenge(share = 1): void {
     const s = this.slot;
     const cap = this.magCap(s);
-    s.reserve = Math.min(cap * s.stats.base.reserveMags, s.reserve + cap);
+    s.reserve = Math.min(cap * s.stats.base.reserveMags, s.reserve + Math.max(1, Math.round(cap * share)));
   }
   overclock(): number {
     const s = this.slot;

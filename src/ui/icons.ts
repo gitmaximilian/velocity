@@ -1,4 +1,5 @@
 import type { LethalId, PickPerk, StreakId, TacticalId, WeaponId } from '../core/types';
+import type { PerkId } from '../sim/Actor';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { h, svg } from './dom';
 
@@ -56,6 +57,14 @@ const CAUSE: Record<string, string> = {
   blast: '<path d="M12 1.500l2.500 6 6-3-2.500 6 4.500 2.500-5 2 1 6-5-3-4.500 3.500v-6l-6.500-2 5-3-2.500-6 5.500 2.500z"/>',
   fall: '<path d="M12 2v13M6.500 9.500L12 15l5.500-5.500M3 21h18M6 21l1.500-3M18 21l-1.500-3"/>',
 };
+/** Perks of the night shift that no class can bring along. */
+const NIGHT = {
+  plates: '<path d="M4 3.500h7v17L4 15.500zM20 3.500h-7v17l7-5zM4 9.500h7M13 9.500h7"/>',
+  tempo: '<path d="M1.500 12.500H7l3-8.500 4.500 16 3-7.500h5"/>',
+  double: '<path d="M3 7.500l7 9M10 7.500l-7 9M13.500 8.500l1.500-2h4.500l1.500 2v2l-7.500 6.500H21"/>',
+  instakill:
+    '<path d="M12 1.500v6M12 16.500v6M1.500 12h6M16.500 12h6M12 5.500l6.500 6.500-6.500 6.500L5.500 12z"/><path class="f" d="M12 10l2 2-2 2-2-2z"/>',
+};
 const SIGN = {
   pulse:
     '<circle cx="12" cy="12" r="2.4"/><path d="M7.400 7.400a6.500 6.500 0 0 0 0 9.200M16.600 7.400a6.500 6.500 0 0 1 0 9.200M4.200 4.200a11 11 0 0 0 0 15.600M19.800 4.200a11 11 0 0 1 0 15.600"/>',
@@ -78,6 +87,8 @@ const draw = (inner: string, cls = ''): SVGSVGElement => svg('0 0 24 24', inner,
 export const equipmentIcon = (id: LethalId | TacticalId): SVGSVGElement => draw(EQUIPMENT[id]);
 export const perkIcon = (id: PickPerk): SVGSVGElement => draw(PERK[id]);
 export const streakIcon = (id: StreakId): SVGSVGElement => draw(STREAK[id]);
+export const nightIcon = (id: PerkId | 'double' | 'instakill'): SVGSVGElement =>
+  draw(id in NIGHT ? NIGHT[id as 'plates'] : PERK[id as PickPerk]);
 export const sign = (id: SignId): SVGSVGElement => draw(SIGN[id]);
 
 export const isGun = (id: string): id is WeaponId => id in WEAPON_DEFS;
