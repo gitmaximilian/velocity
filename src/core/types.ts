@@ -1,4 +1,7 @@
-export type WeaponId =
+/** Guns that only the box of the night shift hands out. They are in no list of guns: ask `isWonder`. */
+export type WonderId = 'undertow' | 'tramline' | 'firstfrost' | 'pinball' | 'encore';
+export type WeaponId = GunId | WonderId;
+export type GunId =
   | 'argon'
   | 'dart'
   | 'karst'

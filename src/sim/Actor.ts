@@ -142,6 +142,8 @@ export class Actor {
   /** Zombies: how much slower frost rounds make them, 0 to 1, and for how many seconds. */
   public frost = 0;
   public frostT = 0;
+  /** Zombies: seconds left as glass, see `Wonders`. */
+  public glass = 0;
 
   private hist = new Float64Array(HIST * 5);
   private histN = 0;

@@ -61,7 +61,9 @@ export const tierMult = (tier: number): number => (tier <= 3 ? 1 + tier * 0.85 :
 export const tierMag = (tier: number): number => (tier <= 3 ? 1 + 0.5 * tier : Math.min(4, 2.5 + 0.1 * (tier - 3)));
 /** Paint, light and sound know three tiers. */
 export const tierShown = (tier: number): number => Math.min(3, tier);
-export const magOf = (s: WeaponStats, tier: number): number => Math.round(s.magSize * tierMag(tier));
+/** A wonder gun gets wider with its tier, its few rounds stay few. */
+export const magOf = (s: WeaponStats, tier: number): number =>
+  s.base.weaponClass === 'wonder' ? s.magSize : Math.round(s.magSize * tierMag(tier));
 
 export function damageAt(s: WeaponStats, distance: number, head: boolean): number {
   const raw = head ? s.headDamage : s.damage;

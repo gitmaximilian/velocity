@@ -1,10 +1,11 @@
 import { clamp, Rng } from '../core/Rng';
-import type { WeaponId } from '../core/types';
+import type { WeaponId, WonderId } from '../core/types';
 import type { ZombieStationKind } from '../maps/MapTypes';
 import type { BossKind, Trait, ZombieKind } from '../sim/Actor';
 import type { ContractKey, ContractState, QuestState } from '../sim/events';
 import { healthAt } from '../sim/Horde';
 import { PRIMARY_IDS } from '../weapons/WeaponDefs';
+import { isWonder, WONDER_IDS } from '../weapons/WonderDefs';
 import { goodOf, goodPrice, type WareId } from './goods';
 
 /** The numbers of the night shift: nothing in here knows a match, so everything can be asked for any round. */
@@ -29,6 +30,18 @@ export function boxSkin(seed: number, id: WeaponId): number {
 /** Seconds the box rolls, and seconds the gun then waits. */
 export const BOX_ROLL = 2.8;
 export const BOX_WAIT = 9;
+/** A wonder gun keeps everybody waiting a little longer. */
+export const WONDER_ROLL = 5;
+export const rollOf = (id: WeaponId): number => (isWonder(id) ? WONDER_ROLL : BOX_ROLL);
+export const WONDER_FROM = 5;
+/** Chance of a wonder gun: 4 %, more with every roll since the last one and with each level of the lucky charm. */
+export const wonderChance = (round: number, dry: number, luck: number): number =>
+  round < WONDER_FROM ? 0 : Math.min(0.3, 0.04 + 0.006 * dry + 0.01 * luck);
+/** Those nobody holds. There is one of each: whoever swaps his for another gun gives it back to the box. */
+export const wondersLeft = (held: Iterable<string>): WonderId[] => {
+  const gone = new Set(held);
+  return WONDER_IDS.filter((id) => !gone.has(id));
+};
 export const USE_RANGE = 2.1;
 /** During a round the market is open this close to a machine. */
 export const MARKET_RANGE = 4;

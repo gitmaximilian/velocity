@@ -3,6 +3,7 @@ import { HIT_AT, type Actor, type BossKind, type Doing, type Trait, type ZombieK
 import { moveBody, turn } from './Body';
 import type { Sign } from './events';
 import type { Brain, Horde } from './Horde';
+import { isWonder } from '../weapons/WonderDefs';
 import type { Match } from './Match';
 
 /** More of them never walk at the same time, whoever calls. */
@@ -425,7 +426,7 @@ export class Tricks {
     if (w === 'fire' && v.traits.includes('burning')) return 0;
     const more = by ? { by: by.id } : {};
     if (m.state.effects && m.state.effects.instakill > 0 && v.zombie !== 'boss') return dmg;
-    const blast = BLAST.has(w);
+    const blast = BLAST.has(w) || isWonder(w);
     if (b.act === 'stun' && v.zombie === 'boss') dmg *= 1.6;
     if (v.boss === 3 && v.guard > 0 && !(by && Math.hypot(by.x - v.x, by.z - v.z) < DOME.r)) {
       this.sign(m, v, 'ward', at, 1, more);

@@ -1,6 +1,7 @@
-import type { WeaponAttachments, WeaponId } from '../core/types';
+import type { GunId, WeaponAttachments, WeaponId } from '../core/types';
+import { WONDER_DEFS } from './WonderDefs';
 
-export type WeaponClass = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'sniper' | 'lmg' | 'pistol';
+export type WeaponClass = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'sniper' | 'lmg' | 'pistol' | 'wonder';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -43,7 +44,7 @@ const HEAVY = [0, 0.4, 0.8, 0.9, 0.5, -0.2, -0.8, -1, -0.5, 0.3];
 const FLAT = [0.2, -0.2, 0.3, -0.3];
 
 /** One table for all balance values. `npm run ttk` prints the time to kill for each row. */
-export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
+const GUN_DEFS: Record<GunId, WeaponDef> = {
   argon: {
     id: 'argon',
     name: 'HA-4 Argon',
@@ -643,6 +644,9 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = {
   },
 };
 
+/** Everything one can hold, wonder guns too. What is on offer anywhere is in `WEAPON_ORDER`. */
+export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = { ...GUN_DEFS, ...WONDER_DEFS };
+
 export const WEAPON_ORDER: WeaponId[] = [
   'argon',
   'karst',
@@ -690,7 +694,7 @@ export const LADDER: WeaponId[] = [
 export function defaultAttachments(id: WeaponId): WeaponAttachments {
   const c = WEAPON_DEFS[id].weaponClass;
   return {
-    optic: c === 'sniper' ? 'scope' : c === 'dmr' ? 'mid' : c === 'shotgun' || c === 'pistol' ? 'iron' : 'reflex',
+    optic: c === 'sniper' ? 'scope' : c === 'dmr' ? 'mid' : c === 'shotgun' || c === 'pistol' || c === 'wonder' ? 'iron' : 'reflex',
     muzzle: 'none',
     barrel: 'standard',
     underbarrel: 'none',

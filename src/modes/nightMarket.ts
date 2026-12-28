@@ -4,6 +4,7 @@ import { FOREVER } from '../sim/Arsenal';
 import type { DenyWhy } from '../sim/events';
 import type { Match } from '../sim/Match';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { isWonder } from '../weapons/WonderDefs';
 import { goodOf, goodPrice, gunPrice, type Good, type GoodId, type WareId, type Wares } from './goods';
 import { grenadeCap, tierOf } from './nightPerks';
 import { MARKET_RANGE } from './nightRules';
@@ -19,14 +20,16 @@ export interface Quote {
 /** Sentries that stand at once. Every further one makes all of them stronger. */
 export const SENTRIES = 4;
 export const MINES = 3;
+/** What ammunition for a wonder gun costs, next to that of any other of the same tier. */
+export const WONDER_REFILL = 4;
 const MINE_CAP = 12;
 const CALL_CAP = 5;
 const PHOENIX_CAP = 3;
 
-/** `gun_argon` is an argon. */
+/** `gun_argon` is an argon. Wonder guns are not for sale. */
 export function gunOf(ware: string): WeaponId | null {
   const id = ware.startsWith('gun_') ? ware.slice(4) : '';
-  return Object.hasOwn(WEAPON_DEFS, id) ? (id as WeaponId) : null;
+  return Object.hasOwn(WEAPON_DEFS, id) && !isWonder(id) ? (id as WeaponId) : null;
 }
 export function levelOf(m: Match, a: Actor, g: Good): number {
   if (g.id === 'refill') return tierOf(a);
@@ -44,7 +47,9 @@ export function quote(m: Match, a: Actor, ware: WareId): Quote {
   const gun = gunOf(ware);
   const g = gun ? undefined : goodOf(ware as GoodId);
   const level = g ? levelOf(m, a, g) : 0;
-  const price = Math.round((gun ? gunPrice(gun) : g ? goodPrice(g, level) : 0) * off);
+  // Few rounds, and dear ones
+  const dear = g?.id === 'refill' && isWonder(a.weapon) ? WONDER_REFILL : 1;
+  const price = Math.round((gun ? gunPrice(gun) : g ? goodPrice(g, level) * dear : 0) * off);
   const no = (why: DenyWhy | null): Quote => ({ price, level, why });
   if (!gun && !g) return no('place');
   if (!a.mobile || m.state.phase !== 'live' || m.over) return no('busy');

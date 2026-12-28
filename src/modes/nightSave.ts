@@ -6,6 +6,7 @@ import type { Actor } from '../sim/Actor';
 import type { Match } from '../sim/Match';
 import { STREAKS } from '../weapons/Kit';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { isWonder } from '../weapons/WonderDefs';
 import { goodOf, type GoodId, type Wares } from './goods';
 import { Night } from './night';
 import { SENTRIES } from './nightMarket';
@@ -45,6 +46,8 @@ export interface NightSave {
     calls: Partial<Record<StreakId, number>>;
     /** The one free second chance is gone. */
     second: boolean;
+    /** Rolls of the box since the last wonder gun. */
+    dry: number;
     kills: number;
     headshots: number;
     deaths: number;
@@ -93,6 +96,7 @@ export function snapshot(m: Match): NightSave | null {
       phoenix: a.phoenix,
       calls: a.calls,
       second: m.selfRevives.has(a.id),
+      dry: s.dry?.[a.id] ?? 0,
       kills: a.kills,
       headshots: a.headshots,
       deaths: a.deaths,
@@ -146,7 +150,7 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
   for (const g of list(me.guns, 2)) {
     const { id, skin } = obj(g);
     if (!isGun(id) || guns.some((x) => x.id === id)) continue;
-    guns.push(typeof skin === 'number' ? { id, skin: whole(skin, 0, 5) } : { id });
+    guns.push(typeof skin === 'number' && !isWonder(id) ? { id, skin: whole(skin, 0, 5) } : { id });
   }
   if (!guns.length) return null;
   const gunWares: NightSave['me']['gunWares'] = {};
@@ -198,6 +202,7 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
       phoenix: whole(me.phoenix, 0, 3),
       calls,
       second: me.second !== false,
+      dry: whole(me.dry, 0, 1000),
       kills: whole(me.kills, 0, 1e9),
       headshots: whole(me.headshots, 0, 1e9),
       deaths: whole(me.deaths, 0, 1e6),
@@ -223,6 +228,7 @@ export function restore(m: Match, raw: unknown): boolean {
   s.team = save.team;
   for (const g of m.world.gates) m.setGate(g.def.id, save.gates.includes(g.def.id));
   for (const b of m.world.barricades) m.setPlanks(b.id, save.planks[b.id] ?? MAX_PLANKS);
+  s.dry = { [a.id]: save.me.dry };
   carry(m, a, save.me);
   const power = sentryPower(save.team.sentry ?? 1);
   if (save.team.sentry) for (const u of save.sentries) if (inside(m, u.p)) m.arsenal.station(a, power, u);

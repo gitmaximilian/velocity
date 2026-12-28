@@ -68,6 +68,27 @@ export type BannerKey =
 /** `early`: the market does not have it yet in this round. */
 export type DenyWhy = 'points' | 'max' | 'owned' | 'place' | 'busy' | 'early';
 
+/** What the wonder guns do, for whoever has to draw it. `n` is the number of a thing, `by` who fired it. */
+export type WonderEvent =
+  | { k: 'marble'; n: number; by: string; p: Vec3; v: Vec3; tier: number }
+  | { k: 'whirl'; n: number; by: string; p: Vec3; r: number; tier: number }
+  /** First end of a wire. `on` is false when there was nothing to hold it. */
+  | { k: 'post'; by: string; p: Vec3; on: boolean }
+  | { k: 'wire'; n: number; by: string; a: Vec3; b: Vec3; tier: number }
+  /** Pairs of points: from the wire to somebody. */
+  | { k: 'arc'; to: Vec3[] }
+  | { k: 'beam'; by: string; to: Vec3[] }
+  | { k: 'glass'; z: string; s: number }
+  | { k: 'shatter'; p: Vec3; r: number }
+  | { k: 'ball'; n: number; by: string; p: Vec3; d: Vec3; tier: number }
+  /** From `p` on to the next place, after `s` hits. */
+  | { k: 'hop'; n: number; p: Vec3; to: Vec3; s: number; on: 'free' | 'hop' | 'back' | 'lies' }
+  | { k: 'catch'; n: number; by: string; p: Vec3 }
+  | { k: 'gone'; n: number; p: Vec3 }
+  | { k: 'wave'; by: string; o: Vec3; p: Vec3; r: number }
+  | { k: 'echo'; n: number; by: string; track: [number, number, number, number][]; tier: number }
+  | { k: 'ghostshot'; n: number; w: WeaponId; o: Vec3; to: Vec3[] };
+
 /** Everything others have to see or hear. Plain data, so it travels over the network as it is. */
 export type SimEvent =
   | { t: 'spawn'; id: string; p: Vec3; yaw: number }
@@ -113,6 +134,7 @@ export type SimEvent =
   | { t: 'melee'; id: string; target: string }
   /** Something only the night has. `r` is a radius or what is left, `to` and `s` where and in how many seconds it lands, `h` how high it flies. */
   | { t: 'sign'; id: string; what: Sign; p: Vec3; r: number; to?: Vec3; s?: number; h?: number; by?: string }
+  | ({ t: 'wonder' } & WonderEvent)
   | { t: 'ping'; id: string; p: Vec3; foe: boolean }
   | { t: 'chat'; id: string; n: number }
   | { t: 'end'; mode: ModeId; winner: string | number | null; won?: boolean };
@@ -178,6 +200,8 @@ export interface ModeState {
   /** What is special about this round. */
   special?: 'boss' | 'rush';
   box?: BoxState;
+  /** Rolls of the box since the last wonder gun, by player. */
+  dry?: Record<string, number>;
   /** Every special rule of this round. From round 20 there are two, from 40 three. */
   rules?: string[];
   /** The market is open everywhere, and not only next to a machine. */

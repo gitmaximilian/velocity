@@ -6,6 +6,7 @@ import type { PowerupKind } from '../sim/events';
 import type { SpawnPoint } from '../maps/MapTypes';
 import type { Vec3, WeaponId } from '../core/types';
 import { MAX_PLANKS } from '../maps/World';
+import { isWonder } from '../weapons/WonderDefs';
 import type { WareId } from './goods';
 import { freshState, type Mode, type Weaponry } from './Mode';
 import { everybody, NightContract, NightJobs } from './nightJobs';
@@ -15,7 +16,6 @@ import {
   aliveCap,
   BOX_COST,
   BOX_GUNS,
-  BOX_ROLL,
   BOX_WAIT,
   boxSkin,
   CHAIN,
@@ -26,9 +26,13 @@ import {
   lineup,
   PAUSE,
   payAt,
+  rollOf,
   traitsOf,
   USE_RANGE,
   wareAt,
+  WONDER_FROM,
+  wonderChance,
+  wondersLeft,
 } from './nightRules';
 import { fit, NightWorks } from './nightWorks';
 
@@ -154,7 +158,7 @@ export class Night implements Mode {
       this.first = 0;
       this.round(m, n);
     }
-    if (s.box && (s.box.t += dt) > BOX_ROLL + BOX_WAIT) s.box = undefined;
+    if (s.box && (s.box.t += dt) > rollOf(s.box.w) + BOX_WAIT) s.box = undefined;
     const fx = s.effects!;
     fx.double = Math.max(0, fx.double - dt);
     fx.instakill = Math.max(0, fx.instakill - dt);
@@ -313,7 +317,8 @@ export class Night implements Mode {
     return this.works.hit(m, v, by, dmg, head, w);
   }
   struck(m: Match, v: Actor, by: Actor, dmg: number, w: Weaponry, at: Vec3): void {
-    if (v.kind === 'zombie' && by.kind === 'player' && this.works.own(w)) by.points += this.pay(m, by, 10);
+    // A wonder gun bites many times a second: only the last one pays
+    if (v.kind === 'zombie' && by.kind === 'player' && this.works.own(w) && (v.hp <= 0 || !isWonder(w))) by.points += this.pay(m, by, 10);
     this.works.struck(m, v, by, dmg, w, at);
   }
   downed(_m: Match, a: Actor, bird: boolean): void {
@@ -370,15 +375,27 @@ export class Night implements Mode {
     if (ware) return this.buy(m, a, ware);
     const box = m.state.box;
     if (box) {
-      if (box.at !== at || box.by !== a.id || box.t < BOX_ROLL) return box.t < BOX_ROLL && box.by === a.id ? undefined : deny('busy');
+      if (box.at !== at || box.by !== a.id || box.t < rollOf(box.w))
+        return box.t < rollOf(box.w) && box.by === a.id ? undefined : deny('busy');
       m.state.box = undefined;
       return arm(m, a, box.w, box.skin);
     }
     if (a.points < BOX_COST) return deny('points');
     a.points -= BOX_COST;
-    const has: WeaponId[] = [a.weapon, ...a.guns.map((g) => g.id)];
-    m.state.box = { at, by: a.id, w: m.rng.pick(BOX_GUNS.filter((id) => !has.includes(id))), skin: 0, t: 0 };
-    m.state.box.skin = boxSkin(m.cfg.seed, m.state.box.w);
+    m.state.box = { at, by: a.id, ...this.draw(m, a), t: 0 };
     m.emit({ t: 'grant', id: a.id, what: 'arsenal', cost: BOX_COST });
+  }
+  /** What the box has for somebody. */
+  private draw(m: Match, a: Actor): { w: WeaponId; skin: number } {
+    const s = m.state;
+    const dry = s.dry?.[a.id] ?? 0;
+    const left = wondersLeft(m.people().flatMap((p) => p.guns.map((g) => g.id)));
+    const wonder = left.length > 0 && m.rng.next() < wonderChance(s.round, dry, perkLevel(a, 'luck'));
+    s.dry = { ...s.dry, [a.id]: wonder || s.round < WONDER_FROM ? 0 : dry + 1 };
+    // Their looks are their own
+    if (wonder) return { w: m.rng.pick(left), skin: 0 };
+    const has: WeaponId[] = [a.weapon, ...a.guns.map((g) => g.id)];
+    const w = m.rng.pick(BOX_GUNS.filter((id) => !has.includes(id)));
+    return { w, skin: boxSkin(m.cfg.seed, w) };
   }
 }

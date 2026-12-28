@@ -12,6 +12,8 @@ import type { BoomKind, Cause, Emit, ModeState, PowerupKind, SimEvent } from './
 import { Arsenal, type Thrown } from './Arsenal';
 import { Horde } from './Horde';
 import { NavGrid } from './NavGrid';
+import { isWonder } from '../weapons/WonderDefs';
+import { Wonders } from './Wonders';
 
 const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
 const PERSONAS: Persona[] = ['rusher', 'flanker', 'anchor'];
@@ -38,6 +40,7 @@ export class Match {
   public state: ModeState = { phase: 'countdown', countdown: 3, timeLeft: 0, limit: 0, teams: [0, 0], round: 1 };
   public projectiles: Thrown[] = [];
   public readonly arsenal = new Arsenal(this);
+  public readonly wonders = new Wonders(this);
   public powers: Power[] = [];
   public useHeld = new Map<string, number>();
   public nav: NavGrid;
@@ -105,6 +108,7 @@ export class Match {
     this.actors.delete(id);
     this.bots.delete(id);
     this.useHeld.delete(id);
+    this.wonders.forget(id);
   }
   private pickTeam(a: Actor): number {
     if (this.cfg.mode === 'zombies' || this.cfg.mode === 'parcours' || this.cfg.mode === 'tutorial') return 0;
@@ -257,6 +261,13 @@ export class Match {
     a.shield = 0;
     a.shots++;
     if (!stats.suppressed) a.marked = Math.max(a.marked, 1.6);
+    if (this.cfg.mode === 'zombies') this.wonders.note(a, o, dirs, a.weapon, stats);
+    if (isWonder(a.weapon)) {
+      // Others hear and see the gun, what comes out of it is told on its own
+      this.emit({ t: 'shot', id: a.id, w: a.weapon, o: round(o), ends: [], quiet: false, tier: tierShown(a.tier) });
+      this.wonders.fire(a, a.weapon, o, dirs[0]);
+      return;
+    }
     const ends = [];
     const sum = new Map<Actor, { dmg: number; head: boolean; legs: boolean; p: Vec3; wall: boolean }>();
     const broken = new Map<number, number>();
@@ -310,19 +321,29 @@ export class Match {
     w: Extract<SimEvent, { t: 'kill' }>['w'],
     at: Vec3,
     legs = false,
-    wall = false
+    wall = false,
+    /** What it takes at least, whatever training and rules say. Shields still help against it. */
+    least = 0
   ): void {
     if (!v.mobile || v.shield > 0 || this.over || this.state.phase === 'countdown') return;
     const s = this.state;
     if (v.kind === 'zombie') {
       if (s.effects && s.effects.instakill > 0 && v.zombie !== 'boss') dmg = v.hp;
-      if (s.rules?.includes('headhunter')) dmg *= head ? 1.6 : 0.6;
-      if (v.zombie === 'brute' && !head) dmg *= 0.6;
-      dmg = this.horde.tricks.soak(this, v, by, dmg, head, w, at, legs);
+      const wonder = isWonder(w);
+      if (s.rules?.includes('headhunter') && !wonder) dmg *= head ? 1.6 : 0.6;
+      if (v.zombie === 'brute' && !head && !wonder) dmg *= 0.6;
+      const raw = dmg;
+      const full = Math.max(dmg, least);
+      dmg = this.horde.tricks.soak(this, v, by, full, head, w, at, legs);
       if (dmg <= 0) return;
+      // Share and damage lose the same
+      const k = dmg / full;
+      dmg = Math.min(dmg, raw * k);
+      least *= k;
     }
     if (v.kind === 'player' && by && by.kind !== 'player') dmg *= SKILL[this.cfg.difficulty].dmg;
     dmg = this.mode.hit?.(this, v, by, dmg, head, w) ?? dmg;
+    dmg = Math.max(dmg, least);
     // Whatever the rules say, this one always is enough
     if (w === 'nightjar' && head && v.zombie !== 'boss') dmg = Math.max(dmg, v.hp);
     const blast = BLASTS.has(w);
@@ -547,6 +568,7 @@ export class Match {
   /** Guests repeat what the host decided. */
   follow(e: SimEvent): void {
     this.arsenal.follow(e);
+    this.wonders.follow(e);
     const a = 'id' in e && typeof e.id === 'string' ? this.actors.get(e.id) : undefined;
     switch (e.t) {
       case 'spawn':
@@ -635,6 +657,7 @@ export class Match {
       } else if (a.kind === 'zombie') this.horde.adopt(a, this.rng);
       if (!a.alive && a.kind !== 'zombie') a.timer = this.mode.respawn(this, a) ?? -1;
     }
+    this.wonders.adopt();
     this.mode.resume?.(this);
     this.balanceBots();
   }
@@ -646,6 +669,7 @@ export class Match {
     this.world.updateMovers(this.clock);
     this.stepProjectiles(dt);
     this.arsenal.update(dt);
+    this.wonders.update(dt);
     for (const a of this.actors.values()) {
       a.sinceHurt += dt;
       a.sinceShot += dt;

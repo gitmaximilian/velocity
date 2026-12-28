@@ -493,6 +493,14 @@ export class Horde {
       a.y = b.floor + 0.02;
       a.doing = null;
     }
+    // Glass stands where it is
+    if (a.glass > 0) {
+      b.act = b.prey = null;
+      a.attackT = 0;
+      a.doing = null;
+      moveBody(a, 0, 0, 12, dt, m.world.col, 0.34);
+      return true;
+    }
     let t = goals[0];
     let d = Infinity;
     for (const g of goals) {
