@@ -1,12 +1,12 @@
 import type { MatchConfig, Stance, StreakId, ThrowId, Vec3, WeaponId } from '../core/types';
-import type { ActorKind, ZombieKind } from '../sim/Actor';
+import type { ActorKind, BossKind, Trait, ZombieKind } from '../sim/Actor';
 import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
-import type { WareId } from '../modes/goods';
+import type { WareId, Wares } from '../modes/goods';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -30,9 +30,22 @@ export interface Meta {
   size: number;
   maxHp: number;
   arm?: boolean;
+  traits?: Trait[];
+  boss?: BossKind;
 }
-/** id, kills, deaths, assists, score, level, points, grenades, tier, streak, tacticals, run, then the waiting scorestreaks */
-export type Score = [string, number, number, number, number, number, number, number, number, number, number, number, ...number[]];
+/** What somebody bought in the night shift. Travels only when it changed. */
+export interface Bag {
+  id: string;
+  wares: Wares;
+  guns: { id: WeaponId; skin?: number }[];
+  gunWares: [WeaponId, Wares][];
+  phoenix: number;
+  calls: Partial<Record<StreakId, number>>;
+  /** The free second chance is gone. The next host has to know. */
+  second: boolean;
+}
+/** id, kills, deaths, assists, score, level, points, grenades, tier, streak, tacticals, run, armour, then the waiting scorestreaks */
+export type Score = [string, number, number, number, number, number, number, number, number, number, number, number, number, ...number[]];
 export interface Sync {
   cfg: MatchConfig;
   clock: number;
@@ -44,6 +57,7 @@ export interface Sync {
   powers: { id: number; kind: string; p: Vec3 }[];
   clouds: Cloud[];
   units: Unit[];
+  bags: Bag[];
   sweeps: Sweep[];
 }
 export interface InputRow {
@@ -68,6 +82,7 @@ export type Msg =
   | { t: 'lobby' }
   | { t: 'snap'; c: number; rows: Row[]; state?: ModeState; sc?: Score[] }
   | { t: 'meta'; list: Meta[]; gone: string[] }
+  | { t: 'bags'; list: Bag[] }
   | { t: 'need' }
   | { t: 'ev'; list: SimEvent[] }
   | { t: 'in'; i: InputRow }

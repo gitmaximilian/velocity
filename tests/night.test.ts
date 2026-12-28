@@ -4,7 +4,7 @@ import type { SimEvent } from '../src/sim/events';
 import { RISE, SLAM, TOP_SPEED, ZOMBIES } from '../src/sim/Horde';
 import type { Match } from '../src/sim/Match';
 import { PLAYABLE } from '../src/maps';
-import { BOX_GUNS, BOX_ROLL, BOX_WAIT, boxSkin, hordePace, priceOf } from '../src/modes/night';
+import { BOX_GUNS, BOX_ROLL, BOX_WAIT, boxSkin, hordePace, PAUSE, priceOf } from '../src/modes/night';
 import { SPRINT_SPEED, WALK_SPEED } from '../src/player/PlayerController';
 import { ATTACHMENTS } from '../src/weapons/AttachmentDefs';
 import { WEAPON_DEFS } from '../src/weapons/WeaponDefs';
@@ -346,7 +346,7 @@ describe('rounds', () => {
       ev.length = 0;
       run(m, 0.1);
       expect(ev.some((e) => e.t === 'banner' && e.key === 'clear')).toBe(true);
-      run(m, 9.1);
+      run(m, PAUSE + 0.1);
       expect(m.state.round).toBe(n);
       expect(ev.some((e) => e.t === 'banner' && e.key === 'round' && e.n === n)).toBe(true);
       expect(m.horde.brains.size).toBe(0);
@@ -367,7 +367,7 @@ describe('rounds', () => {
     expect(ev.some((e) => e.t === 'grant' && e.what === 'overclock' && e.cost === 0)).toBe(true);
   });
   it('asks more for every tier', () => {
-    expect([0, 1, 2].map((t) => priceOf('overclock', t))).toEqual([3000, 6000, 12000]);
+    expect([0, 1, 2].map((t) => priceOf('overclock', t))).toEqual([3000, 5100, 8700]);
     expect(priceOf('ammo', 2)).toBeGreaterThan(priceOf('ammo', 0));
   });
 });

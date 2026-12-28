@@ -86,7 +86,8 @@ const call = (id: StreakId, cost: number, from: number): Good => ({ id: `call_${
 
 export const GOODS: readonly Good[] = [
   { id: 'overclock', shelf: 'ammo', cost: 3000, grow: 1.7, gun: true },
-  { id: 'refill', shelf: 'ammo', cost: 500, grow: 1, gun: true, spent: true },
+  // Its level is the tier of the gun: better guns eat better ammunition
+  { id: 'refill', shelf: 'ammo', cost: 500, grow: 1.3, gun: true, spent: true },
   mod('fire', 3500),
   mod('frost', 3500),
   mod('shock', 4500, 5),

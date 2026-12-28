@@ -117,7 +117,7 @@ export class Supports {
 
   /** One of each machine, to be drawn once before the match. */
   samples(): THREE.Object3D[] {
-    return [...(['sentry', 'wingman', 'gunship'] as const).map((k) => build(k).root), buildJet()];
+    return [...(['sentry', 'wingman', 'gunship', 'mine'] as const).map((k) => build(k).root), buildJet()];
   }
 
   /** A shot of a machine starts at its barrel. */
@@ -220,6 +220,14 @@ function build(kind: UnitKind): Model {
     });
     lamp(0.2, 0.025, 0.012, 0, 0.09, -0.205, tilt);
     lamp(0.03, 0.03, 0.02, 0, 0.17, -0.155, tilt);
+  } else if (kind === 'mine') {
+    // Flat and quiet, with one lamp that says whose it is
+    bake(root, (b) => {
+      b.geo(DARK, new THREE.CylinderGeometry(0.17, 0.2, 0.05, 20), 0, 0.03, 0);
+      b.geo(FLARE, new THREE.TorusGeometry(0.15, 0.012, 6, 24), 0, 0.058, 0, { rx: Math.PI / 2 });
+      b.geo(STEEL, new THREE.CylinderGeometry(0.07, 0.09, 0.03, 16), 0, 0.07, 0);
+    });
+    lamp(0.05, 0.02, 0.05, 0, 0.095, 0, root);
   } else if (kind === 'wingman') {
     bake(tilt, (b) => {
       b.box(WHITE, 0, 0, 0, 0.26, 0.11, 0.38, { bevel: 0.04 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp } from '../core/Rng';
 import type { Vec3, WeaponId } from '../core/types';
-import { BOX_GUNS, BOX_ROLL, BOX_WAIT, priceOf } from '../modes/night';
+import { BOX_COST, BOX_GUNS, BOX_ROLL, BOX_WAIT, quote, wareAt } from '../modes/night';
 import type { Actor } from '../sim/Actor';
 import type { PowerupKind } from '../sim/events';
 import { SLAM } from '../sim/Horde';
@@ -216,7 +216,7 @@ export class NightView {
 
   // ---- each frame ----------------------------------------------------------------
 
-  update(dt: number, m: Match, me: Actor, tier: number): void {
+  update(dt: number, m: Match, me: Actor): void {
     if (!this.stations) return;
     this.time += dt;
     this.sparkT -= dt;
@@ -228,10 +228,11 @@ export class NightView {
 
     this.machines.forEach((q, i) => {
       const s = m.world.def.zombieStations[i];
-      const perk = s.kind.startsWith('perk_') && me.perks.has(s.kind.slice(5) as 'run');
-      const done = perk || (s.kind === 'overclock' && tier >= 3);
+      const ware = wareAt(s.kind);
+      const ask = ware ? quote(m, me, ware) : { price: BOX_COST, why: null };
+      const done = ask.why === 'max';
       // Bright when it can be paid for, a glimmer when not, dark when there is nothing left to get
-      const goal = done ? 0.05 : me.points >= priceOf(s.kind, tier) ? 1 : 0.34;
+      const goal = done ? 0.05 : me.points >= ask.price ? 1 : 0.34;
       q.k = damp(q.k, goal, 4, dt);
       q.hot = Math.max(0, q.hot - dt * 1.1);
       const a = q.k * (0.92 + Math.sin(t * 1.7 + i) * 0.08) + q.hot * 1.2;

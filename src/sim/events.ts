@@ -1,4 +1,4 @@
-import type { WareId, Wares } from '../modes/goods';
+import type { AmmoMod, WareId, Wares } from '../modes/goods';
 import type { ModeId, StreakId, Surface, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ZombieStationKind } from '../maps/MapTypes';
 import type { ZombieKind } from './Actor';
@@ -9,8 +9,9 @@ export const ZOMBIE_TEAM = 9;
 /** `forge` upgrades the gun in the hands of everybody for free. Only a boss leaves it behind. */
 export type PowerupKind = 'max_ammo' | 'nuke' | 'double' | 'instakill' | 'repair' | 'forge';
 export type CloudKind = 'smoke' | 'fire';
-export type UnitKind = 'sentry' | 'wingman' | 'gunship';
-export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber' | 'spit' | 'nuke' | 'slam';
+/** Mines only lie in the night shift. */
+export type UnitKind = 'sentry' | 'wingman' | 'gunship' | 'mine';
+export type BoomKind = 'frag' | 'sticky' | 'strike' | 'shell' | 'unit' | 'bomber' | 'spit' | 'nuke' | 'slam' | 'mine' | 'phoenix';
 /** What ended someone, apart from a gun. */
 export type Cause = 'frag' | 'sticky' | 'fire' | 'melee' | 'airstrike' | UnitKind | 'train' | 'zombie' | 'blast' | 'fall';
 export type BannerKey =
@@ -37,7 +38,15 @@ export type BannerKey =
   | 'downed'
   | 'revived'
   | 'extract'
+  /** The team stayed for another shift, `n` counts them. */
+  | 'stay'
+  | 'contract'
+  | 'contract_done'
+  | 'contract_failed'
   | 'power';
+
+/** `early`: the market does not have it yet in this round. */
+export type DenyWhy = 'points' | 'max' | 'owned' | 'place' | 'busy' | 'early';
 
 /** Everything others have to see or hear. Plain data, so it travels over the network as it is. */
 export type SimEvent =
@@ -73,10 +82,12 @@ export type SimEvent =
   | { t: 'unithit'; id: number; by: string }
   | { t: 'unitend'; id: number; boom: boolean; p: Vec3 }
   | { t: 'power'; id: number; kind: PowerupKind; p?: Vec3; by?: string }
-  | { t: 'grant'; id: string; what: ZombieStationKind | 'refill' | 'weapon'; weapon?: WeaponId; skin?: number; cost: number }
+  | { t: 'grant'; id: string; what: ZombieStationKind | 'refill' | 'weapon'; weapon?: WeaponId; skin?: number; tier?: number; cost: number }
   /** Something from the market, with the level it has now. */
   | { t: 'ware'; id: string; ware: WareId; level: number; cost: number }
-  | { t: 'deny'; id: string; why: 'points' | 'max' | 'owned' | 'place' | 'busy' }
+  /** What special rounds of a gun and other electricity do: from one point to others. */
+  | { t: 'spark'; kind: AmmoMod; from: Vec3; to: Vec3[] }
+  | { t: 'deny'; id: string; why: DenyWhy }
   | { t: 'banner'; key: BannerKey; n?: number; to?: string; team?: number; name?: string }
   | { t: 'limb'; id: string; part: 'arm' | 'legs' | 'head' }
   | { t: 'melee'; id: string; target: string }
@@ -101,7 +112,8 @@ export interface ZoneState {
 export interface QuestState {
   step: number;
   total: number;
-  key: 'fuse' | 'hold' | 'boss' | 'extract' | 'done';
+  /** `charge`: zombies have to fall near the place. */
+  key: 'fuse' | 'hold' | 'charge' | 'boss' | 'extract' | 'done';
   k: number;
   at?: Vec3;
 }
@@ -113,6 +125,19 @@ export interface BoxState {
   w: WeaponId;
   skin: number;
   t: number;
+}
+export type ContractKey = 'heads' | 'untouched' | 'air' | 'slide' | 'zone' | 'fast' | 'knife' | 'chain';
+export interface ContractState {
+  key: ContractKey;
+  /** Kills so far. With `fast` the seconds gone by, with `untouched` 0 until the round is over. */
+  k: number;
+  need: number;
+  /** Points for everybody. */
+  prize: number;
+  /** Only with `zone`: index of the zone to stand in. */
+  zone?: number;
+  done?: boolean;
+  failed?: boolean;
 }
 /** Rule state shown on the HUD. */
 export interface ModeState {
@@ -140,7 +165,9 @@ export interface ModeState {
   /** Goods the whole team shares. */
   team?: Wares;
   /** Extra job of this round with a prize, `k` out of `need`. */
-  contract?: { key: string; k: number; need: number; prize: number; done?: boolean; failed?: boolean };
+  contract?: ContractState;
+  /** What the one who opened the night brought from the workshop: share off every price, seconds more in the break. */
+  terms?: { cheaper?: number; rest?: number; luck?: number; second?: boolean };
   /** How often the team stayed when it could have left. */
   shift?: number;
   /** Who lies on the ground, and the seconds left. `self` gets up alone when they are over. */

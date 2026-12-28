@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../core/types';
 import { Pulse } from './Pulse';
 import type { Actor, ZombieKind } from '../sim/Actor';
+import type { ZombieKind as Body } from './people/parts';
 import type { Effects } from './Effects';
 import { Fighter, heldKnife, heldMesh, isZombie, type Look } from './Fighter';
 import { Bars } from './Bars';
@@ -11,6 +12,9 @@ export interface Palette {
   ally: number;
   foe: number;
 }
+/** Bodies for those who have none of their own yet. */
+const STAND_IN: Partial<Record<ZombieKind, Body>> = { screamer: 'spitter', shield: 'brute', leaper: 'runner' };
+
 export const PALETTES: Record<'default' | 'deuter' | 'protan' | 'tritan', Palette> = {
   default: { ally: 0x2f5bff, foe: 0xf01f45 },
   deuter: { ally: 0x1e6fff, foe: 0xffb000 },
@@ -69,7 +73,7 @@ export class Cast {
     this.bars = new Bars(scene);
   }
   look(a: Actor): Look {
-    if (a.zombie) return a.zombie as ZombieKind;
+    if (a.zombie) return STAND_IN[a.zombie] ?? (a.zombie as Body);
     return PEOPLE[(a.kind === 'bot' ? Number(a.id.slice(1)) : hash(a.id)) % 3];
   }
   /** Skin and hair: together with the look, nine different people. */

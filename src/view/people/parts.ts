@@ -2,7 +2,7 @@
  * Parts that every body is made of. Pure numbers, so it can run in a worker.
  * Bodies stand with the arms spread a little: feet at 0, facing -z, metres.
  */
-import type { ZombieKind } from '../../sim/Actor';
+import type { ZombieKind as AnyKind } from '../../sim/Actor';
 import { ball, block, carve, crease, limb, melt, mix, noise, step, type Field, type V3 } from './clay';
 
 export const BONES = [
@@ -24,6 +24,8 @@ export const BONES = [
 ] as const;
 export type Bone = (typeof BONES)[number];
 export type Person = 'rusher' | 'flanker' | 'anchor';
+/** The three new ones borrow a body until they have their own. */
+export type ZombieKind = Exclude<AnyKind, 'screamer' | 'shield' | 'leaper'>;
 export type Look = Person | ZombieKind;
 export const PEOPLE: Person[] = ['rusher', 'flanker', 'anchor'];
 export const NIGHT: ZombieKind[] = ['walker', 'runner', 'brute', 'spitter', 'bomber', 'boss'];

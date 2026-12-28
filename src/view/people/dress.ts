@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../../core/Rng';
 import { heat, worldUniforms } from '../../maps/Materials';
-import type { ZombieKind } from '../../sim/Actor';
-import { FACE, SLOTS, type Look, type Person, type Slot } from './parts';
+import { FACE, SLOTS, type Look, type Person, type Slot, type ZombieKind } from './parts';
 import type { Body } from './sculpt';
 
 interface Stuff {
