@@ -1177,7 +1177,7 @@ export class Play {
         lookY: this.lastLook.y,
         vy: p.velocity.y,
         calm,
-        hidden: this.guns.scoped,
+        hidden: this.guns.scoped || this.covered,
       });
     }
     stage.props.update(vis, m, cam, stage.cast.palette, me.team, this.beacon(), this.course);
@@ -1191,7 +1191,7 @@ export class Play {
     const low = me.alive ? clamp(1 - me.hp / (me.maxHp * 0.45), 0, 1) : 0;
     fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
     fx.grey = damp(fx.grey, !me.alive && !this.replay.playing ? 0.85 : low * 0.5, 5, dt);
-    fx.scope = hands && this.guns.scoped ? 1 : 0;
+    fx.scope = hands && this.guns.scoped && !this.covered ? 1 : 0;
     fx.thermal = fx.scope && this.guns.stats.attachments.optic === 'thermal' ? 1 : 0;
     heat.uHeat.value = fx.thermal;
     stage.fx.smoke(!fx.thermal);

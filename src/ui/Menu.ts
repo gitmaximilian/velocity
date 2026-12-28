@@ -5,8 +5,10 @@ import { classOf, cleanName, type Goal, type Loadout, type Progress, type Settin
 import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponId } from '../core/types';
 import { fmt, lap, setLang, t, tx } from '../i18n';
 import { PLAYABLE } from '../maps';
+import { accentOf } from '../maps/accents';
 import type { Session } from '../net/Session';
 import { cleanCode } from '../net/Transport';
+import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { ClassEditor } from './Classes';
 import { fill, h } from './dom';
 import { table } from './Hud';
@@ -35,6 +37,7 @@ export interface MenuHost {
   screen(s: Screen): void;
 }
 export const MODES: ModeId[] = ['ffa', 'tdm', 'domination', 'elimination', 'gunladder', 'duel', 'zombies', 'parcours'];
+const accentCss = (m: MapId): string => `#${accentOf(m).main.toString(16).padStart(6, '0')}`;
 export const thumb = (m: MapId): string => `${import.meta.env.BASE_URL}maps/${m}.webp`;
 
 /** The name of the game gets wider letter by letter, like something picking up speed. */
@@ -87,6 +90,13 @@ export class Menu {
   /** The gun that lies on the bench of the class editor. */
   get gun(): WeaponId {
     return this.editor.gun;
+  }
+  /** Where the gun may lie, in pixels of the window. */
+  view(): DOMRect {
+    return this.editor.space.getBoundingClientRect();
+  }
+  pins(at: number[][]): void {
+    this.editor.pins(at);
   }
   show(on: boolean): void {
     this.el.hidden = !on;
@@ -250,7 +260,7 @@ export class Menu {
         g.changed('pick');
         say();
       },
-      { style: (v) => (v === 'custom' ? undefined : `background-image:url(${thumb(v)})`), disabled: guest }
+      { style: (v) => `--accent:${accentCss(v)};${v === 'custom' ? '' : `background-image:url(${thumb(v)})`}`, disabled: guest }
     );
     return h(
       'div',
@@ -265,13 +275,8 @@ export class Menu {
         h(
           'button',
           { class: 'kit-now', onclick: () => this.go('loadout') },
-          h(
-            'span',
-            null,
-            h('small', null, t('class_now')),
-            kit.name,
-            h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`)
-          ),
+          h('span', null, h('small', null, t('class_now')), kit.name),
+          h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
           gunPicture(kit.primary)
         ),
         guest
@@ -302,50 +307,61 @@ export class Menu {
         h('div', { class: 'meter', style: `--v:${x.n / x.need}` })
       );
     const best = Object.entries(P.maps).filter(([k]) => k !== 'academy');
-    const hist = [...P.history].reverse().slice(0, 8);
+    const hist = [...P.history].reverse().slice(0, 7);
+    const used = (Object.entries(P.mastery) as [WeaponId, number][])
+      .filter(([id, n]) => n > 0 && id in WEAPON_DEFS)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    const card = (title: string, ...kids: (Node | false)[]) => h('section', { class: 'card' }, h('h2', null, title), ...kids);
+    const wide = (title: string, body: Node) => h('section', { class: 'card wide' }, h('h2', null, title), body);
     return h(
       'div',
       { class: 'profile scroll' },
       h(
         'section',
-        null,
+        { class: 'rank' },
         h('div', { class: 'lvl num' }, String(l.level)),
-        h('div', { class: 'meter', style: `--v:${l.into / l.need}` }),
-        h('p', { class: 'muted' }, t('xp_left', { n: fmt(l.need - l.into) }))
-      ),
-      h(
-        'section',
-        null,
-        h('h2', null, t('daily')),
-        ...P.daily.map(goal),
-        h('h2', { style: 'margin-top:10px' }, t('weekly')),
-        ...P.weekly.map(goal)
-      ),
-      h(
-        'section',
-        null,
-        h('h2', null, t('totals')),
         h(
           'div',
-          { class: 'facts num', style: 'font-size:17px' },
-          ...(
-            [
-              ['s_kills', fmt(T.kills)],
-              ['s_kd', fmt(T.kills / Math.max(1, T.deaths), 2)],
-              ['s_acc', `${fmt((T.hits / Math.max(1, T.shots)) * 100)} %`],
-              ['s_heads', fmt(T.heads)],
-              ['s_wins', `${fmt(T.wins)}/${fmt(T.matches)}`],
-              ['s_streak', fmt(T.bestStreak)],
-              ['s_speed', `${fmt(T.topSpeed)} km/h`],
-              ['s_time', `${fmt(T.seconds / 3600, 1)} h`],
-            ] as const
-          ).flatMap(([k, v]) => [h('span', null, t(k)), h('b', null, v)])
+          null,
+          h('h1', null, this.g.settings.playerName),
+          h('div', { class: 'meter', style: `--v:${l.into / l.need}` }),
+          h(
+            'p',
+            { class: 'num' },
+            h('span', null, `${fmt(l.into)} / ${fmt(l.need)}`),
+            h('span', null, t('xp_left', { n: fmt(l.need - l.into) }))
+          )
         )
       ),
       h(
         'section',
-        null,
-        h('h2', null, t('history')),
+        { class: 'tiles num', 'aria-label': t('totals') },
+        h('h2', null, t('totals')),
+        ...(
+          [
+            ['s_kills', fmt(T.kills)],
+            ['s_kd', fmt(T.kills / Math.max(1, T.deaths), 2)],
+            ['s_acc', `${fmt((T.hits / Math.max(1, T.shots)) * 100)} %`],
+            ['s_heads', fmt(T.heads)],
+            ['s_wins', `${fmt(T.wins)}/${fmt(T.matches)}`],
+            ['s_streak', fmt(T.bestStreak)],
+            ['s_speed', `${fmt(T.topSpeed)} km/h`],
+            ['s_time', `${fmt(T.seconds / 3600, 1)} h`],
+          ] as const
+        ).map(([k, v]) => h('div', null, h('b', null, v), h('span', null, t(k))))
+      ),
+      card(t('daily'), ...P.daily.map(goal)),
+      card(t('weekly'), ...P.weekly.map(goal)),
+      used.length > 0 &&
+        card(
+          t('most_used'),
+          ...used.map(([id, n]) =>
+            h('div', { class: 'usedgun' }, gunPicture(id), h('b', null, gunName(id)), h('span', { class: 'num' }, fmt(n)))
+          )
+        ),
+      wide(
+        t('history'),
         hist.length
           ? table(
               ['', t('s_kills'), t('s_deaths'), t('s_acc')],
@@ -358,10 +374,8 @@ export class Menu {
           : h('p', { class: 'muted' }, t('no_history'))
       ),
       best.length > 0 &&
-        h(
-          'section',
-          null,
-          h('h2', null, t('bests')),
+        wide(
+          t('bests'),
           table(
             ['', t('m_parcours'), t('m_zombies'), t('s_kills')],
             best.map(([k, v]) => ({
@@ -566,7 +580,7 @@ export class Menu {
   }
   private keys(): HTMLElement {
     const B = this.g.settings.bindings;
-    const box = h('div', { style: 'padding-top:22px' });
+    const box = h('div', { class: 'keys' });
     const all = Object.keys(DEFAULT_BINDINGS) as Action[];
     const draw = () => {
       const clash = (a: Action) =>
@@ -575,7 +589,7 @@ export class Menu {
         box,
         h(
           'div',
-          { style: 'display:flex;justify-content:space-between;align-items:baseline' },
+          { class: 'keyhead' },
           h('h2', null, t('set_keys')),
           h(
             'button',
@@ -628,34 +642,37 @@ export class Menu {
     const s = this.g.session;
     if (!s) {
       const code = h('input', {
-        class: 'field',
+        class: 'field codefield',
         placeholder: t('room_code'),
         'aria-label': t('room_code'),
         maxlength: 9,
         autocomplete: 'off',
         spellcheck: 'false',
-        style: 'text-transform:uppercase;font-size:22px',
       });
       const join = () => cleanCode(code.value).length === 8 && this.g.joinRoom(cleanCode(code.value));
       code.addEventListener('keydown', (e) => e.key === 'Enter' && join());
+      const P = this.g.pick;
       return h(
         'div',
-        { class: 'room' },
+        { class: 'meet scroll' },
+        h('div', { class: 'stack' }, h('h1', null, t('together')), h('p', null, t('room_intro'))),
         h(
-          'div',
-          { class: 'stack' },
-          h('h1', null, t('together')),
-          h('p', { style: 'font-size:18px' }, t('room_intro')),
-          h('p', { class: 'muted', style: 'max-width:56ch' }, t('room_note'))
+          'section',
+          { class: 'door', style: P.mapId === 'custom' ? '' : `--pic:url("${new URL(thumb(P.mapId), document.baseURI).href}")` },
+          h('h2', null, t('room_new')),
+          h('p', null, t('room_host')),
+          h('p', { class: 'pickline' }, `${tx(`m_${P.mode}`)}, ${tx(`map_${P.mapId}`)}`),
+          h('button', { class: 'cta', onclick: () => this.g.createRoom() }, t('room_new'))
         ),
         h(
-          'div',
-          { class: 'stack' },
-          h('button', { class: 'cta', onclick: () => this.g.createRoom() }, t('room_new')),
-          h('div', { style: 'height:12px' }),
+          'section',
+          { class: 'door' },
+          h('h2', null, t('room_join')),
+          h('p', null, t('room_guest')),
           code,
-          h('button', { class: 'btn lead', onclick: join }, t('room_join'))
-        )
+          h('button', { class: 'cta quiet', onclick: join }, t('room_join'))
+        ),
+        h('p', { class: 'muted' }, t('room_note'))
       );
     }
     const me = s.members.find((m) => m.id === s.id);

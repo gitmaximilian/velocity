@@ -136,6 +136,7 @@ export const de: Record<Key, string> = {
   weekly: 'Diese Woche',
   totals: 'Gesamt',
   history: 'Letzte Runden',
+  most_used: 'Meistgespielt',
   bests: 'Bestwerte',
   no_history: 'Spiel eine Runde, dann steht sie hier.',
   s_kills: 'Abschüsse',
@@ -269,6 +270,8 @@ export const de: Record<Key, string> = {
   mute: 'Stumm',
   unmute: 'Hören',
   room_intro: 'Bis zu vier Leute. Freie Plätze füllen Bots.',
+  room_host: 'Du wählst Modus und Map. Die anderen kommen mit dem Code dazu.',
+  room_guest: 'Acht Zeichen, die dir der Host schickt.',
   room_note:
     'Die Verbindung läuft direkt zwischen den Geräten. Klappt das nicht, geht sie verschlüsselt über einen öffentlichen Vermittler.',
   l_local: 'gleiches Gerät',

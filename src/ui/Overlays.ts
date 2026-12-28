@@ -11,6 +11,9 @@ import { thumb } from './Menu';
 export interface ResultView {
   title: string;
   sub: string;
+  tone: 'won' | 'lost' | '';
+  /** Level after the match and the way to the next one in 0..1. */
+  level: { n: number; k: number } | null;
   head: string[];
   rows: BoardRow[];
   reward: Reward | null;
@@ -53,6 +56,8 @@ export class Overlays {
     this.box.replaceChildren();
   }
   pause(a: {
+    where: string;
+    board: { head: string[]; rows: BoardRow[] };
     resume: () => void;
     settings: () => void;
     restart: (() => void) | null;
@@ -63,13 +68,18 @@ export class Overlays {
       'pause',
       h(
         'div',
-        { class: 'panel' },
-        h('h1', null, t('paused')),
-        h('button', { class: 'cta', onclick: a.resume }, t('resume')),
-        a.loadout && h('button', { class: 'btn', onclick: a.loadout }, t('loadout')),
-        h('button', { class: 'btn', onclick: a.settings }, t('settings')),
-        a.restart && h('button', { class: 'btn', onclick: a.restart }, t('restart')),
-        h('button', { class: 'btn', onclick: a.quit }, t('quit'))
+        { class: 'break' },
+        h('div', { class: 'title' }, h('h1', null, t('paused')), h('p', null, a.where)),
+        h(
+          'div',
+          { class: 'picks' },
+          h('button', { onclick: a.resume }, t('resume')),
+          a.loadout && h('button', { onclick: a.loadout }, t('loadout')),
+          h('button', { onclick: a.settings }, t('settings')),
+          a.restart && h('button', { onclick: a.restart }, t('restart')),
+          h('button', { onclick: a.quit }, t('quit'))
+        ),
+        h('div', { class: 'now scroll' }, table(a.board.head, a.board.rows))
       )
     );
   }
@@ -122,25 +132,35 @@ export class Overlays {
       'result',
       h(
         'div',
-        { class: 'result' },
-        h('div', null, h('h1', null, v.title), h('p', { style: 'font-size:19px;font-weight:600;margin-top:.4em' }, v.sub)),
+        { class: `result ${v.tone}` },
+        h('div', { class: 'title' }, h('h1', null, v.title), h('p', null, v.sub)),
         h(
           'div',
           { class: 'cols' },
-          h('div', { class: 'scroll' }, table(v.head, v.rows)),
-          r
-            ? h(
-                'ul',
-                { class: 'num' },
-                h('li', { style: 'font-size:28px;font-weight:800;color:var(--sodium)' }, t('earned', { n: r.xp })),
-                r.levelsUp > 0 && h('li', null, t('level_up', { n: r.level })),
-                ...v.goals.map((g) => h('li', null, t('goal_done', { name: g }))),
-                ...r.camos.map((c) =>
-                  h('li', null, t('camo_new', { name: WEAPON_DEFS[c.id].name.split(' ')[1], camo: tx(`camo_${c.tier}`) }))
-                ),
-                h('li', { class: 'facts' }, ...v.stats.flatMap(([k, x]) => [h('span', null, k), h('b', null, x)]))
-              )
-            : h('span', null)
+          h('div', { class: 'card scroll' }, table(v.head, v.rows)),
+          r &&
+            h(
+              'div',
+              { class: 'gain num' },
+              h(
+                'div',
+                { class: 'card' },
+                h('p', { class: 'xp' }, t('earned', { n: r.xp })),
+                v.level && h('div', { class: 'meter', style: `--v:${v.level.k}` }),
+                v.level &&
+                  h('p', { class: 'lv' }, h('span', null, t('level', { n: v.level.n })), h('span', null, t('level', { n: v.level.n + 1 }))),
+                h(
+                  'ul',
+                  null,
+                  r.levelsUp > 0 && h('li', null, t('level_up', { n: r.level })),
+                  ...v.goals.map((g) => h('li', null, t('goal_done', { name: g }))),
+                  ...r.camos.map((c) =>
+                    h('li', null, t('camo_new', { name: WEAPON_DEFS[c.id].name.split(' ')[1], camo: tx(`camo_${c.tier}`) }))
+                  )
+                )
+              ),
+              h('div', { class: 'tiles' }, ...v.stats.map(([k, x]) => h('div', null, h('b', null, x), h('span', null, k))))
+            )
         ),
         h('div', { class: 'acts' }, ...v.actions.map((a) => h('button', { class: a.lead ? 'cta' : 'btn', onclick: a.run }, a.label)))
       )

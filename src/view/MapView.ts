@@ -43,6 +43,10 @@ export class MapView {
     scene.add(this.group, this.sky.mesh, this.sun, this.sun.target, this.hemi, this.sky.probe);
   }
 
+  /** Direction to the sun, seen from above. */
+  get sunYaw(): number {
+    return Math.atan2(this.sunDir.x, this.sunDir.z);
+  }
   setShadow(size: number, span: number): void {
     this.sun.castShadow = size > 0;
     this.shadowSpan = span;

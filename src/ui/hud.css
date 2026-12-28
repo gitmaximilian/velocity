@@ -29,11 +29,10 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(30em 17em at 0 100%, rgb(20 32 43 / 0.62), transparent),
-    radial-gradient(26em 34em at 100% 100%, rgb(20 32 43 / 0.68), transparent),
-    radial-gradient(30em 14em at 100% 0, rgb(20 32 43 / 0.42), transparent),
-    radial-gradient(24em 10em at 50% 0, rgb(20 32 43 / 0.46), transparent),
-    radial-gradient(20em 9em at 50% 100%, rgb(20 32 43 / 0.42), transparent);
+    radial-gradient(27em 13em at 0 100%, rgb(20 32 43 / 0.5), transparent),
+    radial-gradient(24em 27em at 100% 100%, rgb(20 32 43 / 0.5), transparent),
+    radial-gradient(26em 9em at 100% 0, rgb(20 32 43 / 0.24), transparent),
+    radial-gradient(16em 7em at 50% 100%, rgb(20 32 43 / 0.34), transparent);
 }
 .hud .ic {
   width: 1.75em;
@@ -338,7 +337,7 @@
   display: grid;
   grid-template-columns: 11em 5.6em 11em;
   align-items: end;
-  row-gap: 0.7em;
+  row-gap: 0.4em;
   text-align: center;
 }
 .score .s,
@@ -347,14 +346,44 @@
 }
 .score .s {
   font-style: italic;
-  font-size: 2.5em;
-  text-align: left;
+  font-size: 2.2em;
+  position: relative;
+  z-index: 0;
+  justify-self: start;
+  min-width: 2.1em;
+  padding: 0.4em 0.5em;
+  text-shadow: none;
+}
+.score .s::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--foe);
+  transform: skewX(-12deg);
 }
 .score .s.a {
-  text-align: right;
+  justify-self: end;
+}
+.score .s.a::before {
+  background: var(--ally);
 }
 .score .t {
-  font-size: 1.4em;
+  position: relative;
+  z-index: 0;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  font-size: 1.5em;
+}
+/* One slanted bar: ours, time, theirs */
+.score:not(.solo) .t::before {
+  content: '';
+  position: absolute;
+  inset: 0 0.12em;
+  z-index: -1;
+  background: rgb(20 32 43 / 0.72);
+  transform: skewX(-12deg);
 }
 .score .g {
   height: 0.32em;
@@ -433,8 +462,8 @@
 }
 .tl canvas {
   display: block;
-  width: 11em;
-  height: 11em;
+  width: 11.5em;
+  height: 11.5em;
 }
 .job {
   margin-top: 0.8em;
@@ -458,14 +487,16 @@
 .feed {
   display: grid;
   justify-items: end;
-  gap: 0.55em;
+  gap: 0.25em;
 }
 .feed p {
   display: flex;
   align-items: center;
   gap: 0.65em;
   line-height: 1;
-  height: 1.3em;
+  height: 1.75em;
+  padding: 0 0.7em;
+  background: rgb(20 32 43 / 0.62);
   animation: inr 0.22s var(--ease);
 }
 .feed .mine {
@@ -639,8 +670,7 @@
 }
 .prompt.poor em,
 .run .plus,
-.marks .down,
-.banner.bad b {
+.marks .down {
   color: #ff9aa9;
 }
 
@@ -660,12 +690,21 @@
   font-style: italic;
   font-weight: 750;
   font-stretch: 116%;
-  font-size: 3.4em;
+  font-size: 2.9em;
   line-height: 1;
+  padding: 0.24em 0.7em 0.27em;
+  color: var(--tarmac);
+  background: var(--chalk);
+  text-shadow: none;
+  clip-path: polygon(0.28em 0, 100% 0, calc(100% - 0.28em) 100%, 0 100%);
   animation: open 0.5s var(--ease) both;
 }
 .banner.good b {
-  color: var(--sodium);
+  background: var(--sodium);
+}
+.banner.bad b {
+  color: var(--chalk);
+  background: var(--foe);
 }
 .banner span {
   display: block;
@@ -693,9 +732,21 @@
   gap: 0.7em;
 }
 .dead > b {
+  position: relative;
+  z-index: 0;
+  padding: 0.35em 0.9em;
   font-style: italic;
-  font-size: 2.2em;
+  font-size: 2em;
   line-height: 1;
+  text-shadow: none;
+}
+.dead > b::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--foe);
+  transform: skewX(-12deg);
 }
 .dead .how,
 .pickclass,
@@ -704,14 +755,19 @@
   align-items: center;
   gap: 0.6em;
 }
+.dead > :is(.how, p):not(:empty) {
+  padding: 0.3em 0.9em;
+  background: rgb(20 32 43 / 0.72);
+}
 .dead .how .gunshape {
   width: 7em;
 }
 .pickclass {
   list-style: none;
-  padding: 0;
-  margin-top: 0.9em;
+  padding: 0.55em 1em;
+  margin-top: 0.4em;
   gap: 1.5em;
+  background: rgb(20 32 43 / 0.72);
 }
 .pickclass .on {
   color: var(--sodium);

@@ -34,7 +34,7 @@ export class Radar {
     this.minX = b.minX;
     this.minZ = b.minZ;
     const g = c.getContext('2d')!;
-    g.fillStyle = 'rgba(163,179,191,.2)';
+    g.fillStyle = 'rgba(163,179,191,.22)';
     g.fillRect(0, 0, c.width, c.height);
     const boxes = world.col.boxes
       .filter(
@@ -58,12 +58,33 @@ export class Radar {
   }
   draw(x: number, z: number, yaw: number, blips: Blip[], colors: { ally: string; foe: string }): void {
     const g = this.g;
-    const R = this.size / 2;
-    const k = 5.6;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.size, this.size);
-    g.fillStyle = 'rgba(20,32,43,.58)';
+    // Two corners are cut like everything else that is slanted here
+    const [a, cut] = [this.size - 3, 46];
+    g.beginPath();
+    g.moveTo(cut, 3);
+    g.lineTo(a, 3);
+    g.lineTo(a, a - cut);
+    g.lineTo(a - cut, a);
+    g.lineTo(3, a);
+    g.lineTo(3, cut);
+    g.closePath();
+    g.save();
+    g.clip();
+    g.fillStyle = 'rgba(20,32,43,.66)';
     g.fillRect(0, 0, this.size, this.size);
+    this.inside(x, z, yaw, blips, colors);
+    g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.strokeStyle = 'rgba(245,247,248,.85)';
+    g.lineWidth = 4;
+    g.stroke();
+  }
+  private inside(x: number, z: number, yaw: number, blips: Blip[], colors: { ally: string; foe: string }): void {
+    const g = this.g;
+    const R = this.size / 2;
+    const k = 5.6;
     if (this.jammed) return this.noise();
     g.save();
     g.translate(R, R);
@@ -76,7 +97,10 @@ export class Radar {
     g.save();
     g.translate(R, R);
     // What lies in view
-    g.fillStyle = 'rgba(245,247,248,.13)';
+    const cone = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+    cone.addColorStop(0, 'rgba(255,194,26,.42)');
+    cone.addColorStop(1, 'rgba(255,194,26,0)');
+    g.fillStyle = cone;
     g.beginPath();
     g.moveTo(0, 0);
     g.lineTo(-R * 1.1, -R * 1.2);

@@ -4,17 +4,19 @@ import { camoTier, CAMO_STEPS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
 import type { WeaponAttachments, WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
-import { ATTACHMENTS, partFor, SLOTS, type AttachmentSpec } from '../weapons/AttachmentDefs';
+import { ATTACHMENTS, partFor, type AttachmentSpec } from '../weapons/AttachmentDefs';
 import { computeStats, ratings, timeToKill } from '../weapons/Gunsmith';
 import { LETHALS, otherGun, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS } from '../weapons/Kit';
 import { FIRST_IDS, SECONDARY_IDS, WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
-import { fill, h } from './dom';
+import { fill, h, svg } from './dom';
 import { causeMark, equipmentIcon, gunName, gunPicture, perkIcon, sign, streakIcon } from './icons';
 import type { MenuHost } from './Menu';
 
 type Slot = keyof WeaponAttachments;
 type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'perks' | 'streaks' | 'camo' | Slot;
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
+/** Three above the gun, three below, each from the muzzle to the stock. */
+export const PINS: Slot[] = ['muzzle', 'barrel', 'optic', 'underbarrel', 'magazine', 'trigger'];
 const CAMO_COLOR = ['#8a939b', '#5a7382', '#2a2d31', '#ff4b1f', '#d9a83a'];
 
 /** What a part changes, best news first. Lower is better where `less` is set. */
@@ -58,9 +60,15 @@ export class ClassEditor {
   private box = h('div', { class: 'classes' });
   private hover: { id?: WeaponId; part?: Partial<WeaponAttachments> } | null = null;
   private values = h('div', { class: 'values' });
+  /** Free space for the gun. */
+  public readonly space = h('div', { class: 'space' });
+  private wires = svg('0 0 1 1', PINS.map(() => '<path/><circle r="4.5"/>').join(''), 'wires');
+  private pinEls: HTMLElement[] = [];
 
   constructor(private g: MenuHost) {
     this.gun = classOf(g.loadout).primary;
+    // One unit is one pixel
+    this.wires.removeAttribute('viewBox');
   }
   view(): HTMLElement {
     this.gun = classOf(this.g.loadout)[this.kind];
@@ -165,24 +173,58 @@ export class ClassEditor {
     const camo = this.g.progress.camo[this.gun] ?? 0;
     const part = (p: Page, label: string, value: string) =>
       h('button', { 'data-k': p, 'aria-pressed': String(p === this.page), onclick: () => this.open(p) }, h('small', null, label), value);
+    const knife = this.g.progress.knife;
+    if (this.blade) {
+      this.pinEls = [];
+      return h(
+        'div',
+        { class: 'bench' },
+        h('div', { class: 'name' }, h('h1', null, KNIVES[knife.kind]), h('p', null, tx(`skin_${knife.skin}`))),
+        this.space
+      );
+    }
+    this.pinEls = PINS.map((s) => part(s, tx(`slot_${s}`), tx(`a_${att[s]}`)));
     this.drawValues();
     return h(
       'div',
       { class: 'bench' },
-      h('h1', null, this.blade ? KNIVES[this.g.progress.knife.kind] : gunName(this.gun)),
-      !this.blade &&
+      h(
+        'div',
+        { class: 'name' },
+        h('h1', null, gunName(this.gun)),
         h(
-          'div',
-          { class: 'under' },
-          this.values,
-          h(
-            'div',
-            { class: 'partbar' },
-            ...SLOTS.map((s) => part(s, tx(`slot_${s}`), tx(`a_${att[s]}`))),
-            part('camo', t('camo'), tx(`camo_${camo}`))
-          )
+          'button',
+          { class: 'paint', 'data-k': 'camo', 'aria-pressed': String(this.page === 'camo'), onclick: () => this.open('camo') },
+          h('i', { class: 'swatch', style: `background:${CAMO_COLOR[camo]}` }),
+          h('span', null, `${t('camo')}: `, h('b', null, tx(`camo_${camo}`)))
         )
+      ),
+      h('div', { class: 'partbar' }, ...this.pinEls.slice(0, 3)),
+      this.space,
+      h('div', { class: 'partbar' }, ...this.pinEls.slice(3)),
+      this.values,
+      this.wires
     );
+  }
+  /** Draws a line from each part button to its place on the gun, given in pixels of the window. */
+  pins(at: number[][]): void {
+    if (at.length !== this.pinEls.length || !at.length) return;
+    const o = this.wires.getBoundingClientRect();
+    if (!o.width) return;
+    this.pinEls.forEach((b, i) => {
+      const r = b.getBoundingClientRect();
+      const [x0, x, y] = [r.left + r.width / 2 - o.left, at[i][0] - o.left, at[i][1] - o.top];
+      const y0 = (i < 3 ? r.bottom : r.top) - o.top;
+      // Straight out of the button, then at an angle to the gun
+      const d = `M${x0.toFixed(1)} ${y0.toFixed(1)}v${i < 3 ? 14 : -14}L${x.toFixed(1)} ${y.toFixed(1)}`;
+      const [line, dot] = [this.wires.children[i * 2], this.wires.children[i * 2 + 1]];
+      line.setAttribute('d', d);
+      dot.setAttribute('cx', x.toFixed(1));
+      dot.setAttribute('cy', y.toFixed(1));
+      const on = b.getAttribute('aria-pressed') === 'true' ? 'on' : '';
+      line.setAttribute('class', on);
+      dot.setAttribute('class', on);
+    });
   }
   /** Bars of the equipped gun, with the difference to whatever the pointer or the focus is on. */
   private drawValues(): void {

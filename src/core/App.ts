@@ -9,11 +9,12 @@ import { Menu, type MenuHost, type Screen } from '../ui/Menu';
 import { Overlays } from '../ui/Overlays';
 import { Touch } from '../ui/Touch';
 import { Stage } from '../view/Stage';
+import { Studio } from '../view/Studio';
 import { buildKnife } from '../view/Knife';
 import { buildWeapon, disposeModel } from '../view/WeaponModel';
 import { InputManager } from './InputManager';
 import type { Play, PlayResult } from './Play';
-import { applyMatch, goalDef, refreshGoals, type Reward } from './Progression';
+import { applyMatch, goalDef, levelOf, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
 import { decodeRun, encodeRun, type Rival } from './runLink';
 import { saveRun } from './runs';
@@ -46,6 +47,9 @@ export class App implements MenuHost {
   private gun: THREE.Group | null = null;
   private gunSpin = 0;
   private gunDrag = 0;
+  private gunPins: THREE.Vector3[] = [];
+  private pin = new THREE.Vector3();
+  private studio = new Studio();
   private daily: number | null = null;
   private rival: Rival | null = null;
   private busy = false;
@@ -187,10 +191,16 @@ export class App implements MenuHost {
     const c = this.stage.camera;
     const p = this.stage.def!.previewCamera;
     if (!this.settings.reducedMotion) this.orbit += dt * 0.022;
-    c.position.set(Math.cos(this.orbit) * p.radius, p.height, Math.sin(this.orbit) * p.radius * 0.8);
+    if (this.gun) {
+      // Same light on every map: the sun stands behind the left shoulder
+      c.position.set(0, 30, 0);
+      c.rotation.set(0, this.stage.map.sunYaw + 0.75, 0);
+    } else c.position.set(Math.cos(this.orbit) * p.radius, p.height, Math.sin(this.orbit) * p.radius * 0.8);
     // The list covers the left, so the map sits right of the middle
-    c.lookAt(0, p.lookY, 0);
-    c.rotateY(innerWidth > 900 && this.menu.screen === 'home' ? 0.13 : 0);
+    if (!this.gun) {
+      c.lookAt(0, p.lookY, 0);
+      c.rotateY(innerWidth > 900 && this.menu.screen === 'home' ? 0.13 : 0);
+    }
     if (Math.abs(c.fov - 50) > 0.1) {
       c.fov = 50;
       c.updateProjectionMatrix();
@@ -292,23 +302,42 @@ export class App implements MenuHost {
     this.showGun(s === 'loadout');
   }
   private showGun(on = this.menu.screen === 'loadout' && !this.menu.el.hidden): void {
+    const cam = this.stage.camera;
     if (this.gun) {
-      this.stage.camera.remove(this.gun);
+      cam.remove(this.gun);
       disposeModel(this.gun);
       this.gun = null;
     }
-    if (!on) return;
+    // Nobody sees the map behind the white room, so it need not be drawn
+    this.stage.map.group.visible = !on;
+    if (!on) {
+      cam.remove(this.studio.mesh);
+      return;
+    }
     const id = this.menu.gun;
     const { kind, skin } = this.progress.knife;
-    const m = this.menu.blade
-      ? buildKnife(kind, skin).group
-      : buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0).group;
+    const w = this.menu.blade ? null : buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.camo[id] ?? 0);
+    const m = w ? w.group : buildKnife(kind, skin).group;
     const box = new THREE.Box3().setFromObject(m);
     const c = box.getCenter(new THREE.Vector3());
+    const mag = new THREE.Box3();
+    if (w) mag.setFromObject(w.mag);
     m.position.sub(c);
+    // Where the lines from the parts end, in the order of `PINS`
+    const at = (y: number, z: number) => new THREE.Vector3(0, y, z).sub(c);
+    this.gunPins = w
+      ? [
+          at(w.muzzle.y, box.min.z + 0.018),
+          at(w.muzzle.y, (box.min.z + w.fore.z) / 2),
+          at(w.sightY, w.sightZ),
+          w.pistol ? at(w.muzzle.y - 0.03, w.muzzle.z * 0.7) : at(w.fore.y - w.hold[1], w.fore.z),
+          mag.isEmpty() ? at(w.magAt.y - 0.02, w.magAt.z) : at(mag.min.y * 0.6 + mag.max.y * 0.4, (mag.min.z + mag.max.z) / 2),
+          at(w.muzzle.y - 0.055, -0.045),
+        ]
+      : [];
     const g = new THREE.Group();
     g.add(m);
-    g.userData.size = box.getSize(new THREE.Vector3()).z;
+    g.userData.size = box.getSize(new THREE.Vector3());
     g.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.frustumCulled = false;
@@ -318,20 +347,34 @@ export class App implements MenuHost {
       o.onAfterRender = (r) => r.getContext().depthRange(0, 1);
     });
     this.gun = g;
-    this.stage.camera.add(g);
+    cam.add(g, this.studio.mesh);
     this.spinGun(0);
   }
   private spinGun(dt: number): void {
     if (!this.gun) return;
     this.gunSpin = damp(this.gunSpin, this.gunDrag, 9, dt);
     const c = this.stage.camera;
-    // Fill the space between the two lists, whatever the window looks like
-    const w = Math.max(this.menu.blade ? 0.3 : 0.4, (this.gun.userData.size as number) * 1.06);
-    const free = 0.44;
-    const z = w / (2 * Math.tan((c.fov * Math.PI) / 360) * c.aspect * free);
+    const size = this.gun.userData.size as THREE.Vector3;
+    // The gun fills the free space the page leaves for it, whatever the window looks like
+    const r = this.menu.view();
+    const tan = Math.tan((c.fov * Math.PI) / 360);
+    const half = innerHeight / 2;
+    const w = Math.max(this.menu.blade ? 0.3 : 0.4, size.z * 1.1);
+    const z = Math.max((w * half) / (tan * r.width), (size.y * 1.32 * half) / (tan * r.height));
+    const x = (r.left + r.width / 2 - innerWidth / 2) / half;
+    const y = 1 - (r.top + r.height / 2) / half;
     const drift = this.settings.reducedMotion ? 0 : Math.sin(this.stage.time * 0.5) * 0.09;
-    this.gun.position.set(-0.015 * z, (this.menu.blade ? 0.02 : 0.085) * z, -z);
+    this.gun.position.set(x * tan * z, y * tan * z, -z);
     this.gun.rotation.set(0.1, Math.PI / 2 - 0.3 + drift + this.gunSpin, 0);
+    this.gun.updateMatrix();
+    this.studio.fit(c, x, y, size.z / 2 / tan / z, size.y / 2 / tan / z);
+    this.menu.pins(
+      this.gunPins.map((p) => {
+        const v = this.pin.copy(p).applyMatrix4(this.gun!.matrix);
+        const k = half / (tan * -v.z);
+        return [innerWidth / 2 + v.x * k, half - v.y * k];
+      })
+    );
   }
 
   // ---- matches --------------------------------------------------------------------------
@@ -439,6 +482,8 @@ export class App implements MenuHost {
     this.touch.el.hidden = true;
     const mode = p.match.cfg.mode;
     this.over.pause({
+      where: `${this.daily !== null ? t('daily_run') : tx(`m_${mode}`)}, ${tx(`map_${p.match.cfg.mapId}`)}`,
+      board: p.table(),
       resume: () => this.resume(),
       settings: () => this.over.settings(this.menu.settings_(true), () => this.pause()),
       restart: this.session
@@ -514,6 +559,12 @@ export class App implements MenuHost {
     this.input.active = false;
     this.input.exitPointerLock();
     this.touch.el.hidden = true;
+    if (this.menu.inGame) {
+      this.menu.inGame = false;
+      this.menu.show(false);
+      this.showGun(false);
+      p.covered = false;
+    }
     let reward: Reward | null = null;
     if (cfg.mode === 'tutorial') {
       this.settings.tutorialDone = true;
@@ -525,6 +576,7 @@ export class App implements MenuHost {
     saveRun(this.progress, r, this.daily);
     reward = applyMatch(this.progress, r);
     saveProgress(this.progress);
+    const now = levelOf(this.progress.xp);
     const ses = this.session;
     const by = typeof r.winner === 'string' ? p.match.actors.get(r.winner)?.name : undefined;
     const title =
@@ -558,6 +610,8 @@ export class App implements MenuHost {
     this.over.result({
       title,
       sub: extra ? `${where}. ${extra}` : where,
+      tone: r.time !== null || r.draw ? '' : r.won || r.escaped ? 'won' : 'lost',
+      level: { n: now.level, k: now.into / now.need },
       ...p.table(),
       reward,
       goals: reward.goals.map((g) => tx(`g_${g}`, { n: goalDef(g)?.need ?? 0 })),
