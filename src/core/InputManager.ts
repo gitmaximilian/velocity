@@ -86,6 +86,8 @@ export interface MoveInput {
 }
 
 const JUMP_BUFFER = 0.12;
+/** An Escape this soon after the lock ended is the one that ended it, in milliseconds. */
+const SAME_ESCAPE = 300;
 
 /**
  * Presses are queued separately for the 120 Hz step and for the render frame.
@@ -113,6 +115,12 @@ export class PressQueue {
   }
   release(a: Action): void {
     this.down.delete(a);
+  }
+  /** As if it had never been pressed. */
+  cancel(a: Action): void {
+    this.down.delete(a);
+    this.queued.delete(a);
+    this.frame.delete(a);
   }
   releaseAll(): void {
     this.down.clear();
@@ -155,8 +163,10 @@ export class InputManager implements MoveInput {
   /** Without a mouse (touch, gamepad) the game must not pause when the pointer is not locked. */
   public device: 'mouse' | 'pad' | 'touch' = 'mouse';
   public active = false;
-  /** The browser refuses to lock the pointer: play with the plain mouse. */
+  /** The browser refuses to lock the pointer even after a click: play with the plain mouse. */
   public free = false;
+  /** When the lock last ended or Escape was last pressed. Browsers refuse a new lock for a moment after that. */
+  public leftAt = -Infinity;
   public bindings: Bindings;
   public holdToggles = { ads: false, sprint: false };
 
@@ -173,6 +183,10 @@ export class InputManager implements MoveInput {
 
   public onAction?: (a: Action) => void;
   public onLockChange?: (locked: boolean) => void;
+  /** A click or a game key while the mouse is not captured: the moment at which browsers allow a lock. */
+  public onLoose?: () => void;
+  /** Escape, unless it was the one that released the mouse. */
+  public onEscape?: () => void;
 
   constructor(canvas: HTMLCanvasElement, bindings: Bindings) {
     this.canvas = canvas;
@@ -190,7 +204,14 @@ export class InputManager implements MoveInput {
     window.addEventListener('blur', () => this.q.releaseAll());
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.canvas;
-      if (!this.pointerLocked) this.q.releaseAll();
+      if (this.pointerLocked) {
+        // The click that captured the mouse was not meant as a shot
+        if (this.free) for (let i = 0; i < 5; i++) for (const a of this.codeToActions.get(`Mouse${i}`) ?? []) this.q.cancel(a);
+        this.free = false;
+      } else {
+        this.leftAt = performance.now();
+        this.q.releaseAll();
+      }
       this.onLockChange?.(this.pointerLocked);
     });
   }
@@ -353,6 +374,14 @@ export class InputManager implements MoveInput {
   }
 
   private keyDown = (e: KeyboardEvent): void => {
+    if (e.code === 'Escape' && !this.capture) {
+      if (e.repeat) return;
+      const now = performance.now();
+      const same = now - this.leftAt < SAME_ESCAPE;
+      this.leftAt = now;
+      if (!same) this.onEscape?.();
+      return;
+    }
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (this.capture) {
@@ -366,8 +395,11 @@ export class InputManager implements MoveInput {
       return;
     }
     this.device = 'mouse';
+    const was = this.active;
     this.codeDown(e.code);
-    if (this.active && this.codeToActions.has(e.code)) e.preventDefault();
+    if (!this.active || !this.codeToActions.has(e.code)) return;
+    e.preventDefault();
+    if (was && !this.pointerLocked && !this.free) this.onLoose?.();
   };
   private keyUp = (e: KeyboardEvent): void => this.codeUp(e.code);
   private mouseMove = (e: MouseEvent): void => {
@@ -383,6 +415,8 @@ export class InputManager implements MoveInput {
       this.codeDown(`Mouse${e.button}`);
       return;
     }
+    // Locking under a pressed button would swallow its click
+    if (this.active && !this.pointerLocked && !(e.target as Element | null)?.closest?.('button, input')) this.onLoose?.();
     if (this.pointerLocked || (this.free && this.active)) this.codeDown(`Mouse${e.button}`);
   };
   private mouseUp = (e: MouseEvent): void => this.codeUp(`Mouse${e.button}`);
