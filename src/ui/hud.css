@@ -196,7 +196,9 @@
 }
 .shift .plate::before,
 .shift .chip::before,
-.perks span::before {
+.perks > span::before,
+.shift .rest::before,
+.aimed span::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -260,6 +262,16 @@
 .shift .chip.ends :is(.ic, b) {
   animation: pulse 0.35s ease-in-out infinite alternate;
 }
+.shift .bosses {
+  display: flex;
+  gap: 1.6em;
+}
+/* Two at once share the width of one */
+.shift .boss:not([hidden]) ~ .boss:not([hidden]) .ticks,
+.shift .boss:has(~ .boss:not([hidden])) .ticks {
+  --n: 10;
+  width: 14em;
+}
 .shift .boss {
   display: grid;
   justify-items: center;
@@ -296,31 +308,41 @@
   color: #ff9aa9;
 }
 .perks {
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-  margin: -0.2em 0 -0.2em 0.6em;
+  display: grid;
+  grid-template-columns: repeat(7, auto);
+  justify-content: start;
+  gap: 0.25em;
+  margin-bottom: 1em;
 }
 .perks:empty,
 .mates:empty {
   display: none;
 }
-.perks span {
+.perks > span {
   position: relative;
   z-index: 0;
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-content: center;
+  gap: 0.22em;
   width: 2.5em;
-  height: 2.1em;
-  color: var(--tarmac);
+  height: 2.5em;
   animation: pop 0.35s var(--ease);
 }
-.perks span::before {
-  background: var(--c);
-}
 .perks .ic {
-  width: 1.5em;
-  height: 1.5em;
+  width: 1.35em;
+  height: 1.35em;
+}
+.perks .lvs {
+  gap: 0.12em;
+}
+.perks .lvs i {
+  width: 0.26em;
+  height: 0.34em;
+}
+/* Only what is owned: how much there is to buy is a matter of the market */
+.perks .lvs i:not(.on) {
+  display: none;
 }
 .mates {
   display: grid;
@@ -363,6 +385,11 @@
   font-style: italic;
   font-weight: 800;
   font-stretch: 125%;
+}
+.wave div {
+  display: flex;
+  justify-content: center;
+  gap: 0.6em;
 }
 .wave span {
   padding: 0.35em 1em;

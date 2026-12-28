@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { setLang, fmt, lap, t, tx } from '../i18n';
 import { getMap, PLAYABLE } from '../maps';
+import { accentOf } from '../maps/accents';
 import type { Session } from '../net/Session';
 import { cleanCode, roomCode, WebTransport } from '../net/Transport';
 import { Hud } from '../ui/Hud';
-import { readLayout } from '../ui/keys';
+import { Market } from '../ui/Market';
+import { keyFor, readLayout } from '../ui/keys';
 import { Menu, type MenuHost, type Screen } from '../ui/Menu';
 import { Overlays } from '../ui/Overlays';
 import { Touch } from '../ui/Touch';
@@ -21,7 +23,24 @@ import { applyMatch, outfitOf, refreshGoals, type Reward } from './Progression';
 import { damp } from './Rng';
 import { decodeRun, encodeRun, type Rival } from './runLink';
 import { saveRun } from './runs';
-import { classOf, kitOf, loadLoadout, partsOf, loadProgress, loadSettings, saveLoadout, saveProgress, saveSettings } from './Storage';
+import { buyBranch, scrapOf, type Branch, type Tally } from './Workshop';
+import { restore, snapshot } from '../modes/nightSave';
+import {
+  classOf,
+  kitOf,
+  loadLoadout,
+  loadNight,
+  loadPick,
+  loadProgress,
+  loadSettings,
+  partsOf,
+  saveLoadout,
+  saveNight,
+  savePick,
+  saveProgress,
+  saveSettings,
+  type SavedRun,
+} from './Storage';
 import type { MatchConfig } from './types';
 
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
@@ -39,7 +58,8 @@ export class App implements MenuHost {
   public loadout = loadLoadout();
   public progress = loadProgress();
   public session: Session | null = null;
-  public pick: MatchConfig = { mapId: 'gemeindebau', mode: 'tdm', difficulty: 'mercenary', bots: 7, time: 'day', seed: 1 };
+  public book = loadNight();
+  public pick: MatchConfig = loadPick(this.progress.totals.matches > 0, PLAYABLE);
   public hasCustom = false;
   public play_: Play | null = null;
   public readonly stage: Stage;
@@ -48,6 +68,7 @@ export class App implements MenuHost {
   private menu: Menu;
   private over: Overlays;
   private touch: Touch;
+  private shop: Market;
   private code = '';
   private last = 0;
   private orbit = 0.7;
@@ -65,15 +86,23 @@ export class App implements MenuHost {
   private offering = false;
   private looseT = 0;
   private relock = 0;
+  /** The browser has captured the mouse before, so a refusal is only for now. */
+  private captured = false;
+  /** The game itself let go of the mouse, to open the market. */
+  private released = false;
   private editing: { frame(dt: number): void } | null = null;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     setLang(this.settings.lang);
     refreshGoals(this.progress);
+    // Whoever left a night shift open finds it right away
+    const open = this.saved().sort((a, b) => b.at - a.at)[0];
+    if (open && this.pick.mode === 'zombies') this.pick.mapId = open.cfg.mapId;
     this.stage = new Stage(canvas);
     this.input = new InputManager(canvas, this.settings.bindings);
     this.hud = new Hud(ui);
     this.touch = new Touch(ui, this.input, this.hud);
+    this.shop = new Market(ui);
     this.menu = new Menu(ui, this);
     this.over = new Overlays(ui);
     this.apply();
@@ -101,12 +130,27 @@ export class App implements MenuHost {
       this.touch.el.hidden = !(this.play_ && !this.play_.paused && this.input.device === 'touch');
     });
     this.input.onLockChange = (on) => {
+      if (on) this.captured = true;
+      else if (this.released) {
+        this.released = false;
+        // Closed again before the browser had even let go
+        if (!this.shop.open && this.loose) void this.lock();
+        return;
+      }
+      if (on && this.shop.open) {
+        this.letGo();
+        return;
+      }
       // Granted too late, the menu is open again
       if (on && !this.busy && !this.input.active) this.input.exitPointerLock();
       if (!on && this.play_ && !this.play_.done && !this.busy && this.input.active) this.pause();
     };
     this.input.onAction = (a) => {
       if (!this.play_ || this.play_.done || this.busy) return;
+      if (a === 'loadout' && this.play_.night) {
+        if (!this.play_.paused) this.market(!this.shop.open);
+        return;
+      }
       if (a === 'pause' || (a === 'loadout' && (!this.play_.paused || this.over.kind === 'classes'))) {
         if (this.play_.paused) {
           if (this.over.kind === 'pause' || this.over.kind === 'classes') this.resume();
@@ -122,7 +166,8 @@ export class App implements MenuHost {
     // Browsers release the mouse with Escape. Without a lock the game has to listen itself.
     this.input.onEscape = () => {
       if (!this.play_ || this.play_.done || this.busy) return;
-      if (this.menu.inGame) this.screen('home');
+      if (this.shop.open) this.market(false);
+      else if (this.menu.inGame) this.screen('home');
       else if (this.over.kind === 'settings') {
         // A name typed so far counts
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -195,6 +240,8 @@ export class App implements MenuHost {
     this.hud.grab(this.looseT > LOOSE_HINT);
     if (this.play_) {
       this.play_.frame(dt);
+      if (this.shop.open && !this.play_.canShop) this.market(false);
+      this.shop.frame(dt);
       // The class can be changed with the number keys until the next life starts
       const offer = !this.play_.me.alive && !this.play_.done && this.play_.match.state.phase === 'live' && this.canGear();
       if (offer !== this.offering) {
@@ -289,10 +336,11 @@ export class App implements MenuHost {
     } else if (what === 'loadout') {
       saveLoadout(this.loadout);
       saveProgress(this.progress);
-      this.session?.setGear(kitOf(classOf(this.loadout)));
+      this.session?.setGear(this.kit());
       this.play_?.gearChanged();
       this.showGun();
     } else {
+      savePick(this.pick);
       this.session?.setConfig(this.pick);
       if (this.menu.screen === 'home') this.previewT = 0.12;
     }
@@ -429,17 +477,76 @@ export class App implements MenuHost {
     });
   }
 
-  private async start(cfg: MatchConfig): Promise<void> {
+  // ---- night shifts ----------------------------------------------------------------------
+
+  private kit() {
+    return kitOf(classOf(this.loadout), this.book.shop);
+  }
+  /** Runs to go on with, on maps that still exist. */
+  saved(): SavedRun[] {
+    return Object.values(this.book.runs).filter((r) => (PLAYABLE as readonly string[]).includes(r.cfg.mapId));
+  }
+  savedOn(map: MatchConfig['mapId']): SavedRun | null {
+    return this.saved().find((r) => r.cfg.mapId === map) ?? null;
+  }
+  /** Alone, every round begins with a copy of the run. */
+  private keepRun(): void {
+    const p = this.play_;
+    if (!p?.night || this.session || p.done || p.match.cfg.mapId === 'custom') return;
+    const save = p.night.save();
+    // Nothing is lost with the first round
+    if (save.round < 2) return;
+    const { cfg } = p.match;
+    this.book.runs[cfg.mapId] = { ...save, cfg: { ...cfg }, at: Date.now(), data: snapshot(p.match) };
+    saveNight(this.book);
+  }
+  /** Pays for a run that is over and forgets its copy. */
+  private settle(map: MatchConfig['mapId'], tally: Tally): number {
+    const { total } = scrapOf(tally);
+    if (!this.session) delete this.book.runs[map];
+    this.book.scrap += total;
+    saveNight(this.book);
+    return total;
+  }
+  continueRun(): void {
+    const run = this.savedOn(this.pick.mapId);
+    if (!run || this.session) return;
+    this.sound('start');
+    this.daily = null;
+    void this.start({ ...run.cfg }, run);
+  }
+  /** Ends the copy on this map, if there is one, and begins from the first round. */
+  newRun(): void {
+    const run = this.session ? null : this.savedOn(this.pick.mapId);
+    if (run) this.over.toast(t('n_paid', { n: fmt(this.settle(run.cfg.mapId, run.tally)) }));
+    this.play();
+  }
+  forge(b: Branch): boolean {
+    const next = buyBranch(this.book.scrap, this.book.shop, b);
+    this.stage.audio.ui(next ? 'buy' : 'deny');
+    if (!next) return false;
+    Object.assign(this.book, next);
+    saveNight(this.book);
+    this.session?.setGear(this.kit());
+    return true;
+  }
+
+  private async start(cfg: MatchConfig, run: SavedRun | null = null): Promise<void> {
     if (this.busy) return;
     const ses = this.session;
     void this.lock();
     await this.build(cfg);
     this.play_!.begin();
+    if (run) {
+      restore(this.play_!.match, run.data);
+      this.play_!.night?.resume(run);
+    }
     if (ses?.isHost) ses.launch(this.play_!.match);
     await this.prime();
     this.enter();
   }
   private async build(cfg: MatchConfig): Promise<void> {
+    this.shutMarket();
     this.busy = true;
     this.input.active = false;
     this.input.releaseAll();
@@ -466,7 +573,11 @@ export class App implements MenuHost {
       daily: this.daily,
       rival: this.rivalFor(cfg),
       onOver: (r) => this.finished(r),
+      shop: this.book.shop,
+      onRound: () => this.keepRun(),
+      onHurt: () => this.settings.marketShut && this.market(false),
     });
+    if (this.play_.night) this.play_.night.onWare = (ware) => this.shop.bought(ware);
   }
   /** Preparing only saves time. If it fails, the match starts all the same. */
   private async prime(): Promise<void> {
@@ -482,7 +593,46 @@ export class App implements MenuHost {
   /** A mouse player is in a running match, but the mouse is not captured. */
   private get loose(): boolean {
     const { input, play_: p } = this;
-    return !!p && !p.paused && !p.done && !this.busy && input.active && !input.pointerLocked && input.device === 'mouse';
+    return !!p && !p.paused && !p.done && !this.busy && !this.shop.open && input.active && !input.pointerLocked && input.device === 'mouse';
+  }
+  private letGo(): void {
+    if (!this.input.pointerLocked) return;
+    this.released = true;
+    this.input.exitPointerLock();
+  }
+  /** Opens or closes the market over the running night. The mouse comes free for it and goes back afterwards. */
+  private market(on: boolean): void {
+    const p = this.play_;
+    const { shop, input } = this;
+    if (on === shop.open || !p) return;
+    if (!on) {
+      this.shutMarket();
+      if (!p.paused && !p.done && !input.pointerLocked) void this.lock();
+      return;
+    }
+    if (!p.canShop) {
+      this.sound('back');
+      this.hud.banner(t('mk_closed'));
+      return;
+    }
+    input.page = (code, down) => shop.code(code, down);
+    const pad = input.device === 'pad';
+    const key = (a: 'loadout' | 'skip') => (pad ? { loadout: 'B', skip: 'Y' }[a] : keyFor(this.settings.bindings, a, false));
+    shop.show(
+      {
+        view: () => p.stall(),
+        buy: (ware) => p.buy(ware),
+        next: () => p.next(),
+        close: () => this.market(false),
+        sound: (k) => this.stage.audio.ui(k),
+      },
+      { accent: `#${accentOf(p.match.cfg.mapId).main.toString(16).padStart(6, '0')}`, market: key('loadout'), next: key('skip') }
+    );
+    this.letGo();
+  }
+  private shutMarket(): void {
+    this.shop.hide();
+    this.input.page = null;
   }
   /**
    * Browsers want a click or a key just before. A guest has none, because the host starts the match, and nobody
@@ -494,7 +644,7 @@ export class App implements MenuHost {
     const fair = (navigator.userActivation?.isActive ?? true) && document.hasFocus() && performance.now() - input.leftAt > LOCK_REST;
     // Another click may have got it in the meantime
     if ((await input.lock()) || input.pointerLocked) return;
-    if (fair) {
+    if (fair && !this.captured) {
       input.free = true;
       return;
     }
@@ -518,6 +668,7 @@ export class App implements MenuHost {
   private pause(): void {
     const p = this.play_;
     if (!p || p.done) return;
+    this.shutMarket();
     p.paused = true;
     this.input.active = false;
     this.input.releaseAll();
@@ -582,6 +733,10 @@ export class App implements MenuHost {
     this.toMenu(this.session ? 'room' : 'home');
   }
   private toMenu(s: Screen): void {
+    this.shutMarket();
+    const p = this.play_;
+    // Alone the copy of the round waits in the menu. In a room there is none, so the scrap is paid now
+    if (this.session && p?.night && !p.done) this.settle(p.match.cfg.mapId, p.night.report(false).tally);
     this.play_?.dispose();
     this.play_ = null;
     this.over.close();
@@ -600,6 +755,7 @@ export class App implements MenuHost {
   private finished(r: PlayResult): void {
     const p = this.play_!;
     const cfg = p.match.cfg;
+    this.shutMarket();
     this.input.active = false;
     this.input.exitPointerLock();
     this.touch.el.hidden = true;
@@ -723,7 +879,7 @@ export class App implements MenuHost {
     this.code = join ? cleanCode(join) : roomCode();
     let id = sessionStorage.getItem('velocity.id');
     if (!id) sessionStorage.setItem('velocity.id', (id = `p${crypto.getRandomValues(new Uint32Array(2)).join('')}`));
-    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, kitOf(classOf(this.loadout)), this.pick);
+    const s = new Session(new WebTransport(id, this.code, !join), !join, this.settings.playerName, this.kit(), this.pick);
     this.session = s;
     this.menu.screen = 'room';
     this.menu.render();

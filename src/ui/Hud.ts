@@ -1,11 +1,12 @@
 import type { Settings } from '../core/Storage';
 import type { LethalId, StreakId, TacticalId, WeaponId } from '../core/types';
 import { clock, fmt, lap, t, tx } from '../i18n';
-import type { PerkId } from '../sim/Actor';
+import type { GoodId } from '../modes/goods';
 import type { ModeState } from '../sim/events';
 import { STREAK_COST } from '../weapons/Kit';
 import { fill, h, Int, toggle, Txt, Var } from './dom';
-import { causeMark, equipmentIcon, gunName, isGun, nightIcon, setGunShape, sign, streakIcon } from './icons';
+import { causeMark, equipmentIcon, goodIcon, gunName, isGun, nightIcon, setGunShape, sign, streakIcon, traitIcon } from './icons';
+import { cash, levelMark } from './Market';
 import { Radar, type Blip } from './Radar';
 
 export interface HudStreak {
@@ -85,14 +86,25 @@ export interface Prompt {
 /** Everything the night shift shows besides health and ammunition. */
 export interface NightHud {
   round: number;
-  sub: string;
-  /** Name of a rule that only counts this round. */
-  rule: string;
+  /** Which shift this is, counted from 1. */
+  shift: number;
+  left: string;
+  /** Names of the rules that only count this round. */
+  rules: string[];
+  /** The break: seconds, the key for "ready", and who has pressed it. */
+  rest: { t: number; key: string; me: boolean; n: number; of: number } | null;
+  contract: { name: string; k: number; need: number; prize: number; state: '' | 'done' | 'failed' } | null;
   effects: { id: 'double' | 'instakill'; k: number; t: number }[];
-  perks: { id: PerkId; color: string }[];
+  perks: { id: GoodId; level: number; max: number }[];
+  armour: number;
+  kits: number;
   mates: { name: string; points: number; state: '' | 'down' | 'gone' }[];
-  /** Health of the boss in 0..1, null while there is none. */
-  boss: number | null;
+  /** Up to two bosses with the health they have left, 0..1. */
+  bosses: { name: string; k: number }[];
+  /** The helicopter waits: leave, or stay for shift number `shift` with `pay` percent more. */
+  choice: { shift: number; pay: number; k: number; key: string; rest: boolean } | null;
+  /** What is special about the zombie in the crosshair. */
+  aimed: string[];
 }
 export interface BoardRow {
   name: string;
@@ -186,8 +198,29 @@ export class Hud {
     const el = h('div', { class: `chip ${id}`, hidden: true }, nightIcon(id), h('span', null), n, h('i', null));
     return { id, el, n: new Int(n), v: new Var(el, '--v', '', 0.01) };
   });
-  private bossEl = h('div', { class: 'boss', hidden: true }, h('span', null), div('ticks'));
-  private vBoss = new Var(this.bossEl, '--v', '', 0.001);
+  private bossEls = [0, 1].map(() => {
+    const name = span();
+    const el = h('div', { class: 'boss', hidden: true }, name, h('div', { class: 'ticks' }, h('i', { class: 'lost' }), h('i', null)));
+    return { el, name: new Txt(name), v: new Var(el, '--v', '', 0.001) };
+  });
+  private restEl = h('div', { class: 'rest', hidden: true });
+  private restT = b('num');
+  private nRest = new Int(this.restT);
+  private restKey = '';
+  private choiceEl = h('div', { class: 'choice', hidden: true });
+  private vChoice = new Var(this.choiceEl, '--v', '', 0.005);
+  private choiceKey = '';
+  private contractEl = h('div', { class: 'contract', hidden: true });
+  private vContract = new Var(this.contractEl, '--v', '', 0.005);
+  private contractKey = '';
+  private armourN = b();
+  private armour = h('div', { class: 'kit', hidden: true }, goodIcon('armour'), this.armourN);
+  private nArmour = new Int(this.armourN);
+  private revivesN = b();
+  private revives = h('div', { class: 'kit', hidden: true }, goodIcon('phoenix'), this.revivesN);
+  private nRevives = new Int(this.revivesN);
+  private aimedEl = h('div', { class: 'aimed' });
+  private aimedKey = '';
   private perksEl = div('perks');
   private perksKey = '';
   private matesEl = div('mates num');
@@ -304,8 +337,14 @@ export class Hud {
     this.score.append(sa, time, sb, ga, span(), gb, this.sub, this.lastPoint);
     this.events.append(this.sumEl, this.lines);
     this.deadEl.append(this.deadTitle, this.deadGun, this.deadLine, this.deadBar, this.classEl);
-    (this.bossEl.lastChild as HTMLElement).append(h('i', { class: 'lost' }), h('i', null));
-    this.nightEl.append(this.leftEl, this.ruleEl, h('div', { class: 'chips' }, ...this.fxEls.map((e) => e.el)), this.bossEl);
+    this.nightEl.append(
+      this.leftEl,
+      this.restEl,
+      this.ruleEl,
+      this.choiceEl,
+      h('div', { class: 'chips' }, ...this.fxEls.map((e) => e.el)),
+      h('div', { class: 'bosses' }, ...this.bossEls.map((e) => e.el))
+    );
     const [rt, rs, jt, jm] = [b(), span(), h('div', null), div('meter')];
     this.runEl.append(rt, rs, this.runD);
     this.job.append(jt, jm);
@@ -319,7 +358,8 @@ export class Hud {
       this.dirs,
       this.cross,
       this.hitm,
-      h('div', { class: 'tl' }, this.radar.canvas, this.job),
+      this.aimedEl,
+      h('div', { class: 'tl' }, this.radar.canvas, this.job, this.contractEl),
       h('div', { class: 'tc' }, this.score, this.nightEl, this.runEl),
       h('div', { class: 'tr' }, this.fpsEl, this.feedEl),
       h(
@@ -327,8 +367,9 @@ export class Hud {
         { class: 'bl' },
         this.chat,
         this.matesEl,
+        this.perksEl,
         this.pts,
-        h('div', { class: 'kits' }, this.pulse, this.evade, this.lethal, this.tactical, this.perksEl),
+        h('div', { class: 'kits' }, this.pulse, this.evade, this.lethal, this.tactical, this.revives, this.armour),
         this.vital
       ),
       h('div', { class: 'bc' }, this.caps, this.spdBox),
@@ -396,7 +437,9 @@ export class Hud {
     this.runEl.hidden = true;
     this.score.hidden = false;
     this.nightEl.hidden = true;
-    this.perksKey = this.matesKey = '';
+    this.perksKey = this.matesKey = this.restKey = this.choiceKey = this.contractKey = this.aimedKey = '';
+    for (const e of [this.restEl, this.choiceEl, this.contractEl, this.armour, this.revives]) e.hidden = true;
+    this.aimedEl.replaceChildren();
     this.vPts = NaN;
     for (const e of [this.waveEl, this.perksEl, this.matesEl]) e.replaceChildren();
     this.subText.set('');
@@ -435,7 +478,7 @@ export class Hud {
     if (pts !== this.vPts) {
       const by = pts - this.vPts;
       this.vPts = pts;
-      fill(this.pts, pts < 0 ? '' : t('cost', { n: fmt(pts) }), pts >= 0 && this.gainEl);
+      fill(this.pts, pts < 0 ? '' : t('cost', { n: cash(pts) }), pts >= 0 && this.gainEl);
       if (pts >= 0 && by) this.gain(by);
     }
     this.streaks(f);
@@ -486,7 +529,7 @@ export class Hud {
   }
   /** What was just earned or paid, next to the account. */
   private gain(by: number): void {
-    this.gainEl.textContent = `${by > 0 ? '+' : '−'}${fmt(Math.abs(by))}`;
+    this.gainEl.textContent = `${by > 0 ? '+' : '−'}${cash(Math.abs(by))}`;
     toggle(this.gainEl, 'less', by < 0);
     this.gainEl.getAnimations().forEach((a) => a.cancel());
     this.gainEl.animate(
@@ -619,7 +662,7 @@ export class Hud {
           p.note === undefined && h('span', { class: 'keycap' }, p.key),
           h('span', null, p.label),
           p.hold && h('small', null, t('hold_key')),
-          p.note ? h('small', null, p.note) : p.cost ? h('em', null, t('cost', { n: fmt(p.cost) })) : null,
+          p.note ? h('small', null, p.note) : p.cost ? h('em', null, t('cost', { n: cash(p.cost) })) : null,
           this.promptFill
         );
         toggle(this.promptEl, 'poor', !!p.poor);
@@ -720,12 +763,14 @@ export class Hud {
       this.nightEl.hidden = false;
       this.score.hidden = true;
       this.nightSub.set(t('s_round'));
-      this.bossEl.firstChild!.textContent = t('boss_name');
       for (const e of this.fxEls) e.el.children[1].textContent = t(`pu_${e.id}`);
     }
     this.nRound.set(v.round || NaN);
-    this.left.set(v.sub);
-    this.rule.set(v.rule);
+    this.left.set([v.shift > 1 ? t('sh_shift', { n: v.shift }) : '', v.left].filter(Boolean).join(', '));
+    this.rule.set(v.rules.join(', '));
+    this.rest(v.rest, !!v.choice);
+    this.choice(v.choice);
+    this.contract(v.contract);
     for (const e of this.fxEls) {
       const on = v.effects.find((x) => x.id === e.id);
       if (e.el.hidden === !!on) e.el.hidden = !on;
@@ -734,25 +779,100 @@ export class Hud {
       e.v.set(on.k);
       toggle(e.el, 'ends', on.t < 4);
     }
-    if (this.bossEl.hidden === (v.boss !== null)) this.bossEl.hidden = v.boss === null;
-    if (v.boss !== null) this.vBoss.set(v.boss);
-    const perks = v.perks.map((p) => p.id).join();
+    this.bossEls.forEach((e, i) => {
+      const x = v.bosses[i];
+      if (e.el.hidden === !!x) e.el.hidden = !x;
+      if (!x) return;
+      e.name.set(x.name);
+      e.v.set(x.k);
+    });
+    if (this.armour.hidden === v.armour > 0) this.armour.hidden = v.armour <= 0;
+    this.nArmour.set(Math.ceil(v.armour));
+    if (this.revives.hidden === v.kits > 0) this.revives.hidden = v.kits <= 0;
+    this.nRevives.set(v.kits);
+    const perks = v.perks.map((p) => p.id + p.level).join();
     if (perks !== this.perksKey) {
       this.perksKey = perks;
-      fill(this.perksEl, ...v.perks.map((p) => h('span', { style: `--c:${p.color}`, role: 'img', 'aria-label': p.id }, nightIcon(p.id))));
+      fill(
+        this.perksEl,
+        ...v.perks.map((p) => h('span', { role: 'img', 'aria-label': `${tx(`g_${p.id}`)} ${p.level}` }, goodIcon(p.id), ...levelMark(p)))
+      );
     }
     const mates = v.mates.map((m) => m.name + m.points + m.state).join();
     if (mates !== this.matesKey) {
       this.matesKey = mates;
-      fill(this.matesEl, ...v.mates.map((m) => h('p', { class: m.state }, h('span', null, m.name), h('b', null, fmt(m.points)))));
+      fill(this.matesEl, ...v.mates.map((m) => h('p', { class: m.state }, h('span', null, m.name), h('b', null, cash(m.points)))));
+    }
+    const aimed = v.aimed.join();
+    if (aimed !== this.aimedKey) {
+      this.aimedKey = aimed;
+      fill(this.aimedEl, ...v.aimed.map((x) => h('span', null, traitIcon(x), tx(`tr_${x}`))));
     }
   }
-  /** A new round is a moment of its own: the number in the middle of the screen. */
-  wave(n: number, sub: string, tone: 'bad' | '' = ''): void {
+  /** `bare` leaves the way on to the choice below, which says the same in more words. */
+  private rest(v: NightHud['rest'], bare: boolean): void {
+    if (this.restEl.hidden === !!v) this.restEl.hidden = !v;
+    if (!v) return;
+    this.nRest.set(v.t);
+    const key = [v.key, v.me, v.n, v.of, bare].join();
+    if (key === this.restKey) return;
+    this.restKey = key;
+    toggle(this.restEl, 'on', v.me);
+    fill(
+      this.restEl,
+      h('span', null, t('nx_break')),
+      this.restT,
+      !bare && h('span', { class: 'keycap' }, v.key),
+      !bare && h('span', null, t('mk_ready')),
+      v.of > 1 && h('span', { class: 'num' }, `${v.n}/${v.of}`)
+    );
+  }
+  private choice(v: NightHud['choice']): void {
+    if (this.choiceEl.hidden === !!v) this.choiceEl.hidden = !v;
+    if (!v) return;
+    this.vChoice.set(v.k);
+    const key = [v.shift, v.pay, v.key, v.rest].join();
+    if (key === this.choiceKey) return;
+    this.choiceKey = key;
+    fill(
+      this.choiceEl,
+      h('div', { class: 'leave' }, h('b', null, t('dc_leave')), h('span', null, t('dc_leave_how')), h('i', null)),
+      h(
+        'div',
+        { class: 'stay' },
+        h('b', null, t('dc_stay'), v.rest && h('span', { class: 'keycap' }, v.key)),
+        h('span', null, t('dc_stay_how', { n: v.shift, p: v.pay }))
+      )
+    );
+  }
+  private contract(v: NightHud['contract']): void {
+    if (this.contractEl.hidden === !!v) this.contractEl.hidden = !v;
+    if (!v) return;
+    this.vContract.set(v.state === 'done' ? 1 : v.need ? v.k / v.need : 0);
+    // Contracts about time or damage count in fractions, a number would only flicker
+    const n = v.need > 1 && Number.isInteger(v.k) ? `${v.k}/${v.need}` : '';
+    const key = [v.name, n, v.prize, v.state].join();
+    if (key === this.contractKey) return;
+    this.contractKey = key;
+    this.contractEl.className = `contract ${v.state}`;
+    fill(
+      this.contractEl,
+      h('p', null, h('span', null, v.state === 'failed' ? t('ct_failed') : v.name), h('b', { class: 'num' }, n)),
+      h('div', { class: 'meter' }),
+      h('p', null, h('small', null, t('ct_name')), h('small', { class: 'num' }, `+${cash(v.prize)}`))
+    );
+  }
+  /** A new round is a moment of its own: the number in the middle of the screen. `bad` marks the first line. */
+  wave(n: number, lines: string[], bad = false): void {
     // The middle belongs to the round alone
     this.bannerQ = [];
     this.bannerEl.replaceChildren();
-    fill(this.waveEl, h('small', null, t('s_round')), h('b', { class: 'num' }, String(n)), sub && h('span', { class: tone }, sub));
+    fill(
+      this.waveEl,
+      h('small', null, t('s_round')),
+      h('b', { class: 'num' }, String(n)),
+      h('div', null, ...lines.map((x, i) => h('span', { class: bad && !i ? 'bad' : '' }, x)))
+    );
     this.waveEl.getAnimations().forEach((a) => a.cancel());
     this.waveEl.animate(
       [

@@ -66,6 +66,9 @@ export class Actor {
   /** Night shift: what was bought at the market, with its level. Goods for one gun are in `gunWares`. */
   public wares: Wares = {};
   public gunWares = new Map<WeaponId, Wares>();
+  /** Night shift: damage the armour still takes, and what makes an elite special. */
+  public armour = 0;
+  public traits: string[] = [];
   /** Class of this life. Null until the first one is known. */
   public kit: Kit | null = null;
   /** Class for the next life. */

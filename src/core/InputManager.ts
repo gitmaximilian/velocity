@@ -85,6 +85,19 @@ export interface MoveInput {
   consumeBufferedJump(): void;
 }
 
+/** What still works while a page lies over the match. */
+const PAGE_ACTIONS: ReadonlySet<Action> = new Set([
+  'forward',
+  'back',
+  'left',
+  'right',
+  'jump',
+  'sprint',
+  'slide',
+  'pause',
+  'loadout',
+  'skip',
+]);
 const JUMP_BUFFER = 0.12;
 /** An Escape this soon after the lock ended is the one that ended it, in milliseconds. */
 const SAME_ESCAPE = 300;
@@ -121,6 +134,10 @@ export class PressQueue {
     this.down.delete(a);
     this.queued.delete(a);
     this.frame.delete(a);
+  }
+  /** Lets go of everything else. */
+  keep(some: ReadonlySet<Action>): void {
+    for (const a of [...this.down]) if (!some.has(a)) this.cancel(a);
   }
   releaseAll(): void {
     this.down.clear();
@@ -181,6 +198,12 @@ export class InputManager implements MoveInput {
   private canvas: HTMLCanvasElement;
   private capture: ((code: string) => void) | null = null;
 
+  /**
+   * A page that lies over the running match and works with the plain mouse, such as the market. It gets every key first
+   * and says whether it used it. Walking goes on, aiming and shooting wait.
+   */
+  public page: ((code: string, down: boolean) => boolean) | null = null;
+
   public onAction?: (a: Action) => void;
   public onLockChange?: (locked: boolean) => void;
   /** A click or a game key while the mouse is not captured: the moment at which browsers allow a lock. */
@@ -209,8 +232,12 @@ export class InputManager implements MoveInput {
         if (this.free) for (let i = 0; i < 5; i++) for (const a of this.codeToActions.get(`Mouse${i}`) ?? []) this.q.cancel(a);
         this.free = false;
       } else {
-        this.leftAt = performance.now();
-        this.q.releaseAll();
+        // Nobody stops walking because a page opened, and it was not the player who let go of the mouse
+        if (this.page) this.q.keep(PAGE_ACTIONS);
+        else {
+          this.leftAt = performance.now();
+          this.q.releaseAll();
+        }
       }
       this.onLockChange?.(this.pointerLocked);
     });
@@ -352,9 +379,11 @@ export class InputManager implements MoveInput {
       cb(code);
       return true;
     }
+    if (this.page?.(code, true)) return true;
     const actions = this.codeToActions.get(code);
     if (!actions) return false;
     for (const a of actions) {
+      if (this.page && !PAGE_ACTIONS.has(a)) continue;
       if (this.active || a === 'pause' || a === 'loadout') {
         if ((a === 'ads' && this.holdToggles.ads) || (a === 'sprint' && this.holdToggles.sprint)) {
           if (this.q.isDown(a)) this.q.release(a);
@@ -366,6 +395,7 @@ export class InputManager implements MoveInput {
     return true;
   }
   private codeUp(code: string): void {
+    this.page?.(code, false);
     for (const a of this.codeToActions.get(code) ?? []) {
       if ((a === 'ads' && this.holdToggles.ads) || (a === 'sprint' && this.holdToggles.sprint)) continue;
       // Another key bound to the same action may still be held; the last release wins, which players expect
@@ -397,13 +427,13 @@ export class InputManager implements MoveInput {
     this.device = 'mouse';
     const was = this.active;
     this.codeDown(e.code);
-    if (!this.active || !this.codeToActions.has(e.code)) return;
+    if (!this.active || !(this.page || this.codeToActions.has(e.code))) return;
     e.preventDefault();
-    if (was && !this.pointerLocked && !this.free) this.onLoose?.();
+    if (was && !this.pointerLocked && !this.free && !this.page) this.onLoose?.();
   };
   private keyUp = (e: KeyboardEvent): void => this.codeUp(e.code);
   private mouseMove = (e: MouseEvent): void => {
-    if (!this.pointerLocked && !(this.free && this.active)) return;
+    if (this.page || (!this.pointerLocked && !(this.free && this.active))) return;
     this.device = 'mouse';
     // Browsers report absurd jumps on the first event after locking
     this.mdx += Math.max(-220, Math.min(220, e.movementX));
@@ -415,13 +445,14 @@ export class InputManager implements MoveInput {
       this.codeDown(`Mouse${e.button}`);
       return;
     }
+    if (this.page) return;
     // Locking under a pressed button would swallow its click
     if (this.active && !this.pointerLocked && !(e.target as Element | null)?.closest?.('button, input')) this.onLoose?.();
     if (this.pointerLocked || (this.free && this.active)) this.codeDown(`Mouse${e.button}`);
   };
   private mouseUp = (e: MouseEvent): void => this.codeUp(`Mouse${e.button}`);
   private wheel = (e: WheelEvent): void => {
-    if (!this.pointerLocked && !(this.free && this.active)) return;
+    if (this.page || (!this.pointerLocked && !(this.free && this.active))) return;
     for (const a of this.codeToActions.get(e.deltaY > 0 ? 'WheelDown' : 'WheelUp') ?? []) {
       this.q.tap(a);
       this.onAction?.(a);

@@ -1,5 +1,7 @@
 import type { LethalId, PickPerk, StreakId, TacticalId, WeaponId } from '../core/types';
 import type { PerkId } from '../sim/Actor';
+import type { GoodId, Shelf } from '../modes/goods';
+import type { Branch } from '../core/Workshop';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { h, svg } from './dom';
 
@@ -65,7 +67,79 @@ const NIGHT = {
   instakill:
     '<path d="M12 1.500v6M12 16.500v6M1.500 12h6M16.500 12h6M12 5.500l6.500 6.500-6.500 6.500L5.500 12z"/><path class="f" d="M12 10l2 2-2 2-2-2z"/>',
 };
+/** What the market sells. Whatever already has a symbol elsewhere keeps it. */
+const GOOD: Record<Exclude<GoodId, `call_${StreakId}`>, string> = {
+  overclock: '<path d="M4.500 12.500L12 5l7.500 7.500M4.500 19.500L12 12l7.500 7.500"/>',
+  refill:
+    '<path d="M3.500 21v-9l2-3.500 2 3.500v9zM10 21v-9l2-3.500 2 3.500v9zM16.500 21v-9l2-3.500 2 3.500v9zM3.500 17.500h4M10 17.500h4M16.500 17.500h4M3.500 4h17"/>',
+  mod_fire: '<path d="M12 2l5.500 7.500v7L12 22l-5.500-5.500v-7l2.500 2z"/><path class="f" d="M12 12l2.500 3.500L12 19l-2.500-3.500z"/>',
+  mod_frost:
+    '<path d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M9 3.500l3 3 3-3M9 20.500l3-3 3 3M3.500 10.700L7.600 9.500 6.600 5.300M20.500 13.300l-4.100 1.200 1 4.200M20.500 10.700l-4.100-1.200 1-4.200M3.500 13.300l4.100 1.200-1 4.200"/>',
+  mod_shock: '<path d="M12.500 5L8 12.500h4L10.500 19 16 11h-4zM5.500 4L2.500 12l3 8M18.500 4l3 8-3 8"/>',
+  mod_blast: '<path d="M12 1.500l2.500 6 6-3-2.500 6 4.500 2.500-5 2 1 6-5-3-4.500 3.500v-6l-6.500-2 5-3-2.500-6 5.500 2.500z"/>',
+  perk_plates: '<path d="M4 3.500h7v17L4 15.500zM20 3.500h-7v17l7-5zM4 9.500h7M13 9.500h7"/>',
+  perk_hands: PERK.hands,
+  perk_tempo: '<path d="M1.500 12.500H7l3-8.500 4.500 16 3-7.500h5"/>',
+  perk_run: PERK.run,
+  perk_leech: '<path d="M12 2l6 8.500v6L12 22l-6-5.500v-6zM12 11.500v6M9 14.500h6"/>',
+  perk_magnet: '<path d="M4 3h5v9.500l3 3 3-3V3h5v11l-5.500 7h-5L4 14zM4 7.500h5M15 7.500h5"/>',
+  perk_luck:
+    '<path d="M12 1.800l3.700 3.700L12 9.200 8.300 5.500zM7.500 6.300l3.700 3.700-3.700 3.700L3.800 10zM16.500 6.300l3.700 3.700-3.700 3.700-3.700-3.700zM12 10.800l3.700 3.700-3.700 3.700-3.700-3.700zM12 18.200l2.500 4"/>',
+  perk_scavenger: PERK.scavenger,
+  perk_deadeye:
+    '<path d="M1.500 12L7 6h10l5.500 6-5.500 6H7zM12 3v4M12 17v4"/><path class="f" d="M12 8.500l3.500 3.500-3.500 3.500L8.500 12z"/>',
+  perk_hangtime: '<path d="M5 9.500L12 2.500l7 7M5 15.500l7-7 7 7M2 21h5M9.500 21h5M17 21h5"/>',
+  perk_shove: '<path d="M2 6.500l7 5.500-7 5.500M8 6.500l7 5.500-7 5.500M18 4v16M21.500 7v10"/>',
+  perk_grenadier:
+    '<path d="M6 11h6l2.500 3.500V18L12 21.500H6L3.500 18v-3.500zM7 11V8h4v3M10.500 6H14l1.500 3.500M18.500 2v7M15 5.500h7M3.500 16.200h11"/>',
+  perk_wings:
+    '<path d="M12 7v13M12 9.500L8 5 1.500 4l1.500 5.500 3 1-1.500 1.500 3 2L6.500 16l5.500 1.500M12 9.500L16 5l6.500-1-1.500 5.500-3 1 1.500 1.500-3 2 1 2-5.500 1.500"/>',
+  perk_thorns: '<path d="M8 8h8v8H8zM8 8L4 4M16 8l4-4M8 16l-4 4M16 16l4 4M12 8V2.500M12 21.500V16M2.500 12H8M16 12h5.500"/>',
+  power: '<path d="M7.500 12h9M4.500 6.500h3v11h-3zM16.500 6.500h3v11h-3zM1.500 9.500h3v5h-3zM19.500 9.500h3v5h-3z"/>',
+  vital: '<path d="M12 21L3 12V6.500L6.500 3.500 12 8l5.500-4.500L21 6.500V12zM12 11v5.500M9.200 13.700h5.600"/>',
+  greed: '<path d="M4 17.500l8 4 8-4M4 13l8 4 8-4M12 3l8 5-8 4.500L4 8z"/>',
+  reflex: '<path d="M7 7l-2.500 6L7 19.500h10l2.500-6.500L17 7zM12 7V3M8.500 3h7M12 9.500V13l2.500 2.500M18.500 6l2-2"/>',
+  phoenix: '<path d="M12 22V8.500M6.500 14L12 8.500l5.500 5.500M3 9.500l3-6h12l3 6"/>',
+  armour: '<path d="M8 3L4 5v6l2 2v8h12v-8l2-2V5l-4-2-1.500 3.500h-5zM6 13h12M12 13v8"/>',
+  grenades: EQUIPMENT.frag,
+  mines: '<path d="M3 14l4-4h10l4 4v3H3zM12 10V6.500M7 10L5 7M17 10l2-3M3 20.500h18"/><path class="f" d="M10.500 12h3v3h-3z"/>',
+  gates: '<path d="M3 21V5l4-2h10l4 2v16M7 21V9h10v12M12 9v12M9.700 15v-1.500M14.300 15v-1.500M3 21h18"/>',
+  fence: '<path d="M3 8h5M16 8h5M3 16h5M16 16h5M4.500 4v17M19.500 4v17M13 4L8.500 12.500h4L11 20.500 16 11h-4z"/>',
+  mender: '<path d="M4 7.500V4h9l4.500 3.500H4zM8.500 7.500h4V13h-4zM9 13h3v8.500H9zM17 15.500h5M19.500 13v5"/>',
+  sentry: STREAK.sentry,
+};
+const SHELF: Record<Shelf, string> = {
+  guns: '<path d="M2 8h17v-2h3v5h-8l-1.500 2.500H9L7.500 19H3.500L5 11H2zM10.500 11l-.500 2.500"/>',
+  ammo: GOOD.refill,
+  perks: GOOD.overclock,
+  training: GOOD.power,
+  gear: GOOD.armour,
+  base: GOOD.gates,
+};
+/** What makes an elite special, small enough to be read above its head. */
+const TRAIT: Record<string, string> = {
+  armoured: '<path d="M3.500 16V9.500L8 4h8l4.500 5.500V16zM3.500 12h17M9.500 16v4.500h5V16"/>',
+  burning: GOOD.mod_fire,
+  frozen: GOOD.mod_frost,
+  split: '<path d="M7 5l5 7-5 7-5-7zM17 5l5 7-5 7-5-7z"/>',
+  warden: '<path d="M2.500 19v-6L7 6.500h10l4.500 6.500v6M2 19h20"/><path class="f" d="M12 11l3 3-3 3-3-3z"/>',
+  healer: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+};
+const SHOP: Record<Branch, string> = {
+  purse: GOOD.greed,
+  perk: GOOD.perk_leech,
+  gun: GOOD.overclock,
+  rebate: '<path d="M3 3.500h8.500l9.500 9.500-8.500 8.500L3 12zM9 16l6-6"/><path class="f" d="M6 6.500h3v3H6z"/>',
+  pause: GOOD.reflex,
+  contract: '<path d="M5 3h10l4 4v14H5zM15 3v4h4M8.500 11.500h7M8.500 15h4M13 17.500l1.800 1.800 3.400-3.400"/>',
+  luck: GOOD.perk_luck,
+  craft: '<path d="M14.500 9.500L20 4l-2-1.500-5 1L10.500 7v3L3 17.500 6.500 21l7.500-7.500h3l3.500-2.500 1-5"/>',
+};
 const SIGN = {
+  scrap: '<path d="M7 3.500h10l5 8.500-5 8.500H7L2 12zM12 8l4 4-4 4-4-4z"/>',
+  market: '<path d="M3 3.500h18l1.500 6H1.500zM4 9.500V21h16V9.500M8 3.500L7 9.500M16 3.500l1 6M12 3.500v6M9 21v-7h6v7"/>',
+  next: '<path d="M4 5l7 7-7 7M12 5l7 7-7 7M21.500 5v14"/>',
+  leave: '<path d="M2 5h20M12 5v4M7 9h9l4 4.500v3H9L6 13H2V9.500M9 20h11M12.500 16.500V20M17 16.500V20"/>',
   pulse:
     '<circle cx="12" cy="12" r="2.4"/><path d="M7.400 7.400a6.500 6.500 0 0 0 0 9.200M16.600 7.400a6.500 6.500 0 0 1 0 9.200M4.200 4.200a11 11 0 0 0 0 15.600M19.800 4.200a11 11 0 0 1 0 15.600"/>',
   evade: '<path d="M3 12h13M10.500 6.500L16 12l-5.500 5.500M20.500 4.500v15"/>',
@@ -90,6 +164,12 @@ export const perkIcon = (id: PickPerk): SVGSVGElement => draw(PERK[id]);
 export const streakIcon = (id: StreakId): SVGSVGElement => draw(STREAK[id]);
 export const nightIcon = (id: PerkId | 'double' | 'instakill'): SVGSVGElement =>
   draw(id in NIGHT ? NIGHT[id as 'plates'] : PERK[id as PickPerk]);
+export const goodIcon = (id: GoodId): SVGSVGElement =>
+  draw(id.startsWith('call_') ? STREAK[id.slice(5) as StreakId] : GOOD[id as keyof typeof GOOD]);
+export const shelfIcon = (id: Shelf): SVGSVGElement => draw(SHELF[id]);
+export const shopIcon = (id: Branch): SVGSVGElement => draw(SHOP[id]);
+/** Empty for a trait nobody has drawn yet. */
+export const traitIcon = (id: string): SVGSVGElement => draw(TRAIT[id] ?? '');
 export const sign = (id: SignId): SVGSVGElement => draw(SIGN[id]);
 
 export const isGun = (id: string): id is WeaponId => id in WEAPON_DEFS;
@@ -98,7 +178,7 @@ export const gunName = (id: WeaponId): string => WEAPON_DEFS[id].name.split(' ')
 /** Full address: inside a style variable a relative one would start at the style sheet. */
 const gunUrl = (id: string): string => new URL(`guns/${id}.webp`, document.baseURI).href;
 /** Silhouette in the colour of the text. */
-const gunShape = (id: WeaponId): HTMLElement => h('i', { class: 'gunshape', style: `--gun:url("${gunUrl(id)}")` });
+export const gunShape = (id: WeaponId): HTMLElement => h('i', { class: 'gunshape', style: `--gun:url("${gunUrl(id)}")` });
 export function setGunShape(e: HTMLElement, id: WeaponId | null): void {
   e.style.setProperty('--gun', id ? `url("${gunUrl(id)}")` : 'none');
 }
