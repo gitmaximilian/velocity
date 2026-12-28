@@ -121,7 +121,9 @@ export class Horde {
     if (!this.ground.length) {
       // Not on a jump pad, it would throw them through the air
       const pad = (n: P3) => m.world.col.jumpPads.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < p.radius + 0.4 && Math.abs(p.y - n.y) < 1);
-      nav.open.forEach((v, i) => v && !pad(nav.nodes[i]) && this.ground.push(i));
+      // Nor on the floor under the foot of a ramp, where it would pop up through it
+      const under = (n: P3) => (m.world.col.getRampHeightAt(n.x, n.z, n.y) ?? n.y) > n.y + 0.12;
+      nav.open.forEach((v, i) => v && !pad(nav.nodes[i]) && !under(nav.nodes[i]) && this.ground.push(i));
     }
     const people = m.people().filter((p) => p.mobile);
     if (!people.length || !this.ground.length) return -1;
