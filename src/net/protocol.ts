@@ -6,7 +6,7 @@ import type { WareId, Wares } from '../modes/goods';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -73,6 +73,8 @@ export interface InputRow {
   w: number;
   h: number;
   use: boolean;
+  /** Clock of the guest at this moment. */
+  c?: number;
 }
 
 export type Msg =

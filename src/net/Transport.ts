@@ -20,6 +20,11 @@ interface Envelope {
   n: number;
   m: Msg;
 }
+/** Milliseconds between two attempts to reach the host directly. */
+const REDIAL = 8000;
+/** Number and largest message of the lane for positions. */
+const LANE = 77;
+const LANE_MAX = 16_000;
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function roomCode(): string {
   const r = crypto.getRandomValues(new Uint8Array(8));
@@ -49,6 +54,8 @@ export class WebTransport implements Transport {
   private bc: BroadcastChannel | null = null;
   private peer: Peer | null = null;
   private conns = new Map<string, DataConnection>();
+  /** Second lane of a direct connection, for positions. */
+  private lanes = new WeakMap<DataConnection, RTCDataChannel>();
   private mqtt: Mqtt | null = null;
   private key: CryptoKey | null = null;
   private links = new Map<string, LinkKind>();
@@ -93,11 +100,13 @@ export class WebTransport implements Transport {
       const peer = this.host ? new Peer(hostId) : new Peer();
       this.peer = peer;
       const wire = (c: DataConnection) => {
-        c.on('data', (d) => {
+        const got = (d: unknown) => {
           const e = d as Envelope;
           if (e && typeof e.f === 'string') this.conns.set(e.f, c);
           this.take(e, 'direct');
-        });
+        };
+        c.on('data', got);
+        c.on('open', () => this.lane(c, got));
         c.on('close', () => {
           for (const [k, v] of this.conns)
             if (v === c) {
@@ -106,15 +115,31 @@ export class WebTransport implements Transport {
             }
         });
       };
-      peer.on('connection', wire);
-      peer.on('open', () => {
-        if (this.host) return;
+      // The host may not be there yet, and a line can break. The relay is slow, so it is worth trying again
+      let dialling = false;
+      // Both sides use a line only after something came over it. If the relay was first, somebody has to begin
+      const hello = (c: DataConnection) => this.push(c, { f: this.id, t: '', n: ++this.seq, m: { t: 'ping', at: NaN } }, true);
+      const dial = () => {
+        if (this.closed || peer.destroyed) return;
+        window.setTimeout(dial, REDIAL);
+        const up = [...this.conns.values()].find((c) => c.open);
+        if (up) return hello(up);
+        if (peer.disconnected) return;
         const c = peer.connect(hostId, { reliable: true, serialization: 'json' });
+        if (!c) return;
         c.on('open', () => {
           this.conns.set('*', c);
           this.onStatus?.('direct');
+          hello(c);
         });
         wire(c);
+        window.setTimeout(() => !c.open && c.close(), REDIAL - 500);
+      };
+      peer.on('connection', wire);
+      peer.on('open', () => {
+        if (this.host || dialling) return;
+        dialling = true;
+        dial();
       });
       peer.on('error', () => {});
       peer.on(
@@ -154,7 +179,30 @@ export class WebTransport implements Transport {
     for (const x of new Set(this.conns.values())) this.push(x, e, true);
     void this.encrypt(e);
   }
+  /** On the reliable lane one lost packet holds up everything behind it. Positions are better lost than late. */
+  private lane(c: DataConnection, got: (d: unknown) => void): void {
+    try {
+      // Both ends open it with the same number, so nothing has to be agreed on
+      const l = c.peerConnection.createDataChannel('fast', { negotiated: true, id: LANE, ordered: false, maxRetransmits: 0 });
+      l.onmessage = (e) => {
+        try {
+          got(JSON.parse(String(e.data)));
+        } catch {
+          // Tampered with
+        }
+      };
+      this.lanes.set(c, l);
+    } catch {
+      // Everything goes over the reliable lane then
+    }
+  }
   private push(c: DataConnection, e: Envelope, reliable: boolean): void {
+    const l = reliable ? undefined : this.lanes.get(c);
+    if (l?.readyState === 'open') {
+      if (l.bufferedAmount > 30_000) return;
+      const text = JSON.stringify(e);
+      if (text.length < LANE_MAX) return l.send(text);
+    }
     // Old positions are worthless: skip them while the line is full
     if (!reliable && (c.dataChannel?.bufferedAmount ?? 0) > 30_000) return;
     if (c.open) void c.send(e);
@@ -207,6 +255,8 @@ export class WebTransport implements Transport {
 
 /** In-memory network with delay and loss for tests. */
 export class LoopHub {
+  /** Seconds a packet may take longer than the quickest one. */
+  public jitter = 0;
   private ends = new Map<string, LoopTransport>();
   private queue: { at: number; to: string; from: string; m: string }[] = [];
   private now = 0;
@@ -229,7 +279,8 @@ export class LoopHub {
       const lost = this.rnd() < this.loss;
       if (lost && !reliable) continue;
       // Reliable data comes late instead of never
-      this.queue.push({ at: this.now + this.delay * (lost ? 3 : 1), to: id, from, m: JSON.stringify(m) });
+      const late = this.jitter ? this.rnd() ** 2 * this.jitter : 0;
+      this.queue.push({ at: this.now + this.delay * (lost ? 3 : 1) + late, to: id, from, m: JSON.stringify(m) });
     }
   }
   advance(dt: number): void {

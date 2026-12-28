@@ -33,6 +33,7 @@ import { prepareFighters } from '../view/Fighter';
 import { tierShown } from '../weapons/Gunsmith';
 import { LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
+import { Between } from './Between';
 import type { Action, InputManager } from './InputManager';
 import { NightDesk, type NightReport } from './NightDesk';
 import type { MarketView } from '../ui/Market';
@@ -102,6 +103,8 @@ export class Play {
   public tutorial: Tutorial | null = null;
   private replay = new Replay();
   private acc = 0;
+  /** Draws everybody and everything between two steps, like the own eye. */
+  private between = new Between();
   private time = 0;
   private spawned = false;
   private deadT = 0;
@@ -162,6 +165,7 @@ export class Play {
     this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout), d.shop));
     if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
+      this.between.elsewhere = (a) => ses.shown(a);
       ses.onEvent = (e) => this.guard(() => this.on(e));
       ses.onPlace = (p) => {
         this.player.position.set(...p);
@@ -396,26 +400,39 @@ export class Play {
     else input.consumeLook();
 
     this.useDown = !this.paused && live && input.isDown('use');
-    session?.update(dt, this.useDown);
+    // The clock of the room runs on, however long this picture took
+    session?.update(raw, this.useDown);
     const frozen = this.paused && !session;
+    const { match: m, me } = this;
     if (!frozen) {
       this.acc = Math.min(this.acc + dt * (this.overT >= 0 ? 0.35 : 1), 0.1);
       while (this.acc >= STEP) {
         this.acc -= STEP;
         this.guard(() => this.step(STEP));
       }
+    }
+    // From here on everybody stands where this picture shows them, also for the own shots
+    this.between.show(m, this.alpha, STEP, frozen ? 0 : dt, me);
+    if (!frozen) {
       if (live) this.guard(() => this.shoot(dt));
       this.sync();
+      if (me.alive && this.spawned) this.between.self(me, this.v.lerpVectors(this.player.prevPosition, this.player.position, this.alpha));
     }
     if (this.hold > 0) this.hold -= dt;
     const vis = frozen ? 0 : this.hold > 0 && s.hitStop && !s.reducedMotion ? dt * 0.12 : this.overT >= 0 ? dt * 0.35 : dt;
     this.guard(() => this.view(dt, vis));
     this.guard(() => this.sounds(dt));
     this.guard(() => this.show(dt));
+    this.between.hide(m);
     if (this.overT >= 0) {
       this.overT -= dt;
       if (this.overT < 0 && !this.done) this.end();
     }
+  }
+
+  /** How far the time is from the last step to the next. */
+  private get alpha(): number {
+    return clamp(this.acc / STEP, 0, 1);
   }
 
   /** Hidden tab: the match goes on for the others, without a picture. */
@@ -549,7 +566,9 @@ export class Play {
   private step(dt: number): void {
     const { input, settings: s } = this.d;
     const m = this.match;
+    this.between.before(m, this.me);
     m.tick(dt);
+    this.between.after(m, dt);
     if (m.authority && this.me.alive) m.use(this.me, this.useDown, dt);
     input.beginStep(dt);
     if (!this.me.alive || !this.spawned) return;
@@ -655,7 +674,9 @@ export class Play {
   private fire(s: Shot): void {
     const { session, settings } = this.d;
     const p = this.player;
-    const eye: Vec3 = [p.position.x, p.position.y + p.eyeHeight + p.stepSpringOffset, p.position.z];
+    // The shot leaves the eye of this picture and meets everybody where this picture shows them
+    const { x, y, z } = this.v.lerpVectors(p.prevPosition, p.position, this.alpha);
+    const eye: Vec3 = [x, y + lerp(p.prevEye, p.eye, this.alpha), z];
     const pitch = p.pitch + this.rig.pitch;
     const yaw = p.yaw + this.rig.yaw;
     const dir: Vec3 = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -1254,7 +1275,7 @@ export class Play {
     const fx = stage.renderer.fx;
 
     if (me.alive && this.spawned) {
-      this.rig.update(dt, clamp(this.acc / STEP, 0, 1), this.player, {
+      this.rig.update(dt, this.alpha, this.player, {
         fov: s.fov,
         speedFov: s.speedFov && !s.reducedMotion,
         ads: this.guns.ads,

@@ -38,7 +38,8 @@ export const HIT_AT = 0.36;
 /** The night shift sells plates and tempo, classes bring the others. */
 export type PerkId = 'plates' | 'tempo' | PickPerk;
 
-const HIST = 32;
+/** Steps of the past that are kept: half a second, enough for a shot over a slow line. */
+const HIST = 64;
 
 /** One fighter. Rules, bots, net code and graphics all read the same object. */
 export class Actor {
