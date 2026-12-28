@@ -7,7 +7,7 @@ import { buildArm, buildItem, dress } from './Arms';
 import { ease, inspectGun, LOOK_CUES, lookTime, seg, turnAt } from './inspect';
 import { tierLook } from './guns/forge';
 import { KnifeHand } from './KnifeHand';
-import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
+import { buildWeapon, disposeModel, eyeRelief, type WeaponModel } from './WeaponModel';
 
 /** The gun has its own, narrower lens, so it looks the same with every field of view. */
 const LENS = Math.tan((54 * Math.PI) / 360);
@@ -298,7 +298,7 @@ export class ViewModel {
     const by = -Math.abs(Math.cos(this.bob)) * 0.009 * amp;
     const breath = Math.sin(this.time * 1.5) * 0.0014 * (1 - a * 0.8) * p.calm;
     const steady = lerp(1, 0.25, a);
-    const eye = m.lens ? (m.pistol ? 0.11 : 0.088) : m.pistol ? 0.34 : 0.17;
+    const eye = eyeRelief(m.lens, m.pistol);
     if (m.lens) lens.share = m.lens / eye / LENS;
     const r = this.pose.position;
     r.lerpVectors(m.pistol || w.knife ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
