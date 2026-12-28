@@ -189,6 +189,33 @@ describe('rooms at 80 ms and 5 % loss', () => {
     });
     expect(me.hits - before).toBeGreaterThan(12);
   });
+  it('believes a guest at full pace and shows the way in between', () => {
+    const m = rig.launch(host);
+    rig.run(5);
+    const me = m.actors.get('guest')!;
+    const own = guest.match!.actors.get('guest')!;
+    // Held there until the reports from the old place are through
+    rig.run(0.4, () => {
+      me.alive = own.alive = true;
+      [me.x, me.y, me.z] = [own.x, own.y, own.z] = [-30, 30, 0];
+    });
+    let back = 0;
+    guest.onPlace = () => back++;
+    let i = 0;
+    let still = 0;
+    let was = me.x;
+    rig.run(1.7, () => {
+      me.alive = own.alive = true;
+      me.hp = me.maxHp;
+      own.vx = 33;
+      own.x += 33 / 60;
+      if (++i > 30 && Math.abs(me.x - was) < 0.1) still++;
+      was = me.x;
+    });
+    expect(back).toBe(0);
+    expect(me.x).toBeGreaterThan(10);
+    expect(still).toBeLessThan(8);
+  });
   it('ignores impossible jumps and shots from elsewhere', () => {
     const m = rig.launch(host);
     rig.run(5);

@@ -228,6 +228,54 @@ describe('movement', () => {
     expect(slow).toBeGreaterThan(2.9);
   });
 
+  it('climbs the way it flies at full pace, whatever strafe key is down', () => {
+    const { p, q, input, go } = sim(-Math.PI / 2);
+    p.position.x = 15;
+    p.position.z = 15;
+    q.press('jump');
+    input.moveX = 1;
+    p.velocity.x = 28;
+    for (let i = 0; i < 60 && !(p.lastVaultCount && p.grounded); i++) go(1 / 120);
+    expect(p.lastVaultCount).toBe(1);
+    expect(p.position.x).toBeGreaterThan(18);
+    expect(p.velocity.x).toBeGreaterThan(20);
+  });
+  it('gets up in the air after a slide hop', () => {
+    const { p, q, forward, go } = sim();
+    forward();
+    q.press('sprint');
+    go(0.8);
+    q.tap('slide');
+    go(0.2);
+    q.press('jump');
+    go(0.35);
+    expect(p.grounded).toBe(false);
+    expect(p.eye).toBeGreaterThan(1.5);
+  });
+  it('never jumps from place to place or sinks into a ramp, at full pace on every map', () => {
+    for (const map of Object.values(MAPS)) {
+      for (let k = 0; k < 12; k++) {
+        const { p, q, input, go } = sim(0, map);
+        const at = map.playerSpawns[k % map.playerSpawns.length];
+        p.spawn(at.x, at.y + 0.05, at.z, at.yaw + k);
+        q.press('jump');
+        for (let i = 0; i < 960 && p.position.y > map.killPlaneY; i++) {
+          if (i % 120 === 0) {
+            p.look(k + i, 0);
+            p.velocity.x = -Math.sin(p.yaw) * 30;
+            p.velocity.z = -Math.cos(p.yaw) * 30;
+            input.moveX = (i / 120) % 2 ? 1 : -1;
+          }
+          const { x, y, z } = p.position;
+          const vy = p.velocity.y;
+          go(1 / 120);
+          expect(Math.hypot(p.position.x - x, p.position.z - z), map.id).toBeLessThan(0.6);
+          expect(y - p.position.y, map.id).toBeLessThan(Math.max(0, -vy) / 120 + 0.12);
+        }
+      }
+    }
+  });
+
   it('gets faster when sliding downhill', () => {
     const slope = { minX: -40, maxX: 0, minZ: -5, maxZ: 5, yStart: 12, yEnd: 0, axis: 'x' as const, material: 'concrete' as const };
     const slide = (map: MapDefinition, y: number) => {

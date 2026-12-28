@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MoveInput } from '../core/InputManager';
 import type { Stance, Surface } from '../core/types';
-import { CollisionWorld } from '../physics/CollisionWorld';
+import { CollisionWorld, VAULT_ROOM } from '../physics/CollisionWorld';
 
 const GRAVITY = 24.5;
 const PLAYER_RADIUS = 0.38;
@@ -40,6 +40,10 @@ const AIR_MAX = 34;
 const WALL_RUN = 1.15;
 const WALL_KICKS = 3;
 const VAULT_TIME = 0.2;
+/** Share of the pace that at least goes over the edge. */
+const VAULT_INTO = 0.4;
+/** Metres per second the eye moves at most when the body gets up or down. */
+const EYE_PACE = 6;
 const LAND_SPRING = 18;
 /** Pull of a slope on a sliding player, per unit of steepness. */
 const SLOPE_PULL = 74;
@@ -223,7 +227,7 @@ export class PlayerController {
       const pace = THREE.MathUtils.lerp(3, this.vaultSpeed, t) * dt;
       const nx = this.position.x + this.vaultDir.x * pace;
       const nz = this.position.z + this.vaultDir.z * pace;
-      if (world.hasHeadroom(nx, this.vaultTargetY + 0.04, nz, PLAYER_RADIUS * 0.85, 1)) {
+      if (world.hasHeadroom(nx, this.vaultTargetY + 0.04, nz, PLAYER_RADIUS * 0.85, VAULT_ROOM)) {
         this.position.x = nx;
         this.position.z = nz;
       }
@@ -233,6 +237,7 @@ export class PlayerController {
         this.grounded = true;
         this.velocity.x = this.vaultDir.x * this.vaultSpeed;
         this.velocity.z = this.vaultDir.z * this.vaultSpeed;
+        if (!this.canStand(world)) this.currentHeight = CROUCH_HEIGHT;
       }
       this.updateSpeedMetrics();
       return;
@@ -428,8 +433,7 @@ export class PlayerController {
         this.tacSprintStamina = Math.min(4.0, this.tacSprintStamina + dt * 2.0);
       }
 
-      const low =
-        input.isDown('slide') || !world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS * 0.9, STAND_HEIGHT);
+      const low = input.isDown('slide') || !this.canStand(world);
       let targetSpeed = WALK_SPEED * speedBonus;
       if (low) {
         targetSpeed = CROUCH_SPEED * speedBonus;
@@ -477,27 +481,30 @@ export class PlayerController {
         }
         gain = Math.max(0, after - before) / dt;
       }
-      if (this.stance === 'crouch' && !input.isDown('slide')) this.stance = 'stand';
+      // A hop out of a slide or a dive gets up again, otherwise the view stays at the knees for the whole chain
+      if ((this.stance === 'crouch' || this.stance === 'slide' || this.stance === 'dive') && !input.isDown('slide')) this.stance = 'stand';
     }
 
     this.strafeGain = THREE.MathUtils.lerp(this.strafeGain, this.grounded ? 0 : gain, Math.min(1, dt * 9));
 
     // 6. Gravity & Collision Resolution
-    const carry = Math.hypot(this.velocity.x, this.velocity.z);
+    const carryX = this.velocity.x;
+    const carryZ = this.velocity.z;
+    const carry = Math.hypot(carryX, carryZ);
     this.updateWallRun(dt, input, world);
     this.velocity.y -= GRAVITY * (this.wallRunTimer > 0 ? 0.16 : 1) * dt;
 
     const targetHeight =
       this.stance === 'dive' ? DIVE_HEIGHT : this.stance === 'slide' || this.stance === 'crouch' ? CROUCH_HEIGHT : STAND_HEIGHT;
     if (targetHeight > this.currentHeight) {
-      if (world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS * 0.9, targetHeight)) {
+      if (this.canStand(world, targetHeight)) {
         this.currentHeight = targetHeight;
       }
     } else {
       this.currentHeight = targetHeight;
     }
 
-    const res = world.resolveMovement(this.position, this.velocity, PLAYER_RADIUS, this.currentHeight, dt);
+    const res = world.resolveMovement(this.position, this.velocity, PLAYER_RADIUS, this.currentHeight, dt, wasGrounded);
     this.grounded = res.grounded;
     if (res.grounded) this.surface = res.surface;
     if (res.ground && (res.ground.moveX || res.ground.moveZ)) {
@@ -520,9 +527,17 @@ export class PlayerController {
       this.vaultTargetY = res.vaultY;
       // Low edges cost less time, and speed survives the climb
       this.vaultTime = VAULT_TIME * THREE.MathUtils.clamp((res.vaultY - this.position.y) / 1.2, 0.55, 1.1);
-      this.vaultSpeed = THREE.MathUtils.clamp(carry * 0.92, 4, 14);
+      this.vaultSpeed = Math.max(carry * 0.92, 4);
       this.vaultTime *= THREE.MathUtils.clamp(9 / this.vaultSpeed, 0.65, 1);
-      this.vaultDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
+      // Fast players go on the way they fly, the strafe key points somewhere else. Everybody gets onto the edge, not along it
+      if (carry > SPRINT_SPEED) this.vaultDir.set(carryX / carry, 0, carryZ / carry);
+      else this.vaultDir.copy(hasMoveInput ? this.wishDir : this.forwardVec).normalize();
+      const into = VAULT_INTO + this.vaultDir.x * res.vaultX + this.vaultDir.z * res.vaultZ;
+      if (into > 0) {
+        this.vaultDir.x -= res.vaultX * into;
+        this.vaultDir.z -= res.vaultZ * into;
+        this.vaultDir.normalize();
+      }
       this.slideTimer = 0;
       this.diveTimer = 0;
       input.consumeBufferedJump();
@@ -554,13 +569,18 @@ export class PlayerController {
 
     // Smooth eye height transition
     const targetEye = this.stance === 'dive' ? DIVE_EYE : this.currentHeight < STAND_HEIGHT - 0.1 ? CROUCH_EYE : STAND_EYE;
-    this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 15));
+    const rise = (targetEye - this.eyeHeight) * Math.min(1, dt * 15);
+    this.eyeHeight += THREE.MathUtils.clamp(rise, -EYE_PACE * dt, EYE_PACE * dt);
 
     // Lateral velocity projection for subtle Omnimovement camera banking
     const latVel = this.velocity.x * this.rightVec.x + this.velocity.z * this.rightVec.z;
     this.lateralBankInput = THREE.MathUtils.clamp(-latVel / 11, -1, 1);
 
     this.updateSpeedMetrics();
+  }
+
+  private canStand(world: CollisionWorld, height = STAND_HEIGHT): boolean {
+    return world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS, height);
   }
 
   /** One short run along a wall per jump, started by holding jump at sprint speed. */

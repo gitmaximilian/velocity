@@ -29,6 +29,12 @@ import type { Transport } from './Transport';
 const INTERP = 0.1;
 const HOST_TIMEOUT = 4;
 const AWAY_LIMIT = 40;
+/** Fastest anybody gets, in metres per second: a hop at full pace that hits a jump pad. */
+const TOP_PACE = 45;
+/** Metres a guest may catch up at once after a hold-up on the line. */
+const CATCH_UP = 14;
+/** Metres around the map in which a falling guest is still believed. */
+const OUTSIDE = 60;
 
 /** What the host remembers about a guest. */
 interface Guest {
@@ -45,11 +51,25 @@ interface Guest {
   use: boolean;
   strikes: number;
   tiers: Map<WeaponId, number>;
+  /** Metres the guest may still move right now, refilled by time. Packets come in bunches, so one by one they prove nothing. */
+  room: number;
+  /** Last place the guest reported, and where the host drew it. The gap between the two fades. */
+  at: Vec3;
+  drawn: Vec3;
+  gap: Vec3;
+  moving: boolean;
 }
 interface Frame {
   c: number;
   rows: Map<string, Row>;
 }
+const place = (): Pick<Guest, 'room' | 'at' | 'drawn' | 'gap' | 'moving'> => ({
+  room: CATCH_UP,
+  at: [0, 0, 0],
+  drawn: [NaN, 0, 0],
+  gap: [0, 0, 0],
+  moving: false,
+});
 
 /** Lobby and match traffic. The host decides everything; guests send what they press and where they stand. */
 export class Session {
@@ -289,7 +309,7 @@ export class Session {
       who.name = this.freeName(cleanName(m.name), from);
       const g = this.guests.get(from);
       this.guests.set(from, {
-        ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, tiers: new Map() }),
+        ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, tiers: new Map(), ...place() }),
         ...readGear(m.gear),
         lastIn: this.time,
         seen: this.time,
@@ -369,16 +389,22 @@ export class Session {
     if (!a.alive) return;
     const m = this.match!;
     const b = m.world.def.bounds;
-    const far = Math.hypot(i.p[0] - a.x, i.p[2] - a.z);
-    const up = i.p[1] - a.y;
-    const inside = i.p[0] > b.minX - 1 && i.p[0] < b.maxX + 1 && i.p[2] > b.minZ - 1 && i.p[2] < b.maxZ + 1;
+    this.found(g, a);
+    const far = Math.hypot(i.p[0] - g.at[0], i.p[2] - g.at[2], Math.max(0, i.p[1] - g.at[1]));
+    g.room = Math.min(CATCH_UP, g.room + TOP_PACE * dt);
+    // Whoever hops over the outer wall falls, like the host would
+    const inside = i.p[0] > b.minX - OUTSIDE && i.p[0] < b.maxX + OUTSIDE && i.p[2] > b.minZ - OUTSIDE && i.p[2] < b.maxZ + OUTSIDE;
     // Faster than any move in the game: put the player back
-    if (!inside || far > 24 * dt + 1.6 || up > 26 * dt + 1.6) {
+    if (!inside || far > g.room) {
       g.strikes++;
-      this.transport.send(id, { t: 'place', p: [a.x, a.y, a.z] }, true);
+      this.transport.send(id, { t: 'place', p: g.at }, true);
       return;
     }
-    [a.x, a.y, a.z] = i.p;
+    g.room -= far;
+    g.at = i.p;
+    g.moving = true;
+    const gap = [a.x - i.p[0], a.y - i.p[1], a.z - i.p[2]] as Vec3;
+    g.gap = Math.hypot(...gap) < 4 ? gap : [0, 0, 0];
     [a.vx, a.vy, a.vz] = i.v;
     a.yaw = wrapAngle(i.y);
     a.pitch = clamp(i.x, -1.6, 1.6);
@@ -404,6 +430,26 @@ export class Session {
     a.suppressed = g.stats.get(a.weapon)?.suppressed ?? false;
     if (a.y < m.world.col.killPlaneY) m.kill(a, null, 'fall', false, [0, -1, 0]);
   }
+  /** Somebody else moved the actor, a respawn for example: that is where the guest is now. */
+  private found(g: Guest, a: Actor): void {
+    if (a.x === g.drawn[0] && a.y === g.drawn[1] && a.z === g.drawn[2]) return;
+    g.at = [a.x, a.y, a.z];
+    g.drawn = [a.x, a.y, a.z];
+    g.gap = [0, 0, 0];
+    g.moving = false;
+  }
+  /** Guests report thirty times a second at best. In between they go on the way they went, otherwise fast ones jump from place to place. */
+  private glide(g: Guest, a: Actor, dt: number): void {
+    this.found(g, a);
+    if (!g.moving || !a.alive) return;
+    const t = Math.min(0.1, this.time - g.lastIn);
+    const k = Math.exp(-14 * dt);
+    g.gap = [g.gap[0] * k, g.gap[1] * k, g.gap[2] * k];
+    a.x = g.at[0] + a.vx * t + g.gap[0];
+    a.y = g.at[1] + (a.grounded ? 0 : a.vy * t) + g.gap[1];
+    a.z = g.at[2] + a.vz * t + g.gap[2];
+    g.drawn = [a.x, a.y, a.z];
+  }
   private owns(g: Guest, w: WeaponId): boolean {
     const mode = this.match!.cfg.mode;
     if (mode === 'gunladder') return false;
@@ -420,7 +466,8 @@ export class Session {
     if (m.d.length !== s.base.pellets || !m.d.every(isVec)) return;
     const cap = Math.round(s.magSize * (1 + 0.5 * a.tier)) + 2;
     const eye = Math.hypot(m.o[0] - a.x, m.o[1] - a.eyeY, m.o[2] - a.z);
-    if (g.budget < 1 || g.fired >= cap || eye > 2.2) {
+    // The last report is a few pictures old, a fast player is already further on
+    if (g.budget < 1 || g.fired >= cap || eye > 2.2 + 0.1 * Math.min(TOP_PACE, Math.hypot(a.vx, a.vy, a.vz))) {
       g.strikes++;
       return;
     }
@@ -555,7 +602,7 @@ export class Session {
       const x = this.match!.actors.get(id);
       if (!x) continue;
       const ra = a.rows.get(id) ?? rb;
-      const jump = Math.hypot(rb[1] - ra[1], rb[3] - ra[3]) > 5;
+      const jump = Math.hypot(rb[1] - ra[1], rb[3] - ra[3]) > 5 + Math.hypot(rb[4], rb[6]) * (b.c - a.c);
       const q = jump ? 1 : k;
       const mix = (n: number) => (ra[n] as number) + ((rb[n] as number) - (ra[n] as number)) * q;
       x.x = mix(1) + rb[4] * ahead;
@@ -648,6 +695,7 @@ export class Session {
       const rate = s ? (s.rpm / 60) * (a.perks.has('tempo') || a.over > 0 ? 1.6 : 1.12) : 12;
       g.budget = Math.min(3.5, g.budget + rate * dt);
       if (m && a) {
+        this.glide(g, a, dt);
         m.use(a, g.use, dt);
         if (!who.away && this.time - g.seen > 6) {
           who.away = true;
@@ -754,6 +802,7 @@ export class Session {
             use: false,
             strikes: 0,
             tiers: new Map(),
+            ...place(),
           });
           this.transport.send(m.id, { t: 'ping', at: this.time }, true);
         }
