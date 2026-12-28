@@ -1,3 +1,4 @@
+import type { WareId, Wares } from '../modes/goods';
 import type { ModeId, StreakId, Surface, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ZombieStationKind } from '../maps/MapTypes';
 import type { ZombieKind } from './Actor';
@@ -73,6 +74,8 @@ export type SimEvent =
   | { t: 'unitend'; id: number; boom: boolean; p: Vec3 }
   | { t: 'power'; id: number; kind: PowerupKind; p?: Vec3; by?: string }
   | { t: 'grant'; id: string; what: ZombieStationKind | 'refill' | 'weapon'; weapon?: WeaponId; skin?: number; cost: number }
+  /** Something from the market, with the level it has now. */
+  | { t: 'ware'; id: string; ware: WareId; level: number; cost: number }
   | { t: 'deny'; id: string; why: 'points' | 'max' | 'owned' | 'place' | 'busy' }
   | { t: 'banner'; key: BannerKey; n?: number; to?: string; team?: number; name?: string }
   | { t: 'limb'; id: string; part: 'arm' | 'legs' | 'head' }
@@ -128,6 +131,18 @@ export interface ModeState {
   /** What is special about this round. */
   special?: 'boss' | 'rush';
   box?: BoxState;
+  /** Every special rule of this round. From round 20 there are two, from 40 three. */
+  rules?: string[];
+  /** The market is open everywhere, and not only next to a machine. */
+  market?: boolean;
+  /** Ids of the people who want the next round now. */
+  ready?: string[];
+  /** Goods the whole team shares. */
+  team?: Wares;
+  /** Extra job of this round with a prize, `k` out of `need`. */
+  contract?: { key: string; k: number; need: number; prize: number; done?: boolean; failed?: boolean };
+  /** How often the team stayed when it could have left. */
+  shift?: number;
   /** Who lies on the ground, and the seconds left. `self` gets up alone when they are over. */
   down?: { id: string; t: number; self: boolean }[];
 }

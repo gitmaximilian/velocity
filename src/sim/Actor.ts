@@ -1,5 +1,6 @@
 import type { PickPerk, Stance, WeaponId } from '../core/types';
 import type { Kit } from '../weapons/Kit';
+import type { Wares } from '../modes/goods';
 import { NO_TEAM } from './events';
 
 export type ActorKind = 'player' | 'bot' | 'zombie';
@@ -62,6 +63,9 @@ export class Actor {
   public level = 0;
   public points = 0;
   public perks = new Set<PerkId>();
+  /** Night shift: what was bought at the market, with its level. Goods for one gun are in `gunWares`. */
+  public wares: Wares = {};
+  public gunWares = new Map<WeaponId, Wares>();
   /** Class of this life. Null until the first one is known. */
   public kit: Kit | null = null;
   /** Class for the next life. */

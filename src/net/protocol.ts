@@ -2,6 +2,7 @@ import type { MatchConfig, Stance, StreakId, ThrowId, Vec3, WeaponId } from '../
 import type { ActorKind, ZombieKind } from '../sim/Actor';
 import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
+import type { WareId } from '../modes/goods';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 
@@ -72,6 +73,8 @@ export type Msg =
   | { t: 'in'; i: InputRow }
   | { t: 'fire'; o: Vec3; d: Vec3[]; w: WeaponId; when: number }
   | { t: 'nade'; kind: ThrowId; p: Vec3; v: Vec3 }
+  | { t: 'buy'; ware: WareId }
+  | { t: 'next'; on: boolean }
   | { t: 'stim' }
   | { t: 'swing'; heavy?: boolean }
   | { t: 'call'; kind: StreakId; p: Vec3; d: number }

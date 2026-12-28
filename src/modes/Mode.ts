@@ -3,6 +3,7 @@ import type { SpawnPoint } from '../maps/MapTypes';
 import type { Actor } from '../sim/Actor';
 import type { Match } from '../sim/Match';
 import type { ModeState } from '../sim/events';
+import type { WareId } from './goods';
 import type { P3 } from '../sim/NavGrid';
 
 /** The rules of one mode. A match owns exactly one and calls it on the deciding machine only. */
@@ -23,6 +24,10 @@ export interface Mode {
   weapon?(m: Match, a: Actor): WeaponId | null;
   goal?(m: Match, a: Actor): P3 | null;
   use?(m: Match, a: Actor, held: number): void;
+  /** Sells something from the market. */
+  buy?(m: Match, a: Actor, ware: WareId): void;
+  /** Somebody wants the next round now, or no longer does. */
+  ready?(m: Match, a: Actor, on: boolean): void;
 }
 
 export const freshState = (limit: number, time: number): ModeState => ({

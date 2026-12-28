@@ -1,0 +1,45 @@
+# Night shift: the main game
+
+Plan of 28 December 2026. The night shift becomes the heart of Velocity: it can go on without end, there is always something worth saving for, and every run leaves something behind.
+
+## 1. Without end
+
+- Rounds never stop. After the boss of a shift the helicopter comes: **leave** and keep the full reward, or **stay** for the next shift with better pay (+15 % points for every shift). Jobs repeat with harder versions and in a new order.
+- Health of the horde grows by about 7 % per round for good. Number and speed stay capped (`TOP_SPEED`): late rounds are harder because of health, elites, rules and bosses, never because the horde outruns a player.
+- What players buy keeps pace: overclocking and training have no highest level. Whoever spends well stands a fair chance at round 50, and nothing breaks at round 500 (numbers, health bars, sound, network).
+- **Elites** from round 8, more with every round, one trait each, two from round 25: *armoured* (helmet or plates take shots first), *burning* (leaves fire), *frozen* (slows), *split* (two small ones), *warden* (shields those around it), *healer*. Readable from afar by outline colour and shape.
+- **Rules of a round** (mutators) stack: one from round 3, two from 20, three from 40. More kinds than today.
+- **Bosses** every fifth round, four kinds that take turns, from round 25 with a trait, from 30 two at once.
+- **New zombies:** *screamer* (calls others, weak), *shield bearer* (front is covered, go around or slide), *leaper* (one long, announced jump).
+
+## 2. The market
+
+- `B` opens it. During the break it is open everywhere; during a round only within four metres of a machine. The game goes on behind it.
+- The break lasts 25 seconds. Whoever is done presses `N`; when everybody has, the round starts.
+- Six shelves, data in `src/modes/goods.ts`: guns (all 22, by choice), ammunition (overclocking without end, fire, frost, shock and blast rounds), perks (14 with levels, as many as you can pay), training (small steps without end), gear (self-revive, armour, mines, scorestreaks for points), base (gates, electric barricades, menders, sentries).
+- The machines on the map stay and are the same goods with a short way.
+- **Contracts:** one extra job per round, by chance, with a prize: heads only, no damage taken, kills in the air, kills while sliding, one zone, fast finish.
+
+## 3. What stays after a run
+
+- **Scrap** for every round, boss, contract and shift, paid when the run ends however it ends.
+- **Workshop** in the menu: start with more points, a perk, a better gun tier, cheaper goods, longer breaks, a second contract, more luck. Every branch has levels that grow dearer, the last branch never ends.
+- **Going on later:** a run alone is saved at the start of every round. The menu offers "Continue round 27".
+- Records per map: best round, best shift, most points. Nothing is sent anywhere.
+
+## 4. First in the menu
+
+- Night shift is the first mode and the default for new players, with its own start card: continue, new run, workshop, records.
+- Result screen of its own: round, shifts, scrap, what you built, best contract.
+
+## 5. Who does what
+
+| Part | Files |
+|---|---|
+| Rules, market, contracts, saves | `src/modes/night.ts`, `src/modes/goods.ts`, `src/sim/Match.ts`, `src/sim/Combat.ts`, `src/weapons/WeaponSystem.ts`, `src/player/PlayerController.ts`, `src/net` |
+| Zombies, elites, bosses | `src/sim/Horde.ts`, `src/view/people`, `src/view/Fighter.ts`, `src/view/NightView.ts`, `src/audio` |
+| Market, display, menu, workshop | `src/ui`, `src/core/NightDesk.ts`, `src/core/App.ts`, `src/core/Storage.ts`, `src/core/Progression.ts`, `src/i18n` |
+
+## Fixed
+
+Bots and zombies do not get faster or stronger in the first rounds. Aiming stays as fast as it is. Nightjar stays very strong. Everything is made here: no foreign names, models or sounds. No server, no running costs.
