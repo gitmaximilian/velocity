@@ -13,6 +13,7 @@ export const de: Record<Key, string> = {
   start: 'Runde starten',
   loading: 'Lade {name}',
   click_to_play: 'Klicken, um weiterzuspielen',
+  mouse_grab: 'Klicken, um die Maus zu fangen',
   update: 'Neue Version bereit',
   reload: 'Neu laden',
   upd_ready: 'Neue Version bereit',

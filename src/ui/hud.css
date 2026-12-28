@@ -886,6 +886,16 @@
   font-style: normal;
   color: var(--sodium);
 }
+/* Between the crosshair and the other prompt, so both fit */
+.prompt.grab {
+  top: 53.4%;
+  padding: 0.3em 1.1em 0.3em 0.9em;
+}
+.grab .ic {
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--sodium);
+}
 .prompt.quiet {
   opacity: 0.85;
 }

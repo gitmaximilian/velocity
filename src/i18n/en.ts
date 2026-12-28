@@ -11,6 +11,7 @@ export const en = {
   start: 'Start match',
   loading: 'Loading {name}',
   click_to_play: 'Click to keep playing',
+  mouse_grab: 'Click to capture the mouse',
   update: 'New version ready',
   reload: 'Reload',
   upd_ready: 'A new version is ready',

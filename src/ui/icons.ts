@@ -79,6 +79,7 @@ const SIGN = {
   reload: '<path d="M19 12a7 7 0 1 1-2-5M17.500 2.500v5h-5"/>',
   swap: '<path d="M3 8h16l-4.500-4.500M21 16H5l4.500 4.500"/>',
   use: '<path d="M8 13V5.500h3V12M11 11.500h6l3 2v3.500l-3 4.500H9.500L4 14l2-2 2 2"/>',
+  mouse: '<path d="M8 2.500h8l3 3.500v11l-3 4.500H8L5 17V6zM5 10h14M12 2.500V10"/><path class="f" d="M8 2.500h4V10H5V6z"/>',
   pause: '<path d="M8 4.500v15M16 4.500v15"/>',
 };
 export type SignId = keyof typeof SIGN;
