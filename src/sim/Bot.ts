@@ -40,7 +40,7 @@ export const SKILL: Record<Difficulty, Skill> = {
     hearing: 12,
     burst: 0.4,
     smart: 0.15,
-    dmg: 0.5,
+    dmg: 0.475,
     crowd: 1,
   },
   mercenary: {
@@ -53,7 +53,7 @@ export const SKILL: Record<Difficulty, Skill> = {
     hearing: 20,
     burst: 0.6,
     smart: 0.5,
-    dmg: 0.6,
+    dmg: 0.57,
     crowd: 2,
   },
   veteran: {
@@ -66,7 +66,7 @@ export const SKILL: Record<Difficulty, Skill> = {
     hearing: 30,
     burst: 0.9,
     smart: 0.9,
-    dmg: 0.8,
+    dmg: 0.76,
     crowd: 2,
   },
 };

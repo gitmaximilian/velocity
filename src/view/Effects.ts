@@ -326,8 +326,8 @@ void main(){
   }
   muzzle(p: THREE.Vector3, quiet: boolean, big: boolean): void {
     if (!quiet) {
-      this.sprite('flash', p.x, p.y, p.z, 0, 0, 0, 0.05, big ? 0.42 : 0.26, 0.1, 0xffc27a, 3);
-      this.flash(p.x, p.y + 0.1, p.z, big ? 34 : 20);
+      this.sprite('flash', p.x, p.y, p.z, 0, 0, 0, 0.05, big ? 0.34 : 0.18, 0.08, 0xffc27a, 2.2);
+      this.flash(p.x, p.y + 0.1, p.z, big ? 20 : 10);
     }
     this.sprite('smoke', p.x, p.y, p.z, (Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4, 0.5, 0.03, 0.24, 0xc8ccd0, 0.12);
   }

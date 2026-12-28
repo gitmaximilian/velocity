@@ -157,6 +157,14 @@ describe('parts', () => {
     expect(gun.moveMult).toBeGreaterThan(rifle.moveMult);
     expect(gun.magSize).toBeGreaterThan(24);
   });
+  it('gives every kind of gun a distance where it is the best one', () => {
+    const best = (cls: string, d: number) =>
+      Math.min(...WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].weaponClass === cls).map((id) => timeToKill(build(id, {}), d)));
+    expect(best('smg', 8)).toBeLessThan(best('ar', 8));
+    expect(best('ar', 20)).toBeLessThan(best('smg', 20));
+    expect(best('ar', 20)).toBeLessThan(best('lmg', 20));
+    expect(best('dmr', 45)).toBeLessThan(best('ar', 45));
+  });
   it('allows a class of two different sidearms and never the same one twice', () => {
     const l = cleanLoadout({
       active: 0,

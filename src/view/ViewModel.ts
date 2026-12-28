@@ -87,7 +87,7 @@ export class ViewModel {
       flashGeometry(),
       new THREE.MeshBasicMaterial({
         map: flashTexture(),
-        color: new THREE.Color(5, 3.1, 1.5),
+        color: new THREE.Color(3.2, 2.1, 1.1),
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -184,7 +184,7 @@ export class ViewModel {
   fire(recoilV: number, recoilH: number, big: boolean): void {
     this.flashT = 0.045;
     this.flash.rotation.z = Math.random() * 6;
-    this.flash.scale.setScalar((big ? 1.5 : 1) * (0.8 + Math.random() * 0.5));
+    this.flash.scale.setScalar((big ? 1.25 : 0.78) * (0.8 + Math.random() * 0.5));
     this.kick.v += 0.55 + Math.min(1.1, recoilV * 34);
     this.rise.v += 0.5 + Math.min(2.6, recoilV * 90);
     this.side.v += recoilH * 60;
