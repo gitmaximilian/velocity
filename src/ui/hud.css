@@ -553,8 +553,22 @@
 .cross i,
 .hitm i {
   position: absolute;
-  background: var(--chalk);
-  box-shadow: 0 0 2px rgb(20 32 43 / 0.95);
+  background: var(--cc, var(--chalk));
+  box-shadow:
+    0 0 0 1px rgb(12 20 28 / 0.85),
+    0 0 4px rgb(12 20 28 / 0.6);
+}
+.cross.c-yellow {
+  --cc: #ffe14a;
+}
+.cross.c-green {
+  --cc: #4dff7c;
+}
+.cross.c-cyan {
+  --cc: #45f0ff;
+}
+.cross.c-pink {
+  --cc: #ff6ad5;
 }
 .cross i:nth-child(-n + 2) {
   width: 2px;
@@ -594,9 +608,9 @@
   opacity: 0;
 }
 .hitm i {
-  width: 2px;
+  width: 3px;
   height: 12px;
-  left: -1px;
+  left: -1.5px;
   top: -6px;
   transform: rotate(45deg) translateY(-14px);
 }
@@ -614,7 +628,9 @@
 }
 .hitm.kill i {
   background: var(--alarm);
-  height: 17px;
+  width: 4px;
+  height: 18px;
+  left: -2px;
 }
 .hurtdir i {
   position: absolute;
@@ -857,6 +873,49 @@
   text-shadow:
     0 0 2px #000,
     0 0 5px #000;
+}
+/* The lens stays free */
+.hud.aiming :is(.tc, .bc) {
+  opacity: 0;
+}
+/* Upright phones: radar left, score right, speed above the numbers */
+@media (max-width: 640px) and (orientation: portrait) {
+  .hud {
+    --m: 1.2em;
+  }
+  .tl canvas {
+    width: 8.8em;
+    height: 8.8em;
+  }
+  .tc {
+    left: auto;
+    right: var(--m);
+    transform: none;
+  }
+  .score {
+    grid-template-columns: 4.6em 5.6em 4.6em;
+  }
+  .score .g {
+    justify-self: stretch;
+  }
+  .tr {
+    top: 9em;
+  }
+  .ticks {
+    width: 4.6em;
+  }
+  .magbar {
+    --n: 6 !important;
+  }
+  .bc {
+    bottom: 11.5em;
+  }
+  .banner {
+    top: 18em;
+  }
+  .banner b {
+    font-size: 2em;
+  }
 }
 /* Thumbs need the right edge */
 body:has(.touch:not([hidden])) :is(.br, .bl) {

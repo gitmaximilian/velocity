@@ -91,7 +91,11 @@ export class Touch {
     for (const [a, r, b, icon, big] of at) {
       const k = h(
         'button',
-        { class: big ? 'big' : '', 'aria-label': tx(`k_${a}`), style: `right:calc(${r}px + env(safe-area-inset-right));bottom:${b}px` },
+        {
+          class: big ? 'big' : '',
+          'aria-label': tx(`k_${a}`),
+          style: `right:calc(${r}px + env(safe-area-inset-right));bottom:calc(${b}px + var(--lift, 0px))`,
+        },
         icon
       );
       // Firing and aiming still turn the view, so one thumb is enough
@@ -110,11 +114,7 @@ export class Touch {
       streaks[i].setAttribute('aria-label', tx(`st_${id}`));
       streaks[i].replaceChildren(streakIcon(id));
     };
-    const p = h(
-      'button',
-      { 'aria-label': t('k_pause'), style: 'left:50%;top:64px;width:46px;height:46px;margin-left:120px' },
-      sign('pause')
-    );
+    const p = h('button', { class: 'stop', 'aria-label': t('k_pause') }, sign('pause'));
     p.addEventListener('click', () => input.press('pause'));
     p.addEventListener('pointerup', () => input.release('pause'));
     this.el.append(p);

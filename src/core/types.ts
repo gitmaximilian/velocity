@@ -63,6 +63,5 @@ export interface MatchConfig {
 }
 
 export const TEAM_MODES: ReadonlySet<ModeId> = new Set(['tdm', 'domination', 'elimination']);
-export const PVP_MODES: readonly ModeId[] = ['ffa', 'tdm', 'domination', 'gunladder', 'duel', 'elimination'];
+const PVP_MODES: readonly ModeId[] = ['ffa', 'tdm', 'domination', 'gunladder', 'duel', 'elimination'];
 export const isPvp = (m: ModeId): boolean => PVP_MODES.includes(m);
-export const COOP_MODES: ReadonlySet<ModeId> = new Set(['zombies', 'parcours', 'tutorial']);

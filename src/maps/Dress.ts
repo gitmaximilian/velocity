@@ -3,8 +3,8 @@ import type { Accent } from './accents';
 import { FLARE, type Fill, type GeoSink, type Paint } from './Baker';
 import type { DressDef, MapBlockDef, RouteRamp, Tone } from './MapTypes';
 
-export const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
-export const GLASS: Paint = { c: 0x5d8aa8, r: 0.07, m: 0.45 };
+const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+const GLASS: Paint = { c: 0x5d8aa8, r: 0.07, m: 0.45 };
 
 export function paintOf(t: Tone, a: Accent): Paint {
   switch (t) {

@@ -26,7 +26,6 @@ export const STREAK_COST: Record<StreakId, number> = {
 export const STREAKS = Object.keys(STREAK_COST) as StreakId[];
 export const PERK_SLOTS = 2;
 export const STREAK_SLOTS = 3;
-export const CLASS_SLOTS = 5;
 
 export interface ClassSlot {
   name: string;

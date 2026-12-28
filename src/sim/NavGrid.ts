@@ -426,7 +426,7 @@ export class PathFollower {
 }
 
 /** True when a body can walk the straight line. A thin ray would slip past poles. */
-export function sweepFree(a: P3, b: P3, world: CollisionWorld): boolean {
+function sweepFree(a: P3, b: P3, world: CollisionWorld): boolean {
   const len = Math.hypot(b.x - a.x, b.z - a.z);
   if (Math.abs(b.y - a.y) > 0.6 + len * 0.7) return false;
   const steps = Math.ceil(len / 0.4);

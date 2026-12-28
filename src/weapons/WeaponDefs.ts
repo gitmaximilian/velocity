@@ -683,23 +683,6 @@ export const LADDER: WeaponId[] = [
   'condor',
 ];
 
-export type PresetKey = 'rush' | 'precision' | 'quiet';
-export function buildPreset(key: PresetKey, id: WeaponId): WeaponAttachments {
-  const c = WEAPON_DEFS[id].weaponClass;
-  const far = c === 'sniper' ? 'scope' : c === 'dmr' ? 'mid' : null;
-  if (key === 'rush')
-    return { optic: far ?? 'reflex', muzzle: 'brake', barrel: 'short', underbarrel: 'laser', magazine: 'fast', trigger: 'light' };
-  if (key === 'precision')
-    return { optic: far ?? 'holo', muzzle: 'compensator', barrel: 'heavy', underbarrel: 'angled', magazine: 'velocity', trigger: 'steady' };
-  return {
-    optic: far ?? 'reflex',
-    muzzle: 'suppressor',
-    barrel: 'standard',
-    underbarrel: 'vertical',
-    magazine: 'extended',
-    trigger: 'standard',
-  };
-}
 export function defaultAttachments(id: WeaponId): WeaponAttachments {
   const c = WEAPON_DEFS[id].weaponClass;
   return {

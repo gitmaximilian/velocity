@@ -207,7 +207,7 @@ export class Sketch {
   }
 }
 
-export const METAL: readonly number[] = [1, 1.47, 2.09, 2.56, 3.39];
+const METAL: readonly number[] = [1, 1.47, 2.09, 2.56, 3.39];
 export const HOLLOW: readonly number[] = [1, 1.58, 2.24];
 
 export function peakOf(d: Float32Array): number {
@@ -220,7 +220,7 @@ export function peakOf(d: Float32Array): number {
 }
 
 /** Loudest 100 ms in dB, with less weight on the lows, the way an ear hears it. */
-export function loudness(d: Float32Array): number {
+function loudness(d: Float32Array): number {
   const win = Math.floor(RATE * 0.1);
   const step = Math.floor(win / 10);
   const cut = Math.exp((-2 * Math.PI * 150) / RATE);

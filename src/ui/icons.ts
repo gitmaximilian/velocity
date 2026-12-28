@@ -86,7 +86,7 @@ export const gunName = (id: WeaponId): string => WEAPON_DEFS[id].name.split(' ')
 /** Full address: inside a style variable a relative one would start at the style sheet. */
 const gunUrl = (id: WeaponId): string => new URL(`guns/${id}.webp`, document.baseURI).href;
 /** Silhouette in the colour of the text. */
-export const gunShape = (id: WeaponId): HTMLElement => h('i', { class: 'gunshape', style: `--gun:url("${gunUrl(id)}")` });
+const gunShape = (id: WeaponId): HTMLElement => h('i', { class: 'gunshape', style: `--gun:url("${gunUrl(id)}")` });
 export function setGunShape(e: HTMLElement, id: WeaponId | null): void {
   e.style.setProperty('--gun', id ? `url("${gunUrl(id)}")` : 'none');
 }

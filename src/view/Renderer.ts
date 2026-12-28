@@ -11,7 +11,7 @@ interface Tier {
   span: number;
   hiRes: boolean;
 }
-export const TIERS: Record<Exclude<Quality, 'auto'>, Tier> = {
+const TIERS: Record<Exclude<Quality, 'auto'>, Tier> = {
   low: { scale: 0.75, samples: 0, ao: false, bloom: false, shadow: 1024, span: 24, hiRes: false },
   medium: { scale: 1, samples: 0, ao: false, bloom: true, shadow: 1024, span: 28, hiRes: true },
   high: { scale: 1.25, samples: 0, ao: true, bloom: true, shadow: 1536, span: 32, hiRes: true },

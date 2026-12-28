@@ -17,7 +17,7 @@ export const STATION_COST: Record<ZombieStationKind, number> = {
   perk_run: 1500,
 };
 export const overclockCost = (tier: number): number => 2500 * Math.pow(2, tier);
-export const MUTATORS = ['fog', 'sprint', 'headhunter', 'volatile', 'bounty', 'fragile'] as const;
+const MUTATORS = ['fog', 'sprint', 'headhunter', 'volatile', 'bounty', 'fragile'] as const;
 export type Mutator = (typeof MUTATORS)[number];
 const POWERUPS: PowerupKind[] = ['max_ammo', 'nuke', 'double', 'instakill', 'repair'];
 const HOLD_TIME = 45;

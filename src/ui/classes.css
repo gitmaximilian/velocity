@@ -164,6 +164,14 @@
   display: grid;
   gap: 6px;
 }
+.choices > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.choices .shut {
+  display: none;
+}
 .choices h3 {
   font-size: 15px;
   font-weight: 650;
@@ -393,8 +401,44 @@
   .classbar {
     overflow-x: auto;
   }
-  .classes :is(.slots, .choices) {
+  .classes .slots {
     overflow: visible;
+  }
+  .classes .choices {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    max-height: 52dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--edge) calc(18px + env(safe-area-inset-bottom));
+    background: #e9eef1;
+    box-shadow: 0 -10px 40px rgb(20 32 43 / 0.28);
+    visibility: hidden;
+    transform: translateY(100%);
+    transition:
+      transform 0.24s var(--ease),
+      visibility 0.24s;
+  }
+  .classes.sheet .choices {
+    visibility: visible;
+    transform: none;
+  }
+  .choices > header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: inherit;
+    padding: 12px 0 8px;
+  }
+  .choices .shut {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px -10px -6px 0;
+    font-size: 30px;
+    line-height: 1;
   }
   .classes > * {
     min-height: auto;
@@ -414,5 +458,17 @@
   }
   .values {
     grid-template-columns: 1fr;
+  }
+}
+/* Sideways the list takes the right half */
+@media (max-height: 520px) and (min-width: 640px) {
+  .classes .choices {
+    inset: 0 0 0 auto;
+    width: 46vw;
+    max-height: none;
+    transform: translateX(100%);
+  }
+  .classes.sheet .bench {
+    padding-right: calc(46vw - var(--edge));
   }
 }

@@ -13,7 +13,7 @@ import { Arsenal, type Thrown } from './Arsenal';
 import { Horde } from './Horde';
 import { NavGrid } from './NavGrid';
 
-export const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
+const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
 const PERSONAS: Persona[] = ['rusher', 'flanker', 'anchor'];
 /** Blasts hurt through the point where they happen, and padding helps against them. */
 const BLASTS: ReadonlySet<string> = new Set(['frag', 'sticky', 'fire', 'blast', 'airstrike', 'gunship']);

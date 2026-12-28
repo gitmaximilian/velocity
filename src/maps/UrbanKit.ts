@@ -131,6 +131,16 @@ export function cardMaterial(kind: string): THREE.Material {
   map.anisotropy = 8;
   // Thin wires fade out in the mip chain with a high threshold
   m = new THREE.MeshStandardMaterial({ map, alphaTest: kind === 'fence' ? 0.12 : 0.4, side: THREE.DoubleSide, roughness: 1 });
+  // Leaves right in front of the eyes dissolve, nobody should stand blind in a bush
+  if (kind === 'leaf' || kind === 'needle')
+    m.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        `#include <alphatest_fragment>
+        float eye = length(vViewPosition);
+        if (eye < 2.2 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(.9, 2.2, eye)) discard;`
+      );
+    };
   cardCache.set(kind, m);
   return m;
 }

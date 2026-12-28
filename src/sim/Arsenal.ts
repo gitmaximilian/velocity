@@ -37,7 +37,7 @@ export interface Sweep {
   t: number;
 }
 
-export const UNIT_LIFE: Record<UnitKind, number> = { sentry: 45, wingman: 30, gunship: 25 };
+const UNIT_LIFE: Record<UnitKind, number> = { sentry: 45, wingman: 30, gunship: 25 };
 const UNIT_HP: Record<UnitKind, number> = { sentry: 220, wingman: 110, gunship: Infinity };
 const UNIT_RANGE: Record<UnitKind, number> = { sentry: 34, wingman: 28, gunship: 140 };
 const UNIT_SIZE: Record<UnitKind, number> = { sentry: 0.6, wingman: 0.42, gunship: 0 };

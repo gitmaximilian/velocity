@@ -37,7 +37,7 @@ const lie = (x: number, roll = 0) =>
   new THREE.Quaternion()
     .setFromAxisAngle(new THREE.Vector3(1, 0, 0), x)
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
-export const HOLDS: Hold[] = [
+const HOLDS: Hold[] = [
   // Ring on the index finger, the claw comes out on the right below the little finger and bends up
   {
     idle: pose([0.02, 0.02, -0.07], [0.75, 0.2, 1.72]),
@@ -62,7 +62,7 @@ export const HOLDS: Hold[] = [
   },
 ];
 /** The free hand, seen from its back as well. It is a mirrored right hand. */
-export const FREE = pose([-0.18, 0.005, -0.07], [0.32, -0.38, -1.72]);
+const FREE = pose([-0.18, 0.005, -0.07], [0.32, -0.38, -1.72]);
 /** Seconds it takes to draw, and to look at. */
 const DRAW = [1, 0.85, 1.25];
 const LOOK = [4.6, 4.4, 5];
@@ -278,7 +278,11 @@ export class KnifeHand {
     r.z += lerp(h.idle.at.z, h.look.at.z, over);
     this.q.setFromAxisAngle(X, spin);
     this.hub.quaternion.copy(this.q).multiply(h.lie);
-    if (blade) blade.rotation.x = fold;
+    if (blade) {
+      blade.rotation.x = fold;
+      // Folded, the point would stick out behind the handle of the flip knife
+      if (this.kind === 1) blade.scale.setScalar(1 - 0.12 * Math.sin(Math.min(Math.PI, Math.abs(fold)) / 2));
+    }
     if (bite) bite.rotation.x = bend;
     this.hand(open);
     this.follow(this.arm, this.palm, 1, ELBOW);

@@ -317,13 +317,6 @@ export const SURFACE_OF: Record<MaterialTag, Surface> = {
   snow: 'snow',
   rock: 'concrete',
 };
-/** Flat tints for the minimap and as a fallback. */
-export const TINT_OF: Record<MaterialTag, number> = {
-  ...(Object.fromEntries(Object.entries(LOOK).map(([k, l]) => [k, l.tint])) as Record<SheetTag, number>),
-  brick: 0xb5543c,
-  glass: 0xa9d3e6,
-  signal_glut: 0xff4b1f,
-};
 
 /** 1 while somebody looks through a thermal sight: bodies are written as magenta light, the last pass colours them. */
 export const heat = { uHeat: { value: 0 } };

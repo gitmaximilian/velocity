@@ -21,7 +21,7 @@ export interface Volume {
  * Fills the gun into a coarse block of cells and blurs it. How full it is around a point tells corners (much)
  * from edges (little), which is all that shading and wear need.
  */
-export function volumeOf(parts: THREE.BufferGeometry[]): Volume {
+function volumeOf(parts: THREE.BufferGeometry[]): Volume {
   const box = new THREE.Box3();
   for (const g of parts) {
     g.computeBoundingBox();

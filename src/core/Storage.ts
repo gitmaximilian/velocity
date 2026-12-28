@@ -45,6 +45,7 @@ export interface Settings {
   highContrast: boolean;
   hudScale: number;
   crosshair: 'dynamic' | 'static' | 'dot';
+  crossColor: 'white' | 'yellow' | 'green' | 'cyan' | 'pink';
   bindings: Bindings;
   tutorialDone: boolean;
 }
@@ -119,7 +120,7 @@ const KEYS = {
   maps: 'velocity.maps.v1',
 };
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   lang: 'en',
   playerName: '',
   sensitivity: 1,
@@ -154,6 +155,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highContrast: false,
   hudScale: 1,
   crosshair: 'dynamic',
+  crossColor: 'white',
   bindings: DEFAULT_BINDINGS,
   tutorialDone: false,
 };

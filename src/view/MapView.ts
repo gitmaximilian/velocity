@@ -12,6 +12,13 @@ import { LIGHT, Sky, type LightPreset } from './Sky';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
+/** The station has no sky: by day everything is lit, in the evening half of it, at night only the lamps. */
+const INDOOR = {
+  day: { env: 0.6, hemi: 0.78, sky: 0xd6e4ee, ground: 0x8d9a9c, fog: 0x6f8a86, lamps: 12 },
+  dusk: { env: 0.42, hemi: 0.5, sky: 0xffd9b0, ground: 0x9a7f78, fog: 0x7d6a62, lamps: 20 },
+  night: { env: 0.14, hemi: 0.16, sky: 0x8fb4e0, ground: 0x2c4a4a, fog: 0x122a2c, lamps: 34 },
+};
+
 /** Draws a World: merged map geometry, sky, sun, weather and everything that moves or breaks. */
 export class MapView {
   public readonly group = new THREE.Group();
@@ -152,18 +159,19 @@ export class MapView {
     this.preset = p;
     this.weather = def.weather?.[time] ?? null;
     const overcast = this.weather !== null;
+    const inside = def.indoor ? INDOOR[time] : null;
     const s = def.sun ?? [26, 46, 22];
     this.sunDir.set(s[0], s[1] * p.low, s[2]).normalize();
     this.scene.environment = this.sky.apply(p, this.sunDir, overcast, !!def.indoor);
-    this.scene.environmentIntensity = this.sky.probe.intensity = def.indoor ? 0.6 : p.env;
+    this.scene.environmentIntensity = this.sky.probe.intensity = inside ? inside.env : p.env;
     this.sky.mesh.visible = !def.indoor;
     this.scene.background = def.indoor ? new THREE.Color(0x0c1116) : null;
     this.sun.color.setHex(p.sun);
     this.sun.intensity = def.indoor ? 0.001 : p.sunPower * (overcast ? 0.42 : 1);
-    this.hemi.color.setHex(def.indoor ? 0xd6e4ee : p.hemiSky);
-    this.hemi.groundColor.setHex(def.indoor ? 0x8d9a9c : p.hemiGround);
-    this.hemi.intensity = def.indoor ? (p.night >= 1 ? 0.45 : 0.78) : p.hemi * (overcast ? 1.5 : 1);
-    const fogColor = new THREE.Color(def.indoor ? 0x6f8a86 : p.fog);
+    this.hemi.color.setHex(inside ? inside.sky : p.hemiSky);
+    this.hemi.groundColor.setHex(inside ? inside.ground : p.hemiGround);
+    this.hemi.intensity = inside ? inside.hemi : p.hemi * (overcast ? 1.5 : 1);
+    const fogColor = new THREE.Color(inside ? inside.fog : p.fog);
     if (overcast) fogColor.lerp(new THREE.Color(0x8b95a0).multiplyScalar(p.night >= 1 ? 0.2 : 0.7), 0.7);
     this.scene.fog = new THREE.Fog(
       fogColor,
@@ -173,7 +181,7 @@ export class MapView {
     worldUniforms.uNight.value = p.night;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
     for (const l of this.lamps) {
-      l.intensity = def.indoor ? 12 : p.night * 34;
+      l.intensity = inside ? inside.lamps : p.night * 34;
       // A dark lamp still costs time in every pixel, a hidden one does not
       l.visible = l.intensity > 0;
     }

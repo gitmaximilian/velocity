@@ -4,7 +4,7 @@ import type { MapDefinition } from '../maps/MapTypes';
 
 export const MISS_PENALTY = 3;
 const RING_R = 1.75;
-export const TARGET_R = 0.55;
+const TARGET_R = 0.55;
 
 export type CourseEvent =
   | { t: 'start' }

@@ -47,7 +47,7 @@ export interface WeaponInput {
 
 /** The parts of a reload. The view model plays exactly these steps, and a reload can be cancelled before `seat`. */
 export type ReloadStage = 'out' | 'in' | 'seat' | 'bolt';
-export const RELOAD_STAGES: Record<ReloadStage, number> = { out: 0.22, in: 0.55, seat: 0.72, bolt: 0.88 };
+const RELOAD_STAGES: Record<ReloadStage, number> = { out: 0.22, in: 0.55, seat: 0.72, bolt: 0.88 };
 
 export class WeaponSystem {
   public slots: WeaponSlot[] = [];

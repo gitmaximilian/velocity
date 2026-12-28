@@ -18,7 +18,7 @@ function seedOf(key: string, take: number, ch: number): number {
   return h;
 }
 /** The samples of one version. Pure, so it can be measured without a browser. */
-export function render(key: string, r: Recipe, take = 0): Float32Array<ArrayBuffer>[] {
+function render(key: string, r: Recipe, take = 0): Float32Array<ArrayBuffer>[] {
   const over = r.loop ? Math.min(0.3, r.sec * 0.2) : 0;
   const ears = Array.from({ length: r.stereo ? 2 : 1 }, (_, ch) => {
     const s = new Sketch(r.sec + over, new Rng(seedOf(key, take, ch)));

@@ -289,7 +289,7 @@ const UNIT_RPM: Record<UnitKind, number> = { sentry: 600, wingman: 700, gunship:
 const isUnit = (id: ShotId): id is UnitKind => id in UNIT_RPM;
 const rpmOf = (id: ShotId): number => (isUnit(id) ? UNIT_RPM[id] : WEAPON_DEFS[id].rpm);
 
-export const SHOT_IDS = Object.keys(VOICES) as ShotId[];
+const SHOT_IDS = Object.keys(VOICES) as ShotId[];
 export const tailLevel = (id: ShotId): number => VOICES[id].tail;
 export const tailSize = (id: ShotId): 'small' | 'mid' | 'big' => (VOICES[id].tail < 0.6 ? 'small' : VOICES[id].tail < 1.05 ? 'mid' : 'big');
 

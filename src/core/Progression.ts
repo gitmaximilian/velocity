@@ -51,7 +51,7 @@ interface GoalDef {
   need: number;
   xp: number;
 }
-export const DAILY: GoalDef[] = [
+const DAILY: GoalDef[] = [
   { id: 'd_kills', key: 'kills', need: 25, xp: 600 },
   { id: 'd_heads', key: 'heads', need: 8, xp: 600 },
   { id: 'd_slide', key: 'slideKills', need: 4, xp: 700 },
@@ -61,7 +61,7 @@ export const DAILY: GoalDef[] = [
   { id: 'd_round', key: 'round', need: 6, xp: 700 },
   { id: 'd_matches', key: 'matches', need: 3, xp: 500 },
 ];
-export const WEEKLY: GoalDef[] = [
+const WEEKLY: GoalDef[] = [
   { id: 'w_kills', key: 'kills', need: 200, xp: 3000 },
   { id: 'w_heads', key: 'heads', need: 60, xp: 3000 },
   { id: 'w_wins', key: 'wins', need: 10, xp: 3500 },

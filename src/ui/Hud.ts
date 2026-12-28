@@ -236,6 +236,7 @@ export class Hud {
   private marksEl = div('marks');
   private marks = new Map<string, { el: HTMLElement; text: Txt; seen: number }>();
   private markRound = 0;
+  private corner = { w: 0, h: 0 };
   private boardEl = h('div', { class: 'board', hidden: true });
   private runEl = h('div', { class: 'run', hidden: true });
   private runT: Txt;
@@ -305,6 +306,7 @@ export class Hud {
       this.boardEl
     );
     root.append(this.el);
+    addEventListener('resize', () => (this.corner.w = 0));
     this.hp = new Int(hp);
     this.vHp = new Var(this.hpBar, '--v');
     this.mag = new Int(mag);
@@ -325,7 +327,8 @@ export class Hud {
   }
 
   apply(s: Settings): void {
-    this.cross.className = `cross ${s.crosshair}`;
+    this.cross.className = `cross ${s.crosshair} c-${s.crossColor}`;
+    this.corner.w = 0;
     this.fpsEl.hidden = !s.showFps;
     this.fpsT = 0;
   }
@@ -411,6 +414,7 @@ export class Hud {
     toggle(this.cross, 'foe', f.foe);
     if (this.scope.hidden === f.scoped) this.scope.hidden = !f.scoped;
     toggle(this.scope, 'thermal', f.thermal);
+    toggle(this.el, 'aiming', f.scoped);
     toggle(this.spdBox, 'gain', f.strafe > 0.6);
     this.vBlind.set(f.blind);
     this.radar.jammed = f.jammed;
@@ -667,6 +671,12 @@ export class Hud {
   /** Labels pinned to places in the world. */
   setMarks(list: Mark[]): void {
     this.markRound++;
+    // Nothing is pinned on top of the radar
+    const c = this.corner;
+    if (!c.w) {
+      const r = this.radar.canvas.getBoundingClientRect();
+      Object.assign(c, { w: r.right, h: r.bottom });
+    }
     for (const m of list) {
       let e = this.marks.get(m.id);
       if (!e) {
@@ -679,7 +689,8 @@ export class Hud {
       e.seen = this.markRound;
       if (e.el.className !== m.cls) e.el.className = m.cls;
       e.text.set(m.text);
-      e.el.style.transform = `translate3d(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px,0) translate(-50%,-50%)`;
+      const y = m.x < c.w + 24 && m.y < c.h + 24 ? c.h + 24 : m.y;
+      e.el.style.transform = `translate3d(${m.x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%)`;
       e.el.style.opacity = String(m.alpha ?? 1);
       if (m.color) e.el.style.setProperty('--c', m.color);
     }

@@ -229,7 +229,7 @@ interface HeldWeapon {
 }
 const heldCache = new Map<WeaponId, HeldWeapon>();
 /** One merged mesh per weapon for everyone but the player themself. */
-export function heldWeapon(id: WeaponId): HeldWeapon {
+function heldWeapon(id: WeaponId): HeldWeapon {
   let h = heldCache.get(id);
   if (h) return h;
   const m = buildWeapon(id, defaultAttachments(id), 0, true);

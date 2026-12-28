@@ -36,12 +36,12 @@ export interface MenuHost {
   sound(k: 'hover' | 'click' | 'back' | 'start'): void;
   screen(s: Screen): void;
 }
-export const MODES: ModeId[] = ['ffa', 'tdm', 'domination', 'elimination', 'gunladder', 'duel', 'zombies', 'parcours'];
+const MODES: ModeId[] = ['ffa', 'tdm', 'domination', 'elimination', 'gunladder', 'duel', 'zombies', 'parcours'];
 const accentCss = (m: MapId): string => `#${accentOf(m).main.toString(16).padStart(6, '0')}`;
 export const thumb = (m: MapId): string => `${import.meta.env.BASE_URL}maps/${m}.webp`;
 
 /** The name of the game gets wider letter by letter, like something picking up speed. */
-export function wordmark(): HTMLElement {
+function wordmark(): HTMLElement {
   const w = 'Velocity';
   return h(
     'span',
@@ -506,6 +506,11 @@ export class Menu {
           save();
           redraw();
         });
+        // On the three grounds it has to stand out from: wall, sky, shade
+        const crosses = [0, 1, 2].map(() => h('div', null, ...Array.from({ length: 5 }, () => h('i', null))));
+        const sample = h('div', { class: 'crosses', 'aria-hidden': 'true' }, ...crosses.map((c) => h('div', null, c)));
+        const aim = () => crosses.forEach((c) => (c.className = `cross ${S.crosshair} c-${S.crossColor}`));
+        aim();
         return [
           h('div', { class: 'row' }, t('set_name'), n),
           choice(
@@ -524,8 +529,22 @@ export class Menu {
             ['dynamic', 'static', 'dot'] as const,
             () => S.crosshair,
             (v) => tx(`c_${v}`),
-            (v) => (S.crosshair = v)
+            (v) => {
+              S.crosshair = v;
+              aim();
+            }
           ),
+          choice(
+            t('set_crossColor'),
+            ['white', 'yellow', 'green', 'cyan', 'pink'] as const,
+            () => S.crossColor,
+            (v) => tx(`cc_${v}`),
+            (v) => {
+              S.crossColor = v;
+              aim();
+            }
+          ),
+          sample,
           flip('killcam', t('set_killcam')),
           flip('hitStop', t('set_hitstop')),
           h(

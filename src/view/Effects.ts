@@ -340,11 +340,11 @@ void main(){
       right.x * k,
       1.7 + Math.random() * 0.6,
       right.z * k,
-      0.011,
-      0.011,
-      shotgun ? 0.05 : 0.032,
+      0.006,
+      0.006,
+      shotgun ? 0.026 : 0.018,
       shotgun ? 0xb8301c : 0xd0a04a,
-      1.3
+      0.9
     );
   }
   boom(p: Vec3, radius: number, kind: BoomKind): void {

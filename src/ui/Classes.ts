@@ -16,7 +16,7 @@ type Slot = keyof WeaponAttachments;
 type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'perks' | 'streaks' | 'camo' | Slot;
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
 /** Three above the gun, three below, each from the muzzle to the stock. */
-export const PINS: Slot[] = ['muzzle', 'barrel', 'optic', 'underbarrel', 'magazine', 'trigger'];
+const PINS: Slot[] = ['muzzle', 'barrel', 'optic', 'underbarrel', 'magazine', 'trigger'];
 const CAMO_COLOR = ['#8a939b', '#5a7382', '#2a2d31', '#ff4b1f', '#d9a83a'];
 
 /** What a part changes, best news first. Lower is better where `less` is set. */
@@ -72,6 +72,7 @@ export class ClassEditor {
   }
   view(): HTMLElement {
     this.gun = classOf(this.g.loadout)[this.kind];
+    this.sheet(false);
     this.draw();
     return this.box;
   }
@@ -95,7 +96,12 @@ export class ClassEditor {
     this.page = p;
     if (p === 'primary' || p === 'secondary') this.kind = p;
     this.box.querySelector('.choices')!.scrollTop = 0;
+    this.sheet(true);
     this.change(() => {});
+  }
+  /** On small screens the list comes up from the edge, so the gun stays in the picture. */
+  private sheet(on: boolean): void {
+    this.box.classList.toggle('sheet', on);
   }
   private group(cls: string, label: string, kids: (Node | false)[]): HTMLElement {
     const e = h('div', { class: cls, role: 'radiogroup', 'aria-label': label }, ...kids);
@@ -394,6 +400,16 @@ export class ClassEditor {
           )
         );
     }
-    return h('div', { class: 'choices scroll' }, h('h2', null, title), this.group('list', title, kids));
+    return h(
+      'div',
+      { class: 'choices scroll' },
+      h(
+        'header',
+        null,
+        h('h2', null, title),
+        h('button', { class: 'shut', 'aria-label': t('close'), onclick: () => this.sheet(false) }, '×')
+      ),
+      this.group('list', title, kids)
+    );
   }
 }
