@@ -20,6 +20,22 @@ Plan of 28 December 2026. The night shift becomes the heart of Velocity: it can 
 - The machines on the map stay and are the same goods with a short way.
 - **Contracts:** one extra job per round, by chance, with a prize: heads only, no damage taken, kills in the air, kills while sliding, one zone, fast finish.
 
+### Wonder guns
+
+Five guns that only the box hands out, never the market or a class. Each one changes how you move and fight, not only how much you hit.
+
+| Gun | What it does |
+|---|---|
+| **Undertow** | Throws a heavy marble. Where it stops, a whirl pulls everybody near into the middle for four seconds and crushes them. You can jump through it and are thrown on faster. |
+| **Tramline** | The first shot sets one end, the second the other: a live wire hangs between them for twelve seconds. Whoever crosses it burns out. You can ride along it at full speed. |
+| **First Frost** | A cold beam. Zombies turn to glass one after the other. Sliding or running through them shatters them, and the splinters hit those behind. |
+| **Pinball** | One steel ball that jumps from zombie to zombie and grows stronger with every hit. Catch it when it comes back and the shot was free. |
+| **Encore** | A ghost of you repeats your last five seconds: same way, same shots. Move well, and you fight at your own side. |
+
+- **From the box only:** about 4 % per roll from round 5, a little more with every roll without one and with the lucky charm. One of each kind per run, so in a room everybody carries a different one. The box announces it with its own light, sound and a longer roll.
+- **Good in round 10 and in round 200:** damage counts as a share of the health of a zombie, with a cap for bosses. Few rounds, a dear refill, and overclocking makes the effect larger instead of only stronger.
+- **Own design:** own shape, material, sound, reload, inspect and trace of light for each, larger than a normal gun, no paint from the skins. They work alone, for the host and for guests. Bots never carry them.
+
 ## 3. What stays after a run
 
 - **Scrap** for every round, boss, contract and shift, paid when the run ends however it ends.
@@ -38,7 +54,14 @@ Plan of 28 December 2026. The night shift becomes the heart of Velocity: it can 
 - Figures turn, start, stop and change their stance without snapping, near and far, and their legs match the ground speed.
 - Remote players stay even when the line is not. The own view gets no delay from any of this.
 
-## 6. Who does what
+## 6. 144 pictures a second
+
+- On a gaming PC with a 144 Hz screen the game holds at least 144 fps in every mode and on every map, with a full horde, elites and two bosses.
+- That leaves 6.9 ms per picture. Goal for the processor on an M4: 4 ms in the median and 6 ms in the slowest hundredth, measured without the limit of the screen.
+- The resolution follows the rate of the screen, not a fixed 60. Laptops use their fast graphics card.
+- 60 fps on an M4 at double density stay as they are.
+
+## 7. Who does what
 
 | Part | Files |
 |---|---|
