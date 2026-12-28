@@ -85,8 +85,9 @@ const mod = (id: AmmoMod, cost: number, from?: number): Good => ({
 const call = (id: StreakId, cost: number, from: number): Good => ({ id: `call_${id}`, shelf: 'gear', cost, grow: 1.25, spent: true, from });
 
 export const GOODS: readonly Good[] = [
-  { id: 'overclock', shelf: 'ammo', cost: 3000, grow: 1.7, gun: true },
-  { id: 'refill', shelf: 'ammo', cost: 500, grow: 1, gun: true, spent: true },
+  { id: 'overclock', shelf: 'ammo', cost: 3000, grow: 2, gun: true },
+  // Its level is the tier of the gun: better guns eat better ammunition
+  { id: 'refill', shelf: 'ammo', cost: 500, grow: 1.3, gun: true, spent: true },
   mod('fire', 3500),
   mod('frost', 3500),
   mod('shock', 4500, 5),
@@ -107,9 +108,9 @@ export const GOODS: readonly Good[] = [
   perk('thorns', 3000, 3, 7),
   perk('wings', 5000, 1, 7),
 
-  { id: 'power', shelf: 'training', cost: 1500, grow: 1.16 },
-  { id: 'vital', shelf: 'training', cost: 1200, grow: 1.16 },
-  { id: 'greed', shelf: 'training', cost: 2000, grow: 1.22 },
+  { id: 'power', shelf: 'training', cost: 2000, grow: 1.2 },
+  { id: 'vital', shelf: 'training', cost: 1500, grow: 1.2 },
+  { id: 'greed', shelf: 'training', cost: 2000, grow: 1.25 },
   { id: 'reflex', shelf: 'training', cost: 1500, grow: 1.3, max: 10 },
 
   { id: 'phoenix', shelf: 'gear', cost: 2500, grow: 1.6, spent: true },

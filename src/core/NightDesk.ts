@@ -1,6 +1,6 @@
 import { t, tx } from '../i18n';
 import { MAX_PLANKS } from '../maps/World';
-import { BOX_ROLL, priceOf, USE_RANGE } from '../modes/night';
+import { BOX_COST, BOX_ROLL, quote, USE_RANGE, wareAt } from '../modes/night';
 import type { Actor } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import { SLAM } from '../sim/Horde';
@@ -144,7 +144,7 @@ export class NightDesk {
 
   view(dt: number): void {
     const m = this.match;
-    this.stage.night.update(dt, m, this.me, this.guns.slot.tier);
+    this.stage.night.update(dt, m, this.me);
     let near = 0;
     this.boss = null;
     for (const a of m.actors.values()) {
@@ -214,13 +214,12 @@ export class NightDesk {
       if (box.t < BOX_ROLL) return { key, label: t('box_roll'), k: 0, note: '' };
       return { key, label: t('box_take', { name: gunName(box.w) }), k: 0, color };
     }
-    if (s.kind === 'overclock') {
-      const { slot } = guns;
-      if (slot.tier >= 3) return { key, label: gunName(slot.id), k: 0, note: t('deny_max') };
-      return pay(t('tier_next', { name: gunName(slot.id), n: slot.tier + 1 }), priceOf(s.kind, slot.tier), color);
-    }
-    if (s.kind.startsWith('perk_') && me.perks.has(s.kind.slice(5) as 'run')) return { key, label, k: 0, note: t('deny_owned') };
-    return pay(label, priceOf(s.kind, guns.slot.tier), color);
+    const ware = wareAt(s.kind);
+    if (!ware) return pay(label, BOX_COST, color);
+    const ask = quote(m, me, ware);
+    if (ask.why === 'max') return { key, label, k: 0, note: t('deny_max') };
+    if (ware === 'overclock') return pay(t('tier_next', { name: gunName(guns.slot.id), n: ask.level + 1 }), ask.price, color);
+    return pay(label, ask.price, color);
   }
 
   /** Machines on the radar, in their own colours. */

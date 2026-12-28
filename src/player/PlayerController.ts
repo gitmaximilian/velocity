@@ -39,6 +39,8 @@ const AIR_ACCEL = 100 * 250 * CS_UNIT;
 const AIR_MAX = 34;
 const WALL_RUN = 1.15;
 const WALL_KICKS = 3;
+/** Metres above the floor from which a press of the key means the hop on landing and not one in the air. */
+const HOP_SOON = 1.1;
 const VAULT_TIME = 0.2;
 /** Share of the pace that at least goes over the edge. */
 const VAULT_INTO = 0.4;
@@ -55,6 +57,9 @@ export interface MovementModState {
   overdrive: boolean;
   autoTacSprint: boolean;
   isDowned: boolean;
+  /** Jumps in the middle of the air, and a factor for the pace on the ground. Only the night shift sells them. */
+  airJumps?: number;
+  pace?: number;
 }
 
 export class PlayerController {
@@ -83,6 +88,7 @@ export class PlayerController {
   private diveRecoverTimer = 0;
   private diveDir = new THREE.Vector3();
 
+  private airJumpsUsed = 0;
   private wallKicksUsed = 0;
   private wallKickRoll = 0;
 
@@ -117,6 +123,7 @@ export class PlayerController {
 
   // Audio cue callbacks
   public onJump?: () => void;
+  public onAirJump?: () => void;
   public onSlideStart?: () => void;
   public onDiveStart?: () => void;
   public onEvade?: () => void;
@@ -156,7 +163,7 @@ export class PlayerController {
     this.diveTimer = 0;
     this.diveRecoverTimer = 0;
     this.vaultActive = false;
-    this.wallKicksUsed = 0;
+    this.wallKicksUsed = this.airJumpsUsed = 0;
     this.bhopChainCount = 0;
     this.lastVaultCount = 0;
     this.lastWallKickCount = 0;
@@ -245,7 +252,7 @@ export class PlayerController {
 
     const wasGrounded = this.grounded;
     const prevVelY = this.velocity.y;
-    const speedBonus = mods.weaponSpeedMult * (mods.overdrive ? 1.16 : 1.0) * (mods.endurance ? 1.1 : 1.0);
+    const speedBonus = mods.weaponSpeedMult * (mods.overdrive ? 1.16 : 1.0) * (mods.endurance ? 1.1 : 1.0) * (mods.pace ?? 1);
 
     this.computeWishDir(input);
     const hasMoveInput = this.wishDir.lengthSq() > 0.001;
@@ -301,7 +308,7 @@ export class PlayerController {
     // 4. Counter-Strike Auto-Bunnyhop (hold Space) / Slide-Cancel / Wall-Kick
     if (this.grounded) {
       this.coyoteTimer = 0.1;
-      this.wallKicksUsed = 0;
+      this.wallKicksUsed = this.airJumpsUsed = 0;
       this.wallRunUsed = false;
       this.wallRunTimer = 0;
       this.groundContactTimer += dt;
@@ -344,10 +351,10 @@ export class PlayerController {
       this.diveRecoverTimer = 0;
       input.consumeBufferedJump();
       this.onJump?.();
-    } else if (freshJumpTap && this.wallKicksUsed < WALL_KICKS && this.diveTimer <= 0 && !this.grounded) {
+    } else if (freshJumpTap && this.diveTimer <= 0 && !this.grounded && (this.wallKicksUsed < WALL_KICKS || mods.airJumps)) {
       // Tactical Wall-Kick off vertical wall (requires fresh Space tap in mid-air)
       const wallNormal = this.wallNormal;
-      const found = world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65, wallNormal);
+      const found = this.wallKicksUsed < WALL_KICKS && world.probeWall(this.position, PLAYER_RADIUS, this.currentHeight, 0.65, wallNormal);
       // One kick per wall: up is only possible between two of them
       if (found && !(this.wallKicksUsed > 0 && wallNormal.dot(this.lastKick) > 0.3)) {
         this.lastKick.copy(wallNormal);
@@ -366,6 +373,18 @@ export class PlayerController {
         this.wallKickRoll = rightDot * 0.16;
         input.consumeBufferedJump();
         this.onJump?.();
+      } else if (this.airJumpsUsed < (mods.airJumps ?? 0) && !this.landsSoon(world)) {
+        this.airJumpsUsed++;
+        this.wallRunTimer = 0;
+        this.velocity.y = JUMP_SPEED;
+        // The pace stays, the keys decide where it goes: that is what makes it more than a higher jump
+        const pace = Math.max(Math.hypot(this.velocity.x, this.velocity.z), hasMoveInput ? SPRINT_SPEED * speedBonus : 0);
+        if (hasMoveInput) {
+          this.velocity.x = this.wishDir.x * pace;
+          this.velocity.z = this.wishDir.z * pace;
+        }
+        input.consumeBufferedJump();
+        (this.onAirJump ?? this.onJump)?.();
       }
     }
 
@@ -579,6 +598,11 @@ export class PlayerController {
     this.updateSpeedMetrics();
   }
 
+  /** Falling and nearly down: a hop is about to begin. */
+  private landsSoon(world: CollisionWorld): boolean {
+    const p = this.position;
+    return this.velocity.y < 0 && world.floorBelow(p.x, p.y + 0.1, p.z, HOP_SOON) !== null;
+  }
   private canStand(world: CollisionWorld, height = STAND_HEIGHT): boolean {
     return world.hasHeadroom(this.position.x, this.position.y, this.position.z, PLAYER_RADIUS, height);
   }

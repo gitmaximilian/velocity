@@ -52,6 +52,17 @@ export function computeStats(id: WeaponId, att: WeaponAttachments): WeaponStats 
   };
 }
 
+/**
+ * What a tier of overclocking does to the damage. The first three are steps everybody feels, after that every level is
+ * worth the same share again, because the horde grows in shares as well.
+ */
+export const tierMult = (tier: number): number => (tier <= 3 ? 1 + tier * 0.85 : 3.55 * Math.pow(1.35, tier - 3));
+/** Magazines grow as well, but never beyond four times their size. */
+export const tierMag = (tier: number): number => (tier <= 3 ? 1 + 0.5 * tier : Math.min(4, 2.5 + 0.1 * (tier - 3)));
+/** Paint, light and sound know three tiers. */
+export const tierShown = (tier: number): number => Math.min(3, tier);
+export const magOf = (s: WeaponStats, tier: number): number => Math.round(s.magSize * tierMag(tier));
+
 export function damageAt(s: WeaponStats, distance: number, head: boolean): number {
   const raw = head ? s.headDamage : s.damage;
   if (s.flatDamage || distance <= s.range) return raw;

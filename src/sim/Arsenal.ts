@@ -28,6 +28,8 @@ export interface Unit {
   hp: number;
   /** Second drone of the same owner flies on the other side. */
   slot: number;
+  /** Share of the usual damage. Only the machines of the night shift have it. */
+  power?: number;
 }
 /** Radar and jammer: who called it and for how long. */
 export interface Sweep {
@@ -37,10 +39,12 @@ export interface Sweep {
   t: number;
 }
 
-const UNIT_LIFE: Record<UnitKind, number> = { sentry: 45, wingman: 30, gunship: 25 };
-const UNIT_HP: Record<UnitKind, number> = { sentry: 220, wingman: 110, gunship: Infinity };
-const UNIT_RANGE: Record<UnitKind, number> = { sentry: 34, wingman: 28, gunship: 140 };
-const UNIT_SIZE: Record<UnitKind, number> = { sentry: 0.6, wingman: 0.42, gunship: 0 };
+const UNIT_LIFE: Record<UnitKind, number> = { sentry: 45, wingman: 30, gunship: 25, mine: 900 };
+const UNIT_HP: Record<UnitKind, number> = { sentry: 220, wingman: 110, gunship: Infinity, mine: 1 };
+const UNIT_RANGE: Record<UnitKind, number> = { sentry: 34, wingman: 28, gunship: 140, mine: 1.7 };
+const UNIT_SIZE: Record<UnitKind, number> = { sentry: 0.6, wingman: 0.42, gunship: 0, mine: 0 };
+/** Lives as long as the match: machines that belong to the place and not to a scorestreak. */
+export const FOREVER = 1e9;
 const SWEEP = 20;
 const OVERDRIVE = 15;
 const SUPPLY_RANGE = 14;
@@ -114,6 +118,8 @@ export class Arsenal {
       out[0] = u.p[0];
       out[1] = u.p[1] + 0.95;
       out[2] = u.p[2];
+    } else if (u.kind === 'mine') {
+      [out[0], out[1], out[2]] = u.p;
     } else if (u.kind === 'wingman') {
       const o = this.m.actors.get(u.by);
       const a = clock * 0.9 + u.slot * Math.PI;
@@ -154,7 +160,10 @@ export class Arsenal {
   call(a: Actor, kind: StreakId, p: Vec3, dir: number): boolean {
     const m = this.m;
     const i = a.kit?.streaks.indexOf(kind) ?? -1;
-    if (!m.authority || i < 0 || a.bank[i] <= 0 || !a.mobile || m.state.phase !== 'live' || !this.streaksOn) return false;
+    // The night shift sells them one by one, everywhere else they are earned
+    const bought = (a.calls[kind] ?? 0) > 0;
+    if (!m.authority || !a.mobile || m.state.phase !== 'live') return false;
+    if (!bought && (i < 0 || a.bank[i] <= 0 || !this.streaksOn)) return false;
     let at: Vec3 = [a.x, a.y, a.z];
     if (kind === 'sentry') {
       const spot = this.sentrySpot(a);
@@ -168,7 +177,10 @@ export class Arsenal {
       const b = m.world.def.bounds;
       at = [Math.min(b.maxX, Math.max(b.minX, p[0])), p[1], Math.min(b.maxZ, Math.max(b.minZ, p[2]))];
     }
-    a.bank[i]--;
+    if (bought) {
+      if (!--a.calls[kind]!) delete a.calls[kind];
+      a.rev++;
+    } else a.bank[i]--;
     m.emit({ t: 'streak', id: a.id, kind, p: round(at), d: Math.round(dir * 100) / 100 });
     this.start(a, kind);
     if (kind === 'resupply')
@@ -207,10 +219,55 @@ export class Arsenal {
     }
     return null;
   }
-  private spawn(kind: UnitKind, a: Actor, p: Vec3, yaw: number, slot = 0): void {
-    const u: Unit = { id: this.m.nextId(), kind, by: a.id, p: round(p), yaw, pitch: 0, t: UNIT_LIFE[kind], hp: UNIT_HP[kind], slot };
+  private spawn(kind: UnitKind, a: Actor, p: Vec3, yaw: number, slot = 0, life = UNIT_LIFE[kind]): Unit {
+    const u: Unit = { id: this.m.nextId(), kind, by: a.id, p: round(p), yaw, pitch: 0, t: life, hp: UNIT_HP[kind], slot };
     this.units.push(u);
     this.m.emit({ t: 'unit', id: u.id, kind, by: a.id, p: u.p, yaw, slot, life: u.t });
+    return u;
+  }
+  /** Sentries that stay, and mines: things that belong to the place. */
+  get fixed(): Unit[] {
+    return this.units.filter((u) => u.t > FOREVER / 2);
+  }
+  /** Puts a sentry down in front of somebody, or exactly at a place known from before. */
+  station(a: Actor, power: number, at?: { p: Vec3; yaw: number }): boolean {
+    const p = at?.p ?? this.sentrySpot(a);
+    if (!p) return false;
+    this.spawn('sentry', a, p, at?.yaw ?? a.yaw, 0, FOREVER).power = power;
+    return true;
+  }
+  /** Lays mines around somebody, wherever there is floor. Returns how many found a place. */
+  lay(a: Actor, n: number): number {
+    const col = this.m.world.col;
+    let done = 0;
+    for (let i = 0; i < n * 3 && done < n; i++) {
+      const w = a.yaw + ((i % n) / n) * Math.PI * 2;
+      const r = [1.5, 1, 0.5][Math.floor(i / n)];
+      const x = a.x - Math.sin(w) * r;
+      const z = a.z - Math.cos(w) * r;
+      const f = col.floorBelow(x, a.y + 0.6, z, 1.6);
+      if (f === null || !col.canSee(a.x, a.y + 0.6, a.z, x, f + 0.3, z)) continue;
+      if (this.units.some((u) => u.kind === 'mine' && Math.hypot(u.p[0] - x, u.p[2] - z) < 0.6)) continue;
+      this.spawn('mine', a, [x, f, z], 0);
+      done++;
+    }
+    return done;
+  }
+  layAt(a: Actor, p: Vec3): void {
+    this.spawn('mine', a, p, 0);
+  }
+  private runMine(u: Unit, owner: Actor): void {
+    const near = [...this.m.actors.values()].some(
+      (e) =>
+        e.mobile &&
+        e.doing !== 'rise' &&
+        this.m.hostile(owner, e) &&
+        Math.hypot(e.x - u.p[0], e.z - u.p[2]) < UNIT_RANGE.mine * e.size &&
+        Math.abs(e.y - u.p[1]) < 1.4
+    );
+    if (!near) return;
+    this.end(u, false);
+    this.m.explode([u.p[0], u.p[1] + 0.3, u.p[2]], 4.4, 320, owner, 'mine');
   }
   private strike(a: Actor, p: Vec3, dir: number): void {
     const { world } = this.m;
@@ -268,6 +325,7 @@ export class Arsenal {
     const m = this.m;
     const owner = m.actors.get(u.by);
     if (!owner) return this.end(u, false);
+    if (u.kind === 'mine') return this.runMine(u, owner);
     const range = UNIT_RANGE[u.kind];
     const at = this.unitAt(u, pos);
     let aim = this.aim.get(u.id);
@@ -316,7 +374,7 @@ export class Arsenal {
           const r = trace(m.world, foes, owner, [...at], dir, UNIT_GUN[u.kind], 0, null);
           for (const id of r.broken) m.damageProp(id, UNIT_GUN[u.kind].damage, [...at]);
           m.emit({ t: 'unitfire', id: u.id, from: round(at), ends: [{ p: round(r.end.p), n: r.end.n, s: r.end.s }] });
-          for (const h of r.hits) m.hurt(h.actor, owner, h.dmg, false, u.kind, h.p);
+          for (const h of r.hits) m.hurt(h.actor, owner, h.dmg * (u.power ?? 1), false, u.kind, h.p);
         }
       }
     } else if (u.kind === 'sentry') u.yaw += Math.sin(m.clock * 0.8 + u.id) * dt * 0.7;

@@ -33,8 +33,12 @@ Five guns that only the box hands out, never the market or a class. Each one cha
 | **Encore** | A ghost of you repeats your last five seconds: same way, same shots. Move well, and you fight at your own side. |
 
 - **From the box only:** about 4 % per roll from round 5, a little more with every roll without one and with the lucky charm. One of each kind per run, so in a room everybody carries a different one. The box announces it with its own light, sound and a longer roll.
+- **Stronger than every normal gun, always:** in every round a wonder gun clears a crowd faster than the best normal gun at the same overclocking, and it hits bosses harder too. A test holds this for rounds 5, 30, 100 and 500. Only the luck of the box and the few rounds stand against it.
 - **Good in round 10 and in round 200:** damage counts as a share of the health of a zombie, with a cap for bosses. Few rounds, a dear refill, and overclocking makes the effect larger instead of only stronger.
 - **Own design:** own shape, material, sound, reload, inspect and trace of light for each, larger than a normal gun, no paint from the skins. They work alone, for the host and for guests. Bots never carry them.
+
+- **Falling:** going down costs one level of every perk and the armour, unless a self-revive was there. Whoever dies for good comes back with the next round: training and special rounds stay, guns come back with half of their tiers, perks with half of the levels that were left (both rounded up). Armour, self-revives and scorestreaks are gone.
+- **A new gun** starts with half the tiers of the one it replaces, or with its own if it had more of them before.
 
 ## 3. What stays after a run
 

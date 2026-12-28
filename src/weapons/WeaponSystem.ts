@@ -2,7 +2,7 @@ import { MAGNIFIED } from './AttachmentDefs';
 import { clamp, lerp } from '../core/Rng';
 import type { Action } from '../core/InputManager';
 import type { Stance, WeaponAttachments, WeaponId } from '../core/types';
-import { BURST_PAUSE, computeStats, type WeaponStats } from './Gunsmith';
+import { BURST_PAUSE, computeStats, magOf, tierMult, type WeaponStats } from './Gunsmith';
 import { defaultAttachments, WEAPON_DEFS } from './WeaponDefs';
 
 export type AttachmentBook = Partial<Record<WeaponId, WeaponAttachments>>;
@@ -12,7 +12,7 @@ export interface WeaponSlot {
   stats: WeaponStats;
   mag: number;
   reserve: number;
-  /** Overclock tier 0..3 (night shift). */
+  /** How often it was overclocked. Only the night shift does that. */
   tier: number;
   /** Paint that came with the gun, out of the weapon box. Without it the player's own choice counts. */
   skin?: number;
@@ -36,6 +36,9 @@ export interface WeaponContext {
   grounded: boolean;
   speed: number;
   fastHands: boolean;
+  /** The night shift sells quick hands and a quick trigger in levels: factors that take the place of the two switches. */
+  hands?: number;
+  rate?: number;
   rapidFire: boolean;
   overdrive: boolean;
   infiniteReserve: boolean;
@@ -135,7 +138,7 @@ export class WeaponSystem {
     else this.select(this.last);
   }
   magCap(s: WeaponSlot): number {
-    return s.tier > 0 ? Math.round(s.stats.magSize * (1 + 0.5 * s.tier)) : s.stats.magSize;
+    return magOf(s.stats, s.tier);
   }
   refill(): void {
     for (const s of this.slots) {
@@ -144,17 +147,16 @@ export class WeaponSystem {
     }
     this.interrupt();
   }
-  /** Ammo picked up from an elimination. */
   /** Ammunition from a fallen opponent, `share` of a magazine. */
   scavenge(share = 1): void {
     const s = this.slot;
     const cap = this.magCap(s);
     s.reserve = Math.min(cap * s.stats.base.reserveMags, s.reserve + Math.max(1, Math.round(cap * share)));
   }
-  overclock(): number {
+  /** Puts the gun in the hands on a tier, by default the next one, and fills it. */
+  overclock(tier = this.slot.tier + 1): number {
     const s = this.slot;
-    if (s.tier >= 3) return 3;
-    s.tier++;
+    s.tier = tier;
     s.mag = this.magCap(s);
     s.reserve = this.magCap(s) * s.stats.base.reserveMags;
     this.interrupt();
@@ -176,7 +178,7 @@ export class WeaponSystem {
 
     const s = this.slot;
     const st = s.stats;
-    const handling = (ctx.fastHands ? 1.35 : 1) * (ctx.overdrive ? 1.2 : 1);
+    const handling = (ctx.hands ?? (ctx.fastHands ? 1.35 : 1)) * (ctx.overdrive ? 1.2 : 1);
     this.raise = Math.min(1, this.raise + (dt * handling) / (0.2 + st.base.inertia * 0.28));
 
     if (this.knife) {
@@ -215,7 +217,7 @@ export class WeaponSystem {
     const st = s.stats;
     const mode = st.base.fireMode;
     s.mag--;
-    const gap = 60 / (st.rpm * (ctx.rapidFire ? 1.25 : 1));
+    const gap = 60 / (st.rpm * (ctx.rate ?? (ctx.rapidFire ? 1.25 : 1)));
     this.cooldown = gap;
     if (mode === 'burst') {
       this.burstLeft = this.burstLeft > 0 ? this.burstLeft - 1 : 2;
@@ -252,7 +254,7 @@ export class WeaponSystem {
       tier: s.tier,
       pellets: st.base.pellets,
       spreadRad: (spread * Math.PI) / 180,
-      damageMult: 1 + s.tier * 0.85,
+      damageMult: tierMult(s.tier),
       penetration: st.base.penetration + (s.tier > 0 ? 1 : 0),
       recoilV: st.recoilV * climb * steady,
       recoilH: st.recoilH * side * steady,

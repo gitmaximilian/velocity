@@ -1,7 +1,7 @@
 import type { Vec3 } from '../core/types';
 import type { World } from '../maps/World';
 import { rayBox } from '../physics/CollisionWorld';
-import { damageAt, type WeaponStats } from '../weapons/Gunsmith';
+import { damageAt, tierMult, type WeaponStats } from '../weapons/Gunsmith';
 import type { Actor } from './Actor';
 import type { ShotEnd } from './events';
 
@@ -68,6 +68,7 @@ export function trace(
     else if (tb !== null) cand.push({ t: tb, a, head: false, legs: o[1] + d[1] * tb - snap.y < snap.h * 0.42 });
   }
   cand.sort((p, q) => p.t - q.t);
+  const worth = tierMult(tier);
   let ci = 0;
   for (let guard = 0; guard < 12; guard++) {
     const ox = o[0] + d[0] * from;
@@ -78,7 +79,7 @@ export function trace(
     while (ci < cand.length && cand[ci].t < wallT && scale > 0) {
       const c = cand[ci++];
       const dist = c.t;
-      const dmg = damageAt(stats, dist, c.head) * scale * (1 + tier * 0.85);
+      const dmg = damageAt(stats, dist, c.head) * scale * worth;
       hits.push({ actor: c.a, dmg, head: c.head, legs: c.legs, p: [o[0] + d[0] * c.t, o[1] + d[1] * c.t, o[2] + d[2] * c.t], wall });
       power -= 1;
       scale *= 0.7;

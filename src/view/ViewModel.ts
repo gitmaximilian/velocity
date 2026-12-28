@@ -315,7 +315,7 @@ export class ViewModel {
 
     this.hot = Math.max(0, this.hot - dt * 1.1);
     tierLook.uTierT.value = this.time % 1000;
-    tierLook.uTier.value.copy(TIERS[w.slot.tier] ?? TIERS[0]).multiplyScalar(0.55 + this.hot * this.hot * 5);
+    tierLook.uTier.value.copy(TIERS[Math.min(3, w.slot.tier)] ?? TIERS[0]).multiplyScalar(0.55 + this.hot * this.hot * 5);
     if (this.hot > 0) {
       const k = Math.sin(Math.min(1, (1 - this.hot) * 1.25) * Math.PI) * (1 - a);
       r.y += k * 0.035;

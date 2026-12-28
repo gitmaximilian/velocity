@@ -1,6 +1,6 @@
 import type { Rng } from '../core/Rng';
 import type { Vec3 } from '../core/types';
-import { Actor, HIT_AT, type ZombieKind } from './Actor';
+import { Actor, HIT_AT, type Trait, type ZombieKind } from './Actor';
 import { moveBody, turn } from './Body';
 import { ZOMBIE_TEAM } from './events';
 import type { Match } from './Match';
@@ -28,6 +28,9 @@ export const ZOMBIES: Record<ZombieKind, Kind> = {
   // Blows up when it dies: shoot early and use it against the others
   bomber: { hp: 1.1, speed: 3.2, dmg: 70, size: 1.08, reach: 1.7, points: 100, windup: 0.62, rest: 0 },
   boss: { hp: 17, speed: 2.5, dmg: 70, size: 1.75, reach: 2.6, points: 1500, windup: 0.7, rest: 0.8 },
+  screamer: { hp: 0.8, speed: 2.4, dmg: 20, size: 0.98, reach: 1.3, points: 110, windup: 0.42, rest: 0.8 },
+  shield: { hp: 1.6, speed: 2.1, dmg: 38, size: 1.08, reach: 1.45, points: 130, windup: 0.5, rest: 0.8 },
+  leaper: { hp: 0.8, speed: 3.4, dmg: 32, size: 0.96, reach: 1.3, points: 100, windup: 0.38, rest: 0.6 },
 };
 
 /** Nothing on foot is faster, in any round: whoever sprints gets away, even with the heaviest gun. */
@@ -37,6 +40,8 @@ const CATCH_UP = 3.2;
 const HURRY = 3.6;
 /** Shockwave of the boss: a ring that runs over the floor. Whoever is in the air when it passes is safe. */
 export const SLAM = { windup: 1.05, radius: 10, speed: 13, dmg: 62, jump: 0.45 };
+/** Health of a plain walker. The first nine rounds go up in even steps, from the tenth on 7 % come on top every time, for good. */
+export const healthAt = (round: number): number => (round < 10 ? 90 + round * 38 : 470 * Math.pow(1.07, round - 10));
 /** Seconds a zombie needs to climb out of the ground. */
 export const RISE = 1.1;
 
@@ -99,8 +104,7 @@ export class Horde {
   private ground: number[] = [];
 
   hpFor(kind: ZombieKind, round: number): number {
-    const base = round < 10 ? 90 + round * 38 : 470 * Math.pow(1.09, round - 10);
-    return Math.round(base * ZOMBIES[kind].hp * this.hpMult);
+    return Math.round(healthAt(round) * ZOMBIES[kind].hp * this.hpMult);
   }
 
   private steer(m: Match): void {
@@ -182,13 +186,14 @@ export class Horde {
     m.emit({ t: 'spawn', id: a.id, p: [n.x, n.y, n.z], yaw });
   }
 
-  spawn(m: Match, kind: ZombieKind, round: number): Actor | null {
+  spawn(m: Match, kind: ZombieKind, round: number, traits: Trait[] = []): Actor | null {
     const i = this.spot(m, kind);
     if (i < 0) return null;
     const k = ZOMBIES[kind];
     const a = new Actor(`z${++this.n}`, 'zombie', kind);
     a.team = ZOMBIE_TEAM;
     a.zombie = kind;
+    a.traits = traits;
     a.size = k.size;
     a.maxHp = Math.round(this.hpFor(kind, round) * (kind === 'boss' ? 0.55 + 0.45 * Math.max(1, m.people().length) : 1));
     const n = m.nav.nodes[i];
@@ -228,6 +233,19 @@ export class Horde {
       ax: a.x,
       az: a.z,
     });
+  }
+  /** Throws one back and makes it forget what its arm was up to. */
+  shove(a: Actor, x: number, y: number, z: number, rest: number): void {
+    const b = this.brains.get(a.id);
+    if (!b || b.rise > 0) return;
+    a.vx = x;
+    a.vy = Math.max(a.vy, y);
+    a.vz = z;
+    if (y > 0) a.grounded = false;
+    b.act = b.prey = null;
+    a.attackT = 0;
+    a.doing = null;
+    b.rest = Math.max(b.rest, rest);
   }
   remove(id: string): void {
     this.brains.delete(id);
@@ -452,6 +470,7 @@ export class Horde {
     }
     l = Math.hypot(dx, dz) || 1;
     let speed = k.speed * b.pace * this.speedMult * (a.crawl ? 0.42 : 1);
+    if (a.chillT > 0) a.chillT -= dt;
     if (kind !== 'boss' && !b.watched && !a.crawl) {
       if (this.hurry) speed = Math.max(speed, HURRY);
       // Whoever is far behind catches up
@@ -463,7 +482,7 @@ export class Horde {
       speed *= 2;
       if (b.rush < -1.4) b.rush = 6;
     }
-    speed = Math.min(speed, TOP_SPEED);
+    speed = Math.min(speed, TOP_SPEED) * (a.chillT > 0 ? 1 - a.chill : 1);
     if (b.act) speed *= b.act === 'slam' ? 0 : b.act === 'fuse' ? 0.75 : kind === 'runner' ? 0.6 : 0.35;
     else if (b.rest > 0.1) speed *= 0.4;
     // With a wall in between it is not there yet and has to go around
