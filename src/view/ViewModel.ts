@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
 import type { WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
+import { lens } from './Lens';
 import { buildArm, buildItem, dress } from './Arms';
 import { KnifeHand } from './KnifeHand';
 import { buildWeapon, disposeModel, type WeaponModel } from './WeaponModel';
@@ -239,7 +240,7 @@ export class ViewModel {
   ): void {
     const m = this.model;
     if (!m) return;
-    this.root.visible = !p.hidden && !w.scoped;
+    this.root.visible = !p.hidden;
     const s = Math.tan((this.camera.fov * Math.PI) / 360) / LENS;
     this.root.scale.set(s, s, 1);
     this.time += dt;
@@ -249,7 +250,7 @@ export class ViewModel {
     // A little overshoot when the gun comes up, exact as soon as it rests
     const ads = this.aim.to(goal, 5000 - slow * 1000, 120 - slow * 10, dt);
     const a = clamp(ads, 0, 1);
-    const free = !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none';
+    const free = !(w.knife && this.blade.busy) && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none';
     const running = free && (p.stance === 'sprint' || p.stance === 'tac_sprint');
     const run = this.run.to(running && p.stance === 'sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
     const tac = this.tac.to(running && p.stance === 'tac_sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
@@ -271,7 +272,8 @@ export class ViewModel {
     const by = -Math.abs(Math.cos(this.bob)) * 0.009 * amp;
     const breath = Math.sin(this.time * 1.5) * 0.0014 * (1 - a * 0.8) * p.calm;
     const steady = lerp(1, 0.25, a);
-    const eye = m.pistol ? 0.34 : 0.17;
+    const eye = m.lens ? (m.pistol ? 0.11 : 0.088) : m.pistol ? 0.34 : 0.17;
+    if (m.lens) lens.share = m.lens / eye / LENS;
     const r = this.pose.position;
     r.lerpVectors(m.pistol || w.knife ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
     const down = 1 - ease(w.raise);

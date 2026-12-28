@@ -47,6 +47,9 @@ const SUPPLY_RANGE = 14;
 const CLOUD: Record<CloudKind, { r: number; t: number }> = { smoke: { r: 4.6, t: 9 }, fire: { r: 3.4, t: 7 } };
 const FUSE: Record<ThrowId, number> = { frag: 2.1, sticky: 1.4, fire: 3, flash: 1.15, smoke: 1.2 };
 const MELEE_RANGE = 2.4;
+/** Seconds between two cuts and after a stab. */
+export const LIGHT_CUT = 0.45;
+export const HEAVY_CUT = 1;
 
 const gun = (damage: number, range: number): WeaponStats => ({
   ...computeStats('wasp', defaultAttachments('wasp')),
@@ -392,7 +395,11 @@ export class Arsenal {
   swing(a: Actor, heavy = false): void {
     const m = this.m;
     if (!m.authority || !a.mobile || a.swingT > 0 || m.state.phase !== 'live') return;
-    a.swingT = heavy ? 1.05 : 0.6;
+    // The knife follows CS: 40 and then 25, a stab 65, from behind 90 and 180. A blow with the gun is slower and hits harder
+    const again = a.cutT > 0;
+    a.cutT = 1;
+    // A little less than the player waits, or a late message would swallow every second cut
+    a.swingT = a.blade ? (heavy ? HEAVY_CUT : LIGHT_CUT) * 0.85 : heavy ? 1.05 : 0.6;
     a.shield = 0;
     let best: Actor | null = null;
     let bd = MELEE_RANGE * (heavy ? 0.82 : 1);
@@ -412,11 +419,9 @@ export class Arsenal {
     const eye: Vec3 = [a.x, a.eyeY - 0.2, a.z];
     if (best) {
       const back = Math.cos(wrapAngle(best.yaw - a.yaw)) > 0.5;
-      m.hurt(best, a, best.kind === 'zombie' ? (heavy ? 320 : 160) : back || heavy ? 150 : 75, false, 'melee', [
-        best.x,
-        best.y + 1.2,
-        best.z,
-      ]);
+      const blade = back ? (heavy ? 180 : 90) : heavy ? 65 : again ? 25 : 40;
+      const dmg = best.kind === 'zombie' ? (heavy ? 320 : 160) : a.blade ? blade : back ? 150 : 75;
+      m.hurt(best, a, dmg, false, 'melee', [best.x, best.y + 1.2, best.z]);
       return;
     }
     const h = m.world.col.raycast(...eye, -Math.sin(a.yaw), 0, -Math.cos(a.yaw), 1.7);

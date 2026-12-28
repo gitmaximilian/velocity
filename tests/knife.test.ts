@@ -20,25 +20,39 @@ it('goes back to the last used weapon, the knife included', () => {
   expect(g.knife).toBe(true);
 });
 
-it('cuts twice from the front, stabs once, and a stab takes longer', () => {
+it('hurts like the knife in CS: 40 and 25, a stab 65, from behind 90 and dead', () => {
   const m = match(config('duel', 'yard', { bots: 1 }));
   const me = m.addPlayer('me', 'Me');
   m.begin();
   m.state.phase = 'live';
   const foe = [...m.bots.values()][0].a;
-  const face = () => {
+  const place = (yaw: number) => {
     me.revive(0, foe.y, 0, 0);
-    foe.revive(0, foe.y, -1.2, Math.PI);
-    me.shield = foe.shield = me.swingT = 0;
+    foe.revive(0, foe.y, -1.2, yaw);
+    me.shield = foe.shield = me.swingT = me.cutT = 0;
+    me.blade = true;
     me.x = foe.x;
     me.z = foe.z + 1.2;
   };
-  face();
+  const front = Math.PI;
+  place(front);
   m.arsenal.swing(me);
-  expect(foe.hp).toBe(25);
+  expect(foe.hp).toBe(60);
   const quick = me.swingT;
-  face();
+  // Too early, nothing happens
+  m.arsenal.swing(me);
+  expect(foe.hp).toBe(60);
+  me.swingT = 0;
+  m.arsenal.swing(me);
+  expect(foe.hp).toBe(35);
+  place(front);
+  m.arsenal.swing(me, true);
+  expect(foe.hp).toBe(35);
+  expect(me.swingT).toBeGreaterThan(quick);
+  place(0);
+  m.arsenal.swing(me);
+  expect(foe.hp).toBe(10);
+  place(0);
   m.arsenal.swing(me, true);
   expect(foe.alive).toBe(false);
-  expect(me.swingT).toBeGreaterThan(quick);
 });

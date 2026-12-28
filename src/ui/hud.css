@@ -20,7 +20,7 @@
 /* Every block is a picture of its own. A new number then never redraws the whole screen, which used to cost frames.
    For the same reason nothing in here has a filter. */
 .hud::before,
-.hud > div:not(.pain, .blind, .scope, .marks) {
+.hud > div:not(.pain, .blind, .marks) {
   will-change: transform;
 }
 /* Blue shade in the corners keeps thin type readable on white walls */
@@ -130,9 +130,6 @@
 }
 .pain,
 .blind,
-.scope {
-  inset: 0;
-}
 .pain {
   opacity: 0;
   background: radial-gradient(ellipse at center, transparent 58%, rgb(242 51 79 / 0.5) 118%);
@@ -851,17 +848,6 @@
   background: #fff;
   opacity: 0;
 }
-.scope {
-  background:
-    linear-gradient(#05080a, #05080a) center / 1.5px 90% no-repeat,
-    linear-gradient(#05080a, #05080a) center / 52% 1.5px no-repeat;
-}
-.scope.thermal {
-  --c: rgb(255 194 26 / 0.9);
-  background:
-    linear-gradient(var(--c), var(--c)) center / 2px 2.6em no-repeat,
-    linear-gradient(var(--c), var(--c)) center / 2.6em 2px no-repeat;
-}
 .board {
   top: calc(var(--m) + 7em);
   width: min(100% - 2 * var(--m), 50em);
@@ -873,10 +859,6 @@
   text-shadow:
     0 0 2px #000,
     0 0 5px #000;
-}
-/* The lens stays free */
-.hud.aiming :is(.tc, .bc) {
-  opacity: 0;
 }
 /* Upright phones: radar left, score right, speed above the numbers */
 @media (max-width: 640px) and (orientation: portrait) {

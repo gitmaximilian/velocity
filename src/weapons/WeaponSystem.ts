@@ -86,8 +86,11 @@ export class WeaponSystem {
   get reloadProgress(): number {
     return this.reloading ? clamp(this.reloadT / this.reloadDur, 0, 1) : 0;
   }
+  get magnified(): boolean {
+    return MAGNIFIED.has(this.stats.attachments.optic);
+  }
   get scoped(): boolean {
-    return MAGNIFIED.has(this.stats.attachments.optic) && this.ads > 0.88;
+    return this.magnified && this.ads > 0.88;
   }
 
   equip(ids: WeaponId[], book: AttachmentBook): void {

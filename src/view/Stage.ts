@@ -6,6 +6,7 @@ import type { MapDefinition } from '../maps/MapTypes';
 import { World } from '../maps/World';
 import { Cast, PALETTES } from './Cast';
 import { Effects } from './Effects';
+import { lens } from './Lens';
 import { MapView } from './MapView';
 import { Props } from './Props';
 import { Supports } from './Supports';
@@ -65,6 +66,7 @@ export class Stage {
     this.audio.setVolumes({ master: s.volMaster, sfx: s.volSfx, music: s.volMusic, ui: s.volUi, ambience: s.volAmbience }, s.mono);
   }
   load(def: MapDefinition, time: TimeOfDay): void {
+    lens.hide = (gone) => this.fx.smoke(!gone);
     this.cast.clear();
     this.props.clear();
     this.supports.clear();

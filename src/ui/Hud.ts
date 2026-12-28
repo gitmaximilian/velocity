@@ -41,8 +41,6 @@ export interface HudFrame {
   gap: number;
   crossOn: boolean;
   foe: boolean;
-  scoped: boolean;
-  thermal: boolean;
   /** Speed won by strafing, metres per second each second. */
   strafe: number;
   points: number | null;
@@ -190,7 +188,6 @@ export class Hud {
   private dirA = [0, 0, 0, 0, 0, 0];
   private blind = div('blind');
   private vBlind = new Var(this.blind, 'opacity', '', 0.01);
-  private scope = h('div', { class: 'scope', hidden: true });
 
   private score = div('score');
   private sa: Txt;
@@ -270,7 +267,6 @@ export class Hud {
       'div',
       { class: 'hud', hidden: true },
       div('pain'),
-      this.scope,
       this.marksEl,
       this.blind,
       this.dirs,
@@ -412,9 +408,6 @@ export class Hud {
     this.vGap.set(f.gap);
     if (this.cross.hidden === f.crossOn) this.cross.hidden = !f.crossOn;
     toggle(this.cross, 'foe', f.foe);
-    if (this.scope.hidden === f.scoped) this.scope.hidden = !f.scoped;
-    toggle(this.scope, 'thermal', f.thermal);
-    toggle(this.el, 'aiming', f.scoped);
     toggle(this.spdBox, 'gain', f.strafe > 0.6);
     this.vBlind.set(f.blind);
     this.radar.jammed = f.jammed;

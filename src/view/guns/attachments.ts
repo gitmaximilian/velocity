@@ -145,6 +145,8 @@ export interface Sight {
   f: number;
   /** Half size of the glass. */
   glass: [number, number] | null;
+  /** Half size of a glass that enlarges. */
+  lens?: [number, number];
 }
 
 /** Everything the eye looks through. */
@@ -198,7 +200,6 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       3
     );
     g.box(METAL, 0, seat + 0.005, f - 0.002, 0.032, 0.01, 0.07, { bevel: 0.002 });
-    g.box(LENS, 0, y, f - 0.0622, 0.036, 0.028, 0.003, { bevel: 0.001 });
     g.turn(
       LENS,
       0,
@@ -212,7 +213,7 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     );
     g.box(g.skin, 0, y + 0.0255, f - 0.004, 0.03, 0.003, 0.05, { bevel: 0.001 });
     for (const x of [-1, 1]) g.box(STEEL, x * 0.0275, y + 0.004, f - 0.03, 0.005, 0.014, 0.02, { bevel: 0.0016 });
-    return { y, f: f - 0.062, glass: null };
+    return { y, f: f - 0.062, glass: null, lens: [0.0228, 0.0195] };
   }
   if (kind === 'reflex') {
     const y = seat + 0.0265;
@@ -328,9 +329,10 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       y,
       [
         [c - 0.145, 0],
-        [c - 0.145, 0.0175],
-        [c - 0.143, 0.0215],
-        [c - 0.1, 0.0215],
+        [c - 0.145, 0.0235],
+        [c - 0.143, 0.0262],
+        [c - 0.112, 0.0255],
+        [c - 0.102, 0.0215],
         [c - 0.088, R],
         [c + 0.062, R],
         [c + 0.09, 0.0255],
@@ -348,8 +350,9 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       y,
       [
         [c - 0.062, 0],
-        [c - 0.062, 0.0165],
-        [c - 0.06, 0.019],
+        [c - 0.062, 0.0205],
+        [c - 0.06, 0.0228],
+        [c - 0.042, 0.0222],
         [c - 0.036, 0.019],
         [c - 0.032, R],
         [c + 0.022, R],
@@ -448,7 +451,7 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     g.box(METAL, 0, seat + 0.006, c - 0.002, 0.026, 0.013, 0.058, { bevel: 0.002 });
     g.box(STEEL, -0.0155, seat + 0.004, c - 0.01, 0.007, 0.008, 0.02, { bevel: 0.0018 });
   }
-  return { y, f: back, glass: null };
+  return { y, f: back, glass: null, lens: big ? [0.0232, 0.0232] : [0.02, 0.02] };
 }
 
 /** Rear ring and front post, or notch and blade on pistols. */

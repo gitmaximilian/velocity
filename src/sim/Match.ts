@@ -147,7 +147,7 @@ export class Match {
     a.shield = 2;
     a.timer = 0;
     this.suit(a);
-    a.over = a.haste = a.blind = a.swingT = 0;
+    a.over = a.haste = a.blind = a.swingT = a.cutT = 0;
     a.blade = false;
     if (this.cfg.mode !== 'zombies') {
       a.grenades = Math.max(1, a.grenades);
@@ -629,6 +629,7 @@ export class Match {
       a.haste = Math.max(0, a.haste - dt);
       a.blind = Math.max(0, a.blind - dt);
       a.swingT = Math.max(0, a.swingT - dt);
+      a.cutT = Math.max(0, a.cutT - dt);
     }
     if (!this.authority) return;
     const s = this.state;

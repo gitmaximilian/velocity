@@ -7,6 +7,7 @@ import { barrel, optic, underbarrel } from './guns/attachments';
 import { dress } from './guns/dress';
 import { detail } from './guns/forge';
 import { CHALK, Gun, POLY, type ReloadKind } from './guns/Gun';
+import { lens, type LensKind } from './Lens';
 
 export interface WeaponModel {
   group: THREE.Group;
@@ -31,6 +32,8 @@ export interface WeaponModel {
   hold: [number, number];
   throw: number;
   pistol: boolean;
+  /** Half height of a magnifying glass, 0 without one. */
+  lens: number;
 }
 
 /** Finishes earned with kills: painted, carbon, signal, gold. */
@@ -59,7 +62,7 @@ const glassMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
   side: THREE.DoubleSide,
 });
-const reticleMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.75, 0.25), transparent: true, depthWrite: false });
+const reticleMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 0.32, 0.14), transparent: true, depthWrite: false });
 /** The open sight has no pane, only a clear red point. */
 const pointMat = new THREE.MeshBasicMaterial({
   color: new THREE.Color(1.7, 0.07, 0.05),
@@ -102,13 +105,21 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
     const open = a.optic === 'lv';
     glass.visible = !open;
     const reticle = new THREE.Mesh(
-      holo ? new THREE.RingGeometry(0.0055, 0.0062, 32) : new THREE.CircleGeometry(open ? (pistol ? 0.00095 : 0.00046) : 0.001, 20),
+      holo
+        ? new THREE.RingGeometry(0.0055, 0.0059, 40)
+        : new THREE.CircleGeometry(open ? (pistol ? 0.00085 : 0.00044) : pistol ? 0.00095 : 0.00052, 20),
       open ? pointMat : reticleMat
     );
     reticle.position.set(0, sight.y, -sight.f - 0.001);
     // A ring to find the target, a point in it to hit
-    if (holo) reticle.add(new THREE.Mesh(new THREE.CircleGeometry(pistol ? 0.0007 : 0.0005, 16), reticleMat));
+    if (holo) reticle.add(new THREE.Mesh(new THREE.CircleGeometry(pistol ? 0.0006 : 0.0003, 16), reticleMat));
     group.add(glass, reticle);
+  }
+  if (sight.lens && !far) {
+    const [w, h] = sight.lens;
+    const glass = lens.mesh(a.optic as LensKind, w, h);
+    glass.position.set(0, sight.y, -sight.f + 0.0016);
+    group.add(glass);
   }
   return {
     group,
@@ -129,6 +140,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, camo = 0, far = 
     hold: [s.fore[2] / 2, s.fore[3] / 2],
     throw: s.throw,
     pistol,
+    lens: sight.lens?.[1] ?? 0,
   };
 }
 

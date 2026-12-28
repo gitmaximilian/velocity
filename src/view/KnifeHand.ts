@@ -139,6 +139,10 @@ export class KnifeHand {
     this.palm.add(shut, this.hub);
     this.ready(this.root);
   }
+  /** In the middle of a cut: the hand comes up from the sprint. */
+  get busy(): boolean {
+    return this.cutT < 0.42;
+  }
   look(): void {
     if (this.lookT >= LOOK[this.kind] && this.drawT > DRAW[this.kind] * 0.8) this.lookT = 0;
   }

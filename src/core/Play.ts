@@ -10,7 +10,8 @@ import { STREAK_COST } from '../weapons/Kit';
 import { overclockCost, STATION_COST, USE_RANGE } from '../modes/night';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { MAX_PLANKS } from '../maps/World';
-import { heat } from '../maps/Materials';
+import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
+import { lens, type LensKind } from '../view/Lens';
 import { MAGNIFIED } from '../weapons/AttachmentDefs';
 import { COURSE } from '../maps/mapAcademy';
 import type { Session } from '../net/Session';
@@ -524,7 +525,8 @@ export class Play {
       m.state.phase === 'live' &&
       !this.me.downed &&
       !m.over &&
-      !['tac_sprint'].includes(this.player.stance);
+      // Nobody shoots in a full sprint, the knife cuts at any speed
+      (this.guns.knife || this.player.stance !== 'tac_sprint');
     if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing(!input.isDown('fire'));
     this.stage.hands.pick = this.d.progress.knife;
     this.stage.hands.outfit = outfitOf(this.d.progress);
@@ -534,7 +536,7 @@ export class Play {
     once.clear();
     for (const a of ['fire', 'reload', 'swap', 'slot1', 'slot2', 'slot3'] as const) if (!this.paused && input.framePressed(a)) once.add(a);
     // A shot out of a full sprint first lowers the pace, then fires
-    if (this.player.stance === 'tac_sprint' && input.isDown('fire')) this.preShot += dt;
+    if (this.player.stance === 'tac_sprint' && input.isDown('fire') && !this.guns.knife) this.preShot += dt;
     else this.preShot = 0;
     const n = Math.max(1, Math.ceil(dt / STEP));
     for (let i = 0; i < n; i++) {
@@ -661,7 +663,7 @@ export class Play {
   }
   private swing(heavy = false): void {
     if (!this.free()) return;
-    this.busy = heavy ? 1.05 : 0.5;
+    this.busy = heavy ? HEAVY_CUT : LIGHT_CUT;
     this.stage.hands.swing(heavy);
     this.sync();
     if (this.match.authority) this.match.arsenal.swing(this.me, heavy);
@@ -1121,7 +1123,8 @@ export class Play {
         fov: s.fov,
         speedFov: s.speedFov && !s.reducedMotion,
         ads: this.guns.ads,
-        zoom: s.adsZoom ? this.guns.stats.zoom : 1 + (this.guns.stats.zoom - 1) * 0.35,
+        // Magnifying sights enlarge inside the glass only
+        zoom: this.guns.magnified ? 1.2 : s.adsZoom ? this.guns.stats.zoom : 1 + (this.guns.stats.zoom - 1) * 0.35,
         tilt: s.cameraTilt * calm,
         shake: s.shake * calm,
       });
@@ -1184,7 +1187,7 @@ export class Play {
         lookY: this.lastLook.y,
         vy: p.velocity.y,
         calm,
-        hidden: this.guns.scoped || this.covered,
+        hidden: this.covered,
       });
     }
     stage.props.update(vis, m, cam, stage.cast.palette, me.team, this.beacon(), this.course);
@@ -1198,10 +1201,10 @@ export class Play {
     const low = me.alive ? clamp(1 - me.hp / (me.maxHp * 0.45), 0, 1) : 0;
     fx.hurt = Math.max(this.hurtFx * 0.8, low * 0.55);
     fx.grey = damp(fx.grey, !me.alive && !this.replay.playing ? 0.85 : low * 0.5, 5, dt);
-    fx.scope = hands && this.guns.scoped && !this.covered ? 1 : 0;
-    fx.thermal = fx.scope && this.guns.stats.attachments.optic === 'thermal' ? 1 : 0;
-    heat.uHeat.value = fx.thermal;
-    stage.fx.smoke(!fx.thermal);
+    lens.up = hands && this.guns.magnified && !this.guns.knife && !this.covered ? clamp(this.guns.ads * 1.6 - 0.6, 0, 1) : 0;
+    lens.kind = this.guns.stats.attachments.optic as LensKind;
+    lens.tan = Math.tan((vertical(s.fov) * Math.PI) / 360);
+    lens.zoom = this.guns.stats.zoom;
     this.blur = damp(this.blur, s.reducedMotion || !me.alive ? 0 : clamp((this.player.currentSpeedKmh - 38) / 34, 0, 1), 5, dt);
     fx.speed = this.blur;
     if (m.state.mutator === 'fog' && stage.scene.fog instanceof THREE.Fog) stage.scene.fog.far = damp(stage.scene.fog.far, 34, 1.5, dt);
@@ -1348,8 +1351,6 @@ export class Play {
         gap: s.crosshair === 'static' ? 7 : clamp(4 + px(st2.hipDeg + g.bloom) * 0.62 + move * 4 + (this.player.grounded ? 0 : 6), 5, 90),
         crossOn,
         foe: crossOn && this.aimedAt(),
-        scoped: me.alive && g.scoped,
-        thermal: g.stats.attachments.optic === 'thermal',
         strafe: this.player.strafeGain,
         points: this.d.cfg.mode === 'zombies' ? me.points : null,
         fps: s.showFps ? this.stage.renderer.stats.fps : null,
@@ -1768,7 +1769,7 @@ export class Play {
     this.stage.hands.root.visible = false;
     this.stage.audio.motion(0, false, 'concrete');
     this.stage.audio.onCaption = undefined;
-    Object.assign(this.stage.renderer.fx, { hurt: 0, grey: 0, scope: 0, thermal: 0, speed: 0 });
+    Object.assign(this.stage.renderer.fx, { hurt: 0, grey: 0, speed: 0 });
   }
 }
 
