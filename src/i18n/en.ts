@@ -358,7 +358,7 @@ export const en = {
   you_down: 'You are down',
   s_cash: 'Points',
   b_revived: '{name} is back up',
-  b_extract: 'Last step: get out',
+  b_extract: 'Get out',
   b_power: '{name}',
   mu_fog: 'Thick fog',
   mu_sprint: 'They run',

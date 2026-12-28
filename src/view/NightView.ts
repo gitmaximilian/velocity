@@ -30,6 +30,7 @@ interface Wave {
   t: number;
   speed: number;
   r: number;
+  a: number;
 }
 interface Box {
   at: number;
@@ -43,7 +44,7 @@ interface Box {
 }
 const WARN = 0xff4b2a;
 /** How far the guns come out of the box, and their size there. */
-const LIFT = 1.32;
+const LIFT = 1.52;
 const SHOWN = 1.55;
 
 /** Everything only the night shift draws: machines, weapon box, drops, warnings on the floor, light and fog. */
@@ -149,9 +150,9 @@ export class NightView {
     this.flicker = 0;
   }
   /** Ring of light that runs over the floor. */
-  wave(p: Vec3, r: number, speed: number, color: number): void {
+  wave(p: Vec3, r: number, speed: number, color: number, a = 1.5): void {
     if (this.waves.length > 7) this.waves.shift();
-    this.waves.push({ p, r, speed, color, t: 0 });
+    this.waves.push({ p, r, speed, color, a, t: 0 });
   }
   /** A machine did its work. */
   used(at: number, color?: number): void {
@@ -161,7 +162,7 @@ export class NightView {
     const c = color ?? m.color;
     const [x, z] = [m.p.x + Math.sin(m.yaw) * 0.6, m.p.z + Math.cos(m.yaw) * 0.6];
     this.wave([x, m.p.y, z], 3.4, 6, c);
-    this.fx.flash(x, m.p.y + 1.6, z, 60, 0.45, c);
+    this.fx.flash(x, m.p.y + 1.6, z, 26, 0.45, c);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * 6.283;
       this.fx.sprite('spark', x, m.p.y + 1.2, z, Math.cos(a) * 3, 2 + (i % 3), Math.sin(a) * 3, 0.55, 0.02, 0.006, c, 5, 9);
@@ -186,7 +187,7 @@ export class NightView {
         1.3
       );
     }
-    this.wave([p[0], p[1], p[2]], 1.5 * size, 2.4, WARN);
+    this.wave([p[0], p[1], p[2]], 1.5 * size, 2.4, WARN, 0.6);
   }
   /** Boards that give way. */
   splinter(x: number, y: number, z: number): void {
@@ -233,7 +234,7 @@ export class NightView {
       const goal = done ? 0.05 : me.points >= priceOf(s.kind, tier) ? 1 : 0.34;
       q.k = damp(q.k, goal, 4, dt);
       q.hot = Math.max(0, q.hot - dt * 1.1);
-      const a = q.k * (0.92 + Math.sin(t * 1.7 + i) * 0.08) + q.hot * 2.4;
+      const a = q.k * (0.92 + Math.sin(t * 1.7 + i) * 0.08) + q.hot * 1.2;
       const box = s.kind === 'arsenal';
       const h = box ? q.high : Math.min(q.high, 5.5);
       b.column(q.p.x, q.p.y, q.p.z, box ? 0.62 : 0.52, h, q.color, a * (box ? 0.2 : 0.24));
@@ -254,7 +255,7 @@ export class NightView {
     for (const w of this.waves) {
       const r = w.t * w.speed;
       const k = 1 - r / w.r;
-      b.ring(w.p[0], w.p[1], w.p[2], r, Math.min(0.5, 0.35 / Math.max(0.3, r)), w.color, 1.5 * Math.sqrt(k));
+      b.ring(w.p[0], w.p[1], w.p[2], r, Math.min(0.5, 0.35 / Math.max(0.3, r)), w.color, w.a * Math.sqrt(k));
     }
     b.end();
     this.weather(dt, m);
@@ -363,7 +364,7 @@ export class NightView {
     this.beams.ring(x, y, z, 4.2, 0.03, c, 1.1);
     if (q!.k > 0) this.beams.ring(x, y, z, 4.1 * q!.k, 0.04, c, 0.9);
     this.beams.disc(x, y, z, 4.2, c, 0.3 + q!.k * 0.5);
-    this.beams.column(x, y, z, 4.2, out ? 5 + q!.k * 34 : 2.4, c, 0.16 + q!.k * (out ? 0.6 : 0.2) + Math.sin(t * 3) * 0.03);
+    this.beams.column(x, y, z, 4.2, out ? 5 + q!.k * 34 : 2.4, c, 0.12 + q!.k * 0.22 + Math.sin(t * 3) * 0.03);
   }
 
   /** What is about to happen is written on the floor: get off it, or jump. */

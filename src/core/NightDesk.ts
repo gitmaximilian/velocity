@@ -27,7 +27,8 @@ export class NightDesk {
   private drops = new Map<number, Vec3>();
   private boss: Actor | null = null;
   private downMax = 1;
-  private mood = 0.2;
+  /** What the music should do, 0..1. */
+  public mood = 0.2;
 
   constructor(
     private stage: Stage,
@@ -142,12 +143,8 @@ export class NightDesk {
   }
 
   view(dt: number): void {
-    this.stage.night.update(dt, this.match, this.me, this.guns.slot.tier);
-  }
-
-  /** What the music should do, 0..1. */
-  intensity(dt: number): number {
     const m = this.match;
+    this.stage.night.update(dt, m, this.me, this.guns.slot.tier);
     let near = 0;
     this.boss = null;
     for (const a of m.actors.values()) {
@@ -158,7 +155,6 @@ export class NightDesk {
     const pause = (m.state.waitNext ?? 0) > 0;
     const goal = pause || m.state.phase !== 'live' ? 0.08 : this.boss ? 1 : 0.3 + clamp(near / 12, 0, 1) * 0.6;
     this.mood = damp(this.mood, goal, goal > this.mood ? 1.6 : 0.6, dt);
-    return this.mood;
   }
 
   show(): void {

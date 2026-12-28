@@ -51,6 +51,8 @@ export class Night implements Mode {
   private fuses: number[] = [];
   private drops = 0;
   private opened = false;
+  /** Last round whose bonus was paid. */
+  private paid = 0;
   /** Guns each player carries, so that the box never offers one of them. */
   private owned = new Map<string, WeaponId[]>();
   /** Kills in quick succession, each worth a little more. */
@@ -156,13 +158,16 @@ export class Night implements Mode {
     if (s.left === 0) {
       if (!s.waitNext) {
         s.waitNext = PAUSE;
-        const n = 100 + s.round * 25;
-        for (const a of m.people()) a.points += n;
-        m.emit({ t: 'banner', key: 'clear', n });
+        if (this.paid < s.round) {
+          this.paid = s.round;
+          const n = 100 + s.round * 25;
+          for (const a of m.people()) a.points += n;
+          m.emit({ t: 'banner', key: 'clear', n });
+        }
       }
       s.waitNext = Math.max(0.01, s.waitNext - dt);
       if (s.waitNext <= 0.01) this.round(m, s.round + 1);
-    }
+    } else s.waitNext = 0; // A job called more of them: the break is over
     this.questTick(m, dt);
 
     s.down = people.filter((a) => a.downed).map((a) => ({ id: a.id, t: Math.max(0, a.timer), self: a.second }));

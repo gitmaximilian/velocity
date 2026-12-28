@@ -624,7 +624,9 @@ export class App implements MenuHost {
       stats: [
         [t('s_acc'), `${fmt((r.hits / Math.max(1, r.shots)) * 100)} %`],
         [t('s_streak'), fmt(r.bestStreak)],
-        [t('s_speed'), `${fmt(r.topSpeed)} km/h`],
+        cfg.mode === 'zombies'
+          ? [t('s_best_round'), fmt(this.progress.maps[cfg.mapId]?.round ?? r.round)]
+          : [t('s_speed'), `${fmt(r.topSpeed)} km/h`],
       ],
       actions: guest
         ? [{ label: t('room_leave'), run: () => this.leaveRoom() }]

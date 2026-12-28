@@ -84,6 +84,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 | `npm run sim -- 10 tdm`                | Ten minutes of bots per map, heat maps in `docs/heatmaps` |
 | `npm run bots`                         | How long somebody survives in the open, per difficulty    |
 | `npm run ttk`                          | Time to kill per gun and distance                         |
+| `npm run night -- 12 yard 2`           | Night shift to round 12 with two people, pace per round   |
 | `npm run pictures`, `npm run guns`     | Renders map pictures, icons and gun pictures              |
 | `npm run trailer`                      | Records `docs/trailer.webm`                               |
 | `npm run build && npx wrangler deploy` | Puts the build online (`wrangler.jsonc`)                  |

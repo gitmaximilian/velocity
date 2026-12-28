@@ -326,8 +326,7 @@ export class Hud {
         this.chat,
         this.matesEl,
         this.pts,
-        this.perksEl,
-        h('div', { class: 'kits' }, this.pulse, this.evade, this.lethal, this.tactical),
+        h('div', { class: 'kits' }, this.pulse, this.evade, this.lethal, this.tactical, this.perksEl),
         this.vital
       ),
       h('div', { class: 'bc' }, this.caps, this.spdBox),
@@ -741,6 +740,9 @@ export class Hud {
   }
   /** A new round is a moment of its own: the number in the middle of the screen. */
   wave(n: number, sub: string, tone: 'bad' | '' = ''): void {
+    // The middle belongs to the round alone
+    this.bannerQ = [];
+    this.bannerEl.replaceChildren();
     fill(this.waveEl, h('small', null, t('s_round')), h('b', { class: 'num' }, String(n)), sub && h('span', { class: tone }, sub));
     this.waveEl.getAnimations().forEach((a) => a.cancel());
     this.waveEl.animate(
@@ -788,12 +790,7 @@ export class Hud {
     this.markRound++;
     if (performance.now() > this.solidT) {
       this.solidT = performance.now() + 1500;
-      this.solid = [
-        this.el.querySelector('.tl')!,
-        this.el.querySelector('.tc')!,
-        this.el.querySelector('.bl')!,
-        this.el.querySelector('.br')!,
-      ]
+      this.solid = [...this.el.querySelectorAll(':scope > :is(.tl, .tc, .bl, .bc, .br)')]
         .map((e) => e.getBoundingClientRect())
         .filter((r) => r.width > 0);
     }

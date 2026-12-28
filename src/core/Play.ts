@@ -1312,7 +1312,7 @@ export class Play {
     this.heat = Math.max(0, this.heat - dt * 0.12);
     if (me.sinceShot < 1 || me.sinceHurt < 1.5) this.heat = Math.min(1, this.heat + dt * 0.7);
     a.music?.set(this.d.cfg.mode === 'zombies' ? 'night' : 'match');
-    if (this.desk) a.music?.intensity(this.done ? 0 : Math.max(this.desk.intensity(dt), this.heat * 0.5));
+    if (this.desk) a.music?.intensity(this.done ? 0 : Math.max(this.desk.mood, this.heat * 0.5));
     else a.music?.intensity(this.done ? 0 : m.state.timeLeft > 0 && m.state.timeLeft < 60 ? Math.max(0.75, this.heat) : this.heat);
   }
 
@@ -1524,6 +1524,8 @@ export class Play {
     const c = this.stage.camera;
     this.v.set(x, y, z).applyMatrix4(c.matrixWorldInverse);
     const behind = this.v.z > -0.1;
+    // Exactly beside the eye there is no point on the screen to divide by
+    if (Math.abs(this.v.z) < 0.01) this.v.z = 0.01;
     this.v.applyMatrix4(c.projectionMatrix);
     let nx = this.v.x;
     let ny = this.v.y;

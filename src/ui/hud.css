@@ -297,8 +297,9 @@
 }
 .perks {
   display: flex;
-  gap: 0.5em;
-  margin-bottom: 1.2em;
+  align-items: center;
+  gap: 0.35em;
+  margin: -0.2em 0 -0.2em 0.6em;
 }
 .perks:empty,
 .mates:empty {
@@ -1071,6 +1072,27 @@
     0 0 2px #000,
     0 0 5px #000;
 }
+/* The round, its chips and the boss stand where banners usually are */
+.hud:has(.shift:not([hidden])) .banner {
+  top: max(20%, min(10.2em, 36%));
+}
+.hud:has(.shift .boss:not([hidden])) .banner {
+  top: max(24%, min(13.4em, 36%));
+}
+/* Phones on their side: the left edge is short, radar and account share it */
+@media (max-height: 480px) {
+  .tl canvas {
+    width: 8.6em;
+    height: 8.6em;
+  }
+  .banner b {
+    font-size: 2.1em;
+  }
+  .mates {
+    gap: 0.1em;
+    margin-bottom: 0.45em;
+  }
+}
 /* Upright phones: radar left, score right, speed above the numbers */
 @media (max-width: 640px) and (orientation: portrait) {
   .hud {
@@ -1120,6 +1142,10 @@ body:has(.touch:not([hidden])) .br {
 }
 body:has(.touch:not([hidden])) :is(.speed, .streaks, .guns2, .hud .gun, .ticks, .feed > :nth-child(n + 3)) {
   display: none;
+}
+
+body:has(.touch:not([hidden])) .shift .ticks {
+  display: block;
 }
 
 .hud .gone {

@@ -436,7 +436,8 @@ void main(){
         6,
         18
       );
-    this.flash(p[0], p[1] + 0.8, p[2], kind === 'nuke' ? 900 : 260, kind === 'nuke' ? 0.7 : 0.22, 0xffa050);
+    // The big one hangs high: whoever stands in it would only see white
+    this.flash(p[0], p[1] + (kind === 'nuke' ? 7 : 0.8), p[2], kind === 'nuke' ? 900 : 260, kind === 'nuke' ? 0.7 : 0.22, 0xffa050);
   }
   /** Flash grenade: one white burst and a ring. */
   bang(p: Vec3): void {

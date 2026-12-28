@@ -361,7 +361,7 @@ export const de: Record<Key, string> = {
   you_down: 'Du bist am Boden',
   s_cash: 'Punkte',
   b_revived: '{name} ist zurück',
-  b_extract: 'Letzter Schritt: raus hier',
+  b_extract: 'Raus hier',
   b_power: '{name}',
   mu_fog: 'Dichter Nebel',
   mu_sprint: 'Sie rennen',
