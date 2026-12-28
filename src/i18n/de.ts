@@ -121,6 +121,7 @@ export const de: Record<Key, string> = {
   skin_5: 'Night',
   skin_6: 'Marble Fade',
   skin_7: 'Damaszener Stahl',
+  skin_8: 'Vanilla',
   camo: 'Lackierung',
   camo_0: 'Werk',
   camo_1: 'Grau',

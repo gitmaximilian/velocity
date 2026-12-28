@@ -11,7 +11,11 @@ export const KNIFE_SKINS: { stops: string[] }[] = [
   { stops: ['#10141a', '#2c3644', '#161b22'] },
   { stops: ['#1b3fd0', '#d3221c', '#f7b41c', '#d3221c', '#1b3fd0'] },
   { stops: ['#50555b', '#c3c8cc', '#5b6066', '#b4babf'] },
+  { stops: ['#23272b', '#23272b', '#d3d8dc', '#d3d8dc'] },
 ];
+
+/** The finish without paint. */
+const VANILLA = 8;
 
 type RGB = [number, number, number];
 const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255) as RGB;
@@ -59,7 +63,11 @@ function smoke(x: number, y: number, pull: number): [number, number] {
 }
 
 /** Colour at u (handle to tip) and v (back to edge). */
-type Painter = (u: number, v: number) => RGB;
+type Painter = (u: number, v: number, kind: number) => RGB;
+/** The bevel begins here on each knife, the steel before it is not ground. */
+export const PLUNGE = [0.15, 0.13, 0.27];
+/** And here the false edge along the back. */
+export const SWEDGE = [0.12, 0.24, 0.6];
 const doppler =
   (deep: RGB, body: RGB, light: RGB, second: RGB, seed: number): Painter =>
   (u, v) => {
@@ -163,6 +171,20 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
     edge: false,
     bump: true,
   },
+  {
+    // Bare steel: blackened flat, ground bevel and false edge
+    at: (u, v, kind) => {
+      const flat = mix(hex('#30363c'), hex('#474e55'), cloud(u * 12, v * 5));
+      const ground = mix(hex('#a9b1b8'), hex('#eef2f4'), 0.35 + 0.5 * cloud(u * 26, v * 2.2 + 8, 3));
+      const cut = step(PLUNGE[kind] + 0.004, PLUNGE[kind] + 0.012, u + (v - 0.7) * 0.03);
+      const back = step(SWEDGE[kind], SWEDGE[kind] + 0.05, u + v * 0.12) * step(0.164, 0.156, v);
+      return mix(mix(flat, ground, step(GRIND - 0.004, GRIND + 0.004, v) * cut), hex('#a19e98'), back * 0.9);
+    },
+    rough: 0.27,
+    metal: 0.85,
+    coat: 0,
+    edge: false,
+  },
 ];
 
 /** Lights that travel with the camera, so that a turning blade flashes. */
@@ -175,21 +197,33 @@ export function studio(m: THREE.Material): void {
 
 /** Where the bevel starts, from the back (0) to the edge (1). Every blade is ground at the same height. */
 export const GRIND = 0.44;
-/** Milled groove along the flat, from 0 outside to 1 in the middle. */
-function groove(u: number, v: number): number {
-  const du = Math.max(0, Math.abs(u - 0.42) - 0.25) * 4.6;
-  return 1 - step(0.6, 1, Math.hypot(du, v - 0.29) / 0.062);
+/** Milled groove above the bevel, only the butterfly has one: 0 outside to 1 in the middle. */
+function groove(u: number, v: number, kind: number): number {
+  if (kind !== 2) return 0;
+  const du = Math.max(0, Math.abs(u - 0.47) - 0.17) * 4.6;
+  return 1 - step(0.5, 1, Math.hypot(du, v - 0.395) / 0.034);
 }
-/** Three speed marks at the root, the sign of the maker. */
-function mark(u: number, v: number): number {
-  const x = (u - 0.055) * 4.6 + Math.abs(v - 0.29) * 0.55;
-  if (Math.abs(v - 0.29) > 0.06 || x < 0 || x > 0.2) return 0;
-  return step(0.028, 0.02, Math.abs((x % 0.068) - 0.034));
+/** Where the sign of the maker sits: three speed marks in a ring. */
+const SIGN: [number, number][] = [
+  [0.21, 0.29],
+  [0.2, 0.3],
+  [0.29, 0.25],
+];
+function mark(u: number, v: number, kind: number): number {
+  const x = (u - SIGN[kind][0]) * (kind === 2 ? 5.4 : 4.6);
+  const y = (v - SIGN[kind][1]) * 0.8;
+  const r = Math.hypot(x, y);
+  if (r > 0.1) return 0;
+  const ring = step(0.013, 0.008, Math.abs(r - 0.085));
+  const k = x + Math.abs(y) * 0.5 - 0.012;
+  const bars = r < 0.062 ? step(0.012, 0.007, Math.abs(((k + 0.2) % 0.036) - 0.018)) : 0;
+  return Math.max(ring, bars);
 }
-let relief: THREE.CanvasTexture | null = null;
-/** Height of the steel, the same under every finish: groove, mark, grinding lines and small nicks. */
-function reliefMap(): THREE.CanvasTexture {
-  if (relief) return relief;
+const reliefs = new Map<number, THREE.CanvasTexture>();
+/** Height of the steel, the same under every finish: groove, sign, grinding lines and small nicks. */
+function reliefMap(kind: number): THREE.CanvasTexture {
+  const old = reliefs.get(kind);
+  if (old) return old;
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 224;
@@ -199,18 +233,26 @@ function reliefMap(): THREE.CanvasTexture {
     for (let x = 0; x < c.width; x++) {
       const u = x / (c.width - 1);
       const v = y / (c.height - 1);
-      const lines = v < GRIND ? noise(x * 0.02, y * 1.7) : noise(x * 1.9 + y * 0.5, y * 0.03 + 60);
-      const h = 0.72 - groove(u, v) * 0.42 - mark(u, v) * 0.22 + (lines - 0.5) * 0.035 - step(0.93, 0.98, noise(u * 70, v * 16 + 9)) * 0.03;
+      const lines = v < GRIND ? noise(x * 0.04, y * 0.8) : noise(x * 1.9 + y * 0.5, y * 0.03 + 60);
+      let h =
+        0.72 -
+        groove(u, v, kind) * 0.42 -
+        mark(u, v, kind) * 0.16 +
+        (lines - 0.5) * 0.03 -
+        step(0.93, 0.98, noise(u * 70, v * 16 + 9)) * 0.03;
+      // The claw is ground by hand, one shallow facet beside the other
+      if (kind === 0 && v > GRIND) h += (0.5 + 0.5 * Math.sin(u * 105 + v * 3.2)) * 0.012;
       img.data.set([h * 255, h * 255, h * 255, 255], (y * c.width + x) * 4);
     }
   g.putImageData(img, 0, 0);
-  relief = new THREE.CanvasTexture(c);
-  relief.anisotropy = 8;
-  return relief;
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 8;
+  reliefs.set(kind, t);
+  return t;
 }
 
 /** Paints a finish and wraps it into a lacquered metal. */
-export function paintFinish(i: number): THREE.Material {
+export function paintFinish(i: number, kind: number): THREE.Material {
   const { at, rough, metal, coat, edge, bump } = PAINT[i];
   const W = 1024;
   const H = 224;
@@ -224,17 +266,19 @@ export function paintFinish(i: number): THREE.Material {
     for (let x = 0; x < W; x++) {
       const u = x / (W - 1);
       const v = y / (H - 1);
-      let c = at(u, v);
+      let c = at(u, v, kind);
       // Polished lengthwise, so the streaks run along the blade
       const flat = v < GRIND;
-      let grain = 0.92 + 0.16 * (flat ? noise(x * 0.018, y * 1.3 + 40) : noise(x * 1.6 + y * 0.45, y * 0.04));
+      let grain = 0.92 + 0.16 * (flat ? noise(x * 0.05, y * 0.8 + 40) : noise(x * 1.6 + y * 0.45, y * 0.04));
       // The bevel looks away from the light a little, the line between both catches it
       grain *= flat ? 1.04 - 0.1 * step(0.16, 0, v) : 0.86 + 0.16 * step(GRIND, 0.9, v);
       const ridge = 1 - step(0.004, 0.016, Math.abs(v - GRIND));
-      const g0 = groove(u, v);
-      const lip = Math.max(0, groove(u, v + 0.02) - g0) - Math.max(0, groove(u, v - 0.02) - g0);
+      const g0 = groove(u, v, kind);
+      const lip = Math.max(0, groove(u, v + 0.02, kind) - g0) - Math.max(0, groove(u, v - 0.02, kind) - g0);
       c = mix(c, [1, 1, 1], ridge * 0.24 + Math.max(0, -lip) * 0.35);
-      c = mix(c, [0, 0, 0], g0 * 0.22 + Math.max(0, lip) * 0.4 + mark(u, v) * 0.55);
+      c = mix(c, [0, 0, 0], g0 * 0.22 + Math.max(0, lip) * 0.4);
+      // Light on the bare black steel, dark on paint
+      c = mix(c, i === VANILLA ? [0.86, 0.88, 0.9] : [0, 0, 0], mark(u, v, kind) * (i === VANILLA ? 0.9 : 0.4));
       if (edge) {
         // Paint is gone where the steel was sharpened, and in small patches along the back and at the tip
         const rub = noise(u * 34, v * 9 + 77) * 0.6 + noise(u * 110, v * 30) * 0.4;
@@ -262,7 +306,7 @@ export function paintFinish(i: number): THREE.Material {
     emissive: 0xffffff,
     emissiveMap: map,
     emissiveIntensity: 0.12,
-    bumpMap: reliefMap(),
+    bumpMap: reliefMap(kind),
     bumpScale: bump ? 5 : 3.5,
   });
   studio(m);

@@ -119,6 +119,7 @@ export const en = {
   skin_5: 'Night',
   skin_6: 'Marble Fade',
   skin_7: 'Damascus Steel',
+  skin_8: 'Vanilla',
   camo: 'Finish',
   camo_0: 'Factory',
   camo_1: 'Grey',

@@ -29,25 +29,25 @@ const lie = (x: number, roll = 0) =>
 export const HOLDS: Hold[] = [
   // Ring on the index finger, the claw comes out below the little finger
   {
-    hand: new THREE.Vector3(0.06, 0.045, -0.04),
-    turn: new THREE.Euler(0.9, 0.5, -1.9, 'YXZ'),
-    at: new THREE.Vector3(0.004, -0.0135, -0.031),
-    lie: lie(-2.0, Math.PI),
-    size: 0.95,
-  },
-  {
-    hand: new THREE.Vector3(0.035, 0.045, -0.03),
-    turn: new THREE.Euler(-0.75, 1.0, 0.24, 'YXZ'),
-    at: new THREE.Vector3(0.004, -0.05, 0.006),
-    lie: lie(1.25),
+    hand: new THREE.Vector3(0.085, 0.05, -0.045),
+    turn: new THREE.Euler(0.95, 0.4, -1.7, 'YXZ'),
+    at: new THREE.Vector3(0.004, -0.0135, -0.027),
+    lie: lie(-2.12, Math.PI),
     size: 1.05,
   },
   {
     hand: new THREE.Vector3(0.035, 0.045, -0.03),
-    turn: new THREE.Euler(-0.75, 1.0, 0.24, 'YXZ'),
-    at: new THREE.Vector3(0.004, -0.052, 0.006),
-    lie: lie(1.25),
-    size: 1.05,
+    turn: new THREE.Euler(-0.66, 0.94, 0.16, 'YXZ'),
+    at: new THREE.Vector3(0.004, -0.046, -0.004),
+    lie: lie(1.2),
+    size: 1.08,
+  },
+  {
+    hand: new THREE.Vector3(0.035, 0.045, -0.03),
+    turn: new THREE.Euler(-0.66, 0.94, 0.16, 'YXZ'),
+    at: new THREE.Vector3(0.004, -0.046, -0.004),
+    lie: lie(1.2),
+    size: 1.16,
   },
 ];
 /** Seconds it takes to draw, and to look at. */
