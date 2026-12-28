@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tx } from '../i18n';
-import { Baker, bevelBox, type Paint } from '../maps/Baker';
+import { Baker, bevelBox, type GeoSink, type Paint } from '../maps/Baker';
 import type { MapDefinition, ZombieStationKind } from '../maps/MapTypes';
 import type { PowerupKind } from '../sim/events';
 
@@ -108,7 +108,7 @@ const POWER_ICON: Record<PowerupKind, Bar[]> = {
   ],
   forge: RISE,
 };
-function icon(b: Baker, bars: Bar[], c: number, y: number, z: number, k: number, glow = 2.2): void {
+function icon(b: GeoSink, bars: Bar[], c: number, y: number, z: number, k: number, glow = 2.2): void {
   for (const [x, dy, w, h, r = 0] of bars) b.box({ c, glow }, x * k, y + dy * k, z, w * k, h * k, 0.03, { rz: r });
 }
 
@@ -116,8 +116,7 @@ function icon(b: Baker, bars: Bar[], c: number, y: number, z: number, k: number,
 export const LID = { y: 0.66, z: -0.38 };
 
 /** Machines of the night shift, all from one kit. */
-export function buildStations(def: MapDefinition): THREE.Group {
-  const b = new Baker();
+export function drawStations(b: GeoSink, def: MapDefinition): void {
   for (const s of def.zombieStations) {
     const c = STATION_COLOR[s.kind];
     const glow: Paint = { c, glow: 1.9 };
@@ -153,7 +152,7 @@ export function buildStations(def: MapDefinition): THREE.Group {
           }
         for (const x of [-1, 1]) {
           b.box(DARK, x * 0.5, 0.36, 0, 0.09, 0.57, 0.735, { bevel: 0.012 });
-          b.box(TRIM, x * 0.63, 1.1, -0.31, 0.05, 0.95, 0.05);
+          b.box(TRIM, x * 0.63, 1.1, -0.322, 0.05, 0.95, 0.05);
         }
         b.box(BODY, 0, 1.42, -0.32, 1.36, 0.78, 0.07, { bevel: 0.025 });
         b.box(PANEL, 0, 1.5, -0.28, 1.24, 0.5, 0.03, { bevel: 0.01 });
@@ -194,17 +193,22 @@ export function buildStations(def: MapDefinition): THREE.Group {
       sign(2.05, 0.336, 0.86, 0.2);
     });
   }
-  const g = new THREE.Group();
-  b.flush(g, false, () => new THREE.MeshBasicMaterial());
-  return g;
+}
+export function buildStations(def: MapDefinition): THREE.Group {
+  const b = new Baker();
+  drawStations(b, def);
+  return done(b);
 }
 /** Lid of the weapon box, hinged at its back edge. */
-export function buildLid(): THREE.Group {
-  const b = new Baker();
+export function drawLid(b: GeoSink): void {
   b.box(BODY, 0, 0.035, 0.39, 2.1, 0.09, 0.8, { bevel: 0.03 });
   b.box(PANEL, 0, -0.012, 0.39, 1.9, 0.02, 0.66);
-  for (const x of [-1, 1]) b.box(DARK, x * 0.72, 0.04, 0.39, 0.1, 0.1, 0.82, { bevel: 0.015 });
+  for (const x of [-1, 1]) b.box(DARK, x * 0.72, 0.046, 0.39, 0.1, 0.1, 0.82, { bevel: 0.015 });
   b.box({ c: 0xffffff, glow: 1.4 }, 0, 0.084, 0.39, 1.1, 0.01, 0.05);
+}
+export function buildLid(): THREE.Group {
+  const b = new Baker();
+  drawLid(b);
   return done(b);
 }
 /** The ring of the machine that makes guns better. */

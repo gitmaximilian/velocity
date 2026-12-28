@@ -118,7 +118,7 @@ export class ArenaKit {
         s.box('corrugated', e * (W / 2 - 0.1), H / 2, 0, 0.12, H - 0.3, L - 0.3, { tint });
         s.at(e * (W / 2 - 0.035), 0, 0, (e * Math.PI) / 2, () => {
           s.box(white ? { c: main, r: 0.5 } : WHITE, -L / 2 + 0.95, H / 2, 0, 0.9, 0.9, 0.02, { bevel: 0.005 });
-          s.geo(white ? WHITE : { c: tint, r: 0.5 }, chevron(0.56), -L / 2 + 0.97, H / 2, 0.014);
+          s.geo(white ? WHITE : { c: tint, r: 0.5 }, chevron(0.56), -L / 2 + 0.97, H / 2, 0.022);
           s.text({ x: 0.62, y: H / 2, z: 0.01, yaw: 0, w: 6, h: 1.15, text: firm, color: inkOn(tint), align: 'left' });
         });
       }
