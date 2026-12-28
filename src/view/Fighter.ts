@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/Rng';
 import type { WeaponId } from '../core/types';
-import type { Actor } from '../sim/Actor';
+import { HIT_AT, type Actor } from '../sim/Actor';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { heldKnife, heldMesh, heldWeapon, type HeldWeapon } from './Held';
 import { clothes } from './people/dress';
@@ -112,7 +112,7 @@ export class Fighter {
   private gunId: WeaponId | 'blade' | null = null;
   private held: HeldWeapon | null = null;
   private phase = Math.random() * 6;
-  private k = { run: 0, sprint: 0, slide: 0, dive: 0, down: 0, crouch: 0, wall: 0, air: 0, ads: 0, crawl: 0 };
+  private k = { run: 0, sprint: 0, slide: 0, dive: 0, down: 0, crouch: 0, wall: 0, air: 0, ads: 0, crawl: 0, slam: 0, fuse: 0, rise: 0 };
   private hipYaw = 0;
   private lean = 0;
   private land = 0;
@@ -231,6 +231,9 @@ export class Fighter {
     to('ads', a.ads);
     to('air', !a.grounded && a.stance !== 'dive', 9);
     to('crouch', a.stance === 'crouch' || (a.height < 1.4 && a.stance === 'stand'));
+    to('slam', a.doing === 'slam', 16);
+    to('fuse', a.doing === 'fuse', 14);
+    to('rise', a.doing === 'rise', a.doing === 'rise' ? 60 : 7);
     k.run = damp(k.run, clamp(speed / 5, 0, 1.5), 10, dt);
     this.phase += dt * (2.6 + speed * 1.25) * (this.zombie ? 0.9 : 1) * (speed > 0.2 ? 1 : 0);
     // Legs follow the direction of travel, the upper body keeps aiming
@@ -255,7 +258,7 @@ export class Fighter {
     this.land = damp(this.land, 0, 7, dt);
     const ph = this.phase * back;
     const run = k.run * (1 - k.slide) * (1 - k.dive) * (1 - k.down) * (1 - k.air * 0.75) * (1 - k.crawl);
-    const low = Math.max(k.slide, k.crouch, k.down * 0.9, this.land * 0.5);
+    const low = Math.max(k.slide, k.crouch, k.down * 0.9, this.land * 0.5, k.slam * this.blow(a) * 0.55, k.fuse * 0.25);
     const stride = Math.min(1, run);
     const amp = stride * (0.54 + k.sprint * 0.3);
     const still = 1 - stride;
@@ -313,31 +316,79 @@ export class Fighter {
     else this.aim(a, ph, run, lie);
   }
 
+  /** How far the arms are pulled back before a hit lands, 0 to 1. They whip down in a tenth of a second. */
+  private windup(a: Actor): number {
+    if (a.attackT <= 0) return 0;
+    const left = a.attackT - HIT_AT;
+    if (left < 0) return Math.max(0, 1 + left / 0.1);
+    const u = clamp(1 - left / (a.doing === 'slam' ? 0.95 : 0.42), 0, 1);
+    return u * u * (3 - 2 * u);
+  }
+  /** The hit itself and the way back from it, 0 to 1. */
+  private blow(a: Actor): number {
+    const since = HIT_AT - a.attackT;
+    if (a.attackT <= 0 || since < 0) return 0;
+    return Math.min(1, since / 0.09) * clamp(1 - (since - 0.14) / 0.22, 0, 1);
+  }
+
   private shamble(a: Actor, ph: number, run: number): void {
     const b = this.bones;
+    const { slam, fuse, rise, crawl, sprint } = this.k;
     const t = performance.now() * 0.001 + this.seed * 20;
-    const hit = a.attackT > 0 ? Math.sin(clamp(a.attackT * 1.4, 0, 1) * Math.PI) : 0;
-    const crawl = this.k.crawl;
-    const wob = Math.sin(t * 1.7) * 0.07;
+    const up = this.windup(a);
+    const blow = this.blow(a);
+    const one = 1 - slam;
+    const wob = Math.sin(t * 1.7) * 0.07 + fuse * Math.sin(t * 47) * 0.05;
     b.chest.rotation.set(
-      -0.4 - this.k.sprint * 0.12 + this.flinch * 0.45 - hit * 0.25 + crawl * 0.7,
-      -this.hipYaw + Math.sin(ph) * 0.12 * run,
+      -0.4 -
+        sprint * 0.12 +
+        this.flinch * 0.45 +
+        up * lerp(0.32, 0.75, slam) -
+        blow * lerp(0.35, 0.75, slam) +
+        crawl * 0.7 -
+        fuse * 0.3 +
+        rise * 0.3,
+      -this.hipYaw + Math.sin(ph) * 0.12 * run + (up - blow) * -0.3 * one,
       wob,
       'YXZ'
     );
-    b.head.rotation.set(0.36 + Math.sin(t * 2.3) * 0.06 + crawl * 0.6, Math.sin(t * 0.9) * 0.16, (this.seed - 0.5) * 0.7 + wob, 'YXZ');
-    // Some reach out, some let their arms hang; a blow lifts both
-    const reach = 0.65 + this.seed * 0.5 + this.k.sprint * 0.2 + Math.sin(t * 1.3) * 0.14 + hit * 0.95;
+    b.head.rotation.set(
+      0.36 + Math.sin(t * 2.3) * 0.06 + crawl * 0.6 - up * 0.2 + blow * 0.2 + fuse * 0.5,
+      Math.sin(t * 0.9) * 0.16 * (1 - fuse),
+      (this.seed - 0.5) * 0.7 + wob,
+      'YXZ'
+    );
+    // Some reach out, some let their arms hang. The right arm strikes, a slam takes both
+    const reach = 0.65 + this.seed * 0.5 + sprint * 0.2 + Math.sin(t * 1.3) * 0.14;
     const pull = crawl * Math.sin(t * 5) * 0.6;
     const wide = this.look === 'brute' || this.look === 'boss' ? 0.05 : 0.14;
-    b.armL.rotation.set(reach + pull + crawl * 1.75, 0.1, wide);
-    b.armR.rotation.set(reach * (0.7 + this.seed * 0.3) - pull + crawl * 1.75 + hit * 0.6, -0.1, -wide);
+    const climb = rise * (1.5 + Math.sin(t * 9) * 0.45);
+    const clutch = fuse * 0.25;
+    b.armL.rotation.set(
+      reach + pull + crawl * 1.75 + up * lerp(0.35, 2.3, slam) + blow * lerp(0.5, 0.35, slam) + climb + clutch,
+      0.1 - fuse * 0.5,
+      wide,
+      'XYZ'
+    );
+    b.armR.rotation.set(
+      reach * (0.7 + this.seed * 0.3) -
+        pull +
+        crawl * 1.75 +
+        up * lerp(1.7, 2.4, slam) +
+        blow * lerp(0.45, 0.45, slam) +
+        rise * (1.5 - Math.sin(t * 9) * 0.45) +
+        clutch,
+      -0.1 + fuse * 0.5,
+      -wide,
+      'XYZ'
+    );
     // Palms down, fingers hanging, a jerk now and then
     const jerk = Math.max(0, Math.sin(t * 2.7) - 0.86) * 2.2;
-    b.foreL.rotation.set(0.35 + Math.sin(t * 2.1) * 0.12 + jerk, -0.6, 0, 'XYZ');
-    b.foreR.rotation.set(0.55 - hit * 0.3 + jerk * 0.6, 0.6, 0, 'XYZ');
-    b.handL.rotation.set(0, -0.6, 0.5 - hit * 0.5 + Math.sin(t * 1.9) * 0.15, 'YXZ');
-    b.handR.rotation.set(0, 0.6, -0.5 + hit * 0.5 - Math.sin(t * 2.2) * 0.15, 'YXZ');
+    b.foreL.rotation.set(0.35 + Math.sin(t * 2.1) * 0.12 + jerk + fuse * 1.2 + up * slam * 0.35 - blow * 0.25, -0.6, 0, 'XYZ');
+    b.foreR.rotation.set(0.55 + jerk * 0.6 + fuse * 1.1 + up * lerp(0.6, 0.2, slam) - blow * 0.45, 0.6, 0, 'XYZ');
+    const open = Math.max(up, blow);
+    b.handL.rotation.set(0, -0.6, 0.5 - open * 0.5 * slam + Math.sin(t * 1.9) * 0.15, 'YXZ');
+    b.handR.rotation.set(0, 0.6, -0.5 + open * 0.5 - Math.sin(t * 2.2) * 0.15, 'YXZ');
   }
 
   private aim(a: Actor, ph: number, run: number, lie: number): void {

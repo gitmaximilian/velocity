@@ -353,7 +353,7 @@ void main(){
     if (kind === 'spit') {
       for (let i = 0; i < 9; i++)
         this.sprite('smoke', p[0], p[1], p[2], r() * 5, Math.random() * 2, r() * 5, 0.7, 0.12, 0.6, 0x9ad23a, 0.5);
-      this.flash(p[0], p[1] + 0.3, p[2], 14, 0.18, 0xb6ff3a);
+      this.flash(p[0], p[1] + 0.3, p[2], 5, 0.18, 0xb6ff3a);
       return;
     }
     if (kind === 'slam') {

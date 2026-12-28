@@ -20,14 +20,16 @@ export class Bars {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        // Always faces the camera and never gets thinner than a few pixels
+        // Always faces the camera and keeps a readable size
         vertexShader: `attribute vec3 info; varying vec2 q; varying vec3 vInfo; varying float px;
 void main(){
   q = uv; vInfo = info;
   vec4 p = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
-  float h = max(.035, -p.z * .0042);
-  p.xy += position.xy * vec2(info.z * max(1., h / .06), h);
-  px = info.z * max(1., h / .06) / h;
+  // Between a few pixels and a finger's width on the screen, however close the zombie stands
+  float h = min(max(.035, -p.z * .0042), -p.z * .011);
+  float w = min(info.z * max(1., h / .06), -p.z * .15);
+  p.xy += position.xy * vec2(w, h);
+  px = w / h;
   gl_Position = projectionMatrix * p;
 }`,
         fragmentShader: `varying vec2 q; varying vec3 vInfo; varying float px;
@@ -63,7 +65,8 @@ void main(){
       if (!a.alive || n >= MAX) continue;
       const far = Math.hypot(a.x - cam.position.x, a.z - cam.position.z);
       if (far > 45) continue;
-      this.info.setXYZ(n, s.shown, Math.min(1, s.t / 0.5), 0.5 * a.size);
+      // Out of the way when it stands nose to nose
+      this.info.setXYZ(n, s.shown, Math.min(1, s.t / 0.5) * Math.min(1, Math.max(0, far - 0.7) / 0.8), 0.5 * a.size);
       this.mesh.setMatrixAt(n++, this.m.makeTranslation(a.x, a.y + (a.crawl ? 0.75 : 1.95 * a.size), a.z));
     }
     for (const id of this.seen.keys()) if (!actors.has(id)) this.seen.delete(id);

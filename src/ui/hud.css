@@ -1146,6 +1146,7 @@ body:has(.touch:not([hidden])) :is(.speed, .streaks, .guns2, .hud .gun, .ticks, 
 
 body:has(.touch:not([hidden])) .shift .ticks {
   display: block;
+  width: 15em;
 }
 
 .hud .gone {
