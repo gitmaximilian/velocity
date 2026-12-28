@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TimeOfDay } from '../core/types';
 import { accentOf } from '../maps/accents';
-import { Baker, FLARE, type Fill } from '../maps/Baker';
+import { Baker, FLARE, type Fill, type GeoSink } from '../maps/Baker';
 import { chevron } from '../maps/Dress';
 import type { GateDef, MapDefinition, MoverDef } from '../maps/MapTypes';
 import { glassMaterial, surfaceMaterial, surfaceTint, worldUniforms } from '../maps/Materials';
@@ -46,7 +46,7 @@ export class MapView {
   ) {
     this.sky = new Sky(renderer);
     this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.bias = -0.0001;
     this.sun.shadow.normalBias = 0.035;
     this.setShadow(2048, 34);
     scene.add(this.group, this.sky.mesh, this.sun, this.sun.target, this.hemi, this.sky.probe);
@@ -76,19 +76,7 @@ export class MapView {
     this.world = world;
     const baker = new Baker();
     world.load(def, baker);
-    for (const p of def.jumpPads) {
-      baker.geo({ c: 0xf5f7f8, r: 0.5 }, new THREE.CylinderGeometry(p.radius, p.radius * 1.1, 0.16, 40), p.x, p.y + 0.08, p.z);
-      baker.geo(FLARE, new THREE.TorusGeometry(p.radius * 0.94, 0.06, 8, 40), p.x, p.y + 0.17, p.z, { rx: Math.PI / 2 });
-    }
-    for (const p of def.jumpPads) {
-      const yaw = Math.hypot(p.boostX, p.boostZ) > 0.1 ? Math.atan2(-p.boostZ, p.boostX) : 0;
-      for (const k of [-1, 1]) {
-        const g = chevron(p.radius * 0.8)
-          .translate(k * p.radius * 0.28, 0, 0)
-          .rotateX(-Math.PI / 2);
-        baker.geo(FLARE, g, p.x, p.y + 0.17, p.z, { ry: yaw, shadow: false });
-      }
-    }
+    drawPads(def, baker);
     baker.flush(this.group, hiRes, cardMaterial);
     for (const o of buildBackdrop(def)) this.group.add(o);
     for (const p of def.jumpPads) {
@@ -104,12 +92,13 @@ export class MapView {
     }
     this.buildPieces(world);
     for (const m of world.movers) {
-      const g = buildMover(m.def, accentOf(def.id).main);
+      const g = build((b) => drawMover(b, m.def, accentOf(def.id).main));
+      g.traverse((o) => (o.matrixAutoUpdate = true));
       this.movers.push(g);
       this.group.add(g);
     }
     for (const g of world.gates) {
-      const o = buildGate(g.def, accentOf(def.id).main);
+      const o = build((b) => drawGate(b, g.def, accentOf(def.id).main));
       o.position.set(g.def.x, g.def.y, g.def.z);
       o.visible = !g.open;
       this.gates.set(g.def.id, { o, open: g.open ? 1 : 0 });
@@ -117,12 +106,12 @@ export class MapView {
     }
     this.boards = world.barricades.map((b) => {
       const x = b.def.axis === 'x';
-      const posts = buildPosts(b.def.w);
+      const posts = build((k) => drawPosts(k, b.def.w));
       posts.position.set(b.def.x, b.def.y, b.def.z);
       posts.rotation.y = x ? 0 : Math.PI / 2;
       this.group.add(posts);
       return Array.from({ length: MAX_PLANKS }, (_, i) => {
-        const o = buildPlank(b.def.w, i);
+        const o = build((k) => drawPlank(k, b.def.w, i));
         const home = new THREE.Vector3(b.def.x, b.def.y + 0.15 + i * 0.235, b.def.z);
         const turn = (i % 2 ? 1 : -1) * Math.min(0.03, 0.09 / b.def.w);
         o.position.copy(home);
@@ -227,7 +216,9 @@ export class MapView {
     if (this.fall) {
       this.scene.remove(this.fall);
       this.fall.geometry.dispose();
-      (this.fall.material as THREE.Material).dispose();
+      const m = this.fall.material as THREE.ShaderMaterial;
+      m.uniforms.roof.value.dispose();
+      m.dispose();
       this.fall = null;
     }
     if (!this.weather) return;
@@ -243,23 +234,49 @@ export class MapView {
       }
     }
     const g = new THREE.BufferGeometry();
+    const roof = this.roofs();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('tail', new THREE.Float32BufferAttribute(seed, 1));
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { t: worldUniforms.uTime, eye: { value: new THREE.Vector3() }, c: { value: new THREE.Color(rain ? 0xb4c6d6 : 0xffffff) } },
-      vertexShader: `attribute float tail; uniform float t; uniform vec3 eye; varying float a;
+      uniforms: {
+        t: worldUniforms.uTime,
+        eye: { value: new THREE.Vector3() },
+        c: { value: new THREE.Color(rain ? 0xb4c6d6 : 0xffffff) },
+        roof: { value: roof.map },
+        area: { value: roof.area },
+      },
+      vertexShader: `attribute float tail; uniform float t; uniform vec3 eye; uniform sampler2D roof; uniform vec4 area; varying float a;
 void main(){ vec3 p = position; float sp = ${rain ? '19.' : '1.7'};
 p.y -= t * sp * (.85 + fract(p.x * 7.3) * .3); p.x += ${rain ? '0.' : 'sin(t * .7 + p.z) * .7'};
-p = mod(p - eye, vec3(40., 20., 40.)) - vec3(20., 8., 20.) + eye; p.y += tail * .5; p.x += tail * .04;
-vec4 mv = viewMatrix * vec4(p, 1.); a = ${rain ? '.34 * (1. - tail * .7)' : '.8'} * smoothstep(20., 6., -mv.z); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(46. / -mv.z, 1.5, 9.); a *= smoothstep(.8, 2.4, -mv.z); }`,
+p = mod(p - eye, vec3(40., 20., 40.)) - vec3(20., 8., 20.) + eye;
+float top = texture2D(roof, (p.xz - area.xy) / area.zw).r; p.y += tail * .5; p.x += tail * .04;
+vec4 mv = viewMatrix * vec4(p, 1.); a = ${rain ? '.34 * (1. - tail * .7)' : '.8'} * smoothstep(20., 6., -mv.z); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(46. / -mv.z, 1.5, 9.); a *= smoothstep(.8, 2.4, -mv.z);
+if (p.y < top) gl_Position = vec4(2., 2., 2., 1.); }`,
       fragmentShader: `varying float a; uniform vec3 c; void main(){ ${rain ? '' : 'if (length(gl_PointCoord - .5) > .5) discard;'} gl_FragColor = vec4(c, a); }`,
     });
     this.fall = rain ? new THREE.LineSegments(g, mat) : new THREE.Points(g, mat);
     this.fall.frustumCulled = false;
     this.fall.renderOrder = 5;
     this.scene.add(this.fall);
+  }
+
+  /** Height of the topmost thing in every half metre: nothing falls below it, so it stays dry indoors. */
+  private roofs(): { map: THREE.DataTexture; area: THREE.Vector4 } {
+    const { bounds: b } = this.world.def;
+    const CELL = 0.5;
+    const nx = Math.ceil((b.maxX - b.minX) / CELL);
+    const nz = Math.ceil((b.maxZ - b.minZ) / CELL);
+    const data = new Float32Array(nx * nz);
+    for (let k = 0; k < nz; k++)
+      for (let i = 0; i < nx; i++) {
+        const hit = this.world.col.raycast(b.minX + (i + 0.5) * CELL, 40, b.minZ + (k + 0.5) * CELL, 0, -1, 0, 60);
+        data[k * nx + i] = hit ? 40 - hit.t : -20;
+      }
+    const map = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.FloatType);
+    map.needsUpdate = true;
+    return { map, area: new THREE.Vector4(b.minX, b.minZ, nx * CELL, nz * CELL) };
   }
 
   private snap = new THREE.Vector3();
@@ -340,7 +357,8 @@ function crateGeometry(): THREE.BufferGeometry {
   const parts: [number, number, number, number, number, number][] = [[0, 0, 0, 0.92, 0.92, 0.92]];
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
-      parts.push([a * 0.45, b * 0.45, 0, 0.1, 0.1, 1], [a * 0.45, 0, b * 0.45, 0.1, 1, 0.1], [0, a * 0.45, b * 0.45, 1, 0.1, 0.1]);
+      // Posts run through, the bars end at them: overlapping ends would flicker
+      parts.push([a * 0.45, b * 0.45, 0, 0.1, 0.1, 0.8], [a * 0.45, 0, b * 0.45, 0.1, 1, 0.1], [0, a * 0.45, b * 0.45, 0.8, 0.1, 0.1]);
     }
   const ply = new THREE.Color(surfaceTint('wood')).toArray();
   const frame = new THREE.Color(0xf5f7f8).toArray();
@@ -364,17 +382,30 @@ function crateGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+export function drawPads(def: MapDefinition, s: GeoSink): void {
+  for (const p of def.jumpPads) {
+    s.geo({ c: 0xf5f7f8, r: 0.5 }, new THREE.CylinderGeometry(p.radius, p.radius * 1.1, 0.16, 40), p.x, p.y + 0.08, p.z);
+    s.geo(FLARE, new THREE.TorusGeometry(p.radius * 0.94, 0.06, 8, 40), p.x, p.y + 0.17, p.z, { rx: Math.PI / 2 });
+    const yaw = Math.hypot(p.boostX, p.boostZ) > 0.1 ? Math.atan2(-p.boostZ, p.boostX) : 0;
+    for (const k of [-1, 1]) {
+      const g = chevron(p.radius * 0.8)
+        .translate(k * p.radius * 0.28, 0, 0)
+        .rotateX(-Math.PI / 2);
+      s.geo(FLARE, g, p.x, p.y + 0.17, p.z, { ry: yaw, shadow: false });
+    }
+  }
+}
+
 /** A door that costs something: price on both sides, bands of the map in between. */
-function buildGate(d: GateDef, accent: number): THREE.Group {
-  const o = new THREE.Group();
-  const b = new Baker();
+export function drawGate(b: GeoSink, d: GateDef, accent: number): void {
   const wide = d.w > d.d;
-  const W = wide ? d.w : d.d;
+  // Leaves a hair of air to the walls beside it
+  const W = (wide ? d.w : d.d) - 0.016;
   const D = (wide ? d.d : d.w) + 0.02;
   const mark: Fill = { c: accent, r: 0.5, night: 0.55 };
   const dark: Fill = { c: 0x232c36, r: 0.5 };
   b.at(0, 0, 0, wide ? 0 : Math.PI / 2, () => {
-    b.box('arch_white', 0, d.h / 2, 0, W, d.h, D - 0.04, { bevel: 0.03 });
+    b.box('arch_white', 0, d.h / 2, 0, W - 0.06, d.h - 0.06, D - 0.04, { bevel: 0.03 });
     for (const x of [-1, 1]) b.box(dark, x * (W / 2 - 0.08), d.h / 2, 0, 0.16, d.h, D + 0.02, { bevel: 0.02 });
     b.box(dark, 0, d.h - 0.09, 0, W, 0.18, D + 0.02, { bevel: 0.02 });
     b.box(dark, 0, 0.09, 0, W, 0.18, D + 0.02, { bevel: 0.02 });
@@ -404,33 +435,21 @@ function buildGate(d: GateDef, accent: number): THREE.Group {
         });
       });
   });
-  b.flush(o, false, cardMaterial);
-  return o;
 }
 /** What the boards are nailed to. Stays when they are gone, so the way in can be found again. */
-function buildPosts(w: number): THREE.Group {
-  const o = new THREE.Group();
-  const b = new Baker();
+export function drawPosts(b: GeoSink, w: number): void {
   for (const x of [-1, 1]) {
     b.box({ c: 0x232c36, r: 0.5 }, x * (w / 2 + 0.04), 0.66, 0, 0.12, 1.32, 0.16, { bevel: 0.015 });
     b.box({ c: 0xffc21a, r: 0.5, glow: 0.25, night: 0.9 }, x * (w / 2 + 0.04), 1.34, 0, 0.12, 0.05, 0.16);
   }
-  b.flush(o, false, cardMaterial);
-  return o;
 }
-function buildPlank(w: number, i: number): THREE.Group {
-  const o = new THREE.Group();
-  const b = new Baker();
+export function drawPlank(b: GeoSink, w: number, i: number): void {
   b.box('wood', 0, 0, i % 2 ? 0.03 : -0.03, w + 0.2 - (i % 3) * 0.05, 0.19, 0.05, { bevel: 0.012 });
   for (const x of [-1, 1])
     for (const y of [-0.045, 0.045]) b.box({ c: 0x39434c, r: 0.35, m: 0.8 }, x * (w / 2 + 0.03), y, 0, 0.03, 0.03, 0.12);
-  b.flush(o, false, cardMaterial);
-  return o;
 }
 
-function buildMover(d: MoverDef, accent: number): THREE.Group {
-  const g = new THREE.Group();
-  const b = new Baker();
+export function drawMover(b: GeoSink, d: MoverDef, accent: number): void {
   const DARK: Fill = { c: 0x2c3239, r: 0.5, m: 0.5 };
   const WHITE: Fill = { c: 0xe9ebea, r: 0.35, m: 0.1 };
   const GLASS: Fill = { c: 0x16222c, r: 0.06, m: 0.5 };
@@ -475,8 +494,13 @@ function buildMover(d: MoverDef, accent: number): THREE.Group {
     b.box('steel', 0, d.h / 2, 0, d.w, d.h, d.d, { bevel: 0.03 });
     for (const x of [-1, 1]) b.box(FLARE, x * (d.w / 2 - 0.05), d.h + 0.01, 0, 0.1, 0.03, d.d - 0.1);
   }
+}
+/** One loose part as a group of its own. */
+function build(draw: (b: Baker) => void): THREE.Group {
+  const g = new THREE.Group();
+  const b = new Baker();
+  draw(b);
   b.flush(g, false, cardMaterial);
-  g.traverse((o) => (o.matrixAutoUpdate = true));
   return g;
 }
 

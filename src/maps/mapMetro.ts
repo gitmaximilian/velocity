@@ -7,8 +7,8 @@ const TRACK = -1.25;
 const MEZZ = 4.3;
 const CEIL = 8.2;
 /** Half length of the hall, and outer wall of the two running tunnels beside it. */
-const X = 46;
-const Z = 27;
+const X = 49;
+const Z = 29;
 const FAR = 90;
 /** Doors between the service passages and the running tunnels. */
 const DOORS = [-37, -17, 0, 17, 37];
@@ -188,19 +188,19 @@ const TERMINUS: MapDefinition = {
     { x: 26.5, y: 0, z: -10.4, radius: 1.25, boostY: 11.6, boostX: 0, boostZ: 9 },
   ],
   playerSpawns: [
-    { x: -43.5, y: MEZZ + 0.1, z: 8, yaw: Math.PI * -0.5, team: 0 },
-    { x: -43.5, y: MEZZ + 0.1, z: 10.4, yaw: Math.PI * -0.5, team: 0 },
-    { x: -43.5, y: MEZZ + 0.1, z: -8, yaw: Math.PI * -0.5, team: 0 },
-    { x: -43.5, y: MEZZ + 0.1, z: -10.4, yaw: Math.PI * -0.5, team: 0 },
-    { x: -43, y: 0.1, z: 22.5, yaw: Math.PI * -0.5, team: 0 },
+    { x: -46.5, y: MEZZ + 0.1, z: 8, yaw: Math.PI * -0.5, team: 0 },
+    { x: -46.5, y: MEZZ + 0.1, z: 10.4, yaw: Math.PI * -0.5, team: 0 },
+    { x: -46.5, y: MEZZ + 0.1, z: -8, yaw: Math.PI * -0.5, team: 0 },
+    { x: -46.5, y: MEZZ + 0.1, z: -10.4, yaw: Math.PI * -0.5, team: 0 },
+    { x: -46, y: 0.1, z: 22.5, yaw: Math.PI * -0.5, team: 0 },
     { x: -28, y: 0.1, z: 7, yaw: Math.PI * -0.5, team: 0 },
   ],
   enemySpawns: [
-    { x: 43.5, y: MEZZ + 0.1, z: -8, yaw: Math.PI * 0.5, team: 1 },
-    { x: 43.5, y: MEZZ + 0.1, z: -10.4, yaw: Math.PI * 0.5, team: 1 },
-    { x: 43.5, y: MEZZ + 0.1, z: 8, yaw: Math.PI * 0.5, team: 1 },
-    { x: 43.5, y: MEZZ + 0.1, z: 10.4, yaw: Math.PI * 0.5, team: 1 },
-    { x: 43, y: 0.1, z: -22.5, yaw: Math.PI * 0.5, team: 1 },
+    { x: 46.5, y: MEZZ + 0.1, z: -8, yaw: Math.PI * 0.5, team: 1 },
+    { x: 46.5, y: MEZZ + 0.1, z: -10.4, yaw: Math.PI * 0.5, team: 1 },
+    { x: 46.5, y: MEZZ + 0.1, z: 8, yaw: Math.PI * 0.5, team: 1 },
+    { x: 46.5, y: MEZZ + 0.1, z: 10.4, yaw: Math.PI * 0.5, team: 1 },
+    { x: 46, y: 0.1, z: -22.5, yaw: Math.PI * 0.5, team: 1 },
     { x: 28, y: 0.1, z: -7, yaw: Math.PI * 0.5, team: 1 },
     { x: -26, y: 0.1, z: -15.2, yaw: Math.PI * -0.5, team: 1 },
     { x: 26, y: 0.1, z: 15.2, yaw: Math.PI * 0.5, team: 1 },
@@ -226,10 +226,10 @@ const TERMINUS: MapDefinition = {
     { kind: 'overclock', x: 0, y: MEZZ, z: 11.6, yaw: Math.PI },
     { kind: 'ammo', x: -9, y: 0, z: 16.2, yaw: Math.PI },
     { kind: 'arsenal', x: 9, y: 0, z: -16.2, yaw: 0 },
-    { kind: 'perk_plates', x: -20, y: 0, z: 25.9, yaw: Math.PI },
-    { kind: 'perk_hands', x: 20, y: 0, z: -25.9, yaw: 0 },
-    { kind: 'perk_tempo', x: -20, y: 0, z: -25.9, yaw: 0 },
-    { kind: 'perk_run', x: 20, y: 0, z: 25.9, yaw: Math.PI },
+    { kind: 'perk_plates', x: -20, y: 0, z: 27.9, yaw: Math.PI },
+    { kind: 'perk_hands', x: 20, y: 0, z: -27.9, yaw: 0 },
+    { kind: 'perk_tempo', x: -20, y: 0, z: -27.9, yaw: 0 },
+    { kind: 'perk_run', x: 20, y: 0, z: 27.9, yaw: Math.PI },
   ],
   parcoursRings: [
     { x: -14, y: 1.4, z: 8 },
@@ -265,9 +265,9 @@ export const MAP_METRO = withParts(
   ...both((s) => ({
     blocks: both((k) => ({
       blocks: [
-        span(Math.min(s * 41, s * X), Math.max(s * 41, s * X), 0, MEZZ, k > 0 ? 6 : -12.8, k > 0 ? 12.8 : -6, 'terrazzo'),
+        span(Math.min(s * 44, s * X), Math.max(s * 44, s * X), 0, MEZZ, k > 0 ? 6 : -12.8, k > 0 ? 12.8 : -6, 'terrazzo'),
         ...[5.85, 12.95].map((z) =>
-          span(Math.min(s * 31, s * 41), Math.max(s * 31, s * 41), 0, 0.5, k * z - 0.15, k * z + 0.15, 'arch_white', {
+          span(Math.min(s * 33.4, s * 44), Math.max(s * 33.4, s * 44), 0, 0.5, k * z - 0.15, k * z + 0.15, 'arch_white', {
             tone: 'main',
             vaultable: true,
           })
@@ -282,8 +282,8 @@ export const MAP_METRO = withParts(
     ramps: both((k) => ({
       ramps: [
         {
-          minX: Math.min(s * 31, s * 41),
-          maxX: Math.max(s * 31, s * 41),
+          minX: Math.min(s * 33.4, s * 44),
+          maxX: Math.max(s * 33.4, s * 44),
           minZ: k > 0 ? 6 : -12.8,
           maxZ: k > 0 ? 12.8 : -6,
           yStart: s < 0 ? MEZZ : 0,
@@ -309,7 +309,7 @@ export const MAP_METRO = withParts(
       })),
       { x: 0, y: 3.4, z: s * (Z - 0.02), yaw: s > 0 ? Math.PI : 0, text: 'EXPRESS', w: 16, h: 2.6, color: '#0f9a68' },
     ],
-    props: [-36, -18, 0, 18, 36].map((x): MapPropDef => ({ kind: 'light_strip', x, y: 5.45, z: s * 22.5, axis: 'x', length: 13 })),
+    props: [-36, -18, 0, 18, 36].map((x): MapPropDef => ({ kind: 'light_strip', x, y: 5.45, z: s * 23.5, axis: 'x', length: 13 })),
     dress: [
       ...[-38, -28, 28, 38].map((x) => ({
         k: 'chevrons' as const,
@@ -322,8 +322,8 @@ export const MAP_METRO = withParts(
         n: 5,
       })),
       { k: 'paint', x: 0, y: 0, z: s * 19.6, yaw: 0, w: X * 2, h: 0.2, c: 'main', floor: true },
-      { k: 'paint', x: 0, y: 0, z: s * 25.4, yaw: 0, w: X * 2, h: 0.2, c: 'main', floor: true },
-      { k: 'pipe', x: 0, y: 5.2, z: s * 26.3, axis: 'x', length: X * 2, r: 0.16, c: 'main' },
+      { k: 'paint', x: 0, y: 0, z: s * 27.4, yaw: 0, w: X * 2, h: 0.2, c: 'main', floor: true },
+      { k: 'pipe', x: 0, y: 5.2, z: s * 28.3, axis: 'x', length: X * 2, r: 0.16, c: 'main' },
       { k: 'pipe', x: 0, y: 5.2, z: s * 18.8, axis: 'x', length: X * 2, r: 0.16, c: 'steel' },
     ],
   })),
@@ -343,5 +343,20 @@ export const MAP_METRO = withParts(
   ),
   runWall('x', 20.6, -34, -22, { h: 3.6, thick: 0.4 }),
   runWall('x', 24, -9, 9, { h: 3.6, thick: 0.4 }),
-  runWall('x', 20.6, 22, 34, { h: 3.6, thick: 0.4 })
+  runWall('x', 20.6, 22, 34, { h: 3.6, thick: 0.4 }),
+  // Second track of each tunnel: walls over the gaps of the trolleys, trolleys beside the gaps of the walls
+  ...both((s) => runWall('x', -25.6, s * 20.5 - 5.5, s * 20.5 + 5.5, { h: 3.6, thick: 0.4 })),
+  hops(
+    'x',
+    26.6,
+    2.2,
+    0.95,
+    [
+      [-32, -25],
+      [-17.5, -12],
+      [12, 17.5],
+      [25, 32],
+    ],
+    { paint: 'main', tone: 'dark' }
+  )
 );

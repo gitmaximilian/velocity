@@ -32,12 +32,19 @@ Plan of 28 December 2026. The night shift becomes the heart of Velocity: it can 
 - Night shift is the first mode and the default for new players, with its own start card: continue, new run, workshop, records.
 - Result screen of its own: round, shifts, scrap, what you built, best contract.
 
-## 5. Who does what
+## 5. Smooth movement
+
+- Enemies and team mates move evenly in every mode: drawn between two steps of the simulation like the camera, on every screen and with uneven frame times.
+- Figures turn, start, stop and change their stance without snapping, near and far, and their legs match the ground speed.
+- Remote players stay even when the line is not. The own view gets no delay from any of this.
+
+## 6. Who does what
 
 | Part | Files |
 |---|---|
 | Rules, market, contracts, saves | `src/modes/night.ts`, `src/modes/goods.ts`, `src/sim/Match.ts`, `src/sim/Combat.ts`, `src/weapons/WeaponSystem.ts`, `src/player/PlayerController.ts`, `src/net` |
 | Zombies, elites, bosses | `src/sim/Horde.ts`, `src/view/people`, `src/view/Fighter.ts`, `src/view/NightView.ts`, `src/audio` |
+| Smooth movement | `src/core/Play.ts`, `src/view/Cast.ts`, `src/view/Fighter.ts`, `src/net/Session.ts` |
 | Market, display, menu, workshop | `src/ui`, `src/core/NightDesk.ts`, `src/core/App.ts`, `src/core/Storage.ts`, `src/core/Progression.ts`, `src/i18n` |
 
 ## Fixed
