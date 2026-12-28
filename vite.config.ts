@@ -15,7 +15,8 @@ function serviceWorker(): Plugin {
     generateBundle(_o, bundle) {
       const pub = files('public')
         .map((f) => relative('public', f))
-        .filter((f) => !f.startsWith('.'));
+        // `_headers` is for the host and never served. One missing file and nothing is kept for offline
+        .filter((f) => !/^[._]/.test(f));
       // Fonts for scripts the game never shows are fetched by nobody, so leave them out
       const built = Object.keys(bundle).filter((f) => f !== 'index.html' && !/vietnamese|latin-ext/.test(f));
       const list = ['./', ...built, ...pub];

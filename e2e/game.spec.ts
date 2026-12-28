@@ -114,6 +114,8 @@ test('editor builds a map that can be played', async ({ page }) => {
 });
 
 test('starts without a connection after the first visit', async ({ page, context }) => {
+  // Files for the host only are not served there, and one missing file would undo the whole install
+  expect(await (await page.request.get('/sw.js')).text()).not.toContain('"_');
   await open(page);
   await page.evaluate(async () => {
     const r = await navigator.serviceWorker.ready;

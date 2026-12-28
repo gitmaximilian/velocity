@@ -3,6 +3,17 @@ import { App } from './core/App';
 import { setLang, t } from './i18n';
 import { h } from './ui/dom';
 
+// A visit in the seconds of an update can meet a file that is not there yet, and the browser would remember that. Fetch afresh, once.
+addEventListener('vite:preloadError', () => {
+  if (sessionStorage.getItem('afresh')) return;
+  const files = performance.getEntriesByType('resource').filter((e) => e.name.startsWith(new URL('./assets/', location.href).href));
+  void Promise.all(files.map((e) => fetch(e.name, { cache: 'reload' }))).then((got) => {
+    if (!got.every((r) => r.ok)) return;
+    sessionStorage.setItem('afresh', '1');
+    location.reload();
+  }, console.warn);
+});
+
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
 
