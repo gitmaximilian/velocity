@@ -75,6 +75,14 @@ const WEAPONS: Record<Persona, WeaponId[]> = {
   flanker: ['argon', 'trident', 'karst', 'hush'],
   anchor: ['meridian', 'bison', 'monarch', 'tally', 'torrent', 'sparrow'],
 };
+/** Speeds in m/s, before the weight of the gun. A person walks 4.8 and sprints 6.7. */
+const RUN = 6.6;
+const CALM = 4.9;
+const WARY = 4.35;
+const STRAFE = 3.65;
+const DODGE = 5.2;
+const SLIDE = 9.1;
+const SLIDE_START = 10;
 const PREFERRED: Record<Persona, [number, number]> = { rusher: [3, 11], flanker: [9, 22], anchor: [17, 45] };
 
 interface Memory {
@@ -419,7 +427,7 @@ export class Bot {
       this.escape -= dt;
       mx = this.escX;
       mz = this.escZ;
-      speed = 6;
+      speed = DODGE;
       this.wantsMove = true;
     } else if (has) {
       const dx = this.steerTo.x - a.x;
@@ -428,7 +436,7 @@ export class Bot {
       mx = dx / l;
       mz = dz / l;
       const calm = this.state === 'patrol' && this.persona === 'anchor';
-      speed = k?.visible ? 5 : calm ? 5.6 : 7.6;
+      speed = k?.visible ? WARY : calm ? CALM : RUN;
       this.wantsMove = true;
     }
     if (k?.visible && this.state === 'fight') {
@@ -448,7 +456,7 @@ export class Bot {
         const back = l < PREFERRED[this.persona][0] && this.persona !== 'rusher' ? -0.7 : this.persona === 'rusher' && l > 4 ? 0.8 : 0;
         mx = sx + (dx / l) * back;
         mz = sz + (dz / l) * back;
-        speed = 4.2;
+        speed = STRAFE;
         // Never step off a ledge while looking at someone else
         if (a.grounded && m.world.col.floorBelow(a.x + mx * 0.9, a.y + 0.4, a.z + mz * 0.9, 1.8) === null) {
           this.strafe *= -1;
@@ -462,32 +470,32 @@ export class Bot {
       if (this.slideCd <= 0 && a.grounded && l < 18 && this.rng.next() < smart * dt * (this.persona === 'rusher' ? 1.1 : 0.35)) {
         this.slideT = 0.6;
         this.slideCd = 3.5;
-        a.vx = mx * 11.5;
-        a.vz = mz * 11.5;
+        a.vx = mx * SLIDE_START;
+        a.vz = mz * SLIDE_START;
       }
     } else if (
       this.slideCd <= 0 &&
       has &&
       a.grounded &&
-      speed > 7 &&
+      speed > CALM &&
       this.path.remaining() > 9 &&
       this.rng.next() < dt * 0.35 * this.skill.smart
     ) {
       this.slideT = 0.55;
       this.slideCd = 5;
-      a.vx = mx * 11.5;
-      a.vz = mz * 11.5;
+      a.vx = mx * SLIDE_START;
+      a.vz = mz * SLIDE_START;
     }
     speed *= this.stats.moveMult;
     if (this.slideT > 0) {
       this.slideT -= dt;
       a.stance = 'slide';
       a.height = 1.05;
-      speed = 10.5;
+      speed = SLIDE;
     } else {
       const tall = a.height < 1.7 && !m.world.col.hasHeadroom(a.x, a.y, a.z, 0.34, 1.8);
       a.height = tall ? 1.05 : 1.8;
-      a.stance = tall ? 'slide' : speed > 6.6 ? 'sprint' : 'stand';
+      a.stance = tall ? 'slide' : speed > 5.7 ? 'sprint' : 'stand';
     }
     // Low gates: go down in time
     if (has && a.height > 1.5 && a.grounded) {
@@ -547,7 +555,8 @@ export class Bot {
       this.aimT = this.rng.range(0.22, 0.5);
       const s = this.skill;
       const left = s.rest + (s.error - s.rest) * Math.max(0, 1 - k.seen / s.calm);
-      const wide = left * (1 + Math.hypot(t.vx, t.vz) * 0.07 + Math.hypot(a.vx, a.vz) * 0.04 + (t.grounded ? 0 : 0.25));
+      // The share of the own speed grew when bots became slower, so that slower legs do not mean a calmer hand
+      const wide = left * (1 + Math.hypot(t.vx, t.vz) * 0.07 + Math.hypot(a.vx, a.vz) * 0.046 + (t.grounded ? 0 : 0.25));
       this.aimX = this.rng.range(-1, 1) * wide;
       this.aimY = this.rng.range(-1, 1) * wide * 0.6;
     }

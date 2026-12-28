@@ -30,12 +30,15 @@ export const BOX_ROLL = 2.8;
 export const BOX_WAIT = 9;
 /** Seconds between two rounds, and from the start of one to its first zombie. */
 export const PAUSE = 9;
-const LEAD_IN = 2.4;
+const LEAD_IN = 1.6;
 const EXTRACT_TIME = 20;
 /** Seconds between two kills that still count as one chain. */
 export const CHAIN = 3.5;
 const MUTATORS = ['fog', 'sprint', 'headhunter', 'volatile', 'bounty', 'fragile'] as const;
 export type Mutator = (typeof MUTATORS)[number];
+/** How much faster than in round 1 the horde walks. It grows slowly and stops at a fifth. */
+export const hordePace = (round: number, mutator?: string): number =>
+  (1 + Math.min(0.2, (round - 1) * 0.0125)) * (mutator === 'sprint' ? 1.15 : 1);
 const POWERUPS: PowerupKind[] = ['max_ammo', 'nuke', 'double', 'instakill', 'repair'];
 const HOLD_TIME = 45;
 export const USE_RANGE = 2.1;
@@ -118,7 +121,7 @@ export class Night implements Mode {
       this.queue.splice(3, 0, 'boss');
     }
     s.mutator = n >= 3 && n % 3 === 0 && !s.special ? m.rng.pick(MUTATORS) : undefined;
-    m.horde.speedMult = (1 + Math.min(0.42, (n - 1) * 0.022)) * (s.mutator === 'sprint' ? 1.3 : 1);
+    m.horde.speedMult = hordePace(n, s.mutator);
     m.horde.hpMult = s.mutator === 'fragile' ? 0.5 : 1;
     this.spawnT = LEAD_IN;
     m.emit({ t: 'banner', key: 'round', n, name: s.special ?? s.mutator });
