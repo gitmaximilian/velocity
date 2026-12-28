@@ -342,7 +342,7 @@ export class NightView {
             12
           );
         }
-        fx.flash(x, y + 0.8, z, 50, 0.22, WARD_BLUE);
+        fx.flash(x, y + 0.8, z, 14, 0.22, WARD_BLUE);
         break;
       case 'heal':
         this.wave(e.p, e.r, 9, AURA.healer, 1.1);
@@ -378,7 +378,7 @@ export class NightView {
         break;
       case 'call':
         this.wave(e.p, 9, 8, WARD_BLUE, 1.4);
-        fx.flash(x, y + 2, z, 90, 0.4, WARD_BLUE);
+        fx.flash(x, y + 2, z, 40, 0.4, WARD_BLUE);
         break;
     }
   }
@@ -568,7 +568,7 @@ export class NightView {
         this.beams.disc(b.x, y, b.z, 1.4, WARN, 0.6);
       } else if (what === 'aim') {
         const k = clamp(since / CHARGE.windup, 0, 1);
-        this.beams.lane(b.x, y, b.z, b.yaw, CHARGE.far, CHARGE.wide, WARN, 0.9, k);
+        this.beams.lane(b.x, y, b.z, b.yaw, CHARGE.far, CHARGE.wide, WARN, 0.5, k);
       } else if (what === 'charge') {
         this.beams.disc(b.x, y, b.z, 2.2, WARN, 0.7);
         if (spark) this.fx.dust(b.x, y + 0.05, b.z, 2, 0xa9a59c);
@@ -649,21 +649,23 @@ export class NightView {
           beams.disc(a.x, a.y, a.z, 2, AURA.burning, 0.55 + Math.sin(this.time * 13 + a.x) * 0.1);
           if (!now || far > 60) continue;
           // Tongues from the shoulders and the head, wider and longer the bigger it is
-          for (let i = 0; i < 2; i++) {
-            const h = (a.crawl ? 0.35 : 1.05 + Math.random() * 0.62) * s;
+          for (let i = 0; i < 3; i++) {
+            const w = Math.random() * 6.283;
+            const h = (a.crawl ? 0.25 : 0.7 + Math.random() * 0.95) * s;
+            const near = (h > 1.45 * s ? 0.08 : 0.2) * s;
             fx.sprite(
-              'glow',
-              a.x + r() * 0.5 * s,
+              'flame',
+              a.x + Math.cos(w) * near,
               a.y + h,
-              a.z + r() * 0.5 * s,
-              a.vx * 0.55 + r() * 0.5,
-              1.5 + Math.random() * 1.4,
-              a.vz * 0.55 + r() * 0.5,
-              0.42,
-              (0.3 + Math.random() * 0.14) * s,
-              0.04,
-              Math.random() < 0.35 ? 0xffb14a : 0xff5a14,
-              1.7
+              a.z + Math.sin(w) * near,
+              a.vx * 0.6 + r() * 0.3,
+              0.9 + Math.random() * 0.8,
+              a.vz * 0.6 + r() * 0.3,
+              0.36 + Math.random() * 0.16,
+              (0.17 + Math.random() * 0.1) * s,
+              0.12 * s,
+              0xff5a14,
+              1.25
             );
           }
           if (Math.random() < 0.25)

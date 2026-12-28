@@ -56,7 +56,7 @@ const DEAD: Record<Corpse, Record<'team' | 'print' | 'cloth' | 'skin' | 'inner' 
   screamer: { team: 0x35595c, print: 0xb9bdb6, cloth: 0x22292e, skin: 0xb3b1a4, inner: 0x4d2730, hair: 0x14110f, glow: 0x8ff2e6 },
   shield: { team: 0xa85a26, print: 0xd3d2bd, cloth: 0x2b3036, skin: 0x9a937f, inner: 0x4d2f2c, hair: 0x2a2723, glow: 0xffb21a },
   leaper: { team: 0x4f5a44, print: 0xb5ab93, cloth: 0x2a3038, skin: 0xa58f7f, inner: 0x6e2a26, hair: 0x1c1716, glow: 0xffd23a },
-  thrower: { team: 0x5b4a3a, print: 0xb9b4a6, cloth: 0x36485a, skin: 0x97897a, inner: 0x6b4230, hair: 0x2a2723, glow: 0xff8a2a },
+  thrower: { team: 0x5b4a3a, print: 0x7f7b74, cloth: 0x36485a, skin: 0x97897a, inner: 0x6b4230, hair: 0x2a2723, glow: 0xff8a2a },
   bull: { team: 0x6e1c1f, print: 0xc2bfb4, cloth: 0x2b2d33, skin: 0x8f8478, inner: 0x4b2622, hair: 0x1c1716, glow: 0xff4022 },
   caller: { team: 0x1d262d, print: 0xb7bcb8, cloth: 0x151b20, skin: 0xa3aaa8, inner: 0x3a2a30, hair: 0xb9bcb6, glow: 0x5aa8ff },
   boss: { team: 0x3c2d6e, print: 0x8f7fd0, cloth: 0x241f3a, skin: 0x7f7d92, inner: 0x3a1f4d, hair: 0x1c1716, glow: 0xb06bff },
@@ -104,7 +104,7 @@ const RIM: Record<Trait | 'warded', number> = {
   split: 0.9,
   warden: 0.9,
   healer: 0.8,
-  warded: 1.7,
+  warded: 1.1,
 };
 
 const isDead = (who: Look): who is Corpse => who in DEAD;
@@ -413,8 +413,9 @@ const mats = new Map<string, THREE.MeshStandardMaterial>();
  * Cloth and skin. The net only says what a spot is made of; the colours come from here, one set for each
  * person, team and tone, all with the same program. `aura` is the light around the edges that tells an elite from afar.
  */
-export function clothes(who: Shape, team: number, tone: number, aura: Trait | 'warded' | '' = ''): THREE.MeshStandardMaterial {
-  const key = `${who}:${team}:${tone}:${aura}`;
+export function clothes(who: Shape, team: number, tone: number, trait: Trait | '' = '', warded = false): THREE.MeshStandardMaterial {
+  const key = `${who}:${team}:${tone}:${trait}:${warded}`;
+  const aura = warded ? 'warded' : trait;
   let m = mats.get(key);
   if (m) return m;
   m = new THREE.MeshStandardMaterial({ metalness: 0 });
@@ -427,7 +428,7 @@ export function clothes(who: Shape, team: number, tone: number, aura: Trait | 'w
     uSheet: { value: gear ? noSheet() : sheetOf(who) },
     uAura: { value: new THREE.Vector4(rim.r, rim.g, rim.b, aura ? RIM[aura] : 0) },
     // Skin and cloth that burn from within, or lie under frost
-    uCrust: { value: gear ? 0 : aura === 'burning' ? 1 : aura === 'frozen' ? 2 : 0 },
+    uCrust: { value: gear ? 0 : trait === 'burning' ? 1 : trait === 'frozen' ? 2 : 0 },
     uDye: { value: all.map((p) => new THREE.Color(p.c)) },
     uStuff: {
       value: all.map(
@@ -464,12 +465,13 @@ vSurf = mix(uStuff[one], uStuff[two], vTwo.a); vPrint = print; vRest = position;
         `#include <common>
 varying vec4 vOne; varying vec4 vTwo; varying vec4 vSurf; varying vec4 vPrint; varying vec3 vRest;
 uniform float uNight; uniform float uWet; uniform float uHeat; uniform float uTime; uniform sampler2D uSheet; uniform vec4 uAura; uniform float uCrust;
+float grit(vec3 i) { i = fract(i * vec3(.1031, .1030, .0973)); i += dot(i, i.yzx + 33.33); return fract((i.x + i.y) * i.z); }
 float lump(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  vec4 h = fract(sin(dot(i.xy, vec2(127.1, 311.7)) + i.z * 74.7 + vec4(0., 127.1, 311.7, 438.8)) * 43758.5);
-  vec4 g = fract(sin(dot(i.xy, vec2(127.1, 311.7)) + (i.z + 1.) * 74.7 + vec4(0., 127.1, 311.7, 438.8)) * 43758.5);
-  h = mix(h, g, f.z);
-  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+  vec2 o = vec2(0., 1.);
+  return mix(
+    mix(mix(grit(i), grit(i + o.yxx), f.x), mix(grit(i + o.xyx), grit(i + o.yyx), f.x), f.y),
+    mix(mix(grit(i + o.xxy), grit(i + o.yxy), f.x), mix(grit(i + o.xyy), grit(i + 1.), f.x), f.y), f.z);
 }`
       )
       .replace(
@@ -487,24 +489,27 @@ float lump(vec3 p) {
         float fine = (1. - smoothstep(.2, .6, max(fwidth(yarn.x), fwidth(yarn.y)))) * min(surf.y, 1.) * (1. - flesh);
         diffuseColor.rgb *= 1. + fine * .1 * sin(yarn.x + 1.57 * sign(sin(yarn.y))) * sin(yarn.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
-        float ember = 0.;
+        // Eyes shine through whatever covers the rest
+        float ember = 0., skin = 1. - smoothstep(.5, 1.5, surf.z);
         if (uCrust > 1.5) {
           // Frost settles on whatever points up, and in patches
-          float n = lump(vRest * vec3(26., 18., 26.)) * .6 + lump(vRest * 70.) * .4;
-          float ice = smoothstep(.42, .62, n + .16 * smoothstep(.9, 1.7, vRest.y));
-          diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.62, .78, .92), vec3(.55, .74, .84), ice * .8);
+          float n = lump(vRest * vec3(19., 12., 19.)) * .68 + lump(vRest * 47.) * .32;
+          float ice = smoothstep(.46, .74, n + .17 * smoothstep(.9, 1.7, vRest.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.62, .78, .92), skin), vec3(.55, .74, .84), ice * .8 * skin);
         } else if (uCrust > .5) {
           // Charred, with cracks that still glow
           float n = lump(vRest * vec3(17., 13., 17.)), q = lump(vRest * 43.);
           float crack = abs(n * .75 + q * .25 - .5);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028, .024, .022), .62 + .3 * smoothstep(.3, .6, q));
-          ember = (1. - smoothstep(.0, .05, crack)) * (.65 + .35 * sin(uTime * 3.1 + vRest.y * 9. + n * 20.));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.028, .024, .022), (.62 + .3 * smoothstep(.3, .6, q)) * skin);
+          // Far away the cracks melt into an even glimmer
+          float wide = fwidth(n * .75 + q * .25);
+          ember = skin * (1. - smoothstep(.0, .05 + wide, crack)) * .05 / (.05 + wide) * (.65 + .35 * sin(uTime * 3.1 + vRest.y * 9. + n * 20.));
         }`
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(surf.x, surf.x * .6, uWet);')
       .replace(
         '#include <emissivemap_fragment>',
-        'totalEmissiveRadiance += diffuseColor.rgb * (surf.z + uNight * surf.w) * open;\nfloat edge = 1. - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0., 1.);\ntotalEmissiveRadiance += uAura.rgb * uAura.a * edge * edge * edge + vec3(3.2, .75, .1) * ember;'
+        'totalEmissiveRadiance += diffuseColor.rgb * (surf.z + uNight * surf.w) * open;\nfloat edge = 1. - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0., 1.);\n// Fades out where a body is only a few pixels wide, otherwise its outline flickers\nedge *= edge * (1. - smoothstep(.12, .5, fwidth(edge)));\ntotalEmissiveRadiance += uAura.rgb * uAura.a * edge + vec3(3.2, .75, .1) * ember;'
       )
       .replace(
         '#include <dithering_fragment>',

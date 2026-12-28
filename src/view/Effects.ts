@@ -10,8 +10,8 @@ const CHIPS = 520;
 const DECALS = 180;
 const UP = new THREE.Vector3(0, 1, 0);
 
-type SpriteKind = 'smoke' | 'spark' | 'glow' | 'flash' | 'ring';
-const KIND: Record<SpriteKind, number> = { smoke: 0, spark: 1, glow: 2, flash: 3, ring: 4 };
+type SpriteKind = 'smoke' | 'spark' | 'glow' | 'flash' | 'ring' | 'flame';
+const KIND: Record<SpriteKind, number> = { smoke: 0, spark: 1, glow: 2, flash: 3, ring: 4, flame: 5 };
 
 /** Two layers of soft noise in one small picture that repeats. Smoke covers much of the screen, so it may not cost much. */
 function billowTexture(): THREE.DataTexture {
@@ -102,6 +102,9 @@ void main(){
     vec4 q = viewMatrix * vec4(p - normalize(vel) * s * (2. + length(vel) * .5), 1.);
     vec2 d = q.xy / -q.z - mv.xy / -mv.z; d = length(d) > 1e-5 ? normalize(d) : vec2(0., 1.);
     mv = mix(mv, q, position.y * .5 + .5); mv.xy += vec2(-d.y, d.x) * position.x * s;
+  } else if (sz.w > 4.5) {
+    // Tongues stand upright and lean with their own speed
+    mv.xy += vec2(position.x * .62, position.y + .5) * s; vLit = vec2(p0.x * 3. + p0.z * 5. + v0.x, a);
   } else if (sz.w > 3.5) {
     mv = viewMatrix * vec4(p + vec3(position.x, 0., position.y) * s, 1.);
   } else {
@@ -122,6 +125,13 @@ void main(){
     c *= .72 + .42 * smoothstep(-.8, .8, vLit.x + (b - .5) * 1.3); gl_FragColor = vec4(c * a, a); return; }
   if (vK < 1.5) { a = (1. - abs(vUv.x)) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   if (vK < 2.5) { a = pow(max(0., 1. - r), 2.) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
+  if (vK > 4.5) {
+    // Narrow at the top, the noise that runs upwards tears it into tongues
+    float h = vUv.y * .5 + .5, b = texture2D(billow, vec2(vUv.x * .16 + vLit.x, vUv.y * .13 - vLit.y * .55 + vLit.x * 1.7)).r;
+    float w = (1. - h) * sqrt(h + .04) * 2.1;
+    a = smoothstep(0., .5, w - abs(vUv.x + (b - .5) * h * 1.5) - (b * .62) * (h + vT * .7)) * min(1., vT * 8.) * (1. - vT * vT);
+    if (a < .01) discard;
+    c = mix(c * vec3(1., .5, .4), vec3(1.5, 1.05, .45), a * a * (1. - h * .8)); gl_FragColor = vec4(c * a * vC.a, a * .35); return; }
   if (vK < 3.5) { a = texture2D(star, vUv * .5 + .5).a * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.); return; }
   a = smoothstep(.72, .97, r) * smoothstep(1., .97, r) * (1. - vT); gl_FragColor = vec4(c * a * vC.a, 0.);
 }`,

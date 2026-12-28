@@ -208,9 +208,10 @@ function corpse(o: Dead, c: number): Piece[] {
       {
         ...o.legs,
         hip,
-        thigh: 0.066 * o.claw,
-        knee: 0.05 * o.claw,
-        calf: 0.046 * o.claw,
+        // Never thicker than the cloth around it
+        thigh: min(0.066 * o.claw, o.legs.thigh * 0.9),
+        knee: min(0.05 * o.claw, o.legs.knee * 0.86),
+        calf: min(0.046 * o.claw, o.legs.calf * 0.86),
         hem: 0.032 * o.claw,
         end: 0.07,
         fold: 0,
@@ -249,7 +250,7 @@ function corpse(o: Dead, c: number): Piece[] {
 
 /** Two sheets of hair that hang down beside the neck and over the back. */
 const tube2 = (s: number, y: number, z: number, low: number): number => {
-  const back = ball(s, min(y, 1.68), z, 0, 1.4, 0.085 + low * 0.03, 0.12, 0.38, 0.045);
+  const back = ball(s, y, z, 0, 1.4, 0.085 + low * 0.03, 0.12, 0.38, 0.045);
   const front = limb(s, y, z, [0.082, 1.7, -0.02], [0.1, 1.12, -0.09], 0.032, 0.016);
   return melt(back, front, 0.05);
 };
@@ -278,7 +279,8 @@ const bindSkirt: Bind = (x, y, _z, put) => {
 /** Skirt or the tails of a coat, hollow, with a torn hem. `gap` opens it in front. */
 function skirt(rows: Parameters<typeof tube>[0], hem: number, rag: number, gap: number, slot: Slot, c: number): Piece {
   const body = tube(rows, 2.1);
-  const thick = max(0.016, c * 1.15);
+  // Thicker than a cell of the net, or it tears where nobody tore it
+  const thick = max(0.02, c * 2.1);
   const wide = max(...rows.map((r) => r[1]));
   return {
     f: (x, y, z) => {
@@ -584,7 +586,7 @@ const DEAD: Record<Corpse, Dead> = {
         {
           f: (x, y, z) => {
             let d = vest(x, y, z) - gather(x, y, z, 18, 4) * 0.006;
-            d = max(d, -(d + max(0.018, c)));
+            d = max(d, -(d + max(0.018, c * 1.8)));
             // Arm holes, open in front, a torn corner
             d = carve(d, ball(abs(x), y, z, 0.225, 1.36, 0, 0.075, 0.13, 0.12), 0.01);
             d = max(d, z < 0 ? 0.022 + 0.05 * step(1.25, 1.0, y) + (noise(y * 30, 1, 2) - 0.5) * 0.02 - abs(x) : -1);
@@ -675,7 +677,7 @@ const DEAD: Record<Corpse, Dead> = {
             [1.44, 0.13, 0.11, 0.01],
             [1.49, 0.09, 0.09, 0.018],
           ])(x, y, z);
-          let d = max(t - drag(x, y, z, 5) * 0.004, -(t + max(0.016, c)));
+          let d = max(t - drag(x, y, z, 5) * 0.004, -(t + max(0.016, c * 1.8)));
           d = max(d, 1.06 + noise(x * 30, z * 30, 4) * 0.22 - y);
           d = carve(d, ball(abs(x), y, z, 0.19, 1.36, 0, 0.085, 0.13, 0.13), 0.01);
           return carve(d, -(noise(x * 9 + 7, y * 8, z * 9) - 0.62) * 0.2, 0.006);
@@ -717,21 +719,22 @@ const DEAD: Record<Corpse, Dead> = {
         // Bib and one strap of the dungarees, the other one is torn
         f: (x, y, z) => {
           const t = tube([
-            [0.94, 0.236, 0.2, 0],
-            [1.08, 0.234, 0.232, -0.022],
-            [1.24, 0.252, 0.216, -0.012],
+            [0.84, 0.238, 0.19, -0.002],
+            [0.95, 0.252, 0.236, -0.02],
+            [1.08, 0.25, 0.246, -0.026],
+            [1.24, 0.258, 0.22, -0.012],
             [1.36, 0.262, 0.196, 0],
             [1.46, 0.2, 0.16, 0.01],
             [1.53, 0.12, 0.11, 0.02],
           ])(x, y, z);
-          let d = max(t - drag(x, y, z, 3) * 0.006, -(t + max(0.02, c)));
+          let d = max(t - drag(x, y, z, 3) * 0.006, -(t + max(0.02, c * 2)));
           const bib = max(abs(x) - 0.135, y - 1.3);
           const strap = max(abs(x - 0.12 + (y - 1.3) * 0.12) - 0.026, y - 1.6);
           d = max(d, min(z < 0 ? bib : max(abs(x) - 0.09, y - 1.2), strap, y - 1.04));
           return d;
         },
-        lo: [-0.3, 0.95, -0.28],
-        hi: [0.3, 1.56, 0.24],
+        lo: [-0.3, 0.86, -0.31],
+        hi: [0.3, 1.56, 0.26],
         cell: c,
         paint: (x, y, z) => ['cloth', 'glow', z < -0.12 ? sqrt((x - 0.105) ** 2 + (y - 1.27) ** 2) - 0.016 : 1],
         bind: bindTop(S, () => -1, 0.06),
@@ -749,7 +752,7 @@ const DEAD: Record<Corpse, Dead> = {
         lo: [-S - 0.36, 0.95, -0.17],
         hi: [S + 0.36, 1.62, 0.17],
         cell: c,
-        paint: (x, y, z) => ['shoe', 'glow', abs(noise(x * 13 + 3, y * 13, z * 13) - 0.5) * 0.16 - 0.0035],
+        paint: (x, y, z) => ['print', 'inner', abs(noise(x * 13 + 3, y * 13, z * 13) - 0.5) * 0.16 - 0.004],
         bind: bindArms(S),
       },
       {

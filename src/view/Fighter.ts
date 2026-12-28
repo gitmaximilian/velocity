@@ -74,8 +74,10 @@ export async function prepareFighters(night: boolean, fine: boolean): Promise<vo
   for (const id of Object.keys(WEAPON_DEFS) as WeaponId[]) heldWeapon(id);
   if (!night) return order(PEOPLE, fine);
   await order([...PEOPLE, ...NIGHT, ...GEAR], false);
-  // The finest bodies follow while the first round begins, until then the next best stand in
-  if (fine) void order(NIGHT, true);
+  if (!fine) return;
+  // Only walkers come at first. The finest bodies of the others follow in the background, until then the next best stand in
+  await order([...PEOPLE, 'walker'], true);
+  void order([...NIGHT, ...GEAR], true);
 }
 export const isZombie = (l: Look): boolean => (NIGHT as Look[]).includes(l);
 
@@ -219,19 +221,19 @@ export class Fighter {
   ward(on: boolean): void {
     if (on === this.warded) return;
     this.warded = on;
-    this.mesh.material = clothes(this.look, this.team, this.tone, on ? 'warded' : this.traits[0]);
+    this.mesh.material = clothes(this.look, this.team, this.tone, this.traits[0], on);
   }
   setTeam(team: number): void {
     if (team === this.team) return;
     this.team = team;
-    this.mesh.material = clothes(this.look, team, this.tone, this.warded ? 'warded' : this.traits[0]);
+    this.mesh.material = clothes(this.look, team, this.tone, this.traits[0], this.warded);
   }
   /** Finer up close, coarser far away. */
   detail(level: Level): void {
     if (level === this.level) return;
     this.level = level;
     this.mesh.geometry = bodyFor(this.look, level);
-    for (const w of this.worn) w.mesh.geometry = bodyFor(w.id, level || 1);
+    for (const w of this.worn) w.mesh.geometry = bodyFor(w.id, level);
   }
   fire(): void {
     this.recoil = 1;
@@ -558,8 +560,8 @@ export class Fighter {
     b.chest.updateMatrix();
     c.updateMatrix();
     m1.multiplyMatrices(b.hips.matrix, b.chest.matrix).invert().multiply(c.matrix);
-    this.reach('L', v1.set(-0.2, 0.06, 0.09).applyMatrix4(m1), null, 0);
-    if (this.k.stun < 0.5) this.reach('R', v1.set(0.24, -0.02, 0.1).applyMatrix4(m1), null, 0);
+    this.reach('L', v1.set(-0.2, 0.06, 0.17).applyMatrix4(m1), null, 0);
+    if (this.k.stun < 0.5) this.reach('R', v1.set(0.22, -0.02, 0.21).applyMatrix4(m1), null, 0);
   }
 
   private aim(a: Actor, ph: number, run: number, lie: number): void {
