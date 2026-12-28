@@ -54,16 +54,32 @@ await page.evaluate(async () => {
   app.input.free = true;
   await app.start({ mapId: 'yard', mode: 'tdm', difficulty: 'veteran', bots: 7, time: 'day', seed: 5 });
   const { wordmark } = await import(/* @vite-ignore */ '/src/ui/Menu.ts' as string);
+  await new Promise((r) => setTimeout(r, 2500));
+  // The three players of the show, one of them on the other team
   const st = app.stage;
-  const draw = st.draw.bind(st);
-  st.draw = (dt: number) => {
-    st.hands.root.visible = false;
-    st.camera.fov = 50;
-    st.camera.updateProjectionMatrix();
-    st.camera.position.set(17, 4.6, 15);
-    st.camera.lookAt(-2, 1.6, -3);
-    draw(dt);
-  };
+  const { Actor } = await import(/* @vite-ignore */ '/src/sim/Actor.ts' as string);
+  const floor = app.play_.me.y;
+  const { x, z } = app.play_.me;
+  app.tick = () => {};
+  st.hands.root.visible = false;
+  st.cast.clear();
+  const crew = [
+    { id: 'b0', team: 0, look: 'rusher', x: x + 0.1, z: z - 0.9, yaw: 0.35, stance: 'sprint', vx: -2, vz: -6 },
+    { id: 'b4', team: 0, look: 'flanker', x: x + 1.5, z: z + 0.5, yaw: 0.5, ads: true, weapon: 'karst' },
+    { id: 'b2', team: 1, look: 'anchor', x: x + 2.9, z: z - 0.5, yaw: 0.7, weapon: 'trident' },
+  ].map((a) => Object.assign(new Actor(a.id, 'bot'), { y: floor, alive: true, sinceShot: 9 }, a));
+  st.cast.look = (a: { look: string }) => a.look;
+  const all = new Map(crew.map((a) => [a.id, a]));
+  st.camera.clearViewOffset();
+  st.camera.fov = 38;
+  st.camera.updateProjectionMatrix();
+  st.camera.position.set(x - 0.6, floor + 1.15, z - 5.6);
+  st.camera.lookAt(x + 2.7, floor + 0.86, z);
+  for (let i = 0; i < 74; i++) st.cast.update(0.016, all, crew[0], null, st.camera);
+  for (let i = 0; i < 20; i++) {
+    st.draw(0.001);
+    await new Promise(requestAnimationFrame);
+  }
   document.getElementById('ui')!.style.opacity = '0';
   const m = document.createElement('div');
   m.style.cssText =
@@ -72,7 +88,8 @@ await page.evaluate(async () => {
   w.style.fontSize = '128px';
   m.append(w);
   document.body.append(m);
-  await new Promise((r) => setTimeout(r, 7000));
+  st.draw(0.001);
+  await new Promise(requestAnimationFrame);
 });
 await page.screenshot({ path: 'public/preview.jpg', type: 'jpeg', quality: 84 });
 await page.goto('about:blank');

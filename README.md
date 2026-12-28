@@ -36,6 +36,7 @@ npm run dev
 | G, T, V       | Lethal, tactical, melee       |
 | 3, 4, 5       | Scorestreaks                  |
 | B             | Change class                  |
+| F             | Use, otherwise inspect        |
 | Middle button | Mark a place or an opponent   |
 
 Everything can be changed in the settings. Controller and touch work too.
@@ -56,7 +57,7 @@ Speed is something you build up, not something you switch on. The training cours
 
 Jump can be put on the mouse wheel in the settings.
 
-`3` draws the knife: Karambit, Flip or Butterfly in eight finishes. Left click cuts, right click stabs, `I` looks at it. `Q` goes back to the last weapon.
+`3` draws the knife: Karambit, Flip or Butterfly in eight finishes. Left click cuts, right click stabs, both while running too. `F` inspects whatever you hold, every gun and every knife with its own moves. `Q` goes back to the last weapon.
 
 Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 metres through walls. It is ready again after 14 seconds.
 
@@ -65,6 +66,8 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
 - Six maps and a training course, each by day, at dusk and at night, plus a map editor
 - 22 guns with six part slots, seven sights for every one of them (from a dot without zoom to thermal), and sidearms that can carry a whole match
+- Five skins for every gun, all of them free to pick
+- Players and zombies sculpted in code, with clothes, masks and numbers
 - Five classes with two guns, throwables, perks and three scorestreaks each
 - Levels with eight outfits for gloves and sleeves, three tasks a day, two a week, and more XP for every win in a row
 - Eight scorestreaks: radar, jammer, resupply, sentry, airstrike, wingman, overdrive, gunship
