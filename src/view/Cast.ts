@@ -32,6 +32,9 @@ export class Cast {
   public fine = true;
   public palette = PALETTES.default;
 
+  private near: number[] = [];
+  private ranks: number[] = [];
+
   constructor(
     private scene: THREE.Scene,
     private fx: Effects
@@ -82,6 +85,10 @@ export class Cast {
     return this.map.get(id);
   }
 
+  /** How far away the `n`th closest body was in the last picture. */
+  private cut(n: number): number {
+    return this.ranks[n - 1] ?? Infinity;
+  }
   update(dt: number, actors: Map<string, Actor>, me: Actor | null, hide: string | null, cam: THREE.PerspectiveCamera): void {
     let n = 0;
     // What counts is the size on the screen, so a scope brings the fine body back
@@ -107,15 +114,19 @@ export class Cast {
       f.setTeam(c);
       const d = Math.hypot(a.x - cam.position.x, a.z - cam.position.z);
       // Bodies behind the camera only cast shadows when they are near
-      f.mesh.castShadow = d < 34;
+      f.mesh.castShadow = d < Math.min(34, this.cut(14));
       const seen = d * zoom;
-      f.detail(seen < 9 && this.fine ? 0 : seen < 30 ? 1 : 2);
+      // In a horde only the closest few are worth the finest body
+      f.detail(seen < 9 && this.fine && d <= this.cut(4) ? 0 : seen < 30 && d <= this.cut(12) ? 1 : 2);
+      this.near.push(d);
       f.update(dt, a, d < 160);
       if (n < 48 && a.grounded) {
         this.m.makeScale(a.size, 1, a.size).setPosition(a.x, a.y + 0.03, a.z);
         this.blobs.setMatrixAt(n++, this.m);
       }
     }
+    this.ranks = this.near.sort((a, b) => a - b);
+    this.near = [];
     this.bars.update(dt, actors, cam);
     this.blobs.count = n;
     this.blobs.instanceMatrix.needsUpdate = true;
