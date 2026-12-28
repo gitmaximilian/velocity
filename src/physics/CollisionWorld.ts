@@ -49,6 +49,9 @@ export interface MoveResult {
   wallX: number;
   wallZ: number;
   vaultY: number | null;
+  /** Outward normal of the edge that can be climbed. */
+  vaultX: number;
+  vaultZ: number;
   jumpPad: JumpPad | null;
   surface: Surface;
   ground: BoxCollider | null;
@@ -66,7 +69,13 @@ export interface RayHit {
 const EPS = 0.001;
 export const MAX_STEP = 0.48;
 export const VAULT_REACH = 2.15;
+/** Whoever climbs needs room to crouch up there. */
+export const VAULT_ROOM = 1.1;
 const RAMP_THICK = 0.3;
+/** Overlap that still counts as touching from outside. Whoever is deeper in a box walks out instead of being thrown to its far side. */
+const SLOP = 0.12;
+/** Corners that stand in the way by less than this do not count as a wall. */
+const GRAZE = 0.08;
 const CELL = 4;
 
 /** Axis-aligned boxes and ramps in a 2D hash grid. */
@@ -90,6 +99,8 @@ export class CollisionWorld {
     wallX: 0,
     wallZ: 0,
     vaultY: null,
+    vaultX: 0,
+    vaultZ: 0,
     jumpPad: null,
     surface: 'concrete',
     ground: null,
@@ -204,7 +215,8 @@ export class CollisionWorld {
     return c === null || y1 <= c;
   }
 
-  resolveMovement(pos: THREE.Vector3, vel: THREE.Vector3, radius: number, height: number, dt: number): MoveResult {
+  /** `snap` keeps the feet on a ramp that falls away under them. Somebody in the air lands when they touch it, not before. */
+  resolveMovement(pos: THREE.Vector3, vel: THREE.Vector3, radius: number, height: number, dt: number, snap = true): MoveResult {
     const res = this.result;
     res.grounded = res.wall = res.ceiling = false;
     res.steppedUp = 0;
@@ -217,18 +229,19 @@ export class CollisionWorld {
     this.moveAxis(pos, vel, radius, height, dt, 'x', res);
     this.moveAxis(pos, vel, radius, height, dt, 'z', res);
 
+    const from = pos.y;
     pos.y += vel.y * dt;
     for (const b of this.query(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius)) {
       if (!overlaps(pos.x, pos.y, pos.z, radius, height, b)) continue;
-      // Decide by where the body came from, not only by its speed: a rising lift must not push it down
-      if (vel.y <= 0 || pos.y > (b.minY + b.maxY) / 2) {
+      // Decide by where the body came from, not by its speed: a rising lift must not push it down
+      if (b.maxY - from <= SLOP + Math.max(0, b.moveY ?? 0)) {
         pos.y = b.maxY;
         vel.y = Math.max(0, b.moveY ? b.moveY / dt : 0);
         res.grounded = true;
         res.ground = b;
         res.surface = b.surface ?? 'concrete';
-      } else {
-        pos.y = b.minY - height - EPS;
+      } else if (vel.y > 0 && from + height - b.minY <= SLOP) {
+        pos.y = Math.max(from, b.minY - height - EPS);
         vel.y = 0;
         res.ceiling = true;
       }
@@ -236,15 +249,16 @@ export class CollisionWorld {
     if (vel.y > 0) {
       const c = this.rampCeiling(pos.x, pos.z, pos.y);
       if (c !== null && pos.y + height > c) {
-        pos.y = c - height - EPS;
+        pos.y = Math.max(from, c - height - EPS);
         vel.y = 0;
         res.ceiling = true;
       }
     }
 
     const ry = this.getRampHeightAt(pos.x, pos.z, pos.y);
-    if (ry !== null && pos.y <= ry + 0.18 && vel.y <= 0.5) {
-      if (pos.y < ry) res.steppedUp = Math.max(res.steppedUp, ry - pos.y);
+    // Where a box is higher than the ramp next to it, the feet stay on the box
+    if (ry !== null && (pos.y <= ry || (snap && !res.grounded && pos.y <= ry + 0.18)) && vel.y <= 0.5) {
+      if (pos.y < ry) res.steppedUp += ry - pos.y;
       pos.y = ry;
       vel.y = 0;
       res.grounded = true;
@@ -283,6 +297,7 @@ export class CollisionWorld {
   private moveAxis(pos: THREE.Vector3, vel: THREE.Vector3, r: number, h: number, dt: number, axis: 'x' | 'z', res: MoveResult): void {
     const from = pos[axis];
     const v = vel[axis];
+    const side = axis === 'x' ? 'z' : 'x';
     pos[axis] += v * dt;
     const hits = this.query(pos.x - r, pos.x + r, pos.z - r, pos.z + r).slice();
     for (const b of hits) {
@@ -290,25 +305,57 @@ export class CollisionWorld {
       const rise = b.maxY - pos.y;
       if (rise > 0 && rise <= MAX_STEP && this.hasHeadroom(pos.x, b.maxY, pos.z, r * 0.92, h)) {
         pos.y = b.maxY;
-        res.steppedUp = Math.max(res.steppedUp, rise);
+        res.steppedUp += rise;
         res.grounded = true;
         res.ground = b;
         res.surface = b.surface ?? 'concrete';
         continue;
-      }
-      if (rise > MAX_STEP && rise <= VAULT_REACH && b.vaultable !== false) {
-        const reach = Math.sign(v) * (r + 0.35);
-        const px = pos.x + (axis === 'x' ? reach : 0);
-        const pz = pos.z + (axis === 'z' ? reach : 0);
-        if (this.hasHeadroom(px, b.maxY + 0.02, pz, r * 0.85, 1.0)) res.vaultY = b.maxY;
       }
       const lo = axis === 'x' ? b.minX : b.minZ;
       const hi = axis === 'x' ? b.maxX : b.maxZ;
       let n: number;
       if (v > 0) n = -1;
       else if (v < 0) n = 1;
-      else n = Math.abs(pos[axis] - (lo - r)) < Math.abs(pos[axis] - (hi + r)) ? -1 : 1;
-      pos[axis] = n < 0 ? lo - r - EPS : hi + r + EPS;
+      else n = Math.abs(from - (lo - r)) < Math.abs(from - (hi + r)) ? -1 : 1;
+      const back = n < 0 ? lo - r - EPS : hi + r + EPS;
+      if (Math.abs(back - from) > Math.abs(v * dt) + SLOP + Math.abs((axis === 'x' ? b.moveX : b.moveZ) ?? 0)) {
+        // Already in the box: every way is open but the one further in
+        const [near, far] = [from + r - lo, hi + r - from];
+        const across = axis === 'x' ? Math.min(pos.z + r - b.minZ, b.maxZ + r - pos.z) : Math.min(pos.x + r - b.minX, b.maxX + r - pos.x);
+        if (Math.min(near, far) < Math.min(across, rise, pos.y + h - b.minY) && near < far === v > 0) {
+          pos[axis] = from;
+          vel[axis] = 0;
+        }
+        continue;
+      }
+      if (v !== 0) {
+        // A shoulder that touches a corner slips past it, instead of stopping the whole body dead
+        const left = axis === 'x' ? b.minZ - pos.z - r : b.minX - pos.x - r;
+        const right = axis === 'x' ? b.maxZ - pos.z + r : b.maxX - pos.x + r;
+        const aside = -left < right ? left - EPS : right + EPS;
+        if (
+          Math.abs(aside) <= GRAZE &&
+          this.hasHeadroom(pos.x + (side === 'x' ? aside : 0), pos.y, pos.z + (side === 'z' ? aside : 0), r, h)
+        ) {
+          const most = Math.abs(v * dt);
+          pos[side] += clamp(aside, -most, most);
+          if (Math.abs(aside) > most) pos[axis] = back;
+          continue;
+        }
+      }
+      if (rise > MAX_STEP && rise <= VAULT_REACH && b.vaultable !== false) {
+        const reach = -n * (r + 0.35);
+        const px = pos.x + (axis === 'x' ? reach : 0);
+        const pz = pos.z + (axis === 'z' ? reach : 0);
+        const free = (x: number, z: number) => this.hasHeadroom(x, b.maxY + 0.02, z, r * 0.85, VAULT_ROOM);
+        // Room on the edge and on the way up
+        if (free(px, pz) && free(pos.x, pos.z)) {
+          res.vaultY = b.maxY;
+          res.vaultX = axis === 'x' ? n : 0;
+          res.vaultZ = axis === 'z' ? n : 0;
+        }
+      }
+      pos[axis] = back;
       vel[axis] = 0;
       res.wall = true;
       if (axis === 'x') res.wallX = n;
