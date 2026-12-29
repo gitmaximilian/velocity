@@ -120,7 +120,8 @@ describe('the bow in a room', () => {
     n.press(bowStand!.p);
     for (const s of n.rig.all)
       expect(s.match!.actors.get('guest'), s.id).toMatchObject({ bow: { grip: 'volley', limbs: 'homecoming', tip: 'gust' }, parts: {} });
-    expect(n.me.guns[0].id).toBe('nocturne');
+    // It goes to the empty hand, the pistol of the start stays
+    expect(n.me.guns.map((g) => g.id)).toEqual(['pip', 'nocturne']);
     // The others still find theirs
     expect(n.host.match!.state.owls![0]).toMatchObject({ part: 'volley', by: ['guest'] });
     n.a.points = bellCost(n.m);

@@ -708,6 +708,8 @@ export const de: Record<Key, string> = {
   target_screen: 'Bildschirm',
   match_point: 'Matchball',
   class_now: 'Deine Klasse',
+  start_gun: 'Startpistole',
+  start_note: 'Du startest nur mit dieser Pistole, ohne Aufsätze. Bessere Waffen gibt es in der Kiste und im Markt.',
   class_pick: 'Klasse wählen',
   class_edit: 'Klassen bearbeiten',
   class_next: '{name} ab dem nächsten Leben',

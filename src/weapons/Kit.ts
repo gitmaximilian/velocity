@@ -1,6 +1,6 @@
 import type { LethalId, PickPerk, StreakId, TacticalId, WeaponAttachments, WeaponId } from '../core/types';
 import type { Shop } from '../core/Workshop';
-import { FIRST_IDS, SECONDARY_IDS } from './WeaponDefs';
+import { defaultAttachments, FIRST_IDS, SECONDARY_IDS, WEAPON_DEFS } from './WeaponDefs';
 
 /** Everything a class brings into a match. Travels to the host as it is. */
 export interface Kit {
@@ -10,8 +10,17 @@ export interface Kit {
   tactical: TacticalId;
   perks: PickPerk[];
   streaks: StreakId[];
+  /** What the night shift begins with instead of all that. */
+  night?: NightKit;
   /** Workshop of the night shift. Everybody brings their own. */
   shop?: Shop;
+}
+/** The night shift starts small: one plain pistol. Everything better has to be earned. */
+export interface NightKit {
+  gun: WeaponId;
+  skin?: number;
+  lethal: LethalId;
+  tactical: TacticalId;
 }
 export const LETHALS: LethalId[] = ['frag', 'sticky', 'fire'];
 export const TACTICALS: TacticalId[] = ['flash', 'smoke', 'stim'];
@@ -68,6 +77,18 @@ export const defaultClasses = (): ClassSlot[] => [
   slot('Marksman', 'sparrow', 'stitch', 'frag', 'smoke', [1, 7], ['tracker', 'hands'], ['radar', 'jammer', 'airstrike']),
   slot('Ghost', 'reel', 'baron', 'sticky', 'smoke', [0, 5], ['ghost', 'tracker'], ['jammer', 'sentry', 'wingman']),
 ];
+
+/** Pistols the night shift may begin with. The Nightjar costs a fortune there, so it is not one of them. */
+export const START_IDS: WeaponId[] = SECONDARY_IDS.filter((id) => WEAPON_DEFS[id].weaponClass === 'pistol' && id !== 'nightjar');
+export const cleanStart = (raw: unknown): WeaponId => one(raw, START_IDS, 'pip');
+/** The class of the night shift. Its gun is `secondary`, always with standard parts. */
+export const defaultNight = (): ClassSlot =>
+  slot('Night shift', 'argon', 'pip', 'frag', 'stim', [0, 0], ['hands', 'scavenger'], ['radar', 'airstrike', 'overdrive']);
+/** What a player wears in the night shift: a pistol without extra parts and the throwables picked for it. */
+export function nightKit(k: Kit): Kit {
+  const { gun = 'pip', skin, lethal = k.lethal, tactical = k.tactical } = k.night ?? {};
+  return { ...k, lethal, tactical, guns: [{ id: gun, att: defaultAttachments(gun), ...(skin && { skin }) }] };
+}
 
 const pickFrom = <T extends string>(raw: unknown, all: readonly T[], n: number, fallback: readonly T[]): T[] => {
   const out: T[] = [];

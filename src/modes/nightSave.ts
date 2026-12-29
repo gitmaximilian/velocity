@@ -117,7 +117,8 @@ export function snapshot(m: Match): NightSave | null {
     me: {
       points: a.points,
       wares: a.wares,
-      guns: a.guns,
+      // The gun in the hands first: a run goes on with it
+      guns: [...a.guns].sort((x, y) => Number(y.id === a.weapon) - Number(x.id === a.weapon)),
       gunWares: Object.fromEntries(a.gunWares),
       grenades: a.grenades,
       tacticals: a.tacticals,

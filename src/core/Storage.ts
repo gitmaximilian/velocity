@@ -1,7 +1,18 @@
 import { WEAPON_ORDER, defaultAttachments } from '../weapons/WeaponDefs';
 import { rulesOf } from '../modes/rules';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
-import { cleanGun, cleanKnife, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit, type KnifePick } from '../weapons/Kit';
+import {
+  cleanGun,
+  cleanKnife,
+  otherGun,
+  cleanPicks,
+  cleanStart,
+  defaultClasses,
+  defaultNight,
+  type ClassSlot,
+  type Kit,
+  type KnifePick,
+} from '../weapons/Kit';
 import { HINTS, type HintId } from './Hints';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
@@ -139,15 +150,25 @@ export interface Progress {
 export interface Loadout {
   active: number;
   classes: ClassSlot[];
+  /** Only for the night shift: a pistol, a knife and throwables. */
+  night: ClassSlot;
 }
 export const classOf = (l: Loadout): ClassSlot => l.classes[l.active];
 export const partsOf = (c: ClassSlot, id: WeaponId): WeaponAttachments => c.book[id] ?? defaultAttachments(id);
-export const kitOf = (c: ClassSlot, shop?: Shop, skins: Progress['skins'] = {}): Kit => ({
+export const kitOf = (c: ClassSlot, shop?: Shop, skins: Progress['skins'] = {}, night?: ClassSlot): Kit => ({
   guns: [c.primary, c.secondary].map((id) => ({ id, att: partsOf(c, id), ...(skins[id] && { skin: skins[id] }) })),
   lethal: c.lethal,
   tactical: c.tactical,
   perks: c.perks,
   streaks: c.streaks,
+  ...(night && {
+    night: {
+      gun: night.secondary,
+      lethal: night.lethal,
+      tactical: night.tactical,
+      ...(skins[night.secondary] && { skin: skins[night.secondary] }),
+    },
+  }),
   ...(shop && { shop }),
 });
 
@@ -342,7 +363,7 @@ export const saveSettings = (s: Settings): void => write(KEYS.settings, s);
 
 /** Fills gaps in stored classes, so an old or damaged file still gives five usable ones. `knife` is for classes without one. */
 export function cleanLoadout(raw: unknown, knife?: KnifePick): Loadout {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { active?: unknown; classes?: unknown };
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { active?: unknown; classes?: unknown; night?: unknown };
   const list = Array.isArray(r.classes) ? r.classes : [];
   const classes = defaultClasses().map((d, i) => {
     const c = (list[i] && typeof list[i] === 'object' ? list[i] : {}) as Partial<ClassSlot>;
@@ -358,7 +379,12 @@ export function cleanLoadout(raw: unknown, knife?: KnifePick): Loadout {
       ...cleanPicks(c, d),
     };
   });
-  return { active: clamp(Math.floor(Number(r.active) || 0), 0, classes.length - 1), classes };
+  const active = clamp(Math.floor(Number(r.active) || 0), 0, classes.length - 1);
+  // Whoever has none yet keeps the knife and the throwables of the class in use
+  const n = (r.night && typeof r.night === 'object' ? r.night : { ...classes[active], secondary: 'pip' }) as Partial<ClassSlot>;
+  const d = defaultNight();
+  const night = { ...d, secondary: cleanStart(n.secondary), knife: cleanKnife(n.knife, d.knife), ...cleanPicks(n, d) };
+  return { active, classes, night };
 }
 export function loadLoadout(): Loadout {
   const saved = read<Loadout>(KEYS.loadout);

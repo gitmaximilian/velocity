@@ -1,3 +1,4 @@
+import { nightKit } from '../weapons/Kit';
 import { startOf } from '../core/Workshop';
 import type { Actor, BossKind, Trait, ZombieKind } from '../sim/Actor';
 import { ZOMBIES } from '../sim/Horde';
@@ -95,11 +96,11 @@ export class Night implements Mode {
   respawn(): null {
     return null;
   }
-  /** The first life brings the guns of the class. Later ones keep what was bought, see `fade`. */
+  /** The first life brings one plain pistol. Later ones keep what was bought, see `fade`. */
   spawn(_m: Match, a: Actor): SpawnPoint | null {
     if (!a.guns.length) {
-      const kit = (a.next ?? a.kit)?.guns.map((g) => ({ id: g.id })) ?? [];
-      a.guns = kit.length ? kit : [{ id: a.weapon }];
+      const kit = a.next ?? a.kit;
+      a.guns = [{ id: kit ? nightKit(kit).guns[0].id : 'pip' }];
     }
     a.weapon = a.guns[0].id;
     a.tier = tierOf(a);

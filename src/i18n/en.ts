@@ -706,6 +706,8 @@ export const en = {
   target_screen: 'Screen',
   match_point: 'Match point',
   class_now: 'Your class',
+  start_gun: 'Starting pistol',
+  start_note: 'You start with this pistol, without extra parts. Better guns come from the box and the market.',
   class_pick: 'Choose a class',
   class_edit: 'Edit classes',
   class_next: '{name} from your next life',

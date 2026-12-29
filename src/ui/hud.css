@@ -476,6 +476,9 @@
   align-items: flex-end;
   gap: 1em;
 }
+.guns2 .none {
+  display: none;
+}
 .guns2 .other {
   width: 4em;
   opacity: 0.6;

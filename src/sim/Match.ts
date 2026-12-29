@@ -4,7 +4,7 @@ import type { SpawnPoint } from '../maps/MapTypes';
 import type { World } from '../maps/World';
 import type { Mode } from '../modes/Mode';
 import { tierShown, type WeaponStats } from '../weapons/Gunsmith';
-import type { Kit } from '../weapons/Kit';
+import { nightKit, type Kit } from '../weapons/Kit';
 import { Actor } from './Actor';
 import { Bot, SKILL, type Persona } from './Bot';
 import { trace } from './Combat';
@@ -89,6 +89,7 @@ export class Match {
   /** Puts on the class chosen last, with its perks. */
   suit(a: Actor): void {
     a.wear();
+    if (a.kit && this.cfg.mode === 'zombies') a.kit = nightKit(a.kit);
     if (a.kit && isPvp(this.cfg.mode)) a.perks = new Set(a.kit.perks);
     a.ghost = a.perks.has('ghost');
   }

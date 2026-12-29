@@ -343,6 +343,7 @@ describe('what the goods do', () => {
 describe('falling', () => {
   it('costs a level of every perk, and dying half of the rest and of the tiers', () => {
     const r = shop(12, 2);
+    buy(r, 'gun_karst');
     for (let i = 0; i < 4; i++) for (const w of ['perk_plates', 'overclock', 'power']) buy(r, w);
     const z = put(r, 1);
     r.m.hurt(r.a, z, 1e6, false, 'zombie', [z.x, z.y, z.z]);

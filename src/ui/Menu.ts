@@ -122,6 +122,10 @@ export class Menu {
   get shows(): 'gun' | 'knife' | 'outfit' {
     return this.editor.shows;
   }
+  /** The class that is being edited. */
+  get kit() {
+    return this.editor.kit;
+  }
   /** The gun that lies on the bench of the class editor. */
   get gun(): WeaponId {
     return this.editor.gun;
@@ -281,7 +285,9 @@ export class Menu {
   private card(box: HTMLElement, guest: boolean, again: () => void): void {
     const g = this.g;
     const p = g.pick;
-    const kit = classOf(g.loadout);
+    const night = p.mode === 'zombies';
+    const kit = night ? g.loadout.night : classOf(g.loadout);
+    const first = night ? kit.secondary : kit.primary;
     const best = p.mode === 'zombies' ? g.progress.maps[p.mapId]?.round : 0;
     const open = this.tuning && !guest;
     const turn = (on: boolean) => {
@@ -318,9 +324,9 @@ export class Menu {
             h(
               'button',
               { class: 'kit-now', onclick: () => this.go('loadout') },
-              h('span', null, h('small', null, t('class_now')), kit.name),
-              h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
-              gunPicture(kit.primary, this.g.progress.skins[kit.primary])
+              h('span', null, h('small', null, t('class_now')), night ? t('m_zombies') : kit.name),
+              h('small', null, night ? gunName(first) : `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
+              gunPicture(first, this.g.progress.skins[first])
             )
           ),
       this.start(guest)

@@ -7,7 +7,18 @@ import type { WeaponAttachments, WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
 import { ATTACHMENTS, partFor, type AttachmentSpec } from '../weapons/AttachmentDefs';
 import { computeStats, ratings, timeToKill } from '../weapons/Gunsmith';
-import { LETHALS, otherGun, PERK_SLOTS, PERKS, STREAK_COST, STREAK_SLOTS, STREAKS, TACTICALS } from '../weapons/Kit';
+import {
+  LETHALS,
+  otherGun,
+  PERK_SLOTS,
+  PERKS,
+  START_IDS,
+  STREAK_COST,
+  STREAK_SLOTS,
+  STREAKS,
+  TACTICALS,
+  type ClassSlot,
+} from '../weapons/Kit';
 import { FIRST_IDS, SECONDARY_IDS, WEAPON_DEFS, type WeaponClass } from '../weapons/WeaponDefs';
 import { fill, h, svg } from './dom';
 import { equipmentIcon, gunName, gunPicture, knifePicture, perkIcon, sign, streakIcon } from './icons';
@@ -15,6 +26,7 @@ import type { MenuHost } from './Menu';
 
 type Slot = keyof WeaponAttachments;
 type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'outfit' | 'perks' | 'streaks' | 'skin' | Slot;
+const NIGHT_PAGES: Page[] = ['secondary', 'lethal', 'tactical', 'knife', 'outfit', 'skin'];
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 /** Sleeve, strap and glove side by side. */
@@ -92,13 +104,26 @@ export class ClassEditor {
   private wires = svg('0 0 1 1', PINS.map(() => '<path/><circle r="4.5"/>').join(''), 'wires');
   private pinEls: HTMLElement[] = [];
 
+  /** The night shift has a class of its own, with only a pistol in it. */
+  private night = false;
+
   constructor(private g: MenuHost) {
     this.gun = classOf(g.loadout).primary;
     // One unit is one pixel
     this.wires.removeAttribute('viewBox');
   }
+  /** The class that is being edited. */
+  get kit(): ClassSlot {
+    return this.night ? this.g.loadout.night : classOf(this.g.loadout);
+  }
+  private turn(night: boolean): void {
+    this.night = night;
+    if (night && !NIGHT_PAGES.includes(this.page)) this.page = 'secondary';
+    if (night) this.kind = 'secondary';
+  }
   view(): HTMLElement {
-    this.gun = classOf(this.g.loadout)[this.kind];
+    this.turn(this.g.pick.mode === 'zombies');
+    this.gun = this.kit[this.kind];
     this.sheet(false);
     this.draw();
     return this.box;
@@ -114,7 +139,7 @@ export class ClassEditor {
   }
   private change(fn: () => void): void {
     fn();
-    this.gun = classOf(this.g.loadout)[this.kind];
+    this.gun = this.kit[this.kind];
     this.g.sound('click');
     this.g.changed('loadout');
     this.draw();
@@ -145,39 +170,53 @@ export class ClassEditor {
 
   private tabs(): HTMLElement {
     const L = this.g.loadout;
+    const { night } = this;
     const name = h('input', {
       class: 'field',
       maxlength: 16,
-      value: classOf(L).name,
+      value: this.kit.name,
       'aria-label': t('class_name'),
       autocomplete: 'off',
       spellcheck: 'false',
     });
-    name.addEventListener('change', () => this.change(() => (classOf(L).name = cleanName(name.value, classOf(L).name))));
+    name.addEventListener('change', () => this.change(() => (this.kit.name = cleanName(name.value, this.kit.name))));
     return h(
       'div',
       { class: 'classbar' },
-      this.group(
-        'classtabs',
-        t('classes'),
-        L.classes.map((c, i) =>
+      this.group('classtabs', t('classes'), [
+        ...L.classes.map((c, i) =>
           h(
             'button',
             {
               role: 'radio',
-              'aria-checked': String(i === L.active),
+              'aria-checked': String(!night && i === L.active),
               'data-k': `class${i}`,
-              onclick: () => this.change(() => (L.active = i)),
+              onclick: () =>
+                this.change(() => {
+                  L.active = i;
+                  this.turn(false);
+                }),
             },
             c.name
           )
-        )
-      ),
-      h('label', { class: 'rename' }, sign('edit'), name)
+        ),
+        h(
+          'button',
+          {
+            class: 'night',
+            role: 'radio',
+            'aria-checked': String(night),
+            'data-k': 'night',
+            onclick: () => this.change(() => this.turn(true)),
+          },
+          t('m_zombies')
+        ),
+      ]),
+      !night && h('label', { class: 'rename' }, sign('edit'), name)
     );
   }
   private slots(): HTMLElement {
-    const c = classOf(this.g.loadout);
+    const c = this.kit;
     const row = (p: Page, label: string, value: string, ...art: Element[]) =>
       h(
         'button',
@@ -188,14 +227,19 @@ export class ClassEditor {
     return h(
       'div',
       { class: 'slots scroll' },
-      row('primary', t('primary'), gunName(c.primary), gunPicture(c.primary, this.g.progress.skins[c.primary])),
-      row('secondary', t('secondary'), gunName(c.secondary), gunPicture(c.secondary, this.g.progress.skins[c.secondary])),
+      !this.night && row('primary', t('primary'), gunName(c.primary), gunPicture(c.primary, this.g.progress.skins[c.primary])),
+      row(
+        'secondary',
+        t(this.night ? 'start_gun' : 'secondary'),
+        gunName(c.secondary),
+        gunPicture(c.secondary, this.g.progress.skins[c.secondary])
+      ),
       row('lethal', t('lethal'), tx(`t_${c.lethal}`), equipmentIcon(c.lethal)),
       row('tactical', t('tactical'), tx(`t_${c.tactical}`), equipmentIcon(c.tactical)),
       row('knife', t('knife'), KNIVES[c.knife.kind], knifePicture(c.knife.kind, c.knife.skin)),
       row('outfit', t('outfit'), tx(`outfit_${outfitOf(this.g.progress)}`), swatch(outfitOf(this.g.progress))),
-      row('perks', t('perks'), c.perks.map((p) => tx(`perk_${p}`)).join(', '), ...c.perks.map(perkIcon)),
-      row('streaks', t('streaks'), c.streaks.map((s) => tx(`st_${s}`)).join(', '), ...c.streaks.map(streakIcon))
+      !this.night && row('perks', t('perks'), c.perks.map((p) => tx(`perk_${p}`)).join(', '), ...c.perks.map(perkIcon)),
+      !this.night && row('streaks', t('streaks'), c.streaks.map((s) => tx(`st_${s}`)).join(', '), ...c.streaks.map(streakIcon))
     );
   }
   /** What lies on the bench. */
@@ -203,12 +247,12 @@ export class ClassEditor {
     return this.page === 'knife' || this.page === 'outfit' ? this.page : 'gun';
   }
   private bench(): HTMLElement {
-    const att = partsOf(classOf(this.g.loadout), this.gun);
+    const att = partsOf(this.kit, this.gun);
     const n = this.g.progress.skins[this.gun] ?? 0;
     const colors = seriesOf(this.gun, n)?.colors ?? GUN_SKINS[this.gun][n - 1]?.[2];
     const part = (p: Page, label: string, value: string) =>
       h('button', { 'data-k': p, 'aria-pressed': String(p === this.page), onclick: () => this.open(p) }, h('small', null, label), value);
-    const { knife } = classOf(this.g.loadout);
+    const { knife } = this.kit;
     if (this.shows !== 'gun') {
       const worn = outfitOf(this.g.progress);
       this.pinEls = [];
@@ -221,7 +265,7 @@ export class ClassEditor {
         this.space
       );
     }
-    this.pinEls = PINS.map((s) => part(s, tx(`slot_${s}`), tx(`a_${att[s]}`)));
+    this.pinEls = this.night ? [] : PINS.map((s) => part(s, tx(`slot_${s}`), tx(`a_${att[s]}`)));
     this.drawValues();
     return h(
       'div',
@@ -238,11 +282,11 @@ export class ClassEditor {
           wave(alive(this.gun, n))
         )
       ),
-      h('div', { class: 'partbar' }, ...this.pinEls.slice(0, 3)),
+      this.night ? h('p', { class: 'plain' }, t('start_note')) : h('div', { class: 'partbar' }, ...this.pinEls.slice(0, 3)),
       this.space,
-      h('div', { class: 'partbar' }, ...this.pinEls.slice(3)),
+      !this.night && h('div', { class: 'partbar' }, ...this.pinEls.slice(3)),
       this.values,
-      this.wires
+      !this.night && this.wires
     );
   }
   /** Draws a line from each part button to its place on the gun, given in pixels of the window. */
@@ -267,7 +311,7 @@ export class ClassEditor {
   }
   /** Bars of the equipped gun, with the difference to whatever the pointer or the focus is on. */
   private drawValues(): void {
-    const c = classOf(this.g.loadout);
+    const c = this.kit;
     const now = computeStats(this.gun, partsOf(c, this.gun));
     const id = this.hover?.id ?? this.gun;
     const next = computeStats(id, { ...partsOf(c, id), ...this.hover?.part });
@@ -325,7 +369,7 @@ export class ClassEditor {
     );
   }
   private choices(): HTMLElement {
-    const c = classOf(this.g.loadout);
+    const c = this.kit;
     const p = this.page;
     const text = (name: string, note: string) => h('span', null, name, h('small', null, note));
     /** The oldest pick makes room for the new one. */
@@ -333,8 +377,8 @@ export class ClassEditor {
     let title: string;
     let kids: (Node | false)[];
     if (p === 'primary' || p === 'secondary') {
-      const ids = p === 'primary' ? FIRST_IDS : SECONDARY_IDS;
-      title = t(p);
+      const ids = this.night ? START_IDS : p === 'primary' ? FIRST_IDS : SECONDARY_IDS;
+      title = t(this.night ? 'start_gun' : p);
       const card = (id: WeaponId) => {
         const { bonus, weaponClass } = WEAPON_DEFS[id];
         return this.option(
@@ -342,13 +386,13 @@ export class ClassEditor {
           c[p] === id,
           () => {
             c[p] = id;
-            c.secondary = otherGun(c.primary, c.secondary);
+            if (!this.night) c.secondary = otherGun(c.primary, c.secondary);
           },
           [
             bonus ? text(gunName(id), `${tx(`wt_${weaponClass}`)}. ${tx(`bonus_${id}`)}`) : h('span', null, gunName(id)),
             gunPicture(id, this.g.progress.skins[id]),
           ],
-          { hover: { id }, disabled: p === 'secondary' && c.primary === id }
+          { hover: { id }, disabled: !this.night && p === 'secondary' && c.primary === id }
         );
       };
       const extra = ids.filter((id) => WEAPON_DEFS[id].bonus);

@@ -167,15 +167,13 @@ function shelf(a: Actor, gun: WeaponId): Wares {
   return w;
 }
 /**
- * A new gun takes the place of the one in the hands. It starts with half the tiers of the one that goes, or with its own
+ * A new gun takes the empty hand, with two of them the place of the one that is held. It starts with half the tiers of the one that goes, or with its own
  * if it had more of them once: otherwise nobody would ever change guns again after round 10.
  */
 export function arm(m: Match, a: Actor, id: WeaponId, skin?: number, cost = 0): void {
   const old = tierOf(a);
-  const i = Math.max(
-    0,
-    a.guns.findIndex((g) => g.id === a.weapon)
-  );
+  const held = a.guns.findIndex((g) => g.id === a.weapon);
+  const i = a.guns.length < 2 ? a.guns.length : Math.max(0, held);
   a.guns[i] = skin === undefined ? { id } : { id, skin };
   const w = shelf(a, id);
   w.overclock = Math.max(w.overclock ?? 0, Math.floor(old / 2));

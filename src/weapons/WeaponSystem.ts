@@ -124,6 +124,13 @@ export class WeaponSystem {
     this.raise = 0;
     this.onChange?.(this.slot);
   }
+  /** Night shift: a new gun goes to the empty second slot. With two of them it replaces the one in the hands. */
+  take(id: WeaponId, skin?: number): void {
+    if (this.slots.length !== 1) return this.replaceActive(id, {}, skin);
+    this.slots.push({ ...makeSlot(id), skin });
+    this.select(1);
+    this.last = 0;
+  }
   /** Swaps the weapon in the active slot and keeps the other one. */
   replaceActive(id: WeaponId, book: AttachmentBook, skin?: number): void {
     this.slots[this.active] = { ...makeSlot(id, book[id]), skin };

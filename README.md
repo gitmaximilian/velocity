@@ -72,7 +72,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 - A crosshair that shows the real spread, and a point for the knife
 - Bots, goal, length and difficulty can be set before every match
 - Players and zombies sculpted in code, with clothes, masks and numbers
-- Five classes with two guns, throwables, perks and three scorestreaks each
+- Five classes with two guns, throwables, perks and three scorestreaks each, and one for the night shift: a plain pistol of your choice, a knife and throwables
 - Levels with eight outfits for gloves and sleeves, three tasks a day, two a week, and more XP for every win in a row
 - Eight scorestreaks: radar, jammer, resupply, sentry, airstrike, wingman, overdrive, gunship
 - English and German, colour modes, subtitles, less motion, FPS counter, target frame rate

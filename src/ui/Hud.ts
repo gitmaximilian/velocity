@@ -520,6 +520,8 @@ export class Hud {
     toggle(this.ammo, 'low', !loading && f.mag <= f.cap * 0.25);
     if (f.weapon !== this.weapon) setGunShape(this.gunEl, (this.weapon = f.weapon));
     if (f.other !== this.other) setGunShape(this.otherEl, (this.other = f.other));
+    // The night shift begins with one gun
+    toggle(this.otherEl, 'none', !f.other);
     this.gun.set(f.gun);
     toggle(this.ammo, 'gone', f.knife);
     toggle(this.gunEl, 'gone', f.knife);

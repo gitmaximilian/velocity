@@ -173,7 +173,7 @@ export class Play {
       this.guard(() => this.on(e));
     });
     const id = ses?.id ?? 'me';
-    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout), d.shop, d.progress.skins));
+    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout), d.shop, d.progress.skins, d.loadout.night));
     if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
       this.between.elsewhere = (a) => ses.shown(a);
@@ -346,24 +346,24 @@ export class Play {
     };
   }
   private equip(): void {
-    const l = classOf(this.d.loadout);
+    const night = this.d.cfg.mode === 'zombies';
+    const l = night ? this.d.loadout.night : classOf(this.d.loadout);
     // A copy: what the class editor changes during a life counts with the guns, not before
     this.stage.hands.pick = { ...l.knife };
     if (this.d.cfg.mode === 'gunladder') this.guns.equip([LADDER[Math.min(this.me.level, LADDER.length - 1)]], {});
     else if (this.me.guns.length) {
-      // The night shift keeps what was bought. Only the guns of the class come with their own parts
+      // The night shift keeps what was bought, all of it with standard parts
       const own = this.me.guns;
-      const book = { [l.primary]: l.book[l.primary], [l.secondary]: l.book[l.secondary] };
       this.guns.equip(
         own.map((g) => g.id),
-        book
+        {}
       );
       own.forEach((g, i) => (this.guns.slots[i].skin = g.skin));
       this.tiers();
       this.guns.refill();
       this.guns.string(this.me.bow);
       this.held(this.guns.slot);
-    } else this.guns.equip([l.primary, l.secondary], l.book);
+    } else this.guns.equip(night ? [l.secondary] : [l.primary, l.secondary], l.book);
   }
   /** Night shift: the tier of a gun is what its owner paid for. */
   private tiers(): void {
@@ -1298,7 +1298,8 @@ export class Play {
     const { audio } = this.stage;
     if (e.cost > 0 && !this.desk) audio.ui('buy');
     if (e.what === 'weapon' && e.weapon) {
-      g.replaceActive(e.weapon, {}, e.skin);
+      if (this.desk) g.take(e.weapon, e.skin);
+      else g.replaceActive(e.weapon, {}, e.skin);
       if (e.tier) g.overclock(e.tier);
       if (isBow(e.weapon)) g.string(this.me.bow);
       if (isMagic(e.weapon) && this.desk) this.hud.banner(gunName(e.weapon), 'good', tx(`wonder_${e.weapon}`));

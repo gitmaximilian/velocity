@@ -9,7 +9,7 @@ import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
 import { DRAW, isBow, RUN, SNAP } from '../weapons/BowDefs';
 import { computeStats, magOf, type WeaponStats } from '../weapons/Gunsmith';
-import { cleanGun, cleanPicks, cleanSkin, defaultClasses, type Kit } from '../weapons/Kit';
+import { cleanGun, cleanPicks, cleanSkin, cleanStart, defaultClasses, type Kit } from '../weapons/Kit';
 import {
   DOING_AT,
   FLAG,
@@ -528,7 +528,7 @@ export class Session {
     a.reloading = !!(i.f & FLAG.reloading);
     if (a.reloading) g.reloadT += dt;
     else if (was) {
-      const s = g.stats.get(a.weapon);
+      const s = this.statsOf(g, a.weapon);
       if (s && g.reloadT > (s.reloadSec * 0.4) / Math.max(1.25, handSpeed(a))) g.fired = 0;
       g.reloadT = 0;
     }
@@ -540,7 +540,7 @@ export class Session {
       a.tier = tierOf(a);
       g.fired = 0;
     }
-    a.suppressed = g.stats.get(a.weapon)?.suppressed ?? false;
+    a.suppressed = this.statsOf(g, a.weapon)?.suppressed ?? false;
     if (a.y < m.world.col.killPlaneY) m.kill(a, null, 'fall', false, [0, -1, 0]);
   }
   /** Somebody else moved the actor, a respawn for example: that is where the guest is now. */
@@ -590,14 +590,20 @@ export class Session {
     const mode = this.match!.cfg.mode;
     if (mode === 'gunladder') return false;
     if (mode !== 'zombies') return g.stats.has(w);
-    // Only what the box or the market handed out. Those guns come with standard parts
-    if (!a.guns.some((x) => x.id === w)) return false;
-    if (!g.stats.has(w)) g.stats.set(w, computeStats(w, sanitizeAttachments(w, null)));
-    return true;
+    // The pistol of the start, and what the box or the market handed out
+    return a.guns.some((x) => x.id === w);
   }
+  /** Guns of the night shift come with standard parts, whatever the class has on them. */
+  private statsOf(g: Guest, w: WeaponId): WeaponStats | undefined {
+    if (this.match?.cfg.mode !== 'zombies') return g.stats.get(w);
+    let s = this.plain.get(w);
+    if (!s) this.plain.set(w, (s = computeStats(w, sanitizeAttachments(w, null))));
+    return s;
+  }
+  private plain = new Map<WeaponId, WeaponStats>();
   private shot(g: Guest, a: Actor, m: Extract<Msg, { t: 'fire' }>, match: Match): void {
     if (m.w !== a.weapon || !isVec(m.o) || !Array.isArray(m.d) || !num(m.when)) return;
-    let s = g.stats.get(a.weapon);
+    let s = this.statsOf(g, a.weapon);
     if (!s) g.stats.set(a.weapon, (s = computeStats(a.weapon, sanitizeAttachments(a.weapon, null))));
     if (m.d.length !== s.base.pellets || !m.d.every(isVec)) return;
     const cap = magOf(s, a.tier) + 2;
@@ -874,7 +880,7 @@ export class Session {
       const who = this.members.find((x) => x.id === id);
       if (!who) continue;
       const a = m?.actors.get(id);
-      const s = a && g.stats.get(a.weapon);
+      const s = a && this.statsOf(g, a.weapon);
       const rate = s ? (s.rpm / 60) * Math.max(a.perks.has('tempo') || a.over > 0 ? 1.6 : 1.12, fireRate(a) * 1.12) : 12;
       g.budget = Math.min(3.5, g.budget + rate * dt);
       if (a?.bow) g.pull = Math.min(2, g.pull + (1.15 * fireRate(a) * dt) / (a.bow.grip === 'runner' ? RUN.time : DRAW[a.bow.grip]));
@@ -1066,7 +1072,7 @@ export class Session {
 }
 
 function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> } {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown; shop?: unknown };
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown; shop?: unknown; night?: unknown };
   const stats = new Map<WeaponId, WeaponStats>();
   const d = defaultClasses()[0];
   const list = Array.isArray(r.guns) ? (r.guns as { id?: unknown; att?: unknown; skin?: unknown }[]) : [];
@@ -1077,7 +1083,11 @@ function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> 
     const skin = list[i]?.id === id ? cleanSkin(list[i]?.skin) : 0;
     return skin ? { id, att, skin } : { id, att };
   });
-  return { gear: { guns, ...cleanPicks(raw, d), shop: cleanShop(r.shop) }, stats };
+  const n = (r.night && typeof r.night === 'object' ? r.night : {}) as { gun?: unknown; skin?: unknown };
+  const { lethal, tactical } = cleanPicks(r.night, d);
+  const skin = cleanSkin(n.skin);
+  const night = { gun: cleanStart(n.gun), lethal, tactical, ...(skin && { skin }) };
+  return { gear: { guns, ...cleanPicks(raw, d), night, shop: cleanShop(r.shop) }, stats };
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;

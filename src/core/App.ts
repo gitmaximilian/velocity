@@ -396,17 +396,18 @@ export class App implements MenuHost {
       return;
     }
     const id = this.menu.gun;
-    const { kind, skin } = classOf(this.loadout).knife;
+    const c = this.menu.kit;
+    const { kind, skin } = c.knife;
     const { shows } = this.menu;
-    const w = shows === 'gun' ? buildWeapon(id, partsOf(classOf(this.loadout), id), this.progress.skins[id] ?? 0) : null;
+    const w = shows === 'gun' ? buildWeapon(id, partsOf(c, id), this.progress.skins[id] ?? 0) : null;
     const m = w ? w.group : shows === 'knife' ? buildKnife(kind, skin).group : buildSleeve(outfitOf(this.progress));
     const box = new THREE.Box3().setFromObject(m);
-    const c = box.getCenter(new THREE.Vector3());
+    const mid = box.getCenter(new THREE.Vector3());
     const mag = new THREE.Box3();
     if (w) mag.setFromObject(w.mag);
-    m.position.sub(c);
+    m.position.sub(mid);
     // Where the lines from the parts end, in the order of `PINS`
-    const at = (y: number, z: number) => new THREE.Vector3(0, y, z).sub(c);
+    const at = (y: number, z: number) => new THREE.Vector3(0, y, z).sub(mid);
     this.gunPins = w
       ? [
           at(w.muzzle.y, box.min.z + 0.018),
@@ -488,7 +489,7 @@ export class App implements MenuHost {
   // ---- night shifts ----------------------------------------------------------------------
 
   private kit() {
-    return kitOf(classOf(this.loadout), this.book.shop, this.progress.skins);
+    return kitOf(classOf(this.loadout), this.book.shop, this.progress.skins, this.loadout.night);
   }
   /** Runs to go on with, on maps that still exist. */
   saved(): SavedRun[] {

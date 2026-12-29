@@ -14,6 +14,7 @@ Plan of 28 December 2026. The night shift becomes the heart of Velocity: it can 
 
 ## 2. The market
 
+- Every run begins with one plain pistol without extra parts, chosen in the class editor together with a knife and throwables. The first new gun goes to the empty hand, from then on it replaces the one that is held. Guns of the night shift always have standard parts.
 - `B` opens it. During the break it is open everywhere; during a round only within four metres of a machine. The game goes on behind it.
 - The break lasts 25 seconds. Whoever is done presses `N`; when everybody has, the round starts.
 - Six shelves, data in `src/modes/goods.ts`: guns (all 22, by choice), ammunition (overclocking without end, fire, frost, shock and blast rounds), perks (14 with levels, as many as you can pay), training (small steps without end), gear (self-revive, armour, mines, scorestreaks for points), base (gates, electric barricades, menders, sentries).
