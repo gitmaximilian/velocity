@@ -8,7 +8,7 @@ import { glassMaterial, surfaceMaterial, surfaceTint, worldUniforms } from '../m
 import { cardMaterial } from '../maps/UrbanKit';
 import { MAX_PLANKS, type BreakKind, type World } from '../maps/World';
 import { buildBackdrop } from './Backdrop';
-import { lampGlow } from './LampGlow';
+import { lampGlow, townLight } from './LampGlow';
 import { moon } from './people/dress';
 import { LIGHT, Sky, type LightPreset } from './Sky';
 
@@ -16,9 +16,9 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The station has no sky: by day everything is lit, in the evening half of it, at night only the lamps. */
 const INDOOR = {
-  day: { env: 0.6, hemi: 0.78, sky: 0xd6e4ee, ground: 0x8d9a9c, fog: 0x6f8a86, lamps: 12 },
-  dusk: { env: 0.42, hemi: 0.5, sky: 0xffd9b0, ground: 0x9a7f78, fog: 0x7d6a62, lamps: 20 },
-  night: { env: 0.14, hemi: 0.16, sky: 0x8fb4e0, ground: 0x2c4a4a, fog: 0x122a2c, lamps: 34 },
+  day: { env: 0.62, hemi: 0.86, sky: 0xf8f5f0, ground: 0xe6e4e0, fog: 0xa6adac, lamps: 16 },
+  dusk: { env: 0.44, hemi: 0.56, sky: 0xffcf9c, ground: 0xd9b394, fog: 0x8a6c50, lamps: 26 },
+  night: { env: 0.15, hemi: 0.22, sky: 0xa8bcc8, ground: 0x5a625f, fog: 0x14302a, lamps: 34 },
 };
 
 /** Draws a World: merged map geometry, sky, sun, weather and everything that moves or breaks. */
@@ -38,6 +38,8 @@ export class MapView {
   private time: TimeOfDay = 'day';
   private pads: THREE.Mesh[] = [];
   private lamps: THREE.PointLight[] = [];
+  /** Strength of a street lamp. A strip hangs low in a passage and needs less. */
+  private power: number[] = [];
   private glow: THREE.Mesh | null = null;
   /** The usual fog of this light, and how far the thirteenth hour has come. */
   private haze = new THREE.Color();
@@ -128,7 +130,8 @@ export class MapView {
       });
     });
     // A few real lights near lamps after dark; the rest is glow
-    for (const [x, y, z] of lampSpots(def)) {
+    for (const [x, y, z, k] of lampSpots(def)) {
+      this.power.push(k);
       const l = new THREE.PointLight(def.indoor ? 0xfff0dc : 0xffc98a, 0, 22, 1.7);
       l.position.set(x, y, z);
       this.lamps.push(l);
@@ -145,21 +148,35 @@ export class MapView {
     this.time = time;
     this.preset = p;
     this.weather = def.weather?.[time] ?? null;
-    const overcast = this.weather !== null && !(def.clearNight && p.night >= 1);
+    const overcast = this.weather !== null && !(def.clearNight && p.night > 0);
+    // Rain in the evening is slate, not beige: the warm light comes out of the windows
+    if (overcast && p.night > 0) Object.assign(p, { hemiGround: 0x8f98a6, shadowTint: [0.92, 1, 1.09], lightTint: [1, 1, 0.99] });
     const inside = def.indoor ? INDOOR[time] : null;
     const s = def.sun ?? [26, 46, 22];
     this.sunDir.set(s[0], s[1] * p.low, s[2]).normalize();
-    this.scene.environment = this.sky.apply(p, this.sunDir, overcast, !!def.indoor);
+    // Ground and walls throw the loud colour back, a little by day and more after dark
+    const town = townLight(def.id);
+    const back = def.indoor ? 0 : p.night >= 1 ? 0.36 : 0.07;
+    const bounce = (hex: number) => {
+      const c = new THREE.Color(hex);
+      return c.lerp(town.clone().multiplyScalar(Math.max(c.r, c.g, c.b) * 1.2), back);
+    };
+    const haze = town
+      .clone()
+      .multiplyScalar(def.indoor ? 0 : p.night >= 1 ? (def.backdrop === 'alps' ? 0.07 : 0.13) : p.night > 0 ? 0.03 : 0);
+    this.scene.environment = this.sky.apply(p, this.sunDir, overcast, !!def.indoor, haze, bounce(p.ground));
+    this.sky.aurora = def.id === 'summit' && p.night >= 1 ? 0.55 : 0;
     this.scene.environmentIntensity = this.sky.probe.intensity = inside ? inside.env : p.env;
     this.sky.mesh.visible = !def.indoor;
     this.scene.background = def.indoor ? new THREE.Color(0x0c1116) : null;
     this.sun.color.setHex(p.sun);
     this.sun.intensity = def.indoor ? 0.001 : p.sunPower * (overcast ? 0.42 : 1);
     this.hemi.color.setHex(inside ? inside.sky : p.hemiSky);
-    this.hemi.groundColor.setHex(inside ? inside.ground : p.hemiGround);
+    this.hemi.groundColor.copy(bounce(inside ? inside.ground : p.hemiGround));
     this.hemi.intensity = inside ? inside.hemi : p.hemi * (overcast ? 1.5 : 1);
     const fogColor = new THREE.Color(inside ? inside.fog : p.fog);
-    if (overcast) fogColor.lerp(new THREE.Color(0x8b95a0).multiplyScalar(p.night >= 1 ? 0.2 : 0.7), 0.7);
+    if (overcast) fogColor.lerp(new THREE.Color(0x8b95a0).multiplyScalar(p.night >= 1 ? 0.2 : 0.6), 0.88);
+    fogColor.add(haze.multiplyScalar(0.4));
     this.scene.fog = new THREE.Fog(
       fogColor,
       def.indoor ? 30 : p.fogNear * (overcast ? 0.55 : 1),
@@ -171,8 +188,8 @@ export class MapView {
     worldUniforms.uNight.value = p.night;
     moon.uMoon.value = p.night >= 1 ? 1 : 0;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
-    for (const l of this.lamps) {
-      l.intensity = inside ? inside.lamps : p.night * 34;
+    for (const [i, l] of this.lamps.entries()) {
+      l.intensity = inside ? inside.lamps : p.night * this.power[i];
       // A dark lamp still costs time in every pixel, a hidden one does not
       l.visible = l.intensity > 0;
     }
@@ -185,7 +202,8 @@ export class MapView {
     const inside = this.world.def.indoor;
     worldUniforms.uNight.value = this.preset.night * k;
     this.shine(k);
-    for (const l of this.lamps) if (l.visible) l.intensity = (inside ? INDOOR[this.time].lamps : this.preset.night * 34) * k;
+    for (const [i, l] of this.lamps.entries())
+      if (l.visible) l.intensity = (inside ? INDOOR[this.time].lamps : this.preset.night * this.power[i]) * k;
   }
 
   private shine(k: number): void {
@@ -380,6 +398,7 @@ if (p.y < top) gl_Position = vec4(2., 2., 2., 1.); }`,
     this.boards = [];
     this.pads = [];
     this.lamps = [];
+    this.power = [];
   }
 }
 
@@ -534,14 +553,14 @@ function build(draw: (b: Baker) => void): THREE.Group {
   return g;
 }
 
-function lampSpots(def: MapDefinition): [number, number, number][] {
-  const out: [number, number, number][] = [];
+function lampSpots(def: MapDefinition): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
   for (const p of def.props ?? []) {
-    if (p.kind === 'street_lamp') out.push([p.x + Math.sin(p.yaw) * 2.4, 7.2, p.z + Math.cos(p.yaw) * 2.4]);
-    if (p.kind === 'floodlight_tower') out.push([p.x + Math.sin(p.yaw) * 4, 7, p.z + Math.cos(p.yaw) * 4]);
-    if (p.kind === 'light_strip') out.push([p.x, p.y - 0.8, p.z]);
-    if (p.kind === 'chandelier') out.push([p.x, p.y - p.drop - 0.5, p.z]);
-    if (p.kind === 'lantern' && p.post) out.push([p.x, p.y + p.post + 0.9, p.z]);
+    if (p.kind === 'street_lamp') out.push([p.x + Math.sin(p.yaw) * 2.4, 7.2, p.z + Math.cos(p.yaw) * 2.4, 34]);
+    if (p.kind === 'floodlight_tower') out.push([p.x + Math.sin(p.yaw) * 4, 7, p.z + Math.cos(p.yaw) * 4, 34]);
+    if (p.kind === 'light_strip') out.push([p.x, p.y - 0.8, p.z, 17]);
+    if (p.kind === 'chandelier') out.push([p.x, p.y - p.drop - 0.5, p.z, 34]);
+    if (p.kind === 'lantern' && p.post) out.push([p.x, p.y + p.post + 0.9, p.z, 34]);
   }
   // Three are plenty: every light costs time in every pixel
   const n = Math.min(3, out.length);

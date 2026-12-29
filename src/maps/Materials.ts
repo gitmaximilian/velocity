@@ -279,21 +279,21 @@ const SHEETS: Record<Sheet, Recipe> = {
 
 /** Which sheet a surface uses, its colour, and its own scale if it differs from the sheet. */
 const LOOK: Record<Exclude<MaterialTag, 'signal_glut' | 'glass'>, { sheet: Sheet; tint: number; size?: number }> = {
-  arch_white: { sheet: 'panel', tint: 0xf1f3f3 },
+  arch_white: { sheet: 'panel', tint: 0xf4f3f0 },
   charcoal: { sheet: 'panel', tint: 0x3a444f },
   slate_navy: { sheet: 'panel', tint: 0x234a86 },
-  floor_tile: { sheet: 'slab', tint: 0xc6cdd2 },
-  concrete: { sheet: 'slab', tint: 0xc3c9cd, size: 4.8 },
-  paving: { sheet: 'slab', tint: 0xdcdad3, size: 2 },
+  floor_tile: { sheet: 'slab', tint: 0xcccdcd },
+  concrete: { sheet: 'slab', tint: 0xc8c9c8, size: 4.8 },
+  paving: { sheet: 'slab', tint: 0xdddbd5, size: 2 },
   plaster_white: { sheet: 'plaster', tint: 0xf4f3ee },
   plaster_beige: { sheet: 'plaster', tint: 0xf6e7c6 },
-  raw_block: { sheet: 'plaster', tint: 0xc9cbca },
+  raw_block: { sheet: 'plaster', tint: 0xcbcac8 },
   sand: { sheet: 'plaster', tint: 0xecd9ae },
   brick: { sheet: 'brick', tint: 0xffffff },
   tile: { sheet: 'tile', tint: 0xf3f7f5 },
   tile_dark: { sheet: 'tile', tint: 0x127a58 },
-  terrazzo: { sheet: 'terrazzo', tint: 0xc9d0d0 },
-  asphalt: { sheet: 'asphalt', tint: 0x7a838b },
+  terrazzo: { sheet: 'terrazzo', tint: 0xd0d1ce },
+  asphalt: { sheet: 'asphalt', tint: 0x7f8387 },
   grass: { sheet: 'turf', tint: 0x86b052 },
   hedge: { sheet: 'leaf', tint: 0x5f9140 },
   wood: { sheet: 'ply', tint: 0xe9d0a6 },
@@ -397,7 +397,7 @@ function finish(mat: THREE.MeshStandardMaterial): void {
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vWPos; varying float vUp; uniform float uWet;
+varying vec3 vWPos; varying float vUp; uniform float uWet; uniform float uNight;
 float vh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(vh(i),vh(i+vec2(1,0)),f.x),mix(vh(i+vec2(0,1)),vh(i+vec2(1,1)),f.x),f.y); }`
       )
@@ -419,6 +419,12 @@ if (uWet > 0.) {
 }`
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough0;')
+      // Loud colours stay loud after dark, white and grey do not change
+      .replace(
+        '#include <emissivemap_fragment>',
+        `float loud = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+totalEmissiveRadiance += diffuseColor.rgb * uNight * smoothstep(.35, .8, loud) * .3;`
+      )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
