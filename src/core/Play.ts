@@ -17,7 +17,7 @@ import { airJumps, fireRate, handSpeed, loot, paceOf, tierOf } from '../modes/ni
 import { CHILL } from '../sim/Tricks';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
 import { Blade } from '../weapons/Blade';
-import { LIGHT_CUT } from '../sim/Arsenal';
+import { LIGHT_CUT, MELEE_RANGE } from '../sim/Arsenal';
 import { lens, type LensKind } from '../view/Lens';
 import { MAGNIFIED } from '../weapons/AttachmentDefs';
 import { COURSE } from '../maps/mapAcademy';
@@ -1595,7 +1595,7 @@ export class Play {
     this.multiT -= dt;
     const slot = g.slot;
     const st2 = g.stats;
-    const crossOn = me.alive && !this.replay.playing && (g.ads < 0.45 || (isBow(slot.id) && !g.knife)) && !g.reloading;
+    const crossOn = me.alive && !this.replay.playing && (g.ads < 0.45 || g.knife || isBow(slot.id));
     const px = (deg: number) => (Math.tan((deg * Math.PI) / 180) / Math.tan((this.rig.fov * Math.PI) / 360)) * innerHeight * 0.5;
     const kit = me.kit ?? kitOf(classOf(this.d.loadout));
     this.aimed = crossOn || (this.desk && me.alive) ? this.aimedAt() : null;
@@ -1627,7 +1627,7 @@ export class Play {
         tier: slot.tier,
         kmh: me.alive ? this.player.currentSpeedKmh : 0,
         aim: {
-          on: me.alive && !this.replay.playing && (g.ads < 0.5 || (isBow(slot.id) && !g.knife)),
+          on: me.alive && !this.replay.playing && (g.ads < 0.95 || g.knife || isBow(slot.id)),
           style: s.crosshair,
           shape: g.knife ? 'knife' : isBow(slot.id) ? 'bow' : st2.base.weaponClass,
           spread: g.knife
@@ -1636,13 +1636,13 @@ export class Play {
           speed: this.player.currentSpeedKmh / 3.6,
           sprint: g.knife ? 0 : this.player.stance === 'tac_sprint' ? 2 : this.player.stance === 'sprint' ? 1 : 0,
           air: !this.player.grounded,
-          slide: this.player.stance === 'slide',
           crouch: this.player.stance === 'crouch',
           ads: g.knife ? 0 : g.ads,
           reload: g.reloading && !g.knife ? g.reloadProgress : null,
           sinceShot: me.sinceShot,
           mag: slot.mag / Math.max(1, g.magCap(slot)),
-          foe: crossOn && !!this.aimed,
+          foe:
+            !!this.aimed && (!g.knife || Math.hypot(this.aimed.x - me.x, this.aimed.z - me.z) < MELEE_RANGE + (this.aimed.size - 1) * 0.4),
         },
         strafe: this.player.strafeGain,
         points: this.d.cfg.mode === 'zombies' ? me.points : null,

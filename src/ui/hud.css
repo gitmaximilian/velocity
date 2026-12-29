@@ -827,9 +827,6 @@
 .cross.c-pink {
   --cc: #ff6ad5;
 }
-.cross {
-  transform: rotate(var(--tilt, 0deg));
-}
 /* A soft edge: readable on snow, without the look of a sticker */
 .cross i {
   border-radius: 1px;
@@ -869,7 +866,7 @@
 .cross.s-pistol i:nth-child(3),
 .cross.s-sniper i:nth-child(odd):not(:nth-child(5)),
 .cross.s-dmr i:nth-child(3),
-.cross.s-knife i:nth-child(odd):not(:nth-child(5)),
+.cross.s-knife i:nth-child(-n + 4),
 .cross.dot i:nth-child(-n + 4) {
   display: none;
 }
@@ -879,8 +876,7 @@
   width: 16px;
   transform-origin: 8px 0;
 }
-.cross.dot i:nth-child(5),
-.cross.s-knife i:nth-child(5) {
+.cross.dot i:nth-child(5) {
   transform: scale(2);
 }
 .cross.low i:nth-child(5) {
@@ -893,28 +889,57 @@
 /* The reload runs around the point, where the eyes are anyway */
 .cross svg {
   position: absolute;
-  left: -16px;
-  top: -16px;
-  width: 32px;
-  height: 32px;
-  transform: rotate(calc(-90deg - var(--tilt, 0deg)));
+  left: -32px;
+  top: -32px;
+  width: 64px;
+  height: 64px;
+}
+/* The knife: two slim edges left and right of the point */
+.cross svg {
+  display: none;
+}
+.cross.s-knife svg {
+  display: block;
+}
+.cross.dot svg {
+  display: none;
+}
+.cross path {
+  fill: var(--cc, var(--chalk));
+  stroke: rgb(12 20 28 / 0.55);
+  stroke-width: 1.4;
+  paint-order: stroke;
+  transform: translateX(var(--gap));
+}
+.cross path + path {
+  transform: scaleX(-1) translateX(var(--gap));
+}
+.cross.foe path {
+  fill: #ff5d73;
+}
+/* The reload: a slim bar below, clear enough to see through */
+.cross b {
+  position: absolute;
+  left: -28px;
+  top: 46px;
+  width: 56px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgb(12 20 28 / 0.4);
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity 0.1s;
 }
-.cross.refill svg {
-  opacity: 1;
+.cross b::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cc, var(--chalk));
+  transform: scaleX(var(--load, 0));
+  transform-origin: 0 0;
 }
-.cross circle {
-  fill: none;
-  stroke: var(--cc, var(--chalk));
-  stroke-width: 2.5;
-  stroke-dasharray: 1;
-  stroke-dashoffset: calc(1 - var(--ring, 0));
-}
-.cross .rim {
-  stroke: rgb(12 20 28 / 0.5);
-  stroke-width: 4;
-  stroke-dasharray: none;
+.cross.refill b {
+  opacity: 0.7;
 }
 .hitm {
   opacity: 0;

@@ -50,7 +50,7 @@ const OVERDRIVE = 15;
 const SUPPLY_RANGE = 14;
 const CLOUD: Record<CloudKind, { r: number; t: number }> = { smoke: { r: 4.6, t: 9 }, fire: { r: 3.4, t: 7 } };
 const FUSE: Record<ThrowId, number> = { frag: 2.1, sticky: 1.4, fire: 3, flash: 1.15, smoke: 1.2 };
-const MELEE_RANGE = 2.4;
+export const MELEE_RANGE = 2.4;
 /** Seconds between two cuts and after a stab. */
 export const LIGHT_CUT = 0.45;
 export const HEAVY_CUT = 1;

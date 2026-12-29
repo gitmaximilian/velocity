@@ -9,7 +9,6 @@ const calm: AimFrame = {
   speed: 0,
   sprint: 0,
   air: false,
-  slide: false,
   crouch: false,
   ads: 0,
   reload: null,
@@ -28,20 +27,33 @@ describe('the crosshair', () => {
     expect(look({ sinceShot: 0.4 }).gap).toBeCloseTo(gap, 1);
     expect(look({ crouch: true }).gap).toBeLessThan(gap);
   });
-  it('steps back while the gun cannot fire', () => {
-    expect(look({ sprint: 1 })).toMatchObject({ up: 0, side: 0.5 });
-    expect(look({ sprint: 2 }).side).toBeLessThan(0.3);
-    expect(look({ reload: 0.5 })).toMatchObject({ up: 0, side: 0 });
-    expect(look({ reload: 0.5 }).dot).toBeGreaterThan(0);
+  it('is there whatever you do, only a little weaker while the gun cannot fire', () => {
+    for (const o of [
+      { sprint: 1 },
+      { sprint: 2, speed: 9 },
+      { reload: 0.5 },
+      { reload: 0.5, sprint: 2 },
+      { air: true },
+      { slide: true },
+    ] as const) {
+      const l = look(o);
+      expect(l.dot, JSON.stringify(o)).toBe(1);
+      expect(Math.min(l.up, l.side), JSON.stringify(o)).toBeGreaterThan(0.35);
+    }
+    expect(look({ sprint: 2 }).side).toBeLessThan(look().side);
+  });
+  it('of the knife stands still, because a knife does not scatter', () => {
+    const knife = { shape: 'knife', spread: 0 } as const;
+    expect(look({ ...knife, speed: 9, air: true, sinceShot: 0 })).toEqual(look(knife));
   });
   it('leaves the picture to the sight, but not with a bow', () => {
-    expect(look({ ads: 0.45 })).toMatchObject({ up: 0, side: 0, dot: 0 });
-    expect(look({ ads: 0.2 }).gap).toBeLessThan(look().gap);
+    expect(look({ ads: 1 })).toMatchObject({ up: 0, side: 0, dot: 0 });
+    expect(look({ ads: 0.8 }).dot).toBeGreaterThan(0);
+    expect(look({ ads: 0.5 }).gap).toBeLessThan(look().gap);
     expect(look({ ads: 1, shape: 'bow' }).up).toBe(1);
   });
-  it('leans in a slide and stays put for whoever wants it still', () => {
-    expect(look({ slide: true }).tilt).toBeGreaterThan(0);
+  it('stays put for whoever wants it still', () => {
     const still = look({ style: 'static' });
-    expect(look({ style: 'static', air: true, speed: 9, slide: true, sinceShot: 0 })).toEqual(still);
+    expect(look({ style: 'static', air: true, speed: 9, sinceShot: 0 })).toEqual(still);
   });
 });
