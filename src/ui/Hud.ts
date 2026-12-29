@@ -589,16 +589,20 @@ export class Hud {
     } else if (this.bannerEl.firstChild) this.bannerEl.replaceChildren();
   }
 
-  hit(kind: 'body' | 'head' | 'kill'): void {
+  hit(kind: 'body' | 'head' | 'kill' | 'crown'): void {
+    const dead = kind === 'kill' || kind === 'crown';
+    // The second bullet of a burst must not take the mark of the kill away
+    if (!dead && this.hitAnim?.playState === 'running' && /kill|crown/.test(this.hitm.className)) return;
     this.hitm.className = `hitm ${kind}`;
     this.hitAnim?.cancel();
     this.hitAnim = this.hitm.animate(
       [
-        { opacity: 1, transform: `scale(${kind === 'kill' ? 1.55 : 1.2})` },
-        { opacity: 1, transform: 'scale(1)', offset: 0.35 },
-        { opacity: 0, transform: 'scale(1)' },
+        { opacity: 1, transform: `scale(${kind === 'crown' ? 1.95 : dead ? 1.6 : 1.25})` },
+        { opacity: 1, transform: 'scale(1)', offset: 0.3 },
+        { opacity: 1, transform: 'scale(1)', offset: dead ? 0.62 : 0.45 },
+        { opacity: 0, transform: `scale(${dead ? 1.12 : 1})` },
       ],
-      { duration: kind === 'kill' ? 440 : 210, easing: 'cubic-bezier(.2,.8,.2,1)' }
+      { duration: kind === 'crown' ? 520 : dead ? 440 : 210, easing: 'cubic-bezier(.2,.8,.2,1)' }
     );
   }
   /** `angle` is the world direction the damage came from. */
@@ -614,7 +618,9 @@ export class Hud {
     this.sum += parseInt(points.replace(/[^\d-]/g, ''), 10) || 0;
     this.eventT = EVENT_TIME;
     this.sumEl.textContent = `+${this.sum}`;
-    this.sumEl.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    // The number grows with what it stands for
+    const k = 1.25 + Math.min(0.35, this.sum / 3000);
+    this.sumEl.animate([{ transform: `scale(${k})` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
     this.lines.prepend(...(title ? [h('p', null, title)] : []), ...medals.map((m) => h('p', { class: 'extra' }, m)));
     while (this.lines.children.length > 5) this.lines.lastChild!.remove();
     toggle(this.events, 'on', true);

@@ -38,6 +38,7 @@ import { tierShown } from '../weapons/Gunsmith';
 import { isMagic, LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import { Between } from './Between';
+import { lastRounds, Stop } from './Feel';
 import type { Action, InputManager } from './InputManager';
 import { NightDesk, type NightReport } from './NightDesk';
 import type { MarketView } from '../ui/Market';
@@ -117,7 +118,8 @@ export class Play {
   private camReplay = false;
   private watch = '';
   private overT = -1;
-  private hold = 0;
+  private stop = new Stop();
+  private lastKill = -9;
   private prevAds = false;
   private stepD = 0;
   private others = new Map<string, number>();
@@ -448,8 +450,8 @@ export class Play {
       this.sync();
       if (me.alive && this.spawned) this.between.self(me, this.v.lerpVectors(this.player.prevPosition, this.player.position, this.alpha));
     }
-    if (this.hold > 0) this.hold -= dt;
-    const vis = frozen ? 0 : this.hold > 0 && s.hitStop && !s.reducedMotion ? dt * 0.12 : this.overT >= 0 ? dt * 0.35 : dt;
+    const stop = this.stop.tick(dt);
+    const vis = frozen ? 0 : stop && s.hitStop && !s.reducedMotion ? dt * 0.12 : this.overT >= 0 ? dt * 0.35 : dt;
     this.guard(() => this.view(dt, vis));
     this.guard(() => this.sounds(dt));
     this.guard(() => this.show(dt));
@@ -737,6 +739,12 @@ export class Play {
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
     if (!isMagic(s.weaponId)) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
     this.stage.audio.shot(s.weaponId, s.stats.suppressed, tierShown(s.tier), null);
+    if (!isMagic(s.weaponId)) {
+      const shotgun = s.stats.base.weaponClass === 'shotgun';
+      this.stage.audio.lastRounds(lastRounds(this.guns.slot.mag, this.guns.magCap(this.guns.slot)));
+      this.stage.audio.casing(p.surface, shotgun);
+      this.d.input.rumble(big || shotgun ? 0.55 : 0.12, big || shotgun ? 0.6 : 0.3, big || shotgun ? 110 : 45);
+    }
     if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null, s.draw);
     else {
       // Show the shot at once; whether it hit is decided by the host
@@ -873,6 +881,8 @@ export class Play {
   private on(e: SimEvent): void {
     const { hud, stage, me, match: m } = this;
     const { fx, audio, cast } = stage;
+    // The last one of a round falls a little slower than all the others
+    if (e.t === 'banner' && e.name === 'clear' && this.stage.time - this.lastKill < 0.4) this.stop.add(0.22, true);
     if (this.desk?.on(e)) return;
     const actor = 'id' in e && typeof e.id === 'string' ? m.actors.get(e.id) : undefined;
     switch (e.t) {
@@ -925,6 +935,7 @@ export class Play {
           this.d.onHurt?.();
           this.hurtFx = Math.min(1, this.hurtFx + e.dmg / 45);
           audio.hurt(Math.min(1, e.dmg / 40));
+          this.d.input.rumble(Math.min(1, e.dmg / 40), 0.3, 160);
           const a = Math.atan2(-(e.from[0] - me.x), -(e.from[2] - me.z));
           hud.hurt(a);
           this.rig.flinch(Math.sin(a - this.player.yaw) * -0.02);
@@ -1205,14 +1216,17 @@ export class Play {
       );
     if (e.assists.includes(me.id)) hud.kill(t('assist'), '+50', []);
     if (by === me && v !== me) {
-      hud.hit('kill');
-      stage.audio.hit('kill');
-      this.hold = 0.05;
       // Ammunition has to stay worth something against a horde
       if (this.desk) this.guns.giveBack('nocturne');
       if (!isMagic(this.guns.slot.id)) this.guns.scavenge(z ? (m.state.rules?.includes('scarce') ? 0.1 : loot(me)) : 1);
       this.multi = this.multiT > 0 ? this.multi + 1 : 1;
       this.multiT = z ? CHAIN : 4;
+      const kind = e.head ? 'crown' : 'kill';
+      hud.hit(kind);
+      stage.audio.hit(kind, this.multi);
+      this.stop.add(e.head ? 0.065 : 0.045, v.zombie === 'boss');
+      this.d.input.rumble(e.head ? 0.7 : 0.45, 0.5, e.head ? 130 : 90);
+      this.lastKill = this.stage.time;
       this.heat = 1;
       const w = e.w as WeaponId;
       if (w in WEAPON_DEFS && !isMagic(w)) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;

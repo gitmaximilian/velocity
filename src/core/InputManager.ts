@@ -353,6 +353,23 @@ export class InputManager implements MoveInput {
     this.moveY = y;
   }
 
+  /** Lets the controller shake, if that is what the player holds. Two motors: `heavy` rumbles, `light` buzzes. */
+  rumble(heavy: number, light: number, ms: number): void {
+    if (this.device !== 'pad' || this.still) return;
+    const now = performance.now();
+    // A weaker one never cuts off a stronger one
+    if (now < this.rumbleEnd && heavy + light < this.rumbleK) return;
+    this.rumbleEnd = now + ms;
+    this.rumbleK = heavy + light;
+    for (const p of navigator.getGamepads?.() ?? [])
+      void p?.vibrationActuator
+        ?.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, heavy), weakMagnitude: Math.min(1, light) })
+        ?.catch(() => undefined);
+  }
+  /** No shaking at all. */
+  public still = false;
+  private rumbleEnd = 0;
+  private rumbleK = 0;
   private readPad(): Gamepad | null {
     const pads = navigator.getGamepads?.() ?? [];
     let pad: Gamepad | null = null;

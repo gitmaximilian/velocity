@@ -318,6 +318,7 @@ export class App implements MenuHost {
     const s = this.settings;
     this.stage.apply(s);
     this.input.setBindings(s.bindings);
+    this.input.still = s.reducedMotion || s.shake <= 0;
     this.input.holdToggles.ads = s.adsToggle;
     this.input.holdToggles.sprint = s.sprintToggle;
     this.hud.apply(s);

@@ -220,7 +220,7 @@ export function peakOf(d: Float32Array): number {
 }
 
 /** Loudest 100 ms in dB, with less weight on the lows, the way an ear hears it. */
-function loudness(d: Float32Array): number {
+export function loudness(d: Float32Array): number {
   const win = Math.floor(RATE * 0.1);
   const step = Math.floor(win / 10);
   const cut = Math.exp((-2 * Math.PI * 150) / RATE);

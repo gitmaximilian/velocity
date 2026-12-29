@@ -49,14 +49,50 @@ const signal = (sec: number, loud: number, paint: (s: Sketch) => unknown): Recip
 });
 
 const signals: Recipes = {
-  // Feedback for hits: dry tick, bright bar, punch with an interval, dull plate
-  'hit.body': signal(0.07, -17, (s) => s.noise(0, 0.022, 1900, 1500, 0.8, { q: 1.6, attack: 0.0003 }).tone(0, 0.04, 420, 240, 0.5)),
-  'hit.head': signal(0.2, -15.5, (s) =>
-    s.noise(0, 0.02, 2700, 2200, 0.7, { q: 1.6, attack: 0.0003 }).tone(0, 0.05, 520, 300, 0.45).strike(0.004, F6, 0.16, 0.42, [1, 1.5])
-  ),
-  'hit.kill': signal(0.46, -13.5, (s) =>
-    bars(s.tone(0, 0.15, 210, 62, 0.9).noise(0, 0.03, 1700, 1100, 0.7, { q: 1.2 }), 0.035, [F5, C6], 0.065, 0.26, 0.4)
-  ),
+  // Feedback for hits: a dry tick, a bright ping, and for a kill a punch in the stomach. The note on top comes on its own,
+  // because it climbs with every kill in a row and the punch must not
+  'hit.body': {
+    ...signal(0.08, -17, (s) =>
+      s
+        .noise(0, 0.02, 2300, 1500, 0.85, { q: 1.4, attack: 0.0002 })
+        .noise(0, 0.045, 700, 380, 0.45, { q: 0.9, attack: 0.0004 })
+        .tone(0, 0.045, 430, 210, 0.5, 0.0004)
+    ),
+    takes: 3,
+  },
+  'hit.head': {
+    ...signal(0.24, -15.5, (s) =>
+      s
+        .noise(0, 0.018, 3400, 2300, 0.8, { q: 1.3, attack: 0.0002 })
+        .tone(0, 0.06, 560, 260, 0.5, 0.0004)
+        .strike(0.003, F6, 0.2, 0.42, [1, 1.5, 2.67])
+    ),
+    takes: 2,
+  },
+  'hit.kill': {
+    ...signal(0.36, -13, (s) =>
+      s
+        .noise(0, 0.012, 3000, 2200, 0.7, { q: 1.2, attack: 0.0002 })
+        .noise(0.002, 0.075, 1300, 300, 0.75, { q: 0.7 })
+        .tone(0, 0.24, 172, 46, 1.15, 0.0008)
+        .drive(1.6)
+    ),
+    takes: 3,
+  },
+  'hit.crown': {
+    ...signal(0.5, -12, (s) =>
+      s
+        .noise(0, 0.01, 4600, 3400, 0.9, { q: 1.1, attack: 0.0002 })
+        .noise(0.002, 0.1, 1700, 280, 0.8, { q: 0.65 })
+        .tone(0, 0.32, 190, 41, 1.2, 0.0008)
+        .drive(1.7)
+        .strike(0.008, F6 * 1.5, 0.3, 0.26, [1, 1.5, 2.01])
+    ),
+    takes: 2,
+  },
+  'hit.note': signal(0.36, -20, (s) => bar(s, 0, F5, 0.3, 0.5)),
+  // The spring of a magazine that runs empty
+  'mag.low': signal(0.09, -21, (s) => s.strike(0, 1480, 0.06, 0.5, [1, 1.83, 2.6]).noise(0, 0.012, 3800, 2600, 0.5, { q: 2 })),
   'hit.armor': signal(0.16, -17, (s) =>
     s.noise(0, 0.02, 1200, 900, 0.7, { q: 1.2, attack: 0.0003 }).strike(0, 760, 0.12, 0.4).tone(0, 0.05, 240, 130, 0.5)
   ),
@@ -175,6 +211,18 @@ const GROUND_HZ: Record<Surface, number> = {
 export const slideHz = (s: Surface): number => GROUND_HZ[s];
 
 const body: Recipes = {
+  // Brass that lands: rings on hard floor, only taps on soft one
+  'case.hard': {
+    ...signal(0.3, -27, (s) => {
+      let at = 0;
+      for (const g of [1, 0.55, 0.3]) {
+        s.strike(at, s.rng.range(3300, 4300), 0.09, 0.5 * g, [1, 1.47, 2.09]);
+        at += s.rng.range(0.05, 0.085) * (0.5 + g / 2);
+      }
+    }),
+    takes: 4,
+  },
+  'case.soft': { ...signal(0.07, -34, (s) => s.noise(0, 0.04, 900, 500, 0.5, { q: 1 })), takes: 2 },
   jump: signal(0.2, -21, (s) => s.noise(0, 0.12, 620, 1100, 0.6, { q: 0.8, attack: 0.02 }).noise(0, 0.03, 1500, 900, 0.4)),
   land: signal(0.24, -16.5, (s) =>
     s

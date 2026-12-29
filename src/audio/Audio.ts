@@ -4,6 +4,7 @@ import type { MapDefinition } from '../maps/MapTypes';
 import type { Sign } from '../sim/events';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { Bank } from './Bank';
+import { chainRate, Once } from '../core/Feel';
 import { effectRecipes, slideHz } from './effects';
 import { actionOf, CYCLE, gunRecipes, makerOf, type ReloadStage, tailLevel, tailSize, type UnitKind } from './guns';
 import { Machines, type Unit } from './Machines';
@@ -37,6 +38,8 @@ export class Audio {
   public onCaption?: (key: CaptionKey, at: Vec3 | null) => void;
   /** 0 clear .. 1 behind walls */
   public occlusion: (x: number, y: number, z: number) => number = () => 0;
+  private pellets = new Once(28);
+  private brass = new Once(95);
   private bank = new Bank({ ...effectRecipes(), ...gunRecipes() });
   private mix: Mixer | null = null;
   private machines: Machines | null = null;
@@ -323,8 +326,39 @@ export class Audio {
 
   // ---- feedback ------------------------------------------------------------
 
-  hit(kind: 'body' | 'head' | 'kill' | 'armor'): void {
-    this.play(`hit.${kind}`, { pool: 'ui', gain: 0.8, prio: kind === 'kill' ? PRIO.vital : PRIO.step });
+  /** `n` counts the kills in a row, each one plays a higher note. */
+  hit(kind: 'body' | 'head' | 'kill' | 'crown' | 'armor', n = 1): void {
+    const dead = kind === 'kill' || kind === 'crown';
+    if (!dead) {
+      if (this.pellets.ok(kind, performance.now()))
+        this.play(`hit.${kind}`, { pool: 'ui', gain: 0.8, rate: 0.96 + Math.random() * 0.08, prio: PRIO.step });
+      return;
+    }
+    // Several at once are one punch, but every one of them has its note
+    if (this.pellets.ok('kill', performance.now())) {
+      this.play(`hit.${kind}`, { pool: 'ui', gain: 0.85, rate: 0.97 + Math.random() * 0.06, prio: PRIO.vital });
+      this.mix?.duck('bed', 0.7, 0.1);
+    }
+    const rate = chainRate(n);
+    this.play('hit.note', { pool: 'ui', gain: 0.62, rate, delay: 0.03, prio: PRIO.step });
+    this.play('hit.note', { pool: 'ui', gain: 0.55, rate: rate * 1.5, delay: 0.085, prio: PRIO.step });
+    if (kind === 'crown') this.play('hit.note', { pool: 'ui', gain: 0.45, rate: rate * 2, delay: 0.14, prio: PRIO.step });
+  }
+  /** `k` rises to 1 with the last round of the magazine. */
+  lastRounds(k: number): void {
+    if (k > 0) this.play('mag.low', { gain: 0.3 + k * 0.4, rate: 0.9 + k * 0.35, prio: PRIO.shot });
+  }
+  /** The empty case of the last shot reaches the floor. */
+  casing(on: Surface, big: boolean): void {
+    if (!this.brass.ok('', performance.now())) return;
+    const soft = on === 'grass' || on === 'snow' || on === 'flesh';
+    this.play(`move.case.${soft ? 'soft' : 'hard'}`, {
+      gain: 0.4 + Math.random() * 0.2,
+      rate: (big ? 0.6 : 0.94) + Math.random() * 0.12,
+      delay: 0.42 + Math.random() * 0.12,
+      wet: 0.12,
+      prio: PRIO.detail,
+    });
   }
   hurt(k: number): void {
     this.play('hurt', { gain: 0.45 + k * 0.45 });
