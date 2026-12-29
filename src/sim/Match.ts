@@ -12,7 +12,10 @@ import type { BoomKind, Cause, Emit, ModeState, PowerupKind, SimEvent } from './
 import { Arsenal, type Thrown } from './Arsenal';
 import { Horde } from './Horde';
 import { NavGrid } from './NavGrid';
+import { FIRST_BOW, isBow } from '../weapons/BowDefs';
+import { isMagic } from '../weapons/WeaponDefs';
 import { isWonder } from '../weapons/WonderDefs';
+import { Arrows } from './Arrows';
 import { Wonders } from './Wonders';
 
 const BOT_NAMES = ['Falk', 'Mira', 'Juno', 'Orso', 'Vera', 'Kato', 'Linus', 'Nadja', 'Tamo', 'Ylva', 'Rico', 'Senta'];
@@ -41,6 +44,7 @@ export class Match {
   public projectiles: Thrown[] = [];
   public readonly arsenal = new Arsenal(this);
   public readonly wonders = new Wonders(this);
+  public readonly arrows = new Arrows(this);
   public powers: Power[] = [];
   public useHeld = new Map<string, number>();
   public nav: NavGrid;
@@ -254,18 +258,19 @@ export class Match {
 
   // ---- combat --------------------------------------------------------------
 
-  /** Judges one trigger pull. `when` is the moment the shooter saw. */
-  fire(a: Actor, o: Vec3, dirs: Vec3[], stats: WeaponStats, when: number | null): void {
+  /** Judges one trigger pull. `when` is the moment the shooter saw, `draw` how far a bow was drawn. */
+  fire(a: Actor, o: Vec3, dirs: Vec3[], stats: WeaponStats, when: number | null, draw = 1): void {
     if (!this.authority || !a.mobile) return;
     a.sinceShot = 0;
     a.shield = 0;
     a.shots++;
     if (!stats.suppressed) a.marked = Math.max(a.marked, 1.6);
-    if (this.cfg.mode === 'zombies') this.wonders.note(a, o, dirs, a.weapon, stats);
-    if (isWonder(a.weapon)) {
+    if (this.cfg.mode === 'zombies') this.wonders.note(a, o, dirs, a.weapon, stats, draw);
+    if (isWonder(a.weapon) || isBow(a.weapon)) {
       // Others hear and see the gun, what comes out of it is told on its own
-      this.emit({ t: 'shot', id: a.id, w: a.weapon, o: round(o), ends: [], quiet: false, tier: tierShown(a.tier) });
-      this.wonders.fire(a, a.weapon, o, dirs[0]);
+      this.emit({ t: 'shot', id: a.id, w: a.weapon, o: round(o), ends: [], quiet: isBow(a.weapon), tier: tierShown(a.tier) });
+      if (isBow(a.weapon)) this.arrows.loose(a, a.bow ?? FIRST_BOW, o, dirs[0], draw);
+      else this.wonders.fire(a, a.weapon, o, dirs[0]);
       return;
     }
     const ends = [];
@@ -329,7 +334,7 @@ export class Match {
     const s = this.state;
     if (v.kind === 'zombie') {
       if (s.effects && s.effects.instakill > 0 && v.zombie !== 'boss') dmg = v.hp;
-      const wonder = isWonder(w);
+      const wonder = isMagic(w);
       if (s.rules?.includes('headhunter') && !wonder) dmg *= head ? 1.6 : 0.6;
       if (v.zombie === 'brute' && !head && !wonder) dmg *= 0.6;
       const raw = dmg;
@@ -375,6 +380,7 @@ export class Match {
       const l = Math.hypot(v.x - from[0], v.z - from[2]) || 1;
       this.kill(v, by, w, head, [(v.x - from[0]) / l, 0.2, (v.z - from[2]) / l], wall);
     }
+    if (v.kind === 'zombie') this.arrows.suffer(v, by, all);
   }
 
   kill(v: Actor, by: Actor | null, w: Extract<SimEvent, { t: 'kill' }>['w'], head: boolean, dir: Vec3, wall = false): void {
@@ -569,6 +575,7 @@ export class Match {
   follow(e: SimEvent): void {
     this.arsenal.follow(e);
     this.wonders.follow(e);
+    this.arrows.follow(e);
     const a = 'id' in e && typeof e.id === 'string' ? this.actors.get(e.id) : undefined;
     switch (e.t) {
       case 'spawn':
@@ -664,12 +671,17 @@ export class Match {
 
   // ---- time ----------------------------------------------------------------
 
+  /** The bell has rung, and the whole horde stands still. */
+  get still(): boolean {
+    return (this.state.bell?.t ?? 0) > 0;
+  }
   tick(dt: number): void {
     if (this.authority) this.clock += dt;
     this.world.updateMovers(this.clock);
     this.stepProjectiles(dt);
     this.arsenal.update(dt);
     this.wonders.update(dt);
+    this.arrows.update(dt);
     for (const a of this.actors.values()) {
       a.sinceHurt += dt;
       a.sinceShot += dt;
@@ -695,7 +707,9 @@ export class Match {
     const live = s.phase === 'live';
     if (live) {
       for (const b of this.bots.values()) b.update(dt, this);
-      this.horde.update(dt, this);
+      // After the big bell nobody moves, not even in the middle of a jump
+      if (this.still) for (const b of this.horde.brains.values()) b.a.vx = b.a.vy = b.a.vz = 0;
+      else this.horde.update(dt, this);
     }
     for (const a of this.actors.values()) {
       if (a.alive && !a.downed && a.kind !== 'zombie' && a.sinceHurt > 4.5 && a.hp < a.maxHp)
@@ -769,6 +783,7 @@ export class Match {
 
   private stepProjectiles(dt: number): void {
     for (const p of [...this.projectiles]) {
+      if (p.kind === 'spit' && this.still) continue;
       p.age += dt;
       if (p.stuck !== undefined) {
         if (this.arsenal.land(p, null)) this.projectiles.splice(this.projectiles.indexOf(p), 1);

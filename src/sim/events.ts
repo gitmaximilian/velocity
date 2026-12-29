@@ -1,6 +1,7 @@
 import type { AmmoMod, WareId, Wares } from '../modes/goods';
 import type { ModeId, StreakId, Surface, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ZombieStationKind } from '../maps/MapTypes';
+import type { PartId, Prey } from '../weapons/BowDefs';
 import type { ZombieKind } from './Actor';
 
 export const NO_TEAM = -1;
@@ -65,8 +66,8 @@ export type BannerKey =
   | 'contract_failed'
   | 'power';
 
-/** `early`: the market does not have it yet in this round. */
-export type DenyWhy = 'points' | 'max' | 'owned' | 'place' | 'busy' | 'early';
+/** `early`: the market does not have it yet in this round. `parts`: a bow needs three of them. */
+export type DenyWhy = 'points' | 'max' | 'owned' | 'place' | 'busy' | 'early' | 'parts';
 
 /** What the wonder guns do, for whoever has to draw it. `n` is the number of a thing, `by` who fired it. */
 export type WonderEvent =
@@ -88,6 +89,31 @@ export type WonderEvent =
   | { k: 'wave'; by: string; o: Vec3; p: Vec3; r: number }
   | { k: 'echo'; n: number; by: string; track: [number, number, number, number][]; tier: number }
   | { k: 'ghostshot'; n: number; w: WeaponId; o: Vec3; to: Vec3[] };
+
+/** What a Nocturne does. Arrows of one shot, and those out of a Flock, are numbered on from the first. */
+export type BowEvent =
+  | { k: 'loose'; by: string; n: number; p: Vec3; v: Vec3[]; b: number; tier: number }
+  /** It skips off something, or turns round. */
+  | { k: 'turn'; n: number; p: Vec3; v: Vec3; back: boolean }
+  | { k: 'split'; n: number; p: Vec3; top: Vec3; first: number; v: Vec3[] }
+  /** It sticks: in somebody, or in a wall in direction `d`, or it is simply gone. */
+  | { k: 'stop'; n: number; p: Vec3; d?: Vec3; z?: string }
+  | { k: 'caught'; n: number; by: string; p: Vec3 }
+  | { k: 'gust'; by: string; p: Vec3; r: number }
+  | { k: 'toll'; n: number; by: string; p: Vec3; r: number; z?: string; s: number }
+  /** Ring number `i`, with `c` of them around it. */
+  | { k: 'ring'; n: number; i: number; p: Vec3; r: number; c: number }
+  | { k: 'briar'; n: number; by: string; ids: string[]; s: number }
+  | { k: 'share'; n: number; z: string; p: Vec3 };
+
+/** What happens around the owls, the stand and the bell. `n` is the index of the owl. */
+export type OwlEvent =
+  | { k: 'eat'; n: number; z: string; p: Vec3; prey: Prey | null }
+  | { k: 'full'; n: number; part: PartId }
+  | { k: 'take'; n: number; by: string; part: PartId }
+  /** The bow is put together, or has a new part. */
+  | { k: 'string'; by: string; fresh: boolean }
+  | { k: 'bell'; by: string; s: number };
 
 /** Everything others have to see or hear. Plain data, so it travels over the network as it is. */
 export type SimEvent =
@@ -135,6 +161,8 @@ export type SimEvent =
   /** Something only the night has. `r` is a radius or what is left, `to` and `s` where and in how many seconds it lands, `h` how high it flies. */
   | { t: 'sign'; id: string; what: Sign; p: Vec3; r: number; to?: Vec3; s?: number; h?: number; by?: string }
   | ({ t: 'wonder' } & WonderEvent)
+  | ({ t: 'bow' } & BowEvent)
+  | ({ t: 'owl' } & OwlEvent)
   | { t: 'ping'; id: string; p: Vec3; foe: boolean }
   | { t: 'chat'; id: string; n: number }
   | { t: 'end'; mode: ModeId; winner: string | number | null; won?: boolean };
@@ -156,8 +184,8 @@ export interface ZoneState {
 export interface QuestState {
   step: number;
   total: number;
-  /** `charge`: zombies have to fall near the place. */
-  key: 'fuse' | 'hold' | 'charge' | 'boss' | 'extract' | 'done';
+  /** `charge`: zombies have to fall near the place. `owl`: the same, and somebody has to take what it coughs up. */
+  key: 'fuse' | 'hold' | 'charge' | 'boss' | 'extract' | 'owl' | 'bow' | 'done';
   k: number;
   at?: Vec3;
 }
@@ -182,6 +210,17 @@ export interface ContractState {
   zone?: number;
   done?: boolean;
   failed?: boolean;
+}
+/** One owl, in the order of the map. */
+export interface OwlState {
+  /** How many it has swallowed, and how many of those were fast, heavy and elite. */
+  k: number;
+  fed: [number, number, number];
+  /** What lies in front of it, and who has taken one already. While nobody has, it eats nothing. */
+  part?: PartId;
+  by?: string[];
+  /** Pellets so far. */
+  n: number;
 }
 /** Rule state shown on the HUD. */
 export interface ModeState {
@@ -214,6 +253,9 @@ export interface ModeState {
   contract?: ContractState;
   /** What the one who opened the night brought from the workshop: share off every price, seconds more in the break. */
   terms?: { cheaper?: number; rest?: number; luck?: number; second?: boolean };
+  owls?: OwlState[];
+  /** The big bell: round in which it rang last, 0 for never, and seconds left in which everything stands still. */
+  bell?: { round: number; t: number };
   /** How often the team stayed when it could have left. */
   shift?: number;
   /** Who lies on the ground, and the seconds left. `self` gets up alone when they are over. */

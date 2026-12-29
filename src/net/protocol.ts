@@ -3,11 +3,12 @@ import type { ActorKind, BossKind, ZombieKind } from '../sim/Actor';
 import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
 import type { WareId, Wares } from '../modes/goods';
+import type { Bow } from '../weapons/BowDefs';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 import { WONDER_IDS } from '../weapons/WonderDefs';
 
-export const PROTOCOL = 11;
+export const PROTOCOL = 12;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -47,6 +48,9 @@ export interface Bag {
   calls: Partial<Record<StreakId, number>>;
   /** The free second chance is gone. The next host has to know. */
   second: boolean;
+  /** The bow, and parts that are not on it yet. */
+  bow?: Bow | null;
+  parts?: Partial<Bow>;
 }
 /** id, kills, deaths, assists, score, level, points, grenades, tier, streak, tacticals, run, armour, then the waiting scorestreaks */
 export type Score = [string, number, number, number, number, number, number, number, number, number, number, number, number, ...number[]];
@@ -92,7 +96,7 @@ export type Msg =
   | { t: 'need' }
   | { t: 'ev'; list: SimEvent[] }
   | { t: 'in'; i: InputRow }
-  | { t: 'fire'; o: Vec3; d: Vec3[]; w: WeaponId; when: number }
+  | { t: 'fire'; o: Vec3; d: Vec3[]; w: WeaponId; when: number; k?: number }
   | { t: 'nade'; kind: ThrowId; p: Vec3; v: Vec3 }
   | { t: 'buy'; ware: WareId }
   | { t: 'next'; on: boolean }
@@ -122,8 +126,8 @@ export const FLAG = {
 } as const;
 /** Four more bits say what a zombie is doing, as an index into DOING. */
 export const DOING_AT = 4096;
-/** The guns of the box stand behind all others. */
-const CODES: readonly WeaponId[] = [...WEAPON_ORDER, ...WONDER_IDS];
+/** The guns of the box stand behind all others, and the bow behind them. */
+const CODES: readonly WeaponId[] = [...WEAPON_ORDER, ...WONDER_IDS, 'nocturne'];
 export const weaponIndex = (id: WeaponId): number => CODES.indexOf(id);
 export const weaponAt = (i: number): WeaponId => CODES[i] ?? 'argon';
 export const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

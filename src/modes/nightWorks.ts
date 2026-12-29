@@ -3,8 +3,7 @@ import { MAX_PLANKS } from '../maps/World';
 import type { Actor } from '../sim/Actor';
 import { healthAt } from '../sim/Horde';
 import type { Match } from '../sim/Match';
-import { WEAPON_DEFS } from '../weapons/WeaponDefs';
-import { isWonder } from '../weapons/WonderDefs';
+import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import type { AmmoMod, GoodId } from './goods';
 import type { Weaponry } from './Mode';
 import { blastPower, maxHpOf, perkLevel, powerOf } from './nightPerks';
@@ -76,7 +75,7 @@ export class NightWorks {
       if (head) dmg *= 1 + 0.2 * perkLevel(by, 'deadeye');
       if (air) dmg *= 1 + 0.25 * perkLevel(by, 'hangtime');
     }
-    if (this.rule(m, 'acrobat') && (isGun(w) || w === 'melee')) dmg *= air || by.stance === 'slide' ? 1.8 : isWonder(w) ? 1 : 0.75;
+    if (this.rule(m, 'acrobat') && (isGun(w) || w === 'melee')) dmg *= air || by.stance === 'slide' ? 1.8 : isMagic(w) ? 1 : 0.75;
     // Whoever the radar shows has nowhere to hide
     if (m.arsenal.sweeps.some((s) => s.kind === 'radar')) dmg *= 1.25;
     return dmg;

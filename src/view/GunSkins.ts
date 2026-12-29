@@ -164,7 +164,15 @@ const PAINTS: Record<GunId, GunSkin[]> = {
   ],
 };
 /** The guns of the box stay as they were built. */
-export const GUN_SKINS: Record<WeaponId, GunSkin[]> = { ...PAINTS, undertow: [], tramline: [], firstfrost: [], pinball: [], encore: [] };
+export const GUN_SKINS: Record<WeaponId, GunSkin[]> = {
+  ...PAINTS,
+  undertow: [],
+  tramline: [],
+  firstfrost: [],
+  pinball: [],
+  encore: [],
+  nocturne: [],
+};
 
 /** Roughness and how much it behaves like metal. */
 const FINISH: Record<Painter, [number, number]> = {

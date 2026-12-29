@@ -1,5 +1,6 @@
 import type { GunId, WeaponAttachments, WeaponId } from '../core/types';
-import { WONDER_DEFS } from './WonderDefs';
+import { BOW_DEF, isBow } from './BowDefs';
+import { isWonder, WONDER_DEFS } from './WonderDefs';
 
 export type WeaponClass = 'ar' | 'smg' | 'shotgun' | 'dmr' | 'sniper' | 'lmg' | 'pistol' | 'wonder';
 
@@ -644,8 +645,10 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
   },
 };
 
-/** Everything one can hold, wonder guns too. What is on offer anywhere is in `WEAPON_ORDER`. */
-export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = { ...GUN_DEFS, ...WONDER_DEFS };
+/** Everything one can hold, wonder guns and the bow too. What is on offer anywhere is in `WEAPON_ORDER`. */
+export const WEAPON_DEFS: Record<WeaponId, WeaponDef> = { ...GUN_DEFS, ...WONDER_DEFS, nocturne: BOW_DEF };
+/** Neither in the market nor in a class: the wonder guns out of the box, and the bow. */
+export const isMagic = (id: string): boolean => isWonder(id) || isBow(id);
 
 export const WEAPON_ORDER: WeaponId[] = [
   'argon',

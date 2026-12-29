@@ -13,6 +13,8 @@ export const gear = kitOf(defaultClasses()[0]);
 export class Rig {
   hub: LoopHub;
   all: Session[] = [];
+  /** Whoever holds the use key down. */
+  using = '';
   constructor(
     delay: number,
     loss: number,
@@ -41,7 +43,7 @@ export class Rig {
           s.match.tick(1 / 120);
           s.match.tick(1 / 120);
         }
-        s.update(1 / 60, false);
+        s.update(1 / 60, s.id === this.using);
       }
       this.hub.advance(1 / 60);
       each?.();

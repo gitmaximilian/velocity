@@ -183,11 +183,11 @@ export const clearBonus = (round: number, shift: number): number => Math.round((
 
 export interface Job {
   key: Exclude<QuestState['key'], 'done'>;
-  /** Index of the zone it happens in. */
+  /** Index of the zone it happens in, or of the owl. */
   zone: number;
 }
 /** The jobs of a shift. The same seed gives the same jobs, so nobody has to remember them. */
-export function jobsOf(seed: number, shift: number, zones: number): Job[] {
+export function jobsOf(seed: number, shift: number, zones: number, owls = 0): Job[] {
   const rng = new Rng(seed * 613 + shift * 7907 + 5);
   const mixed = (n: number): number[] => {
     const l = Array.from({ length: n }, (_, i) => i);
@@ -198,7 +198,12 @@ export function jobsOf(seed: number, shift: number, zones: number): Job[] {
     return l;
   };
   const out: Job[] = [];
-  if (zones && !shift) {
+  if (owls && !shift) {
+    // Where owls sit, the first one is about them: feed all of them, and put the bow together
+    for (const n of mixed(owls)) out.push({ key: 'owl', zone: n });
+    out.push({ key: 'bow', zone: 0 });
+    if (zones) out.push({ key: 'hold', zone: zones > 1 ? 1 : 0 });
+  } else if (zones && !shift) {
     // The first one teaches: all the fuses, then hold the middle
     for (const zone of mixed(zones)) out.push({ key: 'fuse', zone });
     out.push({ key: 'hold', zone: zones > 1 ? 1 : 0 });

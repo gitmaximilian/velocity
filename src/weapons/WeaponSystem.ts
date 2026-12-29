@@ -2,6 +2,7 @@ import { MAGNIFIED } from './AttachmentDefs';
 import { clamp, lerp } from '../core/Rng';
 import type { Action } from '../core/InputManager';
 import type { Stance, WeaponAttachments, WeaponId } from '../core/types';
+import { DRAW, FIRST_BOW, isBow, NOCK, RUN, SNAP, type Bow } from './BowDefs';
 import { BURST_PAUSE, computeStats, magOf, tierMult, type WeaponStats } from './Gunsmith';
 import { defaultAttachments, WEAPON_DEFS } from './WeaponDefs';
 
@@ -16,6 +17,8 @@ export interface WeaponSlot {
   tier: number;
   /** Paint that came with the gun, out of the weapon box. Without it the player's own choice counts. */
   skin?: number;
+  /** The three parts of a bow. */
+  bow?: Bow;
 }
 
 export interface Shot {
@@ -29,6 +32,8 @@ export interface Shot {
   recoilV: number;
   recoilH: number;
   shotIndex: number;
+  /** How far a bow was drawn, 0..1. */
+  draw?: number;
 }
 
 export interface WeaponContext {
@@ -68,6 +73,8 @@ export class WeaponSystem {
   public raise = 1;
   /** Bloom in degrees from sustained fire. */
   public bloom = 0;
+  /** How far the string of a bow is drawn. */
+  public draw = 0;
   /** Seconds since the last shot. */
   public sinceShot = 9;
 
@@ -77,6 +84,10 @@ export class WeaponSystem {
   private burstLeft = 0;
   private sprayIndex = 0;
   private pendingSemi = 0;
+  /** Somebody wants an arrow to go. */
+  private wish = false;
+  /** The arrow was put back, the trigger has to come up first. */
+  private eased = false;
 
   public onChange?: (slot: WeaponSlot) => void;
   public onReloadStage?: (stage: ReloadStage | 'start' | 'cancel', empty: boolean) => void;
@@ -137,6 +148,11 @@ export class WeaponSystem {
     if (this.last === 2) this.drawKnife();
     else this.select(this.last);
   }
+  /** New parts for the bow, wherever it is carried. */
+  string(bow: Bow | null): void {
+    for (const s of this.slots) if (isBow(s.id)) s.bow = bow ? { ...bow } : FIRST_BOW;
+    if (this.slots.length && isBow(this.slot.id) && !this.knife) this.onChange?.(this.slot);
+  }
   magCap(s: WeaponSlot): number {
     return magOf(s.stats, s.tier);
   }
@@ -193,6 +209,7 @@ export class WeaponSystem {
       this.pendingSemi = 0;
       return null;
     }
+    if (isBow(s.id)) return this.bend(dt, dt * handling, s, input, ctx);
     if (input.framePressed('reload')) this.startReload(ctx);
     if (this.reloading) this.tickReload(dt * handling, ctx);
 
@@ -219,6 +236,41 @@ export class WeaponSystem {
     }
     this.pendingSemi = 0;
     return this.fire(s, ctx);
+  }
+
+  /** A bow: hold to draw, let go to shoot. A Runner draws by itself on the move and goes off as soon as it is ready. */
+  private bend(dt: number, quick: number, s: WeaponSlot, input: WeaponInput, ctx: WeaponContext): Shot | null {
+    this.ads = clamp(this.ads + ((input.isDown('ads') && this.raise > 0.3 ? 1 : -1.25) * quick * 1000) / s.stats.adsMs, 0, 1);
+    const held = input.isDown('fire');
+    if (input.framePressed('fire')) {
+      this.wish = true;
+      this.eased = false;
+      if (s.mag <= 0) this.onDry?.();
+    }
+    if (input.framePressed('reload')) {
+      this.eased = true;
+      this.wish = false;
+    }
+    if (held && !this.eased) this.wish = true;
+    if (s.mag <= 0 || this.eased) this.wish = false;
+    const { grip } = s.bow ?? FIRST_BOW;
+    const rate = ctx.rate ?? (ctx.rapidFire ? 1.25 : 1);
+    const runner = grip === 'runner';
+    const legs = runner && s.mag > 0 ? clamp((ctx.speed - RUN.least) / (RUN.full - RUN.least), 0, 1) : 0;
+    if (this.cooldown > 0 || this.raise < 1) this.draw = Math.max(0, this.draw - dt * 6);
+    else if (this.wish && ctx.canFire) this.draw = Math.min(1, this.draw + (dt * rate) / (legs > 0.5 ? RUN.time : DRAW[grip]));
+    else if (legs > this.draw) this.draw = Math.min(legs, this.draw + (dt * rate) / RUN.time);
+    else this.draw = Math.max(legs, this.draw - dt * 4);
+    if (!this.wish || !ctx.canFire || this.cooldown > 0 || this.raise < 1) return null;
+    if (runner ? this.draw < 0.98 && (held || this.draw < SNAP) : held || this.draw < SNAP) return null;
+    const { draw } = this;
+    const shot = this.fire(s, ctx);
+    // A bow is steady on the move, but only a full draw is exact
+    const loose = s.stats.hipDeg * (1 + 2.5 * (1 - draw)) * (1 - this.ads) + s.stats.adsDeg;
+    this.draw = 0;
+    this.wish = held && runner;
+    this.cooldown = NOCK / rate;
+    return { ...shot, spreadRad: (loose * Math.PI) / 180, draw };
   }
 
   private fire(s: WeaponSlot, ctx: WeaponContext): Shot {
@@ -274,7 +326,7 @@ export class WeaponSystem {
 
   private startReload(ctx: WeaponContext): void {
     const s = this.slot;
-    if (this.reloading || this.raise < 1) return;
+    if (this.reloading || this.raise < 1 || isBow(s.id)) return;
     if (!ctx.infiniteReserve && s.reserve <= 0) return;
     const cap = this.magCap(s);
     if (s.mag >= cap + (s.mag > 0 ? 1 : 0)) return;
@@ -322,6 +374,8 @@ export class WeaponSystem {
     this.sprayIndex = 0;
     this.pendingSemi = 0;
     this.bloom = 0;
+    this.draw = 0;
+    this.wish = false;
   }
 }
 

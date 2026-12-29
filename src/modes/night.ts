@@ -6,7 +6,7 @@ import type { PowerupKind } from '../sim/events';
 import type { SpawnPoint } from '../maps/MapTypes';
 import type { Vec3, WeaponId } from '../core/types';
 import { MAX_PLANKS } from '../maps/World';
-import { isWonder } from '../weapons/WonderDefs';
+import { isMagic } from '../weapons/WeaponDefs';
 import type { WareId } from './goods';
 import { freshState, type Mode, type Weaponry } from './Mode';
 import { everybody, NightContract, NightJobs } from './nightJobs';
@@ -34,6 +34,7 @@ import {
   wonderChance,
   wondersLeft,
 } from './nightRules';
+import { NightOwls } from './nightOwls';
 import { fit, NightWorks } from './nightWorks';
 
 export * from './nightRules';
@@ -67,6 +68,7 @@ export class Night implements Mode {
   private pocket = new Map<string, number>();
   private birds = new Set<string>();
   public readonly works = new NightWorks();
+  private readonly owls = new NightOwls();
   private contract = new NightContract();
   public readonly jobs = new NightJobs({
     bossAround: () => this.queue.includes('boss') || this.bosses.size > 0,
@@ -87,6 +89,7 @@ export class Night implements Mode {
     for (const a of m.people()) a.points = 500;
     for (const g of m.world.gates) m.setGate(g.def.id, false);
     for (const b of m.world.barricades) m.setPlanks(b.id, MAX_PLANKS);
+    this.owls.start(m);
     this.jobs.start(m);
   }
   respawn(): null {
@@ -167,8 +170,9 @@ export class Night implements Mode {
     for (const b of m.horde.brains.values()) if (b.a.alive) alive++;
     s.left = this.queue.length + alive;
     m.horde.hurry = !this.queue.length && alive <= 3;
-    this.spawnT -= dt;
-    if (this.queue.length && this.spawnT <= 0 && (alive < aliveCap(s.round, people.length) || this.queue[0] === 'boss')) {
+    this.owls.update(m, dt);
+    if (!m.still) this.spawnT -= dt;
+    if (this.queue.length && this.spawnT <= 0 && !m.still && (alive < aliveCap(s.round, people.length) || this.queue[0] === 'boss')) {
       this.send(m);
       this.spawnT =
         Math.max(0.24, 1.5 - s.round * 0.1) * ((s.special === 'rush' ? 0.6 : 1) / (0.55 + 0.45 * people.length)) * m.rng.range(0.7, 1.3);
@@ -260,6 +264,7 @@ export class Night implements Mode {
     if (v.kind !== 'zombie') return;
     const s = m.state;
     const kind = v.zombie!;
+    this.owls.feed(m, v);
     if (kind === 'bomber' || s.rules?.includes('volatile')) {
       // Points of a chain go to whoever set it off
       m.explode([v.x, v.y + 0.8, v.z], kind === 'bomber' ? 4.6 : 2.8, kind === 'bomber' ? 420 : 160, k, 'bomber', 0.16);
@@ -318,7 +323,7 @@ export class Night implements Mode {
   }
   struck(m: Match, v: Actor, by: Actor, dmg: number, w: Weaponry, at: Vec3): void {
     // A wonder gun bites many times a second: only the last one pays
-    if (v.kind === 'zombie' && by.kind === 'player' && this.works.own(w) && (v.hp <= 0 || !isWonder(w))) by.points += this.pay(m, by, 10);
+    if (v.kind === 'zombie' && by.kind === 'player' && this.works.own(w) && (v.hp <= 0 || !isMagic(w))) by.points += this.pay(m, by, 10);
     this.works.struck(m, v, by, dmg, w, at);
   }
   downed(_m: Match, a: Actor, bird: boolean): void {
@@ -347,7 +352,7 @@ export class Night implements Mode {
         return;
       }
     }
-    if (this.jobs.use(m, a, held)) return;
+    if (this.jobs.use(m, a, held) || this.owls.use(m, a, held)) return;
     const board = m.world.barricades.find((b) => b.planks < MAX_PLANKS && near(b.def, b.def.w / 2 + 1.2));
     if (board) {
       if (held > 0.55) {

@@ -1,4 +1,5 @@
 import type { Vec3, WeaponId, WonderId } from '../core/types';
+import { isBow } from '../weapons/BowDefs';
 import { tierMult, type WeaponStats } from '../weapons/Gunsmith';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { BALL, ECHO, GLASS, isWonder, POWER, WHIRL, wider, WIRE } from '../weapons/WonderDefs';
@@ -68,6 +69,8 @@ interface Take {
   w: WeaponId;
   tier: number;
   stats: WeaponStats;
+  /** How far a bow was drawn. */
+  draw: number;
 }
 export interface Echo extends Pull {
   n: number;
@@ -107,16 +110,16 @@ export class Wonders {
   private tell(e: WonderEvent): void {
     this.m.emit({ t: 'wonder', ...e } as SimEvent);
   }
-  private zombies(): Actor[] {
+  zombies(): Actor[] {
     const out: Actor[] = [];
     for (const b of this.m.horde.brains.values()) if (b.a.alive) out.push(b.a);
     return out;
   }
-  private sees(p: Vec3, a: Actor): boolean {
+  sees(p: Vec3, a: Actor): boolean {
     return this.m.world.col.canSee(p[0], p[1], p[2], a.x, chest(a), a.z);
   }
   /** Metres until something solid. Panes of glass do not stop it, they break. */
-  private free(o: Vec3, d: Vec3, max: number): { t: number; n: Vec3 | null } {
+  free(o: Vec3, d: Vec3, max: number): { t: number; n: Vec3 | null } {
     let from = 0;
     for (let i = 0; i < 6; i++) {
       const h = this.m.world.col.raycast(o[0] + d[0] * from, o[1] + d[1] * from, o[2] + d[2] * from, ...d, max - from);
@@ -181,9 +184,9 @@ export class Wonders {
     }
   }
   /** Everything a carrier of an Encore shoots is remembered for a while. */
-  note(a: Actor, o: Vec3, d: Vec3[], w: WeaponId, stats: WeaponStats): void {
+  note(a: Actor, o: Vec3, d: Vec3[], w: WeaponId, stats: WeaponStats, draw = 1): void {
     const tape = this.tapes.get(a.id);
-    if (tape && tape.takes.length < 160) tape.takes.push({ t: this.m.clock, o, d, w, tier: a.tier, stats });
+    if (tape && tape.takes.length < 160) tape.takes.push({ t: this.m.clock, o, d, w, tier: a.tier, stats, draw });
   }
 
   // ---- Undertow --------------------------------------------------------------------
@@ -595,6 +598,10 @@ export class Wonders {
       const d = this.bend(s.o, s.d[0]);
       if (isWonder(s.w)) {
         this.fire(a, s.w, s.o, d, s.tier, true);
+        continue;
+      }
+      if (isBow(s.w)) {
+        if (a.bow) this.m.arrows.loose(a, a.bow, s.o, d, s.draw, s.tier);
         continue;
       }
       // The same shot of the same gun, but in the voice of the Encore

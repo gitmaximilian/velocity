@@ -1,4 +1,5 @@
 import type { PickPerk, Stance, StreakId, WeaponId } from '../core/types';
+import type { Bow } from '../weapons/BowDefs';
 import type { Kit } from '../weapons/Kit';
 import type { Wares } from '../modes/goods';
 import { NO_TEAM } from './events';
@@ -95,6 +96,9 @@ export class Actor {
   public gunWares = new Map<WeaponId, Wares>();
   /** Night shift: guns this player carries, with the paint of those out of the box. Empty in all other modes. */
   public guns: { id: WeaponId; skin?: number }[] = [];
+  /** Night shift: the bow this player put together, and parts that are not on it yet. */
+  public bow: Bow | null = null;
+  public parts: Partial<Bow> = {};
   /** Padding that takes most of a hit until it is used up. */
   public armour = 0;
   /** Times this player still gets up without help. */

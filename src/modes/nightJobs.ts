@@ -2,6 +2,7 @@ import { clamp } from '../core/Rng';
 import type { Actor } from '../sim/Actor';
 import type { Match } from '../sim/Match';
 import type { Weaponry } from './Mode';
+import { FULL, hasBow } from './nightOwls';
 import {
   EXTRACT_TIME,
   CHARGE_RANGE,
@@ -43,9 +44,13 @@ export class NightJobs {
   private shiftOf(m: Match): number {
     return m.state.shift ?? 0;
   }
+  private plan(m: Match): Job[] {
+    const { zones, owls, bowStand } = m.world.def;
+    return jobsOf(m.cfg.seed, this.shiftOf(m), zones.length, bowStand ? owls?.length : 0);
+  }
   /** A new shift begins. */
   start(m: Match, step = 0): void {
-    this.list = jobsOf(m.cfg.seed, this.shiftOf(m), m.world.def.zones.length);
+    this.list = this.plan(m);
     m.state.quest = { step: clamp(step, 0, this.list.length - 1), total: this.list.length, key: 'fuse', k: 0 };
     this.set(m);
   }
@@ -53,7 +58,7 @@ export class NightJobs {
   resume(m: Match): void {
     const q = m.state.quest;
     if (!q) return this.start(m);
-    this.list = jobsOf(m.cfg.seed, this.shiftOf(m), m.world.def.zones.length);
+    this.list = this.plan(m);
     this.done = q.k * this.need(m, q.key);
   }
   private need(m: Match, key: string): number {
@@ -76,7 +81,9 @@ export class NightJobs {
       const p = m.world.def.playerSpawns[0];
       q.at = [p.x, p.y, p.z];
       m.emit({ t: 'banner', key: 'extract' });
-    } else {
+    } else if (job.key === 'owl') q.at = [...m.world.def.owls![job.zone].at];
+    else if (job.key === 'bow') q.at = [...m.world.def.bowStand!.p];
+    else {
       const z = m.world.def.zones[job.zone];
       q.at = [z.x, z.y, z.z];
     }
@@ -134,6 +141,17 @@ export class NightJobs {
       // The bar shows the health the boss has left
       q.k = 1 - (this.rounds.bossLeft(m) ?? 1);
       if (this.due(m) && !this.rounds.bossAround(m)) this.rounds.callBoss();
+      return false;
+    }
+    if (q.key === 'owl') {
+      // Fed at any time it counts, as soon as somebody has what it coughed up
+      const o = m.state.owls?.[this.list[q.step].zone];
+      q.k = o?.part && !o.by?.length ? 1 : (o?.k ?? 0) / FULL;
+      if (!o || (o.n > 0 && q.k < 1)) this.next(m);
+      return false;
+    }
+    if (q.key === 'bow') {
+      if (people(m).some(hasBow)) this.next(m);
       return false;
     }
     if (!q.at || (q.key !== 'hold' && q.key !== 'extract')) return false;

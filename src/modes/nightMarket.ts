@@ -3,8 +3,7 @@ import type { Actor } from '../sim/Actor';
 import { FOREVER } from '../sim/Arsenal';
 import type { DenyWhy } from '../sim/events';
 import type { Match } from '../sim/Match';
-import { WEAPON_DEFS } from '../weapons/WeaponDefs';
-import { isWonder } from '../weapons/WonderDefs';
+import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { goodOf, goodPrice, gunPrice, type Good, type GoodId, type WareId, type Wares } from './goods';
 import { grenadeCap, tierOf } from './nightPerks';
 import { MARKET_RANGE } from './nightRules';
@@ -26,10 +25,10 @@ const MINE_CAP = 12;
 const CALL_CAP = 5;
 const PHOENIX_CAP = 3;
 
-/** `gun_argon` is an argon. Wonder guns are not for sale. */
+/** `gun_argon` is an argon. Wonder guns and the bow are not for sale. */
 export function gunOf(ware: string): WeaponId | null {
   const id = ware.startsWith('gun_') ? ware.slice(4) : '';
-  return Object.hasOwn(WEAPON_DEFS, id) && !isWonder(id) ? (id as WeaponId) : null;
+  return Object.hasOwn(WEAPON_DEFS, id) && !isMagic(id) ? (id as WeaponId) : null;
 }
 export function levelOf(m: Match, a: Actor, g: Good): number {
   if (g.id === 'refill') return tierOf(a);
@@ -48,7 +47,7 @@ export function quote(m: Match, a: Actor, ware: WareId): Quote {
   const g = gun ? undefined : goodOf(ware as GoodId);
   const level = g ? levelOf(m, a, g) : 0;
   // Few rounds, and dear ones
-  const dear = g?.id === 'refill' && isWonder(a.weapon) ? WONDER_REFILL : 1;
+  const dear = g?.id === 'refill' && isMagic(a.weapon) ? WONDER_REFILL : 1;
   const price = Math.round((gun ? gunPrice(gun) : g ? goodPrice(g, level) * dear : 0) * off);
   const no = (why: DenyWhy | null): Quote => ({ price, level, why });
   if (!gun && !g) return no('place');

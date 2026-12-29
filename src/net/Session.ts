@@ -7,6 +7,7 @@ import { fireRate, handSpeed, tierOf } from '../modes/nightPerks';
 import { Actor, DOING, TRAITS } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
+import { DRAW, isBow, RUN, SNAP } from '../weapons/BowDefs';
 import { computeStats, magOf, type WeaponStats } from '../weapons/Gunsmith';
 import { cleanGun, cleanPicks, defaultClasses, type Kit } from '../weapons/Kit';
 import {
@@ -54,6 +55,8 @@ interface Guest {
   stats: Map<WeaponId, WeaponStats>;
   /** Shots the weapon may still fire right now. */
   budget: number;
+  /** Full draws of a bow it may have made by now. */
+  pull: number;
   fired: number;
   reloadT: number;
   lastIn: number;
@@ -245,7 +248,7 @@ export class Session {
 
   // ---- game actions of the local player --------------------------------------
 
-  fire(o: Vec3, d: Vec3[], w: WeaponId): void {
+  fire(o: Vec3, d: Vec3[], w: WeaponId, draw?: number): void {
     const r = (v: number) => Math.round(v * 1e4) / 1e4;
     this.toHost({
       t: 'fire',
@@ -253,6 +256,7 @@ export class Session {
       d: d.map((x) => x.map(r) as Vec3),
       w,
       when: this.renderClock,
+      ...(draw === undefined ? {} : { k: Math.round(draw * 100) / 100 }),
     });
   }
   throwItem(kind: ThrowId, p: Vec3, v: Vec3): void {
@@ -291,6 +295,10 @@ export class Session {
     // A caught ball goes back into the magazine
     const c = e.t === 'wonder' && e.k === 'catch' ? this.guests.get(e.by) : undefined;
     if (c) c.fired = Math.max(0, c.fired - 1);
+    // Kills fill the quiver, and so does an arrow that came back
+    const q = e.t === 'kill' || (e.t === 'bow' && e.k === 'caught') ? this.guests.get(e.by) : undefined;
+    if (q && e.t !== 'chat' && isBow(this.match?.actors.get('by' in e ? (e.by ?? '') : '')?.weapon ?? ''))
+      q.fired = Math.max(0, q.fired - 1);
     if (local) this.onEvent?.(e);
   }
 
@@ -339,7 +347,7 @@ export class Session {
       who.name = this.freeName(cleanName(m.name), from);
       const g = this.guests.get(from);
       this.guests.set(from, {
-        ...(g ?? { budget: 3, fired: 0, reloadT: 0, use: false, strikes: 0, orders: 6, ...place() }),
+        ...(g ?? { budget: 3, pull: 1, fired: 0, reloadT: 0, use: false, strikes: 0, orders: 6, ...place() }),
         ...readGear(m.gear),
         lastIn: this.time,
         seen: this.time,
@@ -542,9 +550,16 @@ export class Session {
       return [d[0] / l, d[1] / l, d[2] / l] as Vec3;
     });
     if (dirs.some((d) => d[0] * f[0] + d[1] * f[1] + d[2] * f[2] < 0.55)) return;
+    let draw = 1;
+    if (isBow(a.weapon)) {
+      // Nobody draws faster than an arm can
+      draw = Math.min(num(m.k) ? clamp(m.k, 0, 1) : 0, g.pull);
+      if (draw < SNAP * 0.6) return void g.strikes++;
+      g.pull -= draw;
+    }
     g.budget -= 1;
     g.fired++;
-    match.fire(a, m.o, dirs, s, clamp(m.when, match.clock - 0.45, match.clock));
+    match.fire(a, m.o, dirs, s, clamp(m.when, match.clock - 0.45, match.clock), draw);
   }
 
   private asGuest(from: string, m: Msg): void {
@@ -745,6 +760,8 @@ export class Session {
     a.gunWares = new Map(b.gunWares.map(([id, w]) => [id, { ...w }]));
     a.phoenix = b.phoenix;
     a.calls = { ...b.calls };
+    a.bow = b.bow ? { ...b.bow } : null;
+    a.parts = { ...b.parts };
     if (b.second) m.selfRevives.add(a.id);
     // What the night shift calls a perk of its own is known by name in other places
     if (m.cfg.mode !== 'zombies') return;
@@ -792,6 +809,7 @@ export class Session {
       const s = a && g.stats.get(a.weapon);
       const rate = s ? (s.rpm / 60) * Math.max(a.perks.has('tempo') || a.over > 0 ? 1.6 : 1.12, fireRate(a) * 1.12) : 12;
       g.budget = Math.min(3.5, g.budget + rate * dt);
+      if (a?.bow) g.pull = Math.min(2, g.pull + (1.15 * fireRate(a) * dt) / (a.bow.grip === 'runner' ? RUN.time : DRAW[a.bow.grip]));
       g.orders = Math.min(6, g.orders + 6 * dt);
       g.play.tick(dt, this.time);
       if (m && a) {
@@ -922,6 +940,7 @@ export class Session {
           this.guests.set(m.id, {
             ...readGear(null),
             budget: 3,
+            pull: 1,
             fired: 0,
             reloadT: 0,
             lastIn: this.time,
@@ -1030,6 +1049,8 @@ const bagOf = (m: Match, a: Actor): Bag => ({
   phoenix: a.phoenix,
   calls: { ...a.calls },
   second: m.selfRevives.has(a.id),
+  bow: a.bow,
+  parts: a.parts,
 });
 const scoreOf = (a: Actor): Score => [
   a.id,

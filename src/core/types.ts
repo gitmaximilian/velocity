@@ -1,6 +1,8 @@
 /** Guns that only the box of the night shift hands out. They are in no list of guns: ask `isWonder`. */
 export type WonderId = 'undertow' | 'tramline' | 'firstfrost' | 'pinball' | 'encore';
-export type WeaponId = GunId | WonderId;
+/** The bow of Belfry. Every player puts their own together: ask `isBow`. */
+export type BowId = 'nocturne';
+export type WeaponId = GunId | WonderId | BowId;
 export type GunId =
   | 'argon'
   | 'dart'

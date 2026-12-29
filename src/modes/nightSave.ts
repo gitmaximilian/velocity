@@ -4,12 +4,13 @@ import { PLAYABLE } from '../maps';
 import { MAX_PLANKS } from '../maps/World';
 import type { Actor } from '../sim/Actor';
 import type { Match } from '../sim/Match';
+import { cleanParts, complete, FIRST_BOW, isBow, PARTS, placeOf, PLACES, type Bow, type PartId } from '../weapons/BowDefs';
 import { STREAKS } from '../weapons/Kit';
-import { WEAPON_DEFS } from '../weapons/WeaponDefs';
-import { isWonder } from '../weapons/WonderDefs';
+import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { goodOf, type GoodId, type Wares } from './goods';
 import { Night } from './night';
 import { SENTRIES } from './nightMarket';
+import { FULL } from './nightOwls';
 import { grenadeCap, tierOf } from './nightPerks';
 import { fit, armourAt, sentryPower } from './nightWorks';
 
@@ -32,6 +33,9 @@ export interface NightSave {
   team: Wares;
   sentries: { p: Vec3; yaw: number }[];
   mines: Vec3[];
+  /** Only on a map with owls: how full each of them is, what lies in front of it, and when the bell rang last. */
+  owls?: { k: number; fed: number[]; n: number; part?: PartId }[];
+  bell?: number;
   me: {
     points: number;
     wares: Wares;
@@ -48,6 +52,9 @@ export interface NightSave {
     second: boolean;
     /** Rolls of the box since the last wonder gun. */
     dry: number;
+    /** The bow, and parts that are not on it yet. */
+    bow?: Bow;
+    parts?: Partial<Bow>;
     kills: number;
     headshots: number;
     deaths: number;
@@ -85,6 +92,8 @@ export function snapshot(m: Match): NightSave | null {
     team: { ...s.team },
     sentries: m.arsenal.fixed.map((u) => ({ p: u.p, yaw: u.yaw })),
     mines: m.arsenal.units.filter((u) => u.kind === 'mine').map((u) => u.p),
+    ...(s.owls ? { owls: s.owls.map((o) => ({ k: o.k, fed: o.fed, n: o.n, ...(o.part ? { part: o.part } : {}) })) } : {}),
+    ...(s.bell ? { bell: s.bell.round } : {}),
     me: {
       points: a.points,
       wares: a.wares,
@@ -97,6 +106,8 @@ export function snapshot(m: Match): NightSave | null {
       calls: a.calls,
       second: m.selfRevives.has(a.id),
       dry: s.dry?.[a.id] ?? 0,
+      ...(a.bow ? { bow: a.bow } : {}),
+      ...(Object.keys(a.parts).length ? { parts: a.parts } : {}),
       kills: a.kills,
       headshots: a.headshots,
       deaths: a.deaths,
@@ -135,6 +146,7 @@ export function cleanWares(raw: unknown, kind: Kind): Wares {
   }
   return out;
 }
+const ALL_PARTS: readonly PartId[] = PLACES.flatMap((k) => Object.values(PARTS[k]) as PartId[]);
 const LEVELS: readonly Difficulty[] = ['recruit', 'mercenary', 'veteran'];
 
 /**
@@ -150,9 +162,13 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
   for (const g of list(me.guns, 2)) {
     const { id, skin } = obj(g);
     if (!isGun(id) || guns.some((x) => x.id === id)) continue;
-    guns.push(typeof skin === 'number' && !isWonder(id) ? { id, skin: whole(skin, 0, 5) } : { id });
+    guns.push(typeof skin === 'number' && !isMagic(id) ? { id, skin: whole(skin, 0, 5) } : { id });
   }
   if (!guns.length) return null;
+  const bow = cleanParts(me.bow);
+  const parts = cleanParts(me.parts);
+  // A bow without its parts is still a bow
+  const own = complete(bow) ? bow : guns.some((g) => isBow(g.id)) ? FIRST_BOW : null;
   const gunWares: NightSave['me']['gunWares'] = {};
   for (const [id, w] of Object.entries(obj(me.gunWares))) {
     if (!isGun(id)) continue;
@@ -191,6 +207,22 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
     mines: list(r.mines, 12)
       .map(vec)
       .filter((p) => p !== null),
+    ...(Array.isArray(r.owls)
+      ? {
+          owls: list(r.owls, 3).map((o) => {
+            const { k, fed, n, part } = obj(o);
+            const known = ALL_PARTS.find((x) => x === part);
+            const f = list(fed, 3);
+            return {
+              k: whole(k, 0, FULL - 1),
+              fed: [0, 1, 2].map((i) => whole(f[i], 0, FULL)),
+              n: whole(n, 0, 1e6),
+              ...(known ? { part: known } : {}),
+            };
+          }),
+        }
+      : {}),
+    ...(r.bell === undefined ? {} : { bell: whole(r.bell, 0, round) }),
     me: {
       points: real(me.points, 0, TOP.points),
       wares,
@@ -203,6 +235,8 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
       calls,
       second: me.second !== false,
       dry: whole(me.dry, 0, 1000),
+      ...(own ? { bow: own } : {}),
+      ...(Object.keys(parts).length ? { parts } : {}),
       kills: whole(me.kills, 0, 1e9),
       headshots: whole(me.headshots, 0, 1e9),
       deaths: whole(me.deaths, 0, 1e6),
@@ -228,6 +262,14 @@ export function restore(m: Match, raw: unknown): boolean {
   s.team = save.team;
   for (const g of m.world.gates) m.setGate(g.def.id, save.gates.includes(g.def.id));
   for (const b of m.world.barricades) m.setPlanks(b.id, save.planks[b.id] ?? MAX_PLANKS);
+  // The place of a part follows from the owl it lies in front of
+  s.owls?.forEach((o, i) => {
+    const was = save.owls?.[i];
+    if (!was) return;
+    Object.assign(o, { k: was.k, fed: was.fed, n: was.n });
+    if (was.part && placeOf(was.part) === m.world.def.owls![i].id) Object.assign(o, { part: was.part, by: [] });
+  });
+  if (s.bell) s.bell.round = save.bell ?? 0;
   s.dry = { [a.id]: save.me.dry };
   carry(m, a, save.me);
   const power = sentryPower(save.team.sentry ?? 1);
@@ -250,6 +292,8 @@ function carry(m: Match, a: Actor, me: NightSave['me']): void {
     armour: me.armour,
     phoenix: me.phoenix,
     calls: me.calls,
+    bow: me.bow ?? null,
+    parts: me.parts ?? {},
     kills: me.kills,
     headshots: me.headshots,
     deaths: me.deaths,

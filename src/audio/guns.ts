@@ -304,6 +304,17 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -12.4,
     tail: 0.9,
   },
+  // A string and air, no powder at all
+  nocturne: {
+    snap: [0.05, 2600, 0.01],
+    wave: [0.2, 0.002],
+    body: [0.3, 1500, 520, 0.8, 0.12],
+    thump: [0.7, 210, 92, 0.12],
+    action: [0, 900],
+    drive: 1.1,
+    loud: -16.5,
+    tail: 0.3,
+  },
   // Machines of the scorestreaks
   sentry: {
     snap: [0.5, 5000, 0.014],
@@ -357,6 +368,11 @@ const OWN: Partial<Record<ShotId, (s: Sketch, j: number) => void>> = {
     s.strike(0.01, 1480 * j, 0.24, 0.42)
       .tone(0, 0.09, 190, 640, 0.5)
       .strike(0.06, 2220 * j, 0.16, 0.2);
+  },
+  nocturne: (s, j) => {
+    s.strike(0, 147 * j, 0.22, 0.75, [1, 2.01, 3.02, 4.6])
+      .strike(0.002, 588 * j, 0.05, 0.22, HOLLOW)
+      .noise(0.012, 0.15, 700, 3600, 0.3, { q: 1.4, attack: 0.05 });
   },
   encore: (s, j) => {
     for (const [i, hz] of [349.2, 440, 523.3, 698.5].entries()) s.tone(i * 0.004, 0.3, hz * j, hz * j * 0.99, 0.26 - i * 0.04, 0.004);

@@ -5,8 +5,8 @@ import { healthAt } from '../src/sim/Horde';
 import type { Match } from '../src/sim/Match';
 import { tierMult } from '../src/weapons/Gunsmith';
 import { WeaponSystem } from '../src/weapons/WeaponSystem';
-import { WEAPON_DEFS } from '../src/weapons/WeaponDefs';
-import { isWonder } from '../src/weapons/WonderDefs';
+import { isBow, type Bow } from '../src/weapons/BowDefs';
+import { isMagic, WEAPON_DEFS } from '../src/weapons/WeaponDefs';
 import { config, match, run } from './helpers';
 
 /** A shooting range for the night shift: one player who never misses, and a crowd or a boss on even floor. */
@@ -47,6 +47,7 @@ export function clear(r: Range, round: number): void {
   Object.assign(m.state, { round, rules: [], special: undefined, contract: undefined });
   Object.assign(m.wonders, { marbles: [], whirls: [], wires: [], balls: [], echoes: [] });
   m.wonders.posts.clear();
+  m.arrows.clear();
   m.powers = [];
   stand(r);
   a.shield = 0;
@@ -79,13 +80,15 @@ const to = (o: Vec3, p: Vec3): Vec3 => {
 
 /**
  * Seconds until all of them are gone, `most` at best. The shooter hits the head with every bullet and needs an eighth of a second
- * to get from one to the next, which is more than any human can do.
+ * to get from one to the next, which is more than any human can do. A bow is drawn fully every time, a Runner on the run.
  */
-export function clearing(r: Range, w: WeaponId, tier: number, foes: Actor[], most: number): number {
+export function clearing(r: Range, w: WeaponId, tier: number, foes: Actor[], most: number, bow?: Bow): number {
   const { m, a } = r;
   const g = new WeaponSystem();
   g.equip([w], {});
   g.overclock(tier);
+  if (bow) g.string((a.bow = bow));
+  let down = false;
   a.guns = [{ id: w }];
   a.weapon = w;
   a.tier = tier;
@@ -105,17 +108,22 @@ export function clearing(r: Range, w: WeaponId, tier: number, foes: Actor[], mos
     live.sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z));
     if (!prey?.alive) {
       prey = live.find((z) => !z.glass) ?? live[0];
-      if (n) turn = isWonder(w) ? 0 : 0.125;
+      if (n) turn = isMagic(w) ? 0 : 0.125;
     }
     turn -= DT;
     const ready = turn <= 0;
+    // Let go for one picture as soon as it is fully drawn
+    down = isBow(w) && g.draw < 1;
     const shot = g.update(
       DT,
-      { isDown: (x) => x === 'ads' || (x === 'fire' && ready && auto), framePressed: (x) => x === 'fire' && ready && !auto },
+      {
+        isDown: (x) => x === 'ads' || (x === 'fire' && ready && (auto || down)),
+        framePressed: (x) => x === 'fire' && ready && !auto && !isBow(w),
+      },
       {
         stance: 'stand',
         grounded: true,
-        speed: 0,
+        speed: bow?.grip === 'runner' ? 7 : 0,
         fastHands: false,
         rapidFire: false,
         overdrive: false,
@@ -124,7 +132,7 @@ export function clearing(r: Range, w: WeaponId, tier: number, foes: Actor[], mos
       }
     );
     if (shot) {
-      const p = isWonder(w) ? spot(w, n, a, live, prey) : ([prey.x, prey.y + prey.height * prey.size - 0.16 * prey.size, prey.z] as Vec3);
+      const p = isMagic(w) ? spot(w, n, a, live, prey) : ([prey.x, prey.y + prey.height * prey.size - 0.16 * prey.size, prey.z] as Vec3);
       const d = to(eye, p);
       n++;
       a.yaw = Math.atan2(-d[0], -d[2]);
@@ -133,9 +141,10 @@ export function clearing(r: Range, w: WeaponId, tier: number, foes: Actor[], mos
         eye,
         Array.from({ length: shot.pellets }, () => d),
         shot.stats,
-        null
+        null,
+        shot.draw
       );
-      if (!prey.alive || isWonder(w)) prey = null;
+      if (!prey.alive || isMagic(w)) prey = null;
     }
     m.tick(DT);
   }
@@ -148,7 +157,7 @@ function spot(w: WeaponId, n: number, a: Actor, live: Actor[], prey: Actor): Vec
   if (w === 'undertow') return [x, prey.y, z];
   // One end on each side, right through the middle of them
   if (w === 'tramline') return [x - 0.5 * (a.x < x ? 1 : -1), prey.y, z + (n % 2 ? 4 : -4)];
-  if (w === 'encore') {
+  if (w === 'encore' || isBow(w)) {
     // Through as many as possible
     let best = prey;
     let bn = -1;
@@ -178,10 +187,10 @@ export function tiersFor(round: number, hits: readonly number[] = [12, 4, 1]): n
 }
 
 /** Damage to a boss that never falls, in so many seconds. */
-export function wear(r: Range, w: WeaponId, tier: number, seconds: number): number {
+export function wear(r: Range, w: WeaponId, tier: number, seconds: number, bow?: Bow): number {
   const z = put(r, 2, 0, 'boss');
   z.hp = 1e300;
   const from = r.ev.length;
-  clearing(r, w, tier, [z], seconds);
+  clearing(r, w, tier, [z], seconds, bow);
   return r.ev.slice(from).reduce((s, e) => s + (e.t === 'hurt' && e.id === z.id ? e.dmg : 0), 0);
 }
