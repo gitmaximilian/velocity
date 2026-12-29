@@ -3,6 +3,14 @@ import * as THREE from 'three';
 /** Looks that take the place of the clothes of a body: glass for whoever is frozen, light for the ghost of an Encore. */
 export type Spell = 'ice' | 'ghost';
 
+/** Whatever is closer to the eye than an arm's length dissolves, so that nobody ever fills the picture. Shadows stay whole. */
+export const NEAR = { gone: 0.35, whole: 0.7 };
+/** Shader lines for it, `v` is the way from the surface to the eye. */
+export const dissolve = (v: string): string => `{
+  float near = length(${v});
+  if (near < ${NEAR.whole.toFixed(2)} && smoothstep(${NEAR.gone.toFixed(2)}, ${NEAR.whole.toFixed(2)}, near) <= fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard;
+}`;
+
 const uTime = { value: 0 };
 export const spellTime = (t: number): void => void (uTime.value = t % 1000);
 
@@ -25,6 +33,7 @@ const ice = new THREE.ShaderMaterial({
   // Cut like a crystal: half of the light comes from flat faces, half from the round body
   fragmentShader: `uniform float uTime; varying vec3 vN; varying vec3 vV; varying float vY;
 void main(){
+  ${dissolve('vV')}
   vec3 v = normalize(vV), flat3 = normalize(cross(dFdx(vV), dFdy(vV)));
   vec3 n = normalize(mix(normalize(vN), flat3, .55));
   float f = 1. - clamp(abs(dot(n, v)), 0., 1.);
@@ -44,6 +53,7 @@ const ghost = new THREE.ShaderMaterial({
   vertexShader: VERT,
   fragmentShader: `uniform float uTime; varying vec3 vN; varying vec3 vV; varying float vY;
 void main(){
+  ${dissolve('vV')}
   float f = 1. - clamp(abs(dot(normalize(vN), normalize(vV))), 0., 1.);
   float line = .72 + .28 * sin(vY * 70. - uTime * 14.);
   float roll = smoothstep(.86, 1., sin(vY * 3.1 - uTime * 5.) * .5 + .5);
