@@ -145,7 +145,7 @@ export const en = {
   skin_1: 'Deep Current',
   skin_2: 'Ember Crust',
   skin_3: 'Amber Comb',
-  skin_4: 'Red Thread',
+  skin_4: 'Taut Line',
   skin_5: 'Blue Hour',
   skin_6: 'Drift Glass',
   skin_7: 'Damascus Steel',
