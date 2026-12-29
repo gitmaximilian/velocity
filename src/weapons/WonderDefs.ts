@@ -82,7 +82,7 @@ export const WONDER_DEFS: Record<WonderId, WeaponDef> = {
     rpm: 130,
     magSize: 4,
     reserveMags: 4,
-    damage: 270,
+    damage: 430,
     adsMs: 65,
     reloadSec: 1.9,
     recoilV: 0.024,
