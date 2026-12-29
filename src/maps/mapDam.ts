@@ -236,13 +236,13 @@ function stairs(x0: number, x1: number, z0: number, z1: number, y0: number, y1: 
   };
 }
 /** Fills the wedge below such stairs, where there is no room to stand. */
-function wedge(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number): MapBlockDef {
+function wedge(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number): MapBlockDef[] {
   const at = (h: number) => x0 + ((x1 - x0) * h) / (y1 - y0);
-  return box(at(1.3), at(2.3), y0, y0 + 0.95, z0 + 0.1, z1 - 0.1, 'arch_white', M);
+  return [0.5, 0.9, 1.3, 1.7, 2.1].map((h) => box(at(h), at(h + 0.4), y0, y0 + h - 0.33, z0 + 0.1, z1 - 0.1, 'arch_white', M));
 }
 
 /** Front of a block between two spillways: doors below, windows above. */
-function front(s: number, [x0, x1]: Pair, walls: readonly Pair[]): Part {
+function front(s: number, [x0, x1]: Pair, walls: readonly Pair[], closed = 0): Part {
   const n = Math.round((x1 - x0) / 3.4);
   const w = (x1 - x0) / n;
   const [z0, z1] = [FRONT - 0.5, FRONT];
@@ -254,12 +254,14 @@ function front(s: number, [x0, x1]: Pair, walls: readonly Pair[]): Part {
       box(s * x0, s * x1, MID - 0.4, MID, z0, z1, 'arch_white', M),
       box(s * x0, s * x1, MID, MID + 0.9, z0, z1, 'arch_white', { vaultable: true, minimap: false }),
       ...Array.from({ length: n + 1 }, (_, i) => post(Math.min(x1 - 0.14, Math.max(x0 + 0.14, x0 + i * w)), MID + 0.88, 8.24)),
-      ...Array.from({ length: n }, (_, i) =>
+      ...Array.from({ length: n - closed }, (_, i) =>
         box(s * (x0 + i * w + 0.14), s * (x0 + (i + 1) * w - 0.14), MID + 0.9, 8.2, FRONT - 0.29, FRONT - 0.21, 'glass', {
           breakable: 'glass',
           minimap: false,
         })
       ),
+      // Behind the lift there is wall instead of a window: nobody gets to a sill there
+      ...(closed ? [box(s * (x1 - closed * w), s * (x1 - 0.02), MID + 0.9, 8.2, z0 - 0.03, z1 + 0.02, 'arch_white', M)] : []),
     ],
     dress: [
       // Bands of colour: sill of the windows and edge of the crest
@@ -279,10 +281,15 @@ export const MAP_DAM = withParts(
     ])
   ),
   ...both((s) =>
-    front(s, B, [
-      [30, 34],
-      [37.5, 44],
-    ])
+    front(
+      s,
+      B,
+      [
+        [30, 34],
+        [37.5, 44],
+      ],
+      1
+    )
   ),
   ...both((s): Part => {
     const holes = [mirror(s, STAIR), mirror(s, LIFT)];
@@ -330,9 +337,9 @@ export const MAP_DAM = withParts(
         ...[14.5, 27, 35.6].map((x) => box(s * (x - 0.22), s * (x + 0.22), 0, MID - 0.4, -21.3, -20.86, 'arch_white', M)),
         box(s * 40.6, s * 41, 0, MID - 0.3, -30.7, -30.3, 'arch_white', M),
         // Stairs
-        wedge(s * 31.4, s * 40.5, -33.9, -30.9, 0, MID),
-        wedge(s * 16, s * 8, 26, 29.2, 0, 3.5),
-        wedge(s * 32, s * 41, -17.5, -14.5, MID, CREST),
+        ...wedge(s * 31.4, s * 40.5, -33.9, -30.9, 0, MID),
+        ...wedge(s * 16, s * 8, 26, 29.2, 0, 3.5),
+        ...wedge(s * 32, s * 41, -17.5, -14.5, MID, CREST),
       ],
       ramps: [
         slope(s * SIDE[0], s * SIDE[1]),
