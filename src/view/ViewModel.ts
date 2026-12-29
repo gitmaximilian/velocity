@@ -546,7 +546,7 @@ export class ViewModel {
     }
     if (m.swing) {
       const lid = ease(seg(t, 0.1, 0.22)) * (1 - ease(seg(t, 0.76, 0.86)));
-      turnAt(m.swing, m.hinge, lid * -1.1, 0);
+      turnAt(m.swing, m.hinge, lid * -0.5, 0);
     }
     const grab = ease(seg(t, 0.02, 0.12)) * (1 - ease(seg(t, 0.76, 0.88)));
     this.tmp.copy(m.magAt).add(m.mag.position);

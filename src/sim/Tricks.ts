@@ -513,4 +513,3 @@ export class Tricks {
 }
 
 const cm = (v: Vec3): Vec3 => [Math.round(v[0] * 100) / 100, Math.round(v[1] * 100) / 100, Math.round(v[2] * 100) / 100];
-export const hasTrait = (a: Actor, t: Trait): boolean => a.traits.includes(t);
