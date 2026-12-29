@@ -461,6 +461,8 @@ export class App implements MenuHost {
     this.daily = null;
     if (this.session && !this.session.isHost) return;
     if (this.session?.live) this.session.toLobby();
+    // Alone on a map there would be nobody to play against
+    if (!this.session) this.pick.bots = Math.max(1, this.pick.bots);
     void this.start({ ...this.pick, seed: Math.floor(Math.random() * 1e9) });
   }
   tutorial(): void {

@@ -14,7 +14,8 @@ import { fill, h } from './dom';
 import { table } from './Hud';
 import { gunName, gunPicture, sign } from './icons';
 import { keyName } from './keys';
-import { records, savedLine, workshop, type Shopper } from './Night';
+import { MAX_BOTS, rangeOf, rulesOf } from '../modes/rules';
+import { savedLine, workshop, type Shopper } from './Night';
 
 export type Screen = 'home' | 'loadout' | 'workshop' | 'profile' | 'settings' | 'room';
 export interface MenuHost extends Shopper {
@@ -56,6 +57,21 @@ export function wordmark(): HTMLElement {
   );
 }
 
+/** The rules of a match in a few words. */
+export function rulesLine(c: MatchConfig): string {
+  const r = rangeOf(c.mode);
+  const n = rulesOf(c);
+  return [
+    c.mode !== 'parcours' && tx(`d_${c.difficulty}`),
+    r.bots && (n.bots === 0 ? t('r_bots_0') : n.bots === 1 ? t('r_bots_1') : t('r_bots_n', { n: n.bots })),
+    r.goals && t('r_goal_n', { n: n.goal }),
+    r.minutes && t('r_time_n', { n: n.minutes }),
+    tx(`t_${c.time}`),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /** One task with its way so far. */
 export const goalRow = (x: Goal): HTMLElement =>
   h(
@@ -73,7 +89,9 @@ export class Menu {
   public inGame = false;
   private body = h('main', { style: 'display:contents' });
   private nav = h('nav', null);
-  private who = h('div', { class: 'who' });
+  private who = h('button', { class: 'who', 'aria-label': t('profile'), onclick: () => this.go('profile') });
+  /** The settings of the match are open on the first page. */
+  private tuning = false;
   private editor: ClassEditor;
   private tab: 'controls' | 'video' | 'audio' | 'game' | 'access' = 'controls';
 
@@ -131,7 +149,6 @@ export class Menu {
       ['room', t('together')],
       ['loadout', t('classes')],
       ['workshop', t('workshop')],
-      ['profile', t('profile')],
       ['settings', t('settings')],
     ];
     if (this.inGame) fill(this.nav, h('button', { onclick: () => this.g.screen('home') }, t('back')));
@@ -143,6 +160,10 @@ export class Menu {
         )
       );
     const l = levelOf(this.g.progress.xp);
+    this.who.setAttribute('aria-label', t('profile'));
+    if (this.screen === 'profile') this.who.setAttribute('aria-current', 'page');
+    else this.who.removeAttribute('aria-current');
+    this.who.hidden = this.inGame;
     fill(this.who, h('span', null, this.g.settings.playerName), h('b', null, t('level', { n: l.level })));
     this.el.classList.toggle('solid', this.screen !== 'home' && this.screen !== 'loadout');
     this.el.classList.toggle('gear', this.screen === 'loadout');
@@ -214,48 +235,9 @@ export class Menu {
     const g = this.g;
     const p = g.pick;
     const guest = !!g.session && !g.session.isHost;
-    const kit = classOf(g.loadout);
-    const about = h('p', { class: 'about' });
-    const extra = h('div', { class: 'stack', style: 'gap:8px' });
     const maps: MapId[] = g.hasCustom ? [...PLAYABLE, 'custom'] : [...PLAYABLE];
-    const today = this.today();
-    const start = h('div', { class: 'start' });
-    const say = () => {
-      this.start(start, guest);
-      today.classList.toggle('brief', p.mode === 'zombies');
-      fill(about, h('b', null, tx(`map_${p.mapId}`)), h('span', null, `${tx(`mapd_${p.mapId}`)}. ${tx(`md_${p.mode}`)}`));
-      const solo = p.mode === 'parcours';
-      fill(
-        extra,
-        !solo &&
-          this.radio<Difficulty>(
-            'pick',
-            t('difficulty'),
-            ['recruit', 'mercenary', 'veteran'],
-            () => p.difficulty,
-            (v) => [tx(`d_${v}`)],
-            (v) => {
-              p.difficulty = v;
-              g.changed('pick');
-            },
-            { disabled: guest }
-          ),
-        this.radio<TimeOfDay>(
-          'pick',
-          t('time'),
-          ['day', 'dusk', 'night'],
-          () => p.time,
-          (v) => [tx(`t_${v}`)],
-          (v) => {
-            p.time = v;
-            g.changed('pick');
-          },
-          { disabled: guest }
-        ),
-        solo && !g.session && h('button', { class: 'btn', onclick: () => g.dailyRun() }, t('daily_run'))
-      );
-    };
-    say();
+    const go = h('div', { class: 'go' });
+    const say = () => this.card(go, guest, say);
     const modes = this.radio<ModeId>(
       'modes',
       t('play'),
@@ -264,6 +246,8 @@ export class Menu {
       (v) => [tx(`m_${v}`)],
       (v) => {
         p.mode = v;
+        // Another mode counts in other numbers
+        Object.assign(p, rulesOf({ mode: v, bots: p.bots }));
         // The night shift belongs to the night
         if (v === 'zombies') p.time = 'night';
         g.changed('pick');
@@ -284,46 +268,167 @@ export class Menu {
       },
       { style: (v) => `--accent:${accentCss(v)};${v === 'custom' ? '' : `background-image:url(${thumb(v)})`}`, disabled: guest }
     );
-    return h(
-      'div',
-      { class: 'home' },
-      modes,
-      strip,
-      h(
-        'div',
-        { class: 'go' },
-        today,
-        about,
-        extra,
-        h(
-          'button',
-          { class: 'kit-now', onclick: () => this.go('loadout') },
-          h('span', null, h('small', null, t('class_now')), kit.name),
-          h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
-          gunPicture(kit.primary, this.g.progress.skins[kit.primary])
-        ),
-        start
-      )
-    );
+    say();
+    // On a small screen the strip is longer than the page
+    requestAnimationFrame(() => {
+      const on = strip.querySelector<HTMLElement>('[aria-checked="true"]');
+      if (on) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    });
+    return h('div', { class: 'home' }, modes, strip, go);
   }
-  /** The way into the match. The night shift has more of them: go on, start anew, or build first. */
-  private start(box: HTMLElement, guest: boolean): void {
+  /** Right of the picture: what is about to be played, two things to change about it, and the way in. */
+  private card(box: HTMLElement, guest: boolean, again: () => void): void {
     const g = this.g;
     const p = g.pick;
-    const night = p.mode === 'zombies';
-    const run = night && !g.session ? g.savedOn(p.mapId) : null;
+    const kit = classOf(g.loadout);
+    const best = p.mode === 'zombies' ? g.progress.maps[p.mapId]?.round : 0;
+    const open = this.tuning && !guest;
+    const turn = (on: boolean) => {
+      g.sound(on ? 'click' : 'back');
+      this.tuning = on;
+      again();
+      box.querySelector<HTMLElement>(on ? '.rules [tabindex="0"], .rules button' : '.set-now')?.focus({ preventScroll: true });
+    };
     fill(
       box,
-      night && p.mapId !== 'custom' && records(g.progress, p.mapId),
-      night &&
-        h(
-          'button',
-          { class: 'to-forge', onclick: () => this.go('workshop') },
-          sign('scrap'),
-          h('span', null, t('workshop')),
-          h('b', { class: 'num' }, fmt(g.book.scrap)),
-          h('small', null, t('scrap'))
+      h(
+        'div',
+        { class: 'about' },
+        h('h1', null, tx(`map_${p.mapId}`)),
+        !open && h('p', null, tx(`md_${p.mode}`)),
+        !open && !!best && h('p', { class: 'num record' }, t('best_round', { n: best }))
+      ),
+      open
+        ? h(
+            'section',
+            { class: 'rules', 'aria-label': t('rules') },
+            this.rules(),
+            h('button', { class: 'btn', onclick: () => turn(false) }, t('rules_done'))
+          )
+        : h(
+            'div',
+            { class: 'nows' },
+            h(
+              'button',
+              { class: 'set-now', disabled: guest, onclick: () => turn(true) },
+              h('span', null, h('small', null, t('rules')), rulesLine(p)),
+              sign('sliders')
+            ),
+            h(
+              'button',
+              { class: 'kit-now', onclick: () => this.go('loadout') },
+              h('span', null, h('small', null, t('class_now')), kit.name),
+              h('small', null, `${gunName(kit.primary)}, ${gunName(kit.secondary)}`),
+              gunPicture(kit.primary, this.g.progress.skins[kit.primary])
+            )
+          ),
+      this.start(guest)
+    );
+  }
+  /** Everything a match can be set to, one line for each. */
+  private rules(): HTMLElement {
+    const g = this.g;
+    const p = g.pick;
+    const r = rangeOf(p.mode);
+    const box = h('div', { class: 'rulelist' });
+    const line = (label: string, ctl: HTMLElement) => h('div', { class: 'rule' }, h('span', { 'aria-hidden': 'true' }, label), ctl);
+    const set = () => g.changed('pick');
+    const numbers = (label: string, of: readonly number[], now: () => number, pick: (n: number) => void) =>
+      line(
+        label,
+        this.radio<string>(
+          'pick num',
+          label,
+          of.map(String),
+          () => String(now()),
+          (v) => [v],
+          (v) => {
+            pick(Number(v));
+            set();
+          }
+        )
+      );
+    const rows: (HTMLElement | false)[] = [
+      p.mode !== 'parcours' &&
+        line(
+          t('difficulty'),
+          this.radio<Difficulty>(
+            'pick',
+            t('difficulty'),
+            ['recruit', 'mercenary', 'veteran'],
+            () => p.difficulty,
+            (v) => [tx(`d_${v}`)],
+            (v) => {
+              p.difficulty = v;
+              set();
+            }
+          )
         ),
+      !!r.bots && line(t('r_bots'), this.stepper(g.session ? 0 : 1, MAX_BOTS)),
+      !!r.goals &&
+        numbers(
+          t(p.mode === 'elimination' ? 'r_rounds' : 'r_goal'),
+          r.goals.of,
+          () => rulesOf(p).goal,
+          (n) => (p.goal = n)
+        ),
+      !!r.minutes &&
+        numbers(
+          t('r_time'),
+          r.minutes.of,
+          () => rulesOf(p).minutes,
+          (n) => (p.minutes = n)
+        ),
+      line(
+        t('time'),
+        this.radio<TimeOfDay>(
+          'pick',
+          t('time'),
+          ['day', 'dusk', 'night'],
+          () => p.time,
+          (v) => [tx(`t_${v}`)],
+          (v) => {
+            p.time = v;
+            set();
+          }
+        )
+      ),
+    ];
+    fill(box, ...rows);
+    return box;
+  }
+  /** Less, the number, more. A bar below shows how full the map gets. */
+  private stepper(min: number, max: number): HTMLElement {
+    const p = this.g.pick;
+    const out = h('output', { class: 'num' });
+    const step = (d: number) => {
+      const n = Math.min(max, Math.max(min, p.bots + d));
+      if (n === p.bots) return;
+      p.bots = n;
+      this.g.sound('click');
+      this.g.changed('pick');
+      sync();
+    };
+    const less = h('button', { type: 'button', 'aria-label': t('r_less'), onclick: () => step(-1) }, '−');
+    const more = h('button', { type: 'button', 'aria-label': t('r_more'), onclick: () => step(1) }, '+');
+    const box = h('div', { class: 'stepper', role: 'group', 'aria-label': t('r_bots') }, less, out, more);
+    const sync = () => {
+      out.textContent = String(p.bots);
+      box.style.setProperty('--v', String((p.bots - min) / (max - min)));
+      less.classList.toggle('end', p.bots <= min);
+      more.classList.toggle('end', p.bots >= max);
+    };
+    sync();
+    return box;
+  }
+  /** The way into the match. The night shift has more of them: go on, or start anew. */
+  private start(guest: boolean): HTMLElement {
+    const g = this.g;
+    const p = g.pick;
+    const run = p.mode === 'zombies' && !g.session ? g.savedOn(p.mapId) : null;
+    return h(
+      'div',
+      { class: 'start' },
       guest
         ? h('button', { class: 'cta', onclick: () => this.go('room') }, t('waiting'))
         : run
@@ -338,7 +443,9 @@ export class Menu {
         'div',
         { class: 'ways' },
         run && h('button', { class: 'btn', onclick: () => g.newRun() }, t('n_new')),
-        h('button', { class: g.settings.tutorialDone || run ? 'link' : 'btn lead', onclick: () => g.tutorial() }, t('training')),
+        p.mode === 'parcours' && !g.session
+          ? h('button', { class: 'link', onclick: () => g.dailyRun() }, t('daily_run'))
+          : h('button', { class: g.settings.tutorialDone || run ? 'link' : 'btn lead', onclick: () => g.tutorial() }, t('training')),
         h('button', { class: 'link', onclick: () => g.editor() }, t('editor'))
       )
     );
@@ -353,17 +460,6 @@ export class Menu {
       e?.focus({ preventScroll: true });
       e?.animate([{ backgroundColor: '#ffc21a', color: '#14202b' }, {}], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
     });
-  }
-
-  /** The three tasks of the day, and what the current series is worth. */
-  private today(): HTMLElement {
-    const P = this.g.progress;
-    return h(
-      'section',
-      { class: 'today' },
-      h('h2', null, t('daily'), P.series > 0 && h('span', { class: 'num' }, t(P.series > 1 ? 'series' : 'series_one', { n: P.series }))),
-      ...P.daily.map(goalRow)
-    );
   }
 
   // ---- profile ----------------------------------------------------------------
@@ -417,7 +513,10 @@ export class Menu {
           ] as const
         ).map(([k, v]) => h('div', null, h('b', null, v), h('span', null, t(k))))
       ),
-      card(t('daily'), ...P.daily.map(goalRow)),
+      card(
+        P.series > 0 ? `${t('daily')}, ${t(P.series > 1 ? 'series' : 'series_one', { n: P.series })}` : t('daily'),
+        ...P.daily.map(goalRow)
+      ),
       card(t('weekly'), ...P.weekly.map(goalRow)),
       used.length > 0 &&
         card(
@@ -826,10 +925,15 @@ export class Menu {
       ),
       h(
         'div',
-        { class: 'stack' },
-        h('div', { style: `aspect-ratio:16/9;background:var(--tarmac-2) center/cover url(${c.mapId === 'custom' ? '' : thumb(c.mapId)})` }),
-        h('h2', null, `${tx(`m_${c.mode}`)}, ${tx(`map_${c.mapId}`)}`),
-        s.isHost && h('button', { class: 'btn', onclick: () => this.go('home') }, t('back')),
+        { class: 'stack plan' },
+        h(
+          'div',
+          { class: 'scene', style: c.mapId === 'custom' ? '' : `--pic:url("${new URL(thumb(c.mapId), document.baseURI).href}")` },
+          h('h2', null, tx(`map_${c.mapId}`)),
+          h('p', null, tx(`m_${c.mode}`))
+        ),
+        s.isHost ? this.rules() : h('p', { class: 'muted' }, rulesLine(c)),
+        s.isHost && h('button', { class: 'btn', onclick: () => this.go('home') }, t('room_change')),
         s.isHost
           ? h('button', { class: 'cta', onclick: () => this.g.play() }, t('start'))
           : waiting

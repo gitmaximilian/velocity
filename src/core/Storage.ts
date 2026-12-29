@@ -1,4 +1,5 @@
 import { WEAPON_ORDER, defaultAttachments } from '../weapons/WeaponDefs';
+import { rulesOf } from '../modes/rules';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
 import { cleanGun, cleanKnife, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit, type KnifePick } from '../weapons/Kit';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
@@ -459,6 +460,13 @@ export function loadPick(played: boolean, maps: readonly MapId[]): MatchConfig {
     mode: MENU_MODES.includes(v.mode as ModeId) ? v.mode! : d.mode,
     difficulty: cleanDifficulty(v.difficulty),
     time: cleanTime(v.time ?? d.time),
+    ...rulesOf({
+      mode: MENU_MODES.includes(v.mode as ModeId) ? v.mode! : d.mode,
+      bots: typeof v.bots === 'number' ? Math.max(1, v.bots) : d.bots,
+      goal: v.goal,
+      minutes: v.minutes,
+    }),
   };
 }
-export const savePick = ({ mapId, mode, difficulty, time }: MatchConfig): void => write(KEYS.pick, { mapId, mode, difficulty, time });
+export const savePick = ({ mapId, mode, difficulty, time, bots, goal, minutes }: MatchConfig): void =>
+  write(KEYS.pick, { mapId, mode, difficulty, time, bots, goal, minutes });

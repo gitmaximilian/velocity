@@ -66,6 +66,9 @@ export interface MatchConfig {
   bots: number;
   time: TimeOfDay;
   seed: number;
+  /** Points, frags or rounds that win, and the longest a match may take. Left out: as usual for the mode. */
+  goal?: number;
+  minutes?: number;
 }
 
 export const TEAM_MODES: ReadonlySet<ModeId> = new Set(['tdm', 'domination', 'elimination']);

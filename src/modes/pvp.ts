@@ -5,13 +5,20 @@ import type { Match } from '../sim/Match';
 import type { P3 } from '../sim/NavGrid';
 import { LADDER } from '../weapons/WeaponDefs';
 import { freshState, type Mode } from './Mode';
+import { rulesOf } from './rules';
+
+/** Beginning of a match as the room wants it. */
+const opening = (m: Match) => {
+  const r = rulesOf(m.cfg);
+  return freshState(r.goal, r.minutes * 60);
+};
 
 abstract class Pvp implements Mode {
   abstract id: Mode['id'];
   protected warned = false;
   protected leader = '';
   fill(m: Match, players: number): number {
-    return Math.max(0, m.cfg.bots + 1 - players);
+    return Math.max(0, rulesOf(m.cfg).bots + 1 - players);
   }
   abstract start(m: Match): void;
   respawn(_m: Match, _a: Actor): number | null {
@@ -39,7 +46,7 @@ abstract class Pvp implements Mode {
 export class Ffa extends Pvp {
   id: Mode['id'] = 'ffa';
   start(m: Match): void {
-    m.state = freshState(25, 600);
+    m.state = opening(m);
   }
   onKill(m: Match, v: Actor, k: Actor | null): void {
     if (!k || k === v) return;
@@ -64,14 +71,14 @@ export class Duel extends Ffa {
     return Math.max(0, 2 - players);
   }
   start(m: Match): void {
-    m.state = freshState(10, 420);
+    m.state = opening(m);
   }
 }
 
 export class GunLadder extends Pvp {
   id: Mode['id'] = 'gunladder';
   start(m: Match): void {
-    m.state = freshState(LADDER.length, 720);
+    m.state = freshState(LADDER.length, rulesOf(m.cfg).minutes * 60);
     for (const a of m.actors.values()) m.arm(a, LADDER[0]);
   }
   weapon(_m: Match, a: Actor): WeaponId {
@@ -103,7 +110,7 @@ export class GunLadder extends Pvp {
 export class Tdm extends Pvp {
   id: Mode['id'] = 'tdm';
   start(m: Match): void {
-    m.state = freshState(50, 600);
+    m.state = opening(m);
   }
   onKill(m: Match, v: Actor, k: Actor | null): void {
     if (!k || k.team === v.team) return;
@@ -120,7 +127,7 @@ export class Domination extends Tdm {
   id: Mode['id'] = 'domination';
   private tick = 0;
   start(m: Match): void {
-    m.state = freshState(150, 720);
+    m.state = opening(m);
     m.state.zones = m.world.def.zones.map(() => ({ owner: -1, k: 0, contested: false }));
   }
   onKill(_m: Match, v: Actor, k: Actor | null): void {
@@ -187,7 +194,7 @@ export class Elimination extends Pvp {
   private pause = 0;
   private swapped = false;
   start(m: Match): void {
-    m.state = freshState(6, 100);
+    m.state = freshState(rulesOf(m.cfg).goal, 100);
   }
   respawn(): null {
     return null;

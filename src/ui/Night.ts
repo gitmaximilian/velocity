@@ -1,5 +1,4 @@
-import type { Progress, SavedRun } from '../core/Storage';
-import type { MapId } from '../core/types';
+import type { SavedRun } from '../core/Storage';
 import { BRANCH, BRANCHES, branchPrice, PAY, scrapOf, startOf, type Branch, type Shop, type Tally } from '../core/Workshop';
 import { fmt, t, tx } from '../i18n';
 import type { WareId } from '../modes/goods';
@@ -22,23 +21,6 @@ export function when(at: number, now = Date.now()): string {
   const day =
     new Date(now).toDateString() === d.toDateString() ? t('today') : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
   return `${day}, ${time}`;
-}
-
-/** The best of all night shifts on one map. */
-export function records(p: Progress, map: MapId): HTMLElement {
-  const m = p.maps[map];
-  const show = (n: number | undefined, f: (n: number) => string = fmt) => (n ? f(n) : '–');
-  return h(
-    'dl',
-    { class: 'best num', 'aria-label': t('n_records') },
-    ...(
-      [
-        ['n_best_round', show(m?.round)],
-        ['n_best_shift', show(m?.shift)],
-        ['n_best_points', show(m?.points, cash)],
-      ] as const
-    ).map(([k, v]) => h('div', null, h('dd', null, v), h('dt', null, t(k))))
-  );
 }
 
 /** What a level of a branch means for the start of a run, as a number to show. */
