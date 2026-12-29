@@ -154,6 +154,7 @@ export class World {
     }
     for (const r of def.ramps) {
       w.addRamp({ ...r, surface: SURFACE_OF[r.material] });
+      if (r.visible === false) continue;
       const run = r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ;
       const wide = r.axis === 'x' ? r.maxZ - r.minZ : r.maxX - r.minX;
       const a = Math.atan2(r.yEnd - r.yStart, run);

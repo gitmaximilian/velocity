@@ -3,6 +3,7 @@ import { PressQueue } from '../src/core/InputManager';
 import type { MapDefinition } from '../src/maps/MapTypes';
 import { MAP_ACADEMY, COURSE } from '../src/maps/mapAcademy';
 import { MAPS } from '../src/maps';
+import { MAP_VELODROME, TRACK } from '../src/maps/mapVelodrome';
 import { World } from '../src/maps/World';
 import { PlayerController, type MovementModState } from '../src/player/PlayerController';
 
@@ -321,6 +322,42 @@ describe('movement', () => {
       if (Math.abs(to - from) / t > 9.5 && low > -0.5 && Math.abs(p.position.z - z) < 0.5) clean++;
     }
     expect(clean).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each([
+    ['low', 22.5],
+    ['in the middle', 24.8],
+    ['high', 27.2],
+  ])('runs around the banked bends at 10 m/s without a jolt: %s', (_name, radius) => {
+    const { ax, az, r0, r1, rise } = TRACK;
+    const slope = rise / (r1 - r0);
+    for (const way of [-1, 1]) {
+      const { p, q, forward, go } = sim(0, MAP_VELODROME);
+      p.spawn(ax + radius, slope * (radius - r0) + 0.02, 0);
+      forward();
+      q.press('sprint');
+      let round = 0;
+      for (let i = 0; i < 120 * 27; i++) {
+        const { x, y, z } = p.position;
+        const eye = y + p.eye;
+        const [cx, cz] = [Math.max(-ax, Math.min(ax, x)), Math.max(-az, Math.min(az, z))];
+        const d = Math.hypot(x - cx, z - cz);
+        const [nx, nz] = [(x - cx) / d, (z - cz) / d];
+        p.yaw = Math.atan2(nz * way, -nx * way);
+        p.velocity.x = (-nz * way + nx * (radius - d)) * 10;
+        p.velocity.z = (nx * way + nz * (radius - d)) * 10;
+        go(1 / 120);
+        const n = p.position;
+        const step = Math.hypot(n.x - x, n.z - z);
+        round += Math.abs(Math.atan2(n.z, n.x) - Math.atan2(z, x)) > 3 ? 0 : Math.atan2(n.z, n.x) - Math.atan2(z, x);
+        if (i < 30) continue;
+        expect(step * 120).toBeGreaterThan(9.5);
+        expect(p.grounded).toBe(true);
+        expect(Math.abs(n.y - slope * (radius - r0))).toBeLessThan(0.08);
+        expect(Math.abs(n.y + p.eye - eye)).toBeLessThan(0.03);
+      }
+      expect(Math.abs(round)).toBeGreaterThan(Math.PI * 2);
+    }
   });
 
   /** Runs the course from a place, with a script of what to press where. */

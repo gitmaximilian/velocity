@@ -76,10 +76,18 @@ export type DressDef = { x: number; y: number; z: number } & (
   /** Row of windows with deep reveals. */
   | { k: 'windows'; yaw: number; w: number; h: number; n: number }
   | { k: 'camera'; yaw: number }
+  /** Band around an oval, from radius `r0` at its foot to `r1`, `rise` higher. `ax` and `az` are the middles of its bends. */
+  | { k: 'band'; ax: number; az: number; r0: number; r1: number; rise: number; fill: Tone | MaterialTag; tint?: number }
+  /** Floor of `w` by `d` around an oval. */
+  | { k: 'surround'; ax: number; az: number; r: number; w: number; d: number; fill: MaterialTag; tint?: number }
+  /** Track bike, its front wheel to the right. */
+  | { k: 'bike'; yaw: number; c: Tone }
 );
 
 export interface MapRampDef extends RampCollider {
   material: MaterialTag;
+  /** false = collider only, for slopes that something else draws. */
+  visible?: boolean;
 }
 
 /** What a ramp needs to be drawn. */
