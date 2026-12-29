@@ -42,7 +42,7 @@ Five guns that only the box hands out, never the market or a class. Each one cha
 
 ### Belfry, the map with the bows
 
-A map of our own for the night shift: a white mountain keep around a bell tower, loud colour violet. Name, floor plan, figures, bows and jobs are ours; what we take from the best maps of the genre is only what makes them work: rings to run in, a gun one earns instead of buying, and a choice of upgrades that everybody in a room makes differently.
+A map of our own for the night shift: a white mountain keep around a bell tower, loud colour crimson. Name, floor plan, figures, bows and jobs are ours; what we take from the best maps of the genre is only what makes them work: rings to run in, a gun one earns instead of buying, and a choice of upgrades that everybody in a room makes differently.
 
 - **Floor plan:** one large ring (gate, stables, wall walk, chapel, garden terrace) around the tower, three short cuts through it, two floors everywhere. Every room has at least two ways out. Updraughts in the tower lift whoever jumps in, slides run from the wall walk into the yard. Easy to read in round 1, room for a horde in round 100.
 - **Three stone owls** sit on the chapel, the stables and the terrace. Whoever dies in the circle under one is swallowed whole. After eight an owl is full, turns its head to the next and coughs up a pellet with a piece of the bow: grip, limbs, string. Eyes and circle show how full it is. With all three the bow **Hush** can be strung at the foot of the tower, one for every player.
