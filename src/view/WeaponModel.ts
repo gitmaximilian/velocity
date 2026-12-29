@@ -65,6 +65,19 @@ const glassMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
   side: THREE.DoubleSide,
 });
+/** A pane that fits a frame with round corners. */
+function pane4(w: number, h: number, [low, high]: [number, number]): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-w + low, -h)
+    .lineTo(w - low, -h)
+    .quadraticCurveTo(w, -h, w, -h + low);
+  s.lineTo(w, h - high)
+    .quadraticCurveTo(w, h, w - high, h)
+    .lineTo(-w + high, h)
+    .quadraticCurveTo(-w, h, -w, h - high);
+  s.lineTo(-w, -h + low).quadraticCurveTo(-w, -h, -w + low, -h);
+  return new THREE.ShapeGeometry(s, 8);
+}
 const reticleMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 0.32, 0.14), transparent: true, depthWrite: false });
 /** The open sight has no pane, only a clear red point. */
 const pointMat = new THREE.MeshBasicMaterial({
@@ -145,7 +158,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
     group.add(pane);
   } else if (sight.glass) {
     const [w, h] = sight.glass;
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2), glassMat);
+    const glass = new THREE.Mesh(pane4(w, h, sight.round ?? [0, 0]), glassMat);
     glass.position.set(0, sight.y, -sight.f);
     const holo = a.optic === 'holo';
     const open = a.optic === 'lv';

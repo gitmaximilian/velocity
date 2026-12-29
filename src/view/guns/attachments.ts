@@ -1,6 +1,6 @@
 import type { Paint } from '../../maps/Baker';
 import type { Pt } from './Mesher';
-import { BRIGHT, FOG, INK, LENS, METAL, POLY, STEEL, TRITIUM, type Gun, type Spec } from './Gun';
+import { BRIGHT, INK, LENS, METAL, POLY, STEEL, TRITIUM, type Gun, type Spec } from './Gun';
 
 /** Barrel with muzzle device. Returns the distance of the muzzle. */
 /** Barrels are dark, only the worn edge shines. */
@@ -150,8 +150,53 @@ export interface Sight {
   f: number;
   /** Half size of the glass. */
   glass: [number, number] | null;
+  /** Its corners below and above. */
+  round?: [number, number];
   /** Half size of a glass that enlarges. */
   lens?: [number, number];
+}
+
+/** Rounded rectangle around the axis of a sight. `r` is the corner below and above. */
+const window4 = (y: number, w: number, h: number, [low, high]: [number, number], n = 7): Pt[] => {
+  const out: Pt[] = [];
+  const corners: [number, number, number][] = [
+    [-1, -1, low],
+    [1, -1, low],
+    [1, 1, high],
+    [-1, 1, high],
+  ];
+  corners.forEach(([sx, sy, r], i) => {
+    for (let k = 0; k < n; k++) {
+      const a = Math.PI * (1 + i / 2 + k / (n - 1) / 2);
+      out.push([sx * (w - r) + Math.cos(a) * r, y + sy * (h - r) + Math.sin(a) * r]);
+    }
+  });
+  return out;
+};
+/** A window whose edge has the same width everywhere. `w` and `h` are half the opening. */
+function frame(g: Gun, p: Paint, y: number, w: number, h: number, r: [number, number], t: number, f0: number, f1: number): void {
+  const n = g.fine ? 8 : 3;
+  g.slab(p, window4(y, w + t, h + t, [r[0] + t, r[1] + t], n), f0, f1, {
+    bevel: Math.min(0.0004, t * 0.3),
+    holes: [window4(y, w, h, r, n)],
+  });
+}
+/** Flat foot on the rail, the same to both sides. `w` is half its width. */
+function foot(g: Gun, y: number, f0: number, f1: number, w: number, h: number): void {
+  g.prof(
+    POLY,
+    [
+      [f0, y],
+      [f0 + 0.0012, y + h * 0.72, 0.002],
+      [f0 + 0.005, y + h, 0.002],
+      [f1 - 0.003, y + h, 0.002],
+      [f1, y + h * 0.6, 0.002],
+      [f1, y],
+    ],
+    w * 2,
+    { bevel: 0.0014 }
+  );
+  for (const x of [-1, 1]) g.box(INK, x * w, y + h * 0.42, (f0 + f1) / 2, 0.0006, 0.0018, (f1 - f0) * 0.56, { bevel: 0 });
 }
 
 /** Everything the eye looks through. */
@@ -222,136 +267,66 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     return { y, f: f - 0.002, glass: [h - 0.002, 0.009] };
   }
   if (kind === 'thermal') {
-    // A closed box with a wide lens in front and a small screen behind
-    const y = seat + 0.033;
+    // A closed box with a wide lens in front and a small screen behind. The box ends where the screen does
+    const y = seat + 0.0285;
     g.loft(
       POLY,
       [
-        [f - 0.062, y, 0.05, 0.046],
-        [f + 0.03, y, 0.054, 0.05],
-        [f + 0.058, y, 0.05, 0.046],
+        [f - 0.056, y, 0.0478, 0.0412],
+        [f - 0.05, y, 0.0492, 0.0426],
+        [f + 0.03, y, 0.0492, 0.0426],
+        [f + 0.05, y, 0.0452, 0.0386],
       ],
-      0.009,
-      3
+      0.0052,
+      4
     );
-    g.box(METAL, 0, seat + 0.005, f - 0.002, 0.032, 0.01, 0.07, { bevel: 0.002 });
+    foot(g, seat, f - 0.036, f + 0.034, 0.0148, 0.0084);
+    g.turn(
+      METAL,
+      0,
+      y,
+      [
+        [f + 0.049, 0.0178],
+        [f + 0.054, 0.0178],
+        [f + 0.054, 0.0164],
+        [f + 0.0515, 0.0164],
+      ],
+      32
+    );
     g.turn(
       LENS,
       0,
       y,
       [
-        [f + 0.0575, 0.0175],
-        [f + 0.0595, 0.0175],
-        [f + 0.061, 0],
+        [f + 0.0515, 0.0164],
+        [f + 0.0528, 0],
       ],
-      24
+      32
     );
-    g.box(g.skin, 0, y + 0.0255, f - 0.004, 0.03, 0.003, 0.05, { bevel: 0.001 });
-    for (const x of [-1, 1]) g.box(STEEL, x * 0.0275, y + 0.004, f - 0.03, 0.005, 0.014, 0.02, { bevel: 0.0016 });
-    return { y, f: f - 0.062, glass: null, lens: [0.0228, 0.0195] };
+    for (const x of [-1, 1]) g.box(g.skin, x * 0.0247, y, f - 0.01, 0.0008, 0.0035, 0.05, { bevel: 0.0002 });
+    return { y, f: f - 0.056, glass: null, lens: [0.0228, 0.0195] };
   }
   if (kind === 'reflex') {
-    const y = seat + 0.0265;
-    // Low body with a rounded window
-    g.prof(
-      POLY,
-      [
-        [f - 0.026, seat],
-        [f - 0.026, seat + 0.007, 0.002],
-        [f - 0.008, seat + 0.0095, 0.004],
-        [f + 0.022, seat + 0.0095, 0.004],
-        [f + 0.03, seat + 0.003, 0.002],
-        [f + 0.03, seat],
-      ],
-      0.028,
-      { bevel: 0.002 }
-    );
-    g.slab(
-      METAL,
-      [
-        [-0.0205, seat + 0.004],
-        [0.0205, seat + 0.004],
-        [0.0215, y + 0.0085, 0.008],
-        [0.012, y + 0.0175, 0.008],
-        [-0.012, y + 0.0175, 0.008],
-        [-0.0215, y + 0.0085, 0.008],
-      ],
-      f + 0.004,
-      f + 0.019,
-      {
-        bevel: 0.0014,
-        holes: [
-          [
-            [-0.0178, y - 0.0145, 0.004],
-            [0.0178, y - 0.0145, 0.004],
-            [0.0185, y + 0.0075, 0.007],
-            [0.0108, y + 0.0148, 0.007],
-            [-0.0108, y + 0.0148, 0.007],
-            [-0.0185, y + 0.0075, 0.007],
-          ],
-        ],
-      }
-    );
-    g.pin(f - 0.016, seat + 0.0045, 0.0132, 0.0026);
-    g.box(STEEL, 0.0155, seat + 0.003, f + 0.002, 0.007, 0.006, 0.012, { bevel: 0.0015 });
-    return { y, f: f + 0.012, glass: [0.018, 0.0146] };
+    // A hair of a frame, the same all around, on a flat foot
+    const [w, h, t] = [0.0176, 0.0138, 0.0014];
+    const y = seat + 0.0082 + h;
+    foot(g, seat, f - 0.017, f + 0.017, 0.0122, 0.0066);
+    frame(g, METAL, y, w, h, [0.0042, 0.0086], t, f + 0.005, f + 0.0105);
+    // The lamp that draws the point, in the middle and below the window
+    g.box(INK, 0, seat + 0.0072, f - 0.009, 0.0082, 0.0022, 0.009, { bevel: 0.0008 });
+    g.box(LENS, 0, seat + 0.0074, f - 0.0043, 0.0056, 0.0012, 0.0008, { bevel: 0 });
+    return { y, f: f + 0.0078, glass: [w, h], round: [0.0042, 0.0086] };
   }
   if (kind === 'holo') {
-    const y = seat + 0.0335;
-    g.prof(
-      POLY,
-      [
-        [f - 0.046, seat],
-        [f - 0.046, seat + 0.01, 0.003],
-        [f - 0.034, seat + 0.0145, 0.004],
-        [f + 0.036, seat + 0.0145, 0.004],
-        [f + 0.044, seat + 0.006, 0.003],
-        [f + 0.044, seat],
-      ],
-      0.036,
-      { bevel: 0.0025 }
-    );
-    g.slab(
-      POLY,
-      [
-        [-0.0255, seat + 0.008],
-        [0.0255, seat + 0.008],
-        [0.0255, y + 0.0155, 0.003],
-        [0.0195, y + 0.0215, 0.003],
-        [-0.0195, y + 0.0215, 0.003],
-        [-0.0255, y + 0.0155, 0.003],
-      ],
-      f - 0.012,
-      f + 0.034,
-      {
-        bevel: 0.002,
-        holes: [
-          [
-            [-0.0215, y - 0.0185, 0.003],
-            [0.0215, y - 0.0185, 0.003],
-            [0.0215, y + 0.0135, 0.003],
-            [0.0175, y + 0.0175, 0.003],
-            [-0.0175, y + 0.0175, 0.003],
-            [-0.0215, y + 0.0135, 0.003],
-          ],
-        ],
-      }
-    );
-    g.sides(
-      g.skin,
-      [
-        [f - 0.006, y - 0.002, 0.002],
-        [f + 0.026, y - 0.002, 0.002],
-        [f + 0.026, y + 0.004, 0.002],
-        [f - 0.002, y + 0.004, 0.002],
-      ],
-      0.0262,
-      0.002,
-      { bevel: 0.0006 }
-    );
-    for (const x of [-0.008, 0.008]) g.box(FOG, x, seat + 0.0065, f - 0.0462, 0.009, 0.005, 0.002, { bevel: 0.0006 });
-    g.box(STEEL, 0.0205, seat + 0.004, f - 0.012, 0.008, 0.007, 0.022, { bevel: 0.0018 });
-    return { y, f: f + 0.012, glass: [0.0214, 0.018] };
+    // Wider than high, with an even hood one finger deep
+    const [w, h, t] = [0.0225, 0.0158, 0.0017];
+    const y = seat + 0.0098 + h;
+    foot(g, seat, f - 0.03, f + 0.026, 0.0148, 0.0082);
+    frame(g, METAL, y, w, h, [0.0036, 0.0036], t, f + 0.002, f + 0.015);
+    g.box(INK, 0, seat + 0.0086, f - 0.016, 0.0122, 0.0024, 0.016, { bevel: 0.0009 });
+    g.box(LENS, 0, seat + 0.0088, f - 0.0077, 0.0088, 0.0013, 0.0008, { bevel: 0 });
+    for (const x of [-1, 1]) g.box(g.skin, x * (w + t + 0.0001), y, f + 0.0085, 0.0008, h * 0.9, 0.0046, { bevel: 0.0002 });
+    return { y, f: f + 0.0085, glass: [w, h], round: [0.0036, 0.0036] };
   }
   const big = kind === 'scope';
   const R = big ? 0.0158 : 0.0165;
@@ -364,10 +339,10 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       y,
       [
         [c - 0.145, 0],
-        [c - 0.145, 0.0235],
-        [c - 0.143, 0.0262],
-        [c - 0.112, 0.0255],
-        [c - 0.102, 0.0215],
+        [c - 0.145, 0.0236],
+        [c - 0.144, 0.0245],
+        [c - 0.112, 0.0241],
+        [c - 0.102, 0.0208],
         [c - 0.088, R],
         [c + 0.062, R],
         [c + 0.09, 0.0255],
@@ -376,7 +351,7 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
         [c + 0.162, 0.0225],
         [c + 0.162, 0],
       ],
-      26
+      g.fine ? 56 : 26
     );
   else {
     g.turn(
@@ -385,10 +360,10 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       y,
       [
         [c - 0.062, 0],
-        [c - 0.062, 0.0205],
-        [c - 0.06, 0.0228],
-        [c - 0.042, 0.0222],
-        [c - 0.036, 0.019],
+        [c - 0.062, 0.0204],
+        [c - 0.061, 0.0212],
+        [c - 0.042, 0.0208],
+        [c - 0.036, 0.0184],
         [c - 0.032, R],
         [c + 0.022, R],
         [c + 0.034, 0.0205],
@@ -397,7 +372,7 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
         [c + 0.056, 0.018],
         [c + 0.056, 0],
       ],
-      24
+      g.fine ? 56 : 24
     );
     g.loft(
       POLY,
@@ -433,7 +408,7 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     ],
     24
   );
-  // Turrets with ribs, coloured ring
+  // One low cap on top and one on each side, coloured ring
   const t = big ? c - 0.012 : c - 0.004;
   g.post(
     METAL,
@@ -441,13 +416,13 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       [y + R - 0.002, t, 0.021, 0.021],
       [y + R + 0.006, t, 0.021, 0.021],
       [y + R + 0.0062, t, 0.018, 0.018],
-      [y + R + 0.0155, t, 0.018, 0.018],
-      [y + R + 0.0165, t, 0.0165, 0.0165],
+      [y + R + 0.0105, t, 0.018, 0.018],
+      [y + R + 0.0115, t, 0.0165, 0.0165],
     ],
     0.0092,
     4
   );
-  for (const s of [1, big ? -1 : 1]) g.disc(METAL, s, t, y, R + 0.0145, big ? 0.0095 : 0.0085, 16, g.b, 0.016);
+  for (const s of [1, -1]) g.disc(METAL, s, t, y, R + 0.0095, big ? 0.0095 : 0.0085, 16, g.b, 0.016);
   g.turn(
     g.skin,
     0,
@@ -483,8 +458,8 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     }
     g.box(INK, 0, y, c - 0.112, 0.046, 0.006, 0.01, { bevel: 0.002 });
   } else {
-    g.box(METAL, 0, seat + 0.006, c - 0.002, 0.026, 0.013, 0.058, { bevel: 0.002 });
-    g.box(STEEL, -0.0155, seat + 0.004, c - 0.01, 0.007, 0.008, 0.02, { bevel: 0.0018 });
+    g.box(METAL, 0, seat + 0.0095, c - 0.002, 0.018, 0.012, 0.05, { bevel: 0.002 });
+    foot(g, seat, c - 0.034, c + 0.03, 0.0132, 0.0078);
   }
   return { y, f: back, glass: null, lens: big ? [0.0232, 0.0232] : [0.02, 0.02] };
 }
