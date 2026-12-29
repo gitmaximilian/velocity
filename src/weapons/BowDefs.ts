@@ -97,7 +97,8 @@ export const GRIP: Record<Grip, { n: number; weight: number; speed: number; thro
 };
 export const FLIGHT = { drop: 5, life: 2.2, far: 70, wide: 0.55 };
 export const SKIP = { most: 3, reach: 16, keep: 0.8 };
-export const HOME = { far: 26, wide: 1.15, speed: 58 };
+/** On the way back it also takes those a Gust has lifted, up to `high` above it. */
+export const HOME = { far: 26, wide: 1.5, high: 2.8, speed: 58 };
 export const FLOCK = { near: 7, high: 4.2, n: 6, volley: 3, reach: 9, speed: 34, weight: 0.45, light: 0.66 };
 
 export const GUST = { r: 3.4, up: 7.4, rest: 0.95, first: 0.95, land: 0.55, fall: 0.8, own: 3.2, lift: 10.5 };

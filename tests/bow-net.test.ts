@@ -8,19 +8,17 @@ import type { BowEvent, OwlEvent, SimEvent } from '../src/sim/events';
 import type { Match } from '../src/sim/Match';
 import { BOW_DEF, BOWS, bowKey, type Bow } from '../src/weapons/BowDefs';
 import { config } from './helpers';
-import { owlYard } from './owl-map';
 import { range } from './range';
 import { Rig } from './rig';
 
 let at: Vec3;
 beforeAll(() => {
-  owlYard();
   at = range().at;
 });
 
 /** A night on the map with owls for three: the guest does everything, the third one watches. */
 class Night {
-  rig = new Rig(0.08, 0.05, config('zombies', 'custom', { bots: 0, seed: 5 }));
+  rig = new Rig(0.08, 0.05, config('zombies', 'belfry', { bots: 0, seed: 5 }));
   host: Session;
   guest: Session;
   third: Session;

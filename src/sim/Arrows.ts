@@ -199,8 +199,9 @@ export class Arrows {
       const [x, y, k] = [z.x - a.p[0], chest(z) - a.p[1], z.z - a.p[2]];
       const t = Math.min(far, Math.max(0, x * d[0] + y * d[1] + k * d[2]));
       const off = Math.hypot(x - d[0] * t, k - d[2] * t);
-      const up = Math.abs(y - d[1] * t);
-      if (off < wide * Math.max(1, z.size) && up < 1.05 * z.size) met.push({ z, t });
+      const up = y - d[1] * t;
+      if (off < wide * Math.max(1, z.size) && up > -1.05 * z.size && up < Math.max(a.back ? HOME.high : 0, 1.05 * z.size))
+        met.push({ z, t });
       else if (a.bow.limbs === 'flock' && !a.small && this.over(a, d, z)) return this.split(a);
     }
     met.sort((p, q) => p.t - q.t);

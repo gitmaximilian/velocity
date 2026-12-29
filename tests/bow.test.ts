@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Vec3, WeaponId } from '../src/core/types';
+import type { MapId, Vec3, WeaponId } from '../src/core/types';
 import { MAPS } from '../src/maps';
 import { GOODS } from '../src/modes/goods';
 import { BOX_GUNS, jobsOf, Night, rollOf } from '../src/modes/night';
@@ -103,6 +103,7 @@ describe('what the parts do', () => {
     expect(z.hp).toBeLessThan(1e9);
   });
   it('Homecoming comes back through them and into the hand', () => {
+    // With Gust they are up in the air by then, and it still takes them along
     clear(r, 30);
     const z = far(put(r, 0, 0));
     loose(r, { grip: 'runner', limbs: 'homecoming', tip: 'gust' }, chest(z));
@@ -257,9 +258,15 @@ describe('the bow in the hand', () => {
   });
 });
 
-/** A night on the yard with owls, live and with nobody around. */
+/** The rules belong to the fields, not to one map: a copy of the yard has them as well. */
+let map: MapId = 'custom';
+function use(id: MapId): void {
+  owlYard();
+  map = id;
+}
+/** A night on the map with owls, live and with nobody around. */
 function night(ev: SimEvent[] = [], seed = 5): { m: Match; a: Actor; ev: SimEvent[] } {
-  const m = match(config('zombies', 'custom', { bots: 0, seed }), ev);
+  const m = match(config('zombies', map, { bots: 0, seed }), ev);
   const a = m.addPlayer('p0', 'P0');
   m.begin();
   run(m, 3.2);
@@ -291,8 +298,8 @@ function part(m: Match, a: Actor, n: number, kind: ZombieKind, traits: Trait[] =
   press(m, a);
 }
 
-describe('owls, stand and bell', () => {
-  beforeAll(() => void owlYard());
+describe.each<MapId>(['custom', 'belfry'])('owls, stand and bell, %s', (id) => {
+  beforeAll(() => use(id));
 
   it('lets the kind that was most decide', () => {
     expect([mostOf([0, 0, 0]), mostOf([3, 2, 0]), mostOf([3, 3, 1]), mostOf([2, 2, 2]), mostOf([0, 0, 1])]).toEqual([
@@ -464,7 +471,7 @@ describe('owls, stand and bell', () => {
     m.begin();
     run(m, 4);
     expect([m.state.owls, m.state.bell, m.still, owlSpot(m, a)]).toEqual([undefined, undefined, false, null]);
-    const d = match(config('ffa', 'custom', { bots: 3 }));
+    const d = match(config('ffa', map, { bots: 3 }));
     d.addPlayer('p0', 'P0');
     d.begin();
     run(d, 6);
@@ -474,10 +481,10 @@ describe('owls, stand and bell', () => {
   });
 });
 
-describe('a saved run with a bow', () => {
-  beforeAll(() => void owlYard());
+describe.each<MapId>(['custom', 'belfry'])('a saved run with a bow, %s', (id) => {
+  beforeAll(() => use(id));
   const fresh = (): Match => {
-    const m = match(config('zombies', 'custom', { bots: 0, seed: 5 }));
+    const m = match(config('zombies', map, { bots: 0, seed: 5 }));
     m.addPlayer('p0', 'P0');
     m.begin();
     return m;
@@ -520,7 +527,7 @@ describe('a saved run with a bow', () => {
     save.me.parts = [1, 2];
     save.owls = [{ k: 99, fed: ['x', -3, 1e9], part: 'nuke' }, null, 3, 4, 5];
     save.bell = 'loud';
-    const r = readSave(save, ['custom'])!;
+    const r = readSave(save, [map])!;
     expect(r.me.bow).toEqual(BOWS[0]);
     expect(r.me.parts).toBeUndefined();
     expect(r.owls).toEqual([
@@ -533,7 +540,7 @@ describe('a saved run with a bow', () => {
     delete save.bell;
     delete save.me.bow;
     save.me.guns = [{ id: 'argon' }];
-    const old = readSave(save, ['custom'])!;
+    const old = readSave(save, [map])!;
     expect([old.owls, old.bell, old.me.bow]).toEqual([undefined, undefined, undefined]);
     expect(restore(fresh(), save)).toBe(true);
     // A part that belongs to another owl is no part
