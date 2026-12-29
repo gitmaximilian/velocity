@@ -91,6 +91,14 @@ const signals: Recipes = {
     takes: 2,
   },
   'hit.note': signal(0.36, -20, (s) => bar(s, 0, F5, 0.3, 0.5)),
+  // Something very big falls: a deep blow, rubble, then a wide chord
+  'hit.giant': signal(2.2, -11, (s) => {
+    s.noise(0, 0.03, 2600, 900, 1, { q: 0.8, attack: 0.0004 }).tone(0, 0.9, 120, 31, 1.4, 0.001).noise(0.02, 0.7, 520, 90, 0.8, { q: 0.6 });
+    s.drive(1.6);
+    bars(s, 0.16, [F4, C5, Ab5, C6], 0.07, 1.1, 0.3);
+  }),
+  // Air that lets go under the shoes, one step higher with every jump
+  'move.hop': signal(0.26, -23, (s) => bar(sweep(s, 0, 0.12, 900, 2600, 0.35), 0.01, F5, 0.2, 0.3)),
   // The spring of a magazine that runs empty
   'mag.low': signal(0.09, -21, (s) => s.strike(0, 1480, 0.06, 0.5, [1, 1.83, 2.6]).noise(0, 0.012, 3800, 2600, 0.5, { q: 2 })),
   'hit.armor': signal(0.16, -17, (s) =>

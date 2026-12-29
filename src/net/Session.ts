@@ -316,8 +316,8 @@ export class Session {
   stim(): void {
     this.toHost({ t: 'stim' });
   }
-  swing(heavy: boolean): void {
-    this.toHost({ t: 'swing', heavy });
+  swing(heavy: boolean, blade: boolean): void {
+    this.toHost({ t: 'swing', heavy, blade });
   }
   call(kind: StreakId, p: Vec3, d: number): void {
     this.toHost({ t: 'call', kind, p, d });
@@ -456,8 +456,11 @@ export class Session {
       if (m.kind === g.gear.lethal || m.kind === g.gear.tactical) match.throwItem(a, m.kind, m.p, m.v);
     } else if (m.t === 'stim') {
       if (g.gear.tactical === 'stim') match.arsenal.stim(a);
-    } else if (m.t === 'swing') match.arsenal.swing(a, m.heavy === true);
-    else if (m.t === 'call') {
+    } else if (m.t === 'swing') {
+      // A quick cut can be faster than the next report of what is in the hands
+      if (typeof m.blade === 'boolean') a.blade = m.blade;
+      match.arsenal.swing(a, m.heavy === true);
+    } else if (m.t === 'call') {
       if (isVec(m.p) && num(m.d) && Math.hypot(m.p[0] - a.x, m.p[2] - a.z) < 200) match.arsenal.call(a, m.kind, m.p, wrapAngle(m.d));
     } else if (m.t === 'buy') {
       if (typeof m.ware !== 'string' || m.ware.length > 24 || g.orders < 1) return;

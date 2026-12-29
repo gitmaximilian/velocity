@@ -344,6 +344,19 @@ export class Audio {
     this.play('hit.note', { pool: 'ui', gain: 0.55, rate: rate * 1.5, delay: 0.085, prio: PRIO.step });
     if (kind === 'crown') this.play('hit.note', { pool: 'ui', gain: 0.45, rate: rate * 2, delay: 0.14, prio: PRIO.step });
   }
+  /** A boss falls. The whole place holds its breath for it. */
+  giant(): void {
+    this.play('hit.giant', { pool: 'ui', gain: 1, prio: PRIO.vital });
+    this.mix?.duck('bed', 0.25, 1.4);
+  }
+  /** The n-th jump in a row that kept its speed. */
+  hop(n: number): void {
+    if (n > 0) this.play('move.hop', { gain: 0.4, rate: chainRate(n), prio: PRIO.step });
+  }
+  /** `n` counts what was bought in one go. */
+  bought(n: number): void {
+    this.play('ui.buy', { pool: 'ui', gain: 0.8, rate: chainRate(n), prio: PRIO.event });
+  }
   /** `k` rises to 1 with the last round of the magazine. */
   lastRounds(k: number): void {
     if (k > 0) this.play('mag.low', { gain: 0.3 + k * 0.4, rate: 0.9 + k * 0.35, prio: PRIO.shot });

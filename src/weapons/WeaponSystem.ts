@@ -59,6 +59,10 @@ export interface WeaponInput {
 export type ReloadStage = 'out' | 'in' | 'seat' | 'bolt';
 const RELOAD_STAGES: Record<ReloadStage, number> = { out: 0.22, in: 0.55, seat: 0.72, bolt: 0.88 };
 
+/** Seconds until the knife is up, and what is left of the time a gun takes when it comes back from it. */
+const KNIFE_UP = 0.1;
+const BACK = 0.55;
+
 export class WeaponSystem {
   public slots: WeaponSlot[] = [];
   public active = 0;
@@ -71,6 +75,8 @@ export class WeaponSystem {
   public reloadT = 0;
   public reloadEmpty = false;
   public raise = 1;
+  /** The gun comes back from the knife: it was never far away. */
+  private back = false;
   /** Bloom in degrees from sustained fire. */
   public bloom = 0;
   /** How far the string of a bow is drawn. */
@@ -128,6 +134,7 @@ export class WeaponSystem {
   select(i: number): void {
     if ((i === this.active && !this.knife) || !this.slots[i]) return;
     this.last = this.knife ? 2 : this.active;
+    this.back = this.knife;
     this.knife = false;
     this.active = i;
     this.interrupt();
@@ -203,7 +210,9 @@ export class WeaponSystem {
     const s = this.slot;
     const st = s.stats;
     const handling = (ctx.hands ?? (ctx.fastHands ? 1.35 : 1)) * (ctx.overdrive ? 1.2 : 1);
-    this.raise = Math.min(1, this.raise + (dt * handling) / (0.2 + st.base.inertia * 0.28));
+    const up = this.knife ? KNIFE_UP : (0.2 + st.base.inertia * 0.28) * (this.back ? BACK : 1);
+    this.raise = Math.min(1, this.raise + (dt * handling) / up);
+    if (this.raise >= 1) this.back = false;
 
     if (this.knife) {
       this.pendingSemi = 0;

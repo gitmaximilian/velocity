@@ -40,3 +40,26 @@ export class Once {
     return true;
   }
 }
+
+/** Jumps that keep their speed, one right after the other. Standing still, stumbling or waiting begins anew. */
+export class Hops {
+  private last = -9;
+  private n = 0;
+  /** Which one of the series this jump is, 0 for one that does not count. */
+  jump(now: number, kmh: number): number {
+    this.n = kmh > 32 && now - this.last < 1.1 ? this.n + 1 : 0;
+    this.last = now;
+    return this.n;
+  }
+}
+
+/** The same thing bought again and again climbs like kills do. */
+export class Spree {
+  private last = -9;
+  private n = 0;
+  buy(now: number): number {
+    this.n = now - this.last < 1.2 ? this.n + 1 : 1;
+    this.last = now;
+    return this.n;
+  }
+}

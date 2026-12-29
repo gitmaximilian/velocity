@@ -16,7 +16,8 @@ import { headStart } from '../modes/nightMarket';
 import { airJumps, fireRate, handSpeed, loot, paceOf, tierOf } from '../modes/nightPerks';
 import { CHILL } from '../sim/Tricks';
 import { Tutorial, type TutorialState } from '../modes/tutorial';
-import { HEAVY_CUT, LIGHT_CUT } from '../sim/Arsenal';
+import { Blade } from '../weapons/Blade';
+import { LIGHT_CUT } from '../sim/Arsenal';
 import { lens, type LensKind } from '../view/Lens';
 import { MAGNIFIED } from '../weapons/AttachmentDefs';
 import { COURSE } from '../maps/mapAcademy';
@@ -38,7 +39,7 @@ import { tierShown } from '../weapons/Gunsmith';
 import { isMagic, LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import { Between } from './Between';
-import { lastRounds, Stop } from './Feel';
+import { lastRounds, Hops, Stop } from './Feel';
 import type { Action, InputManager } from './InputManager';
 import { NightDesk, type NightReport } from './NightDesk';
 import type { MarketView } from '../ui/Market';
@@ -120,6 +121,7 @@ export class Play {
   private overT = -1;
   private stop = new Stop();
   private lastKill = -9;
+  private hops = new Hops();
   private prevAds = false;
   private stepD = 0;
   private others = new Map<string, number>();
@@ -283,7 +285,10 @@ export class Play {
     const a = this.stage.audio;
     const p = this.player;
     const at = (): Vec3 => [p.position.x, p.position.y, p.position.z];
-    p.onJump = () => a.move('jump');
+    p.onJump = () => {
+      a.move('jump');
+      a.hop(this.hops.jump(this.stage.time, p.currentSpeedKmh));
+    };
     p.onAirJump = () => {
       a.move('jump', 1.3);
       this.stage.fx.dust(...at(), 5, 0xdfe6ea);
@@ -418,6 +423,7 @@ export class Play {
   }
   private failed = new Set<string>();
   private hadKnife = false;
+  private blade = new Blade();
   private wasDrawn = 0;
 
   frame(raw: number): void {
@@ -672,7 +678,9 @@ export class Play {
       !m.over &&
       // Nobody shoots in a full sprint. The knife cuts at any speed, and a Runner is made for it
       (this.guns.knife || this.player.stance !== 'tac_sprint' || (isBow(this.guns.slot.id) && this.guns.slot.bow?.grip === 'runner'));
-    if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing(!input.isDown('fire'));
+    const press = (a: Action) => ({ down: !this.paused && input.isDown(a), now: !this.paused && input.framePressed(a) });
+    const cut = this.blade.update(dt, this.guns.knife, this.guns.raise, can, press('fire'), press('ads'));
+    if (cut) this.swing(cut === 'heavy');
     this.stage.hands.outfit = outfitOf(this.d.progress);
     if (this.guns.knife && !this.hadKnife) this.stage.audio.knife();
     this.hadKnife = this.guns.knife;
@@ -832,11 +840,12 @@ export class Play {
   }
   private swing(heavy = false): void {
     if (!this.free()) return;
-    this.busy = heavy ? HEAVY_CUT : LIGHT_CUT;
+    // The knife keeps its own time, see Blade. Whoever puts it away has the hands free
+    this.busy = this.guns.knife ? 0.08 : LIGHT_CUT;
     this.stage.hands.swing(heavy);
     this.sync();
     if (this.match.authority) this.match.arsenal.swing(this.me, heavy);
-    else this.d.session!.swing(heavy);
+    else this.d.session!.swing(heavy, this.guns.knife);
   }
   private callStreak(i: number): void {
     const { me, match: m } = this;
@@ -992,7 +1001,15 @@ export class Play {
         if (e.id !== me.id) {
           cast.get(e.id)?.fire();
           if (actor) audio.melee(!!e.hit, [actor.x, actor.y + 1.3, actor.z]);
-        } else audio.melee(!!e.hit);
+        } else {
+          audio.melee(!!e.hit);
+          if (e.hit) {
+            // A blade that meets something is stopped by it
+            this.stop.add(0.04);
+            this.rig.shake(0.07 * this.d.settings.shake);
+            this.d.input.rumble(0.5, 0.4, 80);
+          }
+        }
         break;
       case 'wonder':
         if (e.k === 'catch' && e.by === me.id) this.guns.giveBack('pinball');
@@ -1253,6 +1270,12 @@ export class Play {
       if (z) hud.kill(this.multi > 1 ? t('chain', { n: this.multi }) : '', `+${e.pts}`, medals.slice(0, 1), true);
       else hud.kill(v.name, `+${e.pts}`, medals.slice(0, 2));
       this.dmg = this.dmg.filter((d) => d.id !== e.id);
+    }
+    if (v.zombie === 'boss') {
+      stage.audio.giant();
+      this.stop.add(0.32, true);
+      this.rig.shake(clamp(1 - Math.hypot(v.x - me.x, v.z - me.z) / 40, 0.1, 1) * 0.5 * this.d.settings.shake);
+      this.d.input.rumble(1, 0.7, 420);
     }
     if (v === me) {
       this.deadT = 0;

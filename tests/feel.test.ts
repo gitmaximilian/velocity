@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectRecipes } from '../src/audio/effects';
 import { loudness, peakOf, Sketch } from '../src/audio/Sketch';
-import { chainRate, lastRounds, Once, Stop } from '../src/core/Feel';
+import { chainRate, Hops, lastRounds, Once, Spree, Stop } from '../src/core/Feel';
 import { Rng } from '../src/core/Rng';
 
 describe('feel', () => {
@@ -58,5 +58,16 @@ describe('feel', () => {
       expect(power(k), k).toBeGreaterThan(-40);
       expect(power(k), k).toBeLessThan(body);
     }
+  });
+  it('counts jumps only while the speed is kept', () => {
+    const h = new Hops();
+    expect([h.jump(0, 40), h.jump(0.8, 40), h.jump(1.6, 42)]).toEqual([0, 1, 2]);
+    expect(h.jump(2.4, 20)).toBe(0);
+    expect(h.jump(3.2, 40)).toBe(1);
+    expect(h.jump(9, 40)).toBe(0);
+  });
+  it('climbs with what is bought in one go', () => {
+    const s = new Spree();
+    expect([s.buy(0), s.buy(0.2), s.buy(0.4), s.buy(5)]).toEqual([1, 2, 3, 1]);
   });
 });

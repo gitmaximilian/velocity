@@ -112,7 +112,7 @@ export type Msg =
   | { t: 'buy'; ware: WareId }
   | { t: 'next'; on: boolean }
   | { t: 'stim' }
-  | { t: 'swing'; heavy?: boolean }
+  | { t: 'swing'; heavy?: boolean; blade?: boolean }
   | { t: 'call'; kind: StreakId; p: Vec3; d: number }
   | { t: 'mark'; p: Vec3; foe: boolean }
   | { t: 'say'; n: number }

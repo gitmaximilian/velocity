@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Spree } from './Feel';
 import { setLang, fmt, lap, t, tx } from '../i18n';
 import { getMap, PLAYABLE } from '../maps';
 import { accentOf } from '../maps/accents';
@@ -89,6 +90,7 @@ export class App implements MenuHost {
   /** The browser has captured the mouse before, so a refusal is only for now. */
   private captured = false;
   /** The game itself let go of the mouse, to open the market. */
+  private spree = new Spree();
   private released = false;
   private editing: { frame(dt: number): void } | null = null;
 
@@ -599,7 +601,11 @@ export class App implements MenuHost {
       onRound: () => this.keepRun(),
       onHurt: () => this.settings.marketShut && this.market(false),
     });
-    if (this.play_.night) this.play_.night.onWare = (ware) => this.shop.bought(ware);
+    if (this.play_.night)
+      this.play_.night.onWare = (ware) => {
+        this.shop.bought(ware);
+        this.stage.audio.bought(this.spree.buy(performance.now() / 1000));
+      };
   }
   /** Preparing only saves time. If it fails, the match starts all the same. */
   private async prime(): Promise<void> {
