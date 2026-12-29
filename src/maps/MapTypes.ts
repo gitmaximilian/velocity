@@ -153,7 +153,26 @@ export type MapPropDef =
   | { kind: 'boulder'; x: number; z: number; r: number; seed: number }
   | { kind: 'fir'; x: number; z: number; height: number; seed: number }
   | { kind: 'pylon'; x: number; y: number; z: number; height: number }
-  | UrbanPropDef;
+  | UrbanPropDef
+  | GardenPropDef;
+
+/** Props of the greenhouses, built by GardenKit. */
+export type GardenPropDef =
+  | { kind: 'palm'; x: number; y: number; z: number; height: number; seed: number }
+  /** Leafy plants on an area, `h` is their height. Nobody bumps into them. */
+  | { kind: 'plants'; x: number; y: number; z: number; w: number; d: number; h: number; seed: number }
+  /** Pitched glass roof. `y` is the eaves, the ridge runs along `axis`. Nobody gets through it or onto it. */
+  | {
+      kind: 'gable';
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      y: number;
+      rise: number;
+      axis: 'x' | 'z';
+      bays: number;
+    };
 
 export type FacadeSide = '+x' | '-x' | '+z' | '-z';
 

@@ -88,9 +88,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .40, .54), win * .8);`
   return new THREE.Mesh(g, m);
 }
 
-function ground(color: number, y: number, rough = 1, metal = 0): THREE.Mesh {
+/** `hole` leaves room for cellars below the middle of the map. */
+function ground(color: number, y: number, rough = 1, metal = 0, hole = 0): THREE.Mesh {
   const m = new THREE.Mesh(
-    new THREE.CircleGeometry(320, 40),
+    hole ? new THREE.RingGeometry(hole, 320, 40) : new THREE.CircleGeometry(320, 40),
     new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })
   );
   m.material.userData.own = true;
@@ -205,7 +206,7 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       break;
     }
     case 'court':
-      out.push(ground(0xa9c187, -1.02));
+      out.push(ground(0xa9c187, -1.02, 1, 0, def.id === 'glasshouse' ? 32 : 0));
       out.push(buildings(ring(70, 140, 40, () => r.range(12, 26), -1)));
       break;
     case 'harbour': {
