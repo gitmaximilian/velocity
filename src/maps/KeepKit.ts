@@ -136,13 +136,7 @@ export class KeepKit {
   private arch(p: Of<'arch'>): void {
     const { w, rise, t } = p;
     // A finger into the wall on all sides, in one plane with it
-    const s = shape([
-      [-w / 2 - 0.05, 0],
-      [-w / 2 - 0.05, rise + 0.05],
-      [w / 2 + 0.05, rise + 0.05],
-      [w / 2 + 0.05, 0],
-      ...bow(w, rise - 0.12, 8),
-    ]);
+    const s = shape([[-w / 2 - 0.05, 0], [-w / 2 - 0.05, rise], [w / 2 + 0.05, rise], [w / 2 + 0.05, 0], ...bow(w, rise - 0.12, 8)]);
     this.s.at(p.x, p.y - rise, p.z, p.axis === 'x' ? 0 : Math.PI / 2, () => this.s.geo('ashlar', solid(s, t), 0, 0, 0));
     for (const e of [-1, 1]) {
       const o = e * (w / 2 - w * 0.04);

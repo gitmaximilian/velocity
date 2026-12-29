@@ -27,8 +27,8 @@ const flush = { flush: true };
 const YARD = { minimap: false, tint: 0xbcb0a2 };
 /** Under a roof the light is blue, so the floors there are warmer. */
 const WARM = 0xcfa582;
-const BOARDS = { minimap: false, tint: 0xe2ad76 };
-const DECK = { minimap: false, tint: 0xcdc3b6 };
+const BOARDS = { minimap: false, flush: true, tint: 0xe2ad76 };
+const DECK = { minimap: false, flush: true, tint: 0xcdc3b6 };
 type Pair = readonly [number, number];
 /** Wall along `axis`: from..to along it, a..b across. */
 const wall = (
