@@ -510,6 +510,7 @@ function lampSpots(def: MapDefinition): [number, number, number][] {
     if (p.kind === 'street_lamp') out.push([p.x + Math.sin(p.yaw) * 2.4, 7.2, p.z + Math.cos(p.yaw) * 2.4]);
     if (p.kind === 'floodlight_tower') out.push([p.x + Math.sin(p.yaw) * 4, 7, p.z + Math.cos(p.yaw) * 4]);
     if (p.kind === 'light_strip') out.push([p.x, p.y - 0.8, p.z]);
+    if (p.kind === 'lantern' && p.post) out.push([p.x, p.y + p.post + 0.9, p.z]);
   }
   // Three are plenty: every light costs time in every pixel
   const n = Math.min(3, out.length);

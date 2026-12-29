@@ -26,7 +26,8 @@ export type MaterialTag =
   | 'steel'
   | 'corrugated'
   | 'snow'
-  | 'rock';
+  | 'rock'
+  | 'ashlar';
 
 export interface MapBlockDef {
   x: number;
@@ -153,7 +154,8 @@ export type MapPropDef =
   | { kind: 'boulder'; x: number; z: number; r: number; seed: number }
   | { kind: 'fir'; x: number; z: number; height: number; seed: number }
   | { kind: 'pylon'; x: number; y: number; z: number; height: number }
-  | UrbanPropDef;
+  | UrbanPropDef
+  | KeepPropDef;
 
 export type FacadeSide = '+x' | '-x' | '+z' | '-z';
 
@@ -194,6 +196,31 @@ export type UrbanPropDef =
   | { kind: 'skip'; x: number; z: number; axis: 'x' | 'z' }
   | { kind: 'site_fence'; x: number; z: number; axis: 'x' | 'z'; length: number }
   | { kind: 'swing'; x: number; z: number };
+
+/** Props of the mountain keep, built by KeepKit. */
+export type KeepPropDef =
+  /** Rounds off an opening in a wall. `y` is its top, `t` the thickness of the wall. */
+  | { kind: 'arch'; x: number; y: number; z: number; axis: 'x' | 'z'; w: number; rise: number; t: number }
+  /** Banner on a rod at height `y`. */
+  | { kind: 'cloth'; x: number; y: number; z: number; yaw: number; w: number; h: number; c?: Tone; both?: boolean }
+  /** Pointed window, `y` is its sill. */
+  | { kind: 'lancet'; x: number; y: number; z: number; yaw: number; w: number; h: number }
+  /** On the wall behind it, or on a post of the given height. */
+  | { kind: 'lantern'; x: number; y: number; z: number; yaw: number; post?: number }
+  | { kind: 'spire'; x: number; y: number; z: number; w: number; h: number }
+  | { kind: 'gable'; minX: number; maxX: number; minZ: number; maxZ: number; y: number; h: number; axis: 'x' | 'z' }
+  | { kind: 'merlons'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number; h?: number; t?: number }
+  /** Masonry below a ramp with the same limits. */
+  | ({ kind: 'flight'; y?: number } & RouteRamp)
+  | { kind: 'pier'; x: number; y: number; z: number; h: number; r: number }
+  | { kind: 'hay'; x: number; y: number; z: number; axis: 'x' | 'z'; rows?: number }
+  | { kind: 'barrel'; x: number; y: number; z: number }
+  | { kind: 'topiary'; x: number; y: number; z: number; h: number }
+  /** `y` is the lip, `beam` the length of the yoke along z, `rope` the lower end of the rope. */
+  | { kind: 'bell'; x: number; y: number; z: number; r: number; beam: number; rope: Vec3 }
+  /** Snow blown against a wall. */
+  | { kind: 'drift'; x: number; y: number; z: number; w: number; d: number; h: number }
+  | { kind: 'crag'; hx: number; hz: number; depth: number; spread: number; seed: number };
 
 export interface SpawnPoint {
   x: number;
