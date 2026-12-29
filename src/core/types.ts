@@ -31,8 +31,8 @@ export type GunId =
 export type BonusId = 'flurry' | 'lumen' | 'quill';
 export type PlayableMapId =
   'yard' | 'skydeck' | 'pier' | 'gemeindebau' | 'metro' | 'summit' | 'belfry' | 'velodrome' | 'glasshouse' | 'dam';
-export type MapId = PlayableMapId | 'academy' | 'custom';
-export type ModeId = 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination' | 'zombies' | 'parcours' | 'tutorial';
+export type MapId = PlayableMapId | 'academy' | 'range' | 'custom';
+export type ModeId = 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination' | 'zombies' | 'parcours' | 'tutorial' | 'range';
 export type Difficulty = 'recruit' | 'mercenary' | 'veteran';
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 export type Stance = 'stand' | 'sprint' | 'tac_sprint' | 'slide' | 'dive' | 'downed' | 'wallrun' | 'crouch';

@@ -474,6 +474,9 @@ export class App implements MenuHost {
   tutorial(): void {
     void this.start({ mapId: 'academy', mode: 'tutorial', difficulty: 'recruit', bots: 0, time: 'day', seed: 1 });
   }
+  range(): void {
+    void this.start({ mapId: 'range', mode: 'range', difficulty: 'recruit', bots: 0, time: 'day', seed: 1 });
+  }
   dailyRun(): void {
     this.daily = today();
     void this.start({
@@ -745,7 +748,7 @@ export class App implements MenuHost {
       this.loadout.active = i;
       this.changed('loadout');
       this.sound('click');
-      if (p.me.alive && p.match.state.phase === 'live')
+      if (p.me.alive && p.match.state.phase === 'live' && p.match.cfg.mode !== 'range')
         this.over.toast(t('class_next', { name: classOf(this.loadout).name }), undefined, 2500);
     }
     this.offerClasses();

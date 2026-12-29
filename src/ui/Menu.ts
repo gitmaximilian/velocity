@@ -34,6 +34,7 @@ export interface MenuHost extends Shopper {
   continueRun(): void;
   newRun(): void;
   tutorial(): void;
+  range(): void;
   dailyRun(): void;
   editor(): void;
   createRoom(): void;
@@ -453,6 +454,7 @@ export class Menu {
         p.mode === 'parcours' && !g.session
           ? h('button', { class: 'link', onclick: () => g.dailyRun() }, t('daily_run'))
           : h('button', { class: g.settings.tutorialDone || run ? 'link' : 'btn lead', onclick: () => g.tutorial() }, t('training')),
+        !g.session && h('button', { class: 'link', onclick: () => g.range() }, t('m_range')),
         h('button', { class: 'link', onclick: () => g.editor() }, t('editor'))
       )
     );
@@ -475,7 +477,7 @@ export class Menu {
     const P = this.g.progress;
     const l = levelOf(P.xp);
     const T = P.totals;
-    const best = Object.entries(P.maps).filter(([k]) => k !== 'academy');
+    const best = Object.entries(P.maps).filter(([k]) => k !== 'academy' && k !== 'range');
     const hist = [...P.history].reverse().slice(0, 7);
     const used = (Object.entries(P.mastery) as [WeaponId, number][])
       .filter(([id, n]) => n > 0 && id in WEAPON_DEFS)

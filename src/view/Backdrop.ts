@@ -188,11 +188,13 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + r.range(-0.08, 0.08);
       const d = r.range(from, to);
-      const x = Math.cos(a) * (d + (b.maxX - b.minX) / 2);
-      const z = Math.sin(a) * (d + (b.maxZ - b.minZ) / 2);
+      // Around the middle of the map, which is not zero for the long ones
+      const x = (b.minX + b.maxX) / 2 + Math.cos(a) * (d + (b.maxX - b.minX) / 2);
+      const z = (b.minZ + b.maxZ) / 2 + Math.sin(a) * (d + (b.maxZ - b.minZ) / 2);
       tower(list, x, z, r.range(11, 24), r.range(11, 24), y0, h(d));
     }
-    return list;
+    // No house stands on the ground that is played on
+    return list.filter((k) => k.x + k.w / 2 < b.minX || k.x - k.w / 2 > b.maxX || k.z + k.d / 2 < b.minZ || k.z - k.d / 2 > b.maxZ);
   };
   switch (def.backdrop) {
     case 'city': {
@@ -292,7 +294,7 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
     case 'none':
       break;
   }
-  if (def.id === 'yard' || def.id === 'academy') {
+  if (def.id === 'yard' || def.id === 'academy' || def.id === 'range') {
     const m = mountains(false);
     m.scale.setScalar(1.3);
     m.position.y = -8;

@@ -7,6 +7,7 @@ import { MAP_GEMEINDEBAU } from './mapGemeindebau';
 import { MAP_GLASSHOUSE } from './mapGlasshouse';
 import { MAP_METRO } from './mapMetro';
 import { MAP_PIER } from './mapPier';
+import { MAP_RANGE } from './mapRange';
 import { MAP_SKYDECK } from './mapSkydeck';
 import { MAP_SUMMIT } from './mapSummit';
 import { MAP_VELODROME } from './mapVelodrome';
@@ -25,6 +26,7 @@ export const MAPS: Record<Exclude<MapId, 'custom'>, MapDefinition> = {
   glasshouse: MAP_GLASSHOUSE,
   dam: MAP_DAM,
   academy: MAP_ACADEMY,
+  range: MAP_RANGE,
 };
 export const PLAYABLE: readonly PlayableMapId[] = [
   'gemeindebau',

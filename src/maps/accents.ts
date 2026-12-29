@@ -19,6 +19,7 @@ const ACCENTS: Record<MapId, Accent> = {
   glasshouse: { main: 0x8fce00, deep: 0x2f4f0a, light: 0xdcf0a6 },
   dam: { main: 0x00c2a8, deep: 0x0a4f4a, light: 0xa3ece2 },
   academy: { main: 0xff4b1f, deep: 0x232c36, light: 0xffd2c4 },
+  range: { main: 0xff4b1f, deep: 0x232c36, light: 0xffd2c4 },
   custom: { main: 0x2f5bff, deep: 0x232c36, light: 0xb4c5ff },
 };
 export const accentOf = (id: MapId): Accent => ACCENTS[id];

@@ -65,6 +65,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 ## What is inside
 
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
+- Shooting range with targets from 10 to 100 metres, standing, running, jumping and dodging, with damage, kill time and accuracy
 - Ten maps and a training course, each by day, at dusk and at night, plus a map editor
 - 25 guns, three of them bonus designs, with six part slots, eight sights for every one of them (from a dot without zoom to thermal, also both in one), and sidearms that can carry a whole match
 - Five skins of its own for every gun and eight more for all guns and knives, six of them moving, all free to pick

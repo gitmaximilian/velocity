@@ -4,6 +4,7 @@ import { lifeHit, lifeShot, lifeTick } from '../view/SkinLife';
 import * as THREE from 'three';
 import { FEET, type CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
+import { ShootingRange } from '../modes/range';
 import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
@@ -279,6 +280,10 @@ export class Play {
     this.ghost = { a, path };
   }
 
+  private get range(): ShootingRange | null {
+    return this.match.mode instanceof ShootingRange ? this.match.mode : null;
+  }
+
   // ---- setup ------------------------------------------------------------------
 
   private wire(): void {
@@ -506,6 +511,7 @@ export class Play {
       else if (this.desk) this.next();
       else if (this.tutorial && !this.tutorial.finished) this.tutorial.skip();
       else if (this.d.cfg.mode === 'parcours') this.restartRun();
+      else if (this.range) this.range.reset(this.match);
     }
     if (!this.me.alive && !this.replay.playing && p('fire')) this.nextWatch();
     if (p('scores')) this.boardT = 0;
@@ -706,7 +712,7 @@ export class Play {
           rapidFire: this.me.perks.has('tempo') || this.me.over > 0,
           ...(this.desk ? { hands: handSpeed(this.me), rate: fireRate(this.me) } : {}),
           overdrive: this.me.over > 0,
-          infiniteReserve: !!this.course || this.d.cfg.mode === 'gunladder',
+          infiniteReserve: !!this.course || !!this.range || this.d.cfg.mode === 'gunladder',
           canFire: can || (this.preShot > 0.07 && this.busy <= 0 && m.state.phase === 'live'),
         }
       );
@@ -1328,7 +1334,7 @@ export class Play {
       if (!ours) key = e.key === 'zone_taken' ? 'zone_lost' : 'round_lost';
       a.ui(ours ? 'zone' : 'zoneLost');
     } else if (e.key === 'go') {
-      if (mode === 'tutorial') return;
+      if (mode === 'tutorial' || mode === 'range') return;
       a.ui('go');
     } else if (e.key === 'round') a.ui('round');
     else if (e.key === 'lead' || e.key === 'promoted' || e.key === 'quest_done' || e.key === 'revived') {
@@ -1629,7 +1635,7 @@ export class Play {
         reload: g.reloading ? g.reloadProgress : undefined,
         mag: slot.mag,
         cap: g.magCap(slot),
-        reserve: this.course || this.d.cfg.mode === 'gunladder' || isBow(slot.id) ? Infinity : slot.reserve,
+        reserve: this.course || this.range || this.d.cfg.mode === 'gunladder' || isBow(slot.id) ? Infinity : slot.reserve,
         gun: g.knife ? KNIVES[this.stage.hands.pick.kind] : st2.base.name.split(' ')[1],
         knife: g.knife,
         tier: slot.tier,
@@ -1661,7 +1667,7 @@ export class Play {
     );
 
     // Countdown and death
-    const cd = st.phase === 'countdown' && this.d.cfg.mode !== 'tutorial' ? Math.ceil(st.countdown) : 0;
+    const cd = st.phase === 'countdown' && this.d.cfg.mode !== 'tutorial' && !this.range ? Math.ceil(st.countdown) : 0;
     if (cd !== this.lastCd) {
       this.lastCd = cd;
       hud.countdown(cd > 0 && cd < 4 ? String(cd) : '');
@@ -1771,6 +1777,12 @@ export class Play {
           : t('run_start')
       );
       hud.objective(c.running ? `${keyFor(s.bindings, 'skip', pad)} ${t('restart_run')}` : t('run_penalty', { n: MISS_PENALTY }), 0);
+      return;
+    }
+    if (this.range) {
+      hud.range(this.range.sheet);
+      const key = (a: Action) => keyFor(s.bindings, a, pad);
+      hud.objective(t('rg_keys', { gun: key('loadout'), reset: key('skip') }), 0);
       return;
     }
     const q = st.quest;

@@ -90,12 +90,12 @@ export class Match {
   suit(a: Actor): void {
     a.wear();
     if (a.kit && this.cfg.mode === 'zombies') a.kit = nightKit(a.kit);
-    if (a.kit && isPvp(this.cfg.mode)) a.perks = new Set(a.kit.perks);
+    if (a.kit && (isPvp(this.cfg.mode) || this.cfg.mode === 'range')) a.perks = new Set(a.kit.perks);
     a.ghost = a.perks.has('ghost');
   }
   /** Changing counts at once only before the first fight of a life. */
   canSuit(a: Actor): boolean {
-    return this.state.phase === 'countdown' || a.shield > 0;
+    return this.state.phase === 'countdown' || a.shield > 0 || this.cfg.mode === 'range';
   }
   addPlayer(id: string, name: string, kit?: Kit): Actor {
     let a = this.actors.get(id);
@@ -116,7 +116,7 @@ export class Match {
     this.wonders.forget(id);
   }
   private pickTeam(a: Actor): number {
-    if (this.cfg.mode === 'zombies' || this.cfg.mode === 'parcours' || this.cfg.mode === 'tutorial') return 0;
+    if (this.cfg.mode === 'zombies' || this.cfg.mode === 'parcours' || this.cfg.mode === 'tutorial' || this.cfg.mode === 'range') return 0;
     if (!TEAM_MODES.has(this.cfg.mode)) return -1;
     const n = [0, 0];
     for (const o of this.actors.values()) if (o !== a && o.team >= 0) n[o.team] += o.kind === 'player' ? 1.01 : 1;

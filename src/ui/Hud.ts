@@ -4,6 +4,7 @@ import type { LethalId, StreakId, TacticalId, WeaponId } from '../core/types';
 import { clock, fmt, lap, t, tx } from '../i18n';
 import type { GoodId } from '../modes/goods';
 import type { ModeState } from '../sim/events';
+import type { RangeSheet } from '../modes/range';
 import { STREAK_COST } from '../weapons/Kit';
 import { fill, h, Int, svg, toggle, Txt, Var } from './dom';
 import { causeMark, equipmentIcon, goodIcon, gunName, isGun, nightIcon, setGunShape, sign, streakIcon, traitIcon } from './icons';
@@ -333,6 +334,8 @@ export class Hud {
   private solidT = 0;
   private boardEl = h('div', { class: 'board', hidden: true });
   private runEl = h('div', { class: 'run', hidden: true });
+  private rangeEl = h('div', { class: 'range', hidden: true });
+  private rangeT: Txt[];
   private runT: Txt;
   private runS: Txt;
   private runD = span();
@@ -367,6 +370,12 @@ export class Hud {
     const [rt, rs, jt, jm] = [b(), span(), h('div', null), div('meter')];
     this.runEl.append(rt, rs, this.runD);
     this.job.append(jt, jm);
+    const cells = (['rg_dmg', 'rg_dist', 'rg_kill', 'rg_hits', 'rg_acc'] as const).map((k) => {
+      const v = b('num');
+      this.rangeEl.append(h('div', null, h('small', null, t(k)), v));
+      return v;
+    });
+    this.rangeT = cells.map((c) => new Txt(c));
 
     this.el = h(
       'div',
@@ -380,7 +389,7 @@ export class Hud {
       this.hitm,
       this.aimedEl,
       h('div', { class: 'tl' }, this.radar.canvas, this.job, this.contractEl, this.feathersEl),
-      h('div', { class: 'tc' }, this.score, this.nightEl, this.runEl),
+      h('div', { class: 'tc' }, this.score, this.nightEl, this.runEl, this.rangeEl),
       h('div', { class: 'tr' }, this.fpsEl, this.feedEl),
       h(
         'div',
@@ -456,6 +465,7 @@ export class Hud {
     this.board(null);
     this.tip(null);
     this.runEl.hidden = true;
+    this.rangeEl.hidden = true;
     this.score.hidden = false;
     this.nightEl.hidden = true;
     this.perksKey = this.matesKey = this.restKey = this.choiceKey = this.contractKey = this.aimedKey = '';
@@ -969,6 +979,17 @@ export class Hud {
     if (time === null) return;
     this.runT.set(lap(time));
     this.runS.set(line);
+  }
+  /** Shooting range: what the last shots were worth. */
+  range(s: RangeSheet | null): void {
+    this.rangeEl.hidden = !s;
+    if (!s) return;
+    const none = '–';
+    this.rangeT[0].set(s.dmg ? `${s.dmg}${s.head ? ` ${t('rg_head')}` : ''}` : none);
+    this.rangeT[1].set(s.dmg ? `${fmt(s.dist, 0)} m` : none);
+    this.rangeT[2].set(s.kill === null ? none : `${Math.round(s.kill * 1000)} ms`);
+    this.rangeT[3].set(s.kill === null ? none : String(s.hits));
+    this.rangeT[4].set(s.shots ? `${Math.round((Math.min(s.met, s.shots) / s.shots) * 100)} %` : none);
   }
   split(d: number): void {
     this.runD.className = `split num ${d > 0 ? 'plus' : 'minus'}`;

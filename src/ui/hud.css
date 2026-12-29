@@ -691,6 +691,24 @@
   height: calc(100% - 0.36em);
   background: var(--fill);
 }
+.range {
+  display: grid;
+  grid-template-columns: repeat(5, 6.6em);
+  gap: 2px;
+  text-align: center;
+}
+.range div {
+  padding: 0.35em 0.4em 0.45em;
+  background: var(--panel);
+}
+.range small,
+.range b {
+  display: block;
+  white-space: nowrap;
+}
+.range b {
+  font-size: 1.25em;
+}
 .run {
   text-align: center;
   white-space: pre;

@@ -2,6 +2,7 @@ import type { ModeId } from '../core/types';
 import type { Mode } from './Mode';
 import { Night } from './night';
 import { Domination, Duel, Elimination, Ffa, GunLadder, Tdm } from './pvp';
+import { ShootingRange } from './range';
 import { Solo } from './solo';
 
 export function createMode(id: ModeId): Mode {
@@ -20,6 +21,8 @@ export function createMode(id: ModeId): Mode {
       return new Elimination();
     case 'zombies':
       return new Night();
+    case 'range':
+      return new ShootingRange();
     default:
       return new Solo(id);
   }

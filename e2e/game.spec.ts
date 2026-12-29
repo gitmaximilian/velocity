@@ -50,6 +50,7 @@ for (const [mode, map, time] of [
   ['domination', 'metro', 'day'],
   ['gunladder', 'summit', 'dusk'],
   ['tutorial', 'academy', 'day'],
+  ['range', 'range', 'day'],
 ] as const) {
   test(`${mode} on ${map} runs without errors`, async ({ page }) => {
     const errors = await open(page);
