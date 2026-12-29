@@ -1,5 +1,5 @@
 import { both, hops, type Part, rim, runWall, withParts } from './flow';
-import { flat, span } from './helpers';
+import { border, flat, span } from './helpers';
 import type { DressDef, MapBlockDef, MapDefinition, MapPropDef, MapRampDef } from './MapTypes';
 
 // Glasshouse: a tall palm hall between two lower houses, a cellar with pumps below, a yard with a ring of water around.
@@ -91,13 +91,17 @@ function ramp(...[axis, x0, x1, z0, z1, top, material = 'steel']: [...Range, Map
     material,
   };
 }
-/** Block below such a ramp, where there is no room to stand. */
-function foot(...[axis, x0, x1, z0, z1, top]: Range): MapBlockDef {
+const sorted = (a: number, b: number): [number, number] => [Math.min(a, b), Math.max(a, b)];
+/** Blocks below such a ramp, where there is no room to stand. */
+function foot(...[axis, x0, x1, z0, z1, top]: Range): MapBlockDef[] {
   const at = (a: number, b: number, h: number) => a + ((b - a) * h) / top;
-  const look = { minimap: false };
-  return axis === 'x'
-    ? box(at(x0, x1, 1.3), at(x0, x1, 2.3), 0, 0.95, z0 + Math.sign(z1 - z0) * 0.1, z1 - Math.sign(z1 - z0) * 0.1, 'arch_white', look)
-    : box(x0 + Math.sign(x1 - x0) * 0.1, x1 - Math.sign(x1 - x0) * 0.1, 0, 0.95, at(z0, z1, 1.3), at(z0, z1, 2.3), 'arch_white', look);
+  const inner = (a: number, b: number): [number, number] => [a + Math.sign(b - a) * 0.1, b - Math.sign(b - a) * 0.1];
+  return [0.5, 0.9, 1.3, 1.7, 2.1].map((h) => {
+    const y = h - 0.33;
+    return axis === 'x'
+      ? box(at(x0, x1, h), at(x0, x1, h + 0.4), 0, y, ...inner(z0, z1), 'arch_white', { minimap: false })
+      : box(...inner(x0, x1), 0, y, at(z0, z1, h), at(z0, z1, h + 0.4), 'arch_white', { minimap: false });
+  });
 }
 /** The four quarters mirror each other. */
 const quarters = (f: (s: -1 | 1, k: -1 | 1) => Part): Part[] => both((s) => ({ ...merge(both((k) => f(s, k))) }));
@@ -219,6 +223,10 @@ const GLASSHOUSE: MapDefinition = {
 export const MAP_GLASSHOUSE = withParts(
   GLASSHOUSE,
   rim(X, Z, 6.2),
+  // Nobody gets over the outer wall
+  ...both((s) => ({
+    blocks: [border(...sorted(s * X, s * (X + 1)), -Z - 1, Z + 1, 6.2, 34), border(-X, X, ...sorted(s * Z, s * (Z + 1)), 6.2, 34)],
+  })),
   // Fronts of the hall, and the walls between the houses
   ...both((k) => glazed('x', k * HALL_Z, [-14, -10.5, -7, -3.5, 0, 3.5, 7, 10.5, 14], [[-3.5, 3.5]], [], 9.5)),
   ...both((s) => glazed('z', s * HALL, [-18.8, -14, -10.3, -6.6, -2, 2, 6.6, 10.3, 14, 18.8], [[-6.6, 6.6]], [[-2, 2]], 9.5)),
@@ -341,9 +349,9 @@ export const MAP_GLASSHOUSE = withParts(
       }),
       box(s * (WATER.x0 + 0.02), s * (WATER.x1 - 0.02), -0.17, -0.15, k * 3, k * WATER.z0, 'glass', { collidable: false, minimap: false }),
       // Feet of the ramps: nobody gets wedged in below
-      foot('z', s * 10.8, s * 13.7, k * 14, k * 6.5, UP),
-      foot('x', s * 16.4, s * 24, k * 11, k * 13.7, UP),
-      foot('z', s * 40.6, s * X, k * 15, k * 6, UP),
+      ...foot('z', s * 10.8, s * 13.7, k * 14, k * 6.5, UP),
+      ...foot('x', s * 16.4, s * 24, k * 11, k * 13.7, UP),
+      ...foot('z', s * 40.6, s * X, k * 15, k * 6, UP),
       // Pumps
       box(s * 5.2, s * 9.6, LOW, LOW + 0.45, k * 5.5, k * 7.7, 'arch_white', { trim: 'main', vaultable: true }),
       box(s * 5.4, s * 9.4, LOW + 0.45, LOW + 1.3, k * 6, k * 7.2, 'concrete', { visible: false, vaultable: true }),
