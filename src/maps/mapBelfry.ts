@@ -57,16 +57,15 @@ const arch = (axis: 'x' | 'z', at: number, [f, t]: Pair, y: number, rise: number
   t: thick,
 });
 /** Square pillars with an arch from each to the next, below the edge of an upper floor. */
-function arcade(axis: 'x' | 'z', a: number, b: number, piers: readonly number[], wide = 1.3): Part {
+function arcade(axis: 'x' | 'z', a: number, b: number, piers: readonly number[], back?: Pair): Part {
+  const wide = 1.3;
+  const at = (k: number) => piers.map((p): Pair => [p - k, p + k]);
   return {
-    blocks: wall(
-      axis,
-      a,
-      b,
-      0,
-      UNDER,
-      piers.map((p) => [p - wide / 2, p + wide / 2])
-    ),
+    blocks: [
+      ...wall(axis, a, b, 0, UNDER, at(wide / 2)),
+      // Ribs from the pillars to the wall behind
+      ...(back ? wall(axis, ...back, UNDER - 0.3, UNDER, at(0.3), { ...quiet, collidable: false }) : []),
+    ],
     props: piers.slice(1).map((p, i) => arch(axis, (a + b) / 2, [piers[i] + wide / 2, p - wide / 2], UNDER, 1.7, b - a)),
   };
 }
@@ -112,6 +111,14 @@ const BELFRY: MapDefinition = {
       border(-X - 1, X + 1, Math.min(s * Z, s * (Z + 1)), Math.max(s * Z, s * (Z + 1)), 6, 30),
       border(Math.min(s * X, s * (X + 1)), Math.max(s * X, s * (X + 1)), -Z, Z, 6, 30),
     ]),
+    // Warm tiles wherever there is a roof
+    ...[
+      [-X, 28, -Z, -32],
+      [-X, -44, -32, 34],
+      [-X, 25, 34, Z],
+      [-12, 12, 26, 34],
+    ].map(([a, b, c, d]): MapBlockDef => ({ ...flat(a, b, 0.02, c, d, 'terrazzo'), tint: WARM })),
+    { ...flat(28, X, 0.02, -Z, -31, 'terrazzo'), tint: WARM },
     // Upper floor of the ring
     span(-X, X, UNDER, UP, -Z, -31, 'paving', DECK),
     span(-X, -43, UNDER, UP, -31, 33, 'paving', DECK),
@@ -429,6 +436,7 @@ function gatehouse(): Part[] {
         { kind: 'merlons', x: 0, y: GATE_TOP + 0.5, z: 25.1, axis: 'x', length: 17, t: 0.7 },
         { kind: 'merlons', x: 0, y: GATE_TOP + 0.5, z: Z + 0.6, axis: 'x', length: 26, t: 0.7 },
         cloth(0, 8.9, Z, Math.PI, 2.6, 3.2),
+        ...[-1, 1].flatMap((s) => [cloth(s * 9.8, 4.2, Z, Math.PI, 1.8, 3.2), cloth(s * 6.5, 4.2, 26, 0, 1.8, 3.2)]),
         lantern(-5.4, 2.5, 25, Math.PI),
         lantern(5.4, 2.5, 25, Math.PI),
         ...[-5, 5].flatMap((x) => [lancet(x, UP + 1.1, Z, Math.PI, 1.1, 2.4), lantern(x, 2.4, Z, Math.PI)]),
@@ -567,8 +575,8 @@ function stables(): Part[] {
     parapet('z', -30.5, -30.2, [[-31, -15]]),
     parapet('z', -25.8, -25.5, [[-31, -15]]),
     stair({ minX: -30.5, maxX: -25.5, minZ: 15, maxZ: 27, yStart: UP, yEnd: 0, axis: 'z' }, 'timber'),
-    arcade('z', -44, -43, [-30.3, -25.6, -19.2, -12.8, -6.4]),
-    arcade('z', -44, -43, [6.4, 12.8, 19.2, 25.6, 32.3]),
+    arcade('z', -44, -43, [-30.3, -25.6, -19.2, -12.8, -6.4], [-X, -44]),
+    arcade('z', -44, -43, [6.4, 12.8, 19.2, 25.6, 32.3], [-X, -44]),
     { props: [arch('z', -43.5, [-5.75, -1], UNDER, 1.7), arch('z', -43.5, [1, 5.75], UNDER, 1.7)] },
     parapet('z', -43.3, -43, [
       [-19, -1],
@@ -580,7 +588,7 @@ function stables(): Part[] {
 function wallWalk(): Part[] {
   const piers = [-40.3, -34.1, -27.9, -21.7, -15.5, -9.3, -3.1, 3.1, 9.3, 15.5, 21.7];
   return [
-    arcade('x', -32, -31, piers),
+    arcade('x', -32, -31, piers, [-Z, -32]),
     { props: [arch('x', -31.5, [22.35, 27], UNDER, 1.7), arch('x', -31.5, [-43, -40.95], UNDER, 0.9)] },
     parapet('x', -31.3, -31, [
       [-38, -30.5],
@@ -613,7 +621,7 @@ function wallWalk(): Part[] {
       ],
     },
     // The same on the south side, left and right of the gatehouse
-    arcade('x', 33, 34, [-36.8, -30.6, -24.2, -15.5]),
+    arcade('x', 33, 34, [-36.8, -30.6, -24.2, -15.5], [34, Z]),
     { props: [arch('x', 33.5, [-43, -37.45], UNDER, 1.7), arch('x', 33.5, [13, 23.35], UNDER, 1.7)] },
     parapet('x', 33, 33.3, [
       [-38, -22],

@@ -343,15 +343,16 @@ export class KeepKit {
     const up = p.yEnd > p.yStart;
     const top = Math.max(p.yStart, p.yEnd) - y0;
     const k = top / run;
-    const cut = 0.17 / k;
+    const cut = 0.09 / k;
     // Drawn along x, rising to the right. Turned for the other ways
     const g = solid(
       shape([
         [-run / 2 + cut, 0],
         [run / 2 - 0.02, 0],
-        [run / 2 - 0.02, top - 0.17],
+        [run / 2 - 0.02, top - 0.09],
       ]),
-      wide - 0.03
+      // Its side covers the edge of the ramp up to the kerb
+      wide + 0.016
     );
     const yaw = x ? (up ? 0 : Math.PI) : up ? -Math.PI / 2 : Math.PI / 2;
     this.s.at((p.minX + p.maxX) / 2, y0, (p.minZ + p.maxZ) / 2, yaw, () => this.s.geo('ashlar', g, 0, 0, 0));
