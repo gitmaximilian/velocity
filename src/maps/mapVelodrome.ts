@@ -204,9 +204,9 @@ const VELODROME: MapDefinition = {
   ],
   parcoursRings: [
     { x: -38.5, y: 2.8, z: 0 },
-    { x: -32.6, y: 3.6, z: 19.6 },
+    { x: -32.7, y: 3.7, z: 22.7 },
     { x: 0, y: 3.4, z: 29.6 },
-    { x: 32.6, y: 3.6, z: 19.6 },
+    { x: 32.7, y: 3.7, z: 22.7 },
     { x: 38.5, y: 2.8, z: 0 },
     { x: 23.6, y: -0.3, z: 0 },
     { x: 0, y: DOWN + 1.4, z: 2 },
@@ -243,9 +243,9 @@ const board = (x: number, z: number, axis: 'x' | 'z', text: string): Part => {
   return {
     blocks: [span(x - w, x + w, 0, 1.15, z - d, z + d, 'arch_white', { vaultable: true, tone: 'main', trim: 'white' })],
     graphics: [-1, 1].map((e) => ({
-      x: x + (axis === 'x' ? 0 : e * 0.21),
+      x: x + (axis === 'x' ? 0 : e * 0.23),
       y: 0.62,
-      z: z + (axis === 'x' ? e * 0.21 : 0),
+      z: z + (axis === 'x' ? e * 0.23 : 0),
       yaw: axis === 'x' ? (e > 0 ? 0 : Math.PI) : (e * Math.PI) / 2,
       text,
       w: 3.9,
@@ -268,7 +268,7 @@ const off = (p: { x: number; y: number; z: number }, x: number, y: number, z: nu
 
 const PARTS = withParts(
   VELODROME,
-  { blocks: crownBlocks(TRACK, X + 1, Z + 1, EDGE - 0.6, EDGE, 'floor_tile') },
+  { blocks: crownBlocks(TRACK, X + 1, Z + 1, 0, EDGE, 'floor_tile') },
   // Body of the promenade, just below the floor that follows the oval
   ...both((k) => ({ blocks: [lane(k, -X, X, EDGE - 0.5, EDGE - 0.02, 33.6, Z, 'floor_tile', BODY)] })),
   ...both((s) => ({ blocks: [wing(s, 43.6, X, EDGE - 0.5, EDGE - 0.02, -33.6, 33.6, 'floor_tile', BODY)] })),
@@ -288,11 +288,11 @@ const PARTS = withParts(
       lane(k, -45.5, 45.5, DECK - 0.3, DECK, 35.8, Z, 'floor_tile', HIDE),
     ],
     graphics: [
-      { x: 0, y: 10.2, z: k * Z, yaw: facing(k), text: 'VELODROME', w: 26, h: 3, color: PINK, lit: true },
+      { x: 0, y: 10.2, z: k * (Z - 0.085), yaw: facing(k), text: 'VELODROME', w: 26, h: 3, color: PINK, lit: true },
       ...[-1, 1].map((s): GraphicDef => ({
         x: s * 30,
         y: 10.1,
-        z: k * (Z - 0.02),
+        z: k * (Z - 0.085),
         yaw: facing(k),
         text: s * k < 0 ? 'FINAL LAP' : 'FULL SPEED',
         w: 10,
@@ -301,7 +301,17 @@ const PARTS = withParts(
       })),
     ],
     dress: [
-      ...[-1, 1].map((s): DressDef => ({ k: 'paint', x: s * 30, y: 10.1, z: k * Z, yaw: facing(k), w: 14, h: 2.8, c: 'main', skew: 0.35 })),
+      ...[-1, 1].map((s): DressDef => ({
+        k: 'paint',
+        x: s * 30,
+        y: 10.1,
+        z: k * (Z - 0.05),
+        yaw: facing(k),
+        w: 14,
+        h: 2.8,
+        c: 'main',
+        skew: 0.35,
+      })),
       { k: 'truss', x: 0, y: TOP + 0.2, z: k * 11, axis: 'x', length: 76, spots: 12 },
     ],
     props: [
@@ -397,7 +407,7 @@ const PARTS = withParts(
   {
     blocks: [-6.5, 0, 6.5].map((x) => span(x - 0.12, x + 0.12, 0, ROOF - 0.3, -21.7, -18, 'arch_white')),
     dress: [-6.5, 0, 6.5].flatMap((x) =>
-      [-1, 1].map((e): DressDef => ({ k: 'bike', x: x + e * 0.34, y: 1.35, z: -19.9, yaw: (e * Math.PI) / 2, c: e > 0 ? 'main' : 'white' }))
+      [-1, 1].map((e): DressDef => ({ k: 'bike', x: x + e * 0.34, y: 1.35, z: -19.9, yaw: (e * Math.PI) / 2, c: e > 0 ? 'main' : 'deep' }))
     ),
   },
   {
@@ -422,17 +432,20 @@ const PARTS = withParts(
       { kind: 'light_strip', x: 0, y: ROOF - 0.4, z: 17.5, axis: 'x', length: 18 },
     ],
     graphics: [
-      { x: 0, y: 2.2, z: 12.98, yaw: Math.PI, text: 'WORKSHOP', w: 7, h: 1.2, color: PINK },
-      { x: 0, y: 1.2, z: 12.98, yaw: Math.PI, text: 'WHEELS / CHAINS / GLUE', w: 6, h: 0.42, color: INK, slant: false },
+      { x: 0, y: 2.2, z: 12.96, yaw: Math.PI, text: 'WORKSHOP', w: 7, h: 1.2, color: PINK, lit: true },
+      { x: 0, y: 1.2, z: 12.96, yaw: Math.PI, text: 'WHEELS / CHAINS / GLUE', w: 6, h: 0.42, color: INK, slant: false },
     ],
-    dress: [-8.4, -5.4, 5.4, 8.4].map((x): DressDef => ({
-      k: 'bike',
-      x,
-      y: 1.3,
-      z: 21.62,
-      yaw: Math.PI,
-      c: Math.abs(x) > 6 ? 'main' : 'white',
-    })),
+    dress: [
+      ...[-1, 1].map((e): DressDef => ({ k: 'paint', x: e * 6.05, y: 0.62, z: 21.7, yaw: Math.PI, w: 9, h: 0.5, c: 'main' })),
+      ...[-8.4, -5.4, 5.4, 8.4].map((x): DressDef => ({
+        k: 'bike',
+        x,
+        y: 1.3,
+        z: 21.62,
+        yaw: Math.PI,
+        c: Math.abs(x) > 6 ? 'main' : 'deep',
+      })),
+    ],
   },
   // Roofs stay white inside their coloured edge
   {
@@ -449,7 +462,7 @@ const PARTS = withParts(
       ...[-9.75, -3.25, 3.25, 9.75].map((x, i): GraphicDef => ({
         x,
         y: 3,
-        z: -15.985,
+        z: -15.96,
         yaw: 0,
         text: `PIT ${i + 1}`,
         w: 3,
@@ -461,7 +474,7 @@ const PARTS = withParts(
         ...[-1, 1].map((e): GraphicDef => ({
           x: e * 14.6,
           y: DOWN + 1.8,
-          z: k * 2.39,
+          z: k * 2.37,
           yaw: facing(k),
           text: 'TO THE TRACK',
           w: 6,
@@ -471,7 +484,7 @@ const PARTS = withParts(
         ...[-2.6, 0, 2.6].map((x): GraphicDef => ({
           x,
           y: x ? 0.42 : 0.66,
-          z: k * 1.41,
+          z: k * 1.43,
           yaw: k > 0 ? 0 : Math.PI,
           text: x === 0 ? '1' : x * k < 0 ? '2' : '3',
           w: 1,
@@ -499,8 +512,8 @@ const PARTS = withParts(
         ])
       ),
       // Warm-up lane around the infield
-      { k: 'band', x: 0, y: 0.014, z: 0, ax, az, r0: 19.3, r1: 19.45, rise: 0, fill: 'main' },
-      { k: 'band', x: 0, y: 0.014, z: 0, ax, az, r0: 20.9, r1: r0, rise: 0, fill: 'light' },
+      { k: 'band', x: 0, y: 0.03, z: 0, ax, az, r0: 19.3, r1: 19.45, rise: 0, fill: 'main' },
+      { k: 'band', x: 0, y: 0.03, z: 0, ax, az, r0: 20.9, r1: r0, rise: 0, fill: 'light' },
       ...[-1, 1].flatMap((e): DressDef[] => [
         { k: 'chevrons', x: e * 31, y: 0, z: 0, yaw: e < 0 ? 0 : Math.PI, h: 2.2, c: 'main', n: 4, floor: true },
         { k: 'chevrons', x: e * 15.4, y: 0, z: 0, yaw: e < 0 ? 0 : Math.PI, h: 2.2, c: 'main', n: 4, floor: true },
@@ -522,7 +535,7 @@ const PARTS = withParts(
       ...[-1, 1].flatMap((k): DressDef[] => [
         { k: 'paint', x: s * 14.6, y: DOWN + 0.62, z: k * 2.4, yaw: facing(k), w: 10.6, h: 0.5, c: 'main' },
         { k: 'paint', x: s * 9, y: DOWN + 0.62, z: k * 3.85, yaw: (-s * Math.PI) / 2, w: 2.2, h: 0.5, c: 'main' },
-        { k: 'bike', x: s * 5.6, y: DOWN + 1.45, z: k * 4.94, yaw: facing(k), c: k < 0 ? 'main' : 'white' },
+        { k: 'bike', x: s * 5.6, y: DOWN + 1.45, z: k * 4.94, yaw: facing(k), c: k < 0 ? 'main' : 'deep' },
         { k: 'paint', x: s * 5.6, y: DOWN + 0.62, z: k * 5, yaw: facing(k), w: 6.4, h: 0.5, c: 'main' },
       ]),
       { k: 'chevrons', x: s * 14, y: 0, z: s * 15.4, yaw: s < 0 ? 0 : Math.PI, h: 1.4, c: 'main', n: 3, floor: true },
@@ -532,7 +545,16 @@ const PARTS = withParts(
   ...both((k) => ({
     dress: [
       { k: 'wall', x: 0, y: EDGE, z: k * Z, yaw: facing(k), w: X * 2, h: DECK - 0.32 - EDGE, c: 'main', every: 8 },
-      ...[-20, -4, 4, 20].map((x): DressDef => ({ k: 'chevrons', x, y: EDGE + 1.6, z: k * Z, yaw: facing(k), h: 1.4, c: 'main', n: 5 })),
+      ...[-20, -4, 4, 20].map((x): DressDef => ({
+        k: 'chevrons',
+        x,
+        y: EDGE + 1.6,
+        z: k * (Z - 0.05),
+        yaw: facing(k),
+        h: 1.4,
+        c: 'main',
+        n: 5,
+      })),
     ],
   })),
   // Low walls around the openings of the tunnel
@@ -564,7 +586,7 @@ const PARTS = withParts(
       ]),
     ],
     jumpPads: four((s, k) => ({
-      jumpPads: [{ x: s * 19.2, y: EDGE, z: k * 34.3, radius: 1.1, boostY: 13.6, boostX: 0, boostZ: k * 3 }],
+      jumpPads: [{ x: s * 19.2, y: EDGE, z: k * 34, radius: 1.1, boostY: 13.6, boostX: 0, boostZ: k * 0.3 }],
     })).flatMap((p) => p.jumpPads!),
   }
 );

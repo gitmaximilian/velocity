@@ -53,7 +53,15 @@ export class Radar {
       g.fillRect((k.minX - b.minX) * S, (k.minZ - b.minZ) * S, Math.max(2, (k.maxX - k.minX) * S), Math.max(2, (k.maxZ - k.minZ) * S));
     }
     g.fillStyle = 'rgba(255,194,26,.5)';
-    for (const r of d.ramps) g.fillRect((r.minX - b.minX) * S, (r.minZ - b.minZ) * S, (r.maxX - r.minX) * S, (r.maxZ - r.minZ) * S);
+    // The pieces of a banked bend make one shape
+    const bank = new Path2D();
+    for (const r of d.ramps) {
+      const at = [(r.minX - b.minX) * S, (r.minZ - b.minZ) * S, (r.maxX - r.minX) * S, (r.maxZ - r.minZ) * S] as const;
+      if (r.visible === false) bank.rect(...at);
+      else g.fillRect(...at);
+    }
+    g.fillStyle = 'rgba(233,220,198,.55)';
+    g.fill(bank);
     this.plan = c;
   }
   draw(x: number, z: number, yaw: number, blips: Blip[], colors: { ally: string; foe: string }): void {
