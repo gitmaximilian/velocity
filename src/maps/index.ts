@@ -1,7 +1,9 @@
 import type { MapId, PlayableMapId } from '../core/types';
 import type { MapDefinition } from './MapTypes';
 import { MAP_ACADEMY } from './mapAcademy';
+import { MAP_DAM } from './mapDam';
 import { MAP_GEMEINDEBAU } from './mapGemeindebau';
+import { MAP_GLASSHOUSE } from './mapGlasshouse';
 import { MAP_METRO } from './mapMetro';
 import { MAP_PIER } from './mapPier';
 import { MAP_SKYDECK } from './mapSkydeck';
@@ -19,11 +21,21 @@ export const MAPS: Record<Exclude<MapId, 'custom'>, MapDefinition> = {
   // Stand-ins until each of them is built. They join PLAYABLE when they are done
   belfry: { ...MAP_YARD, id: 'belfry' },
   velodrome: MAP_VELODROME,
-  glasshouse: { ...MAP_YARD, id: 'glasshouse' },
-  dam: { ...MAP_YARD, id: 'dam' },
+  glasshouse: MAP_GLASSHOUSE,
+  dam: MAP_DAM,
   academy: MAP_ACADEMY,
 };
-export const PLAYABLE: readonly PlayableMapId[] = ['gemeindebau', 'metro', 'summit', 'yard', 'skydeck', 'pier', 'velodrome'];
+export const PLAYABLE: readonly PlayableMapId[] = [
+  'gemeindebau',
+  'metro',
+  'summit',
+  'yard',
+  'skydeck',
+  'pier',
+  'velodrome',
+  'glasshouse',
+  'dam',
+];
 
 let custom: MapDefinition | null = null;
 /** Registers the map from the editor. */

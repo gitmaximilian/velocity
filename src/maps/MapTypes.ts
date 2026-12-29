@@ -161,7 +161,36 @@ export type MapPropDef =
   | { kind: 'boulder'; x: number; z: number; r: number; seed: number }
   | { kind: 'fir'; x: number; z: number; height: number; seed: number }
   | { kind: 'pylon'; x: number; y: number; z: number; height: number }
-  | UrbanPropDef;
+  | UrbanPropDef
+  | GardenPropDef
+  | HydroPropDef;
+
+/** Props of the dam, built by HydroKit. */
+export type HydroPropDef =
+  /** Water and solid body of a spillway. The ramp itself is one of the map: from `y` at `minZ` down to 0 at `maxZ`. */
+  | { kind: 'chute'; minX: number; maxX: number; minZ: number; maxZ: number; y: number; solidFrom: number; water: boolean }
+  /** Generator with a shaft up to `top`. Can be climbed in two steps. */
+  | { kind: 'turbine'; x: number; y: number; z: number; top: number }
+  /** Wide concrete pipe to run through. */
+  | { kind: 'culvert'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number };
+
+/** Props of the greenhouses, built by GardenKit. */
+export type GardenPropDef =
+  | { kind: 'palm'; x: number; y: number; z: number; height: number; seed: number }
+  /** Leafy plants on an area, `h` is their height. Nobody bumps into them. */
+  | { kind: 'plants'; x: number; y: number; z: number; w: number; d: number; h: number; seed: number }
+  /** Pitched glass roof. `y` is the eaves, the ridge runs along `axis`. Nobody gets through it or onto it. */
+  | {
+      kind: 'gable';
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      y: number;
+      rise: number;
+      axis: 'x' | 'z';
+      bays: number;
+    };
 
 export type FacadeSide = '+x' | '-x' | '+z' | '-z';
 
@@ -288,7 +317,7 @@ export interface OwlDef {
 
 export interface MapDefinition {
   id: MapId;
-  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'none';
+  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'valley' | 'none';
   indoor?: boolean;
   /** Weather that belongs to a time of day. */
   weather?: Partial<Record<TimeOfDay, 'rain' | 'snow'>>;
