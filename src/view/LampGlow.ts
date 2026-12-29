@@ -46,6 +46,10 @@ export function accentLight(id: MapId): P {
   const top = Math.max(c.r, c.g, c.b);
   return [c.r, c.g, c.b].map((v) => 0.03 + (0.97 * v) / top) as P;
 }
+/** Blue haze on a blue night says nothing: these towns glow in the warm light of their streets. */
+const WARM_TOWNS: ReadonlySet<MapId> = new Set(['pier', 'skydeck', 'custom']);
+/** What the city as a whole throws back into the night. */
+export const townLight = (id: MapId): THREE.Color => new THREE.Color(...(WARM_TOWNS.has(id) ? WARM : accentLight(id)));
 const times = (c: P, k: number): P => [c[0] * k, c[1] * k, c[2] * k];
 
 /** Every patch of light of a map. It comes from what already shines there, so it is as symmetrical as the map itself. */
@@ -143,7 +147,7 @@ export function lampPatches(def: MapDefinition, col: CollisionWorld): Patch[] {
       const c = WARM_WALLS.has(def.id) ? WARM : main;
       const reach = Math.min(4.2, d.h * 0.8);
       const half: [number, number] = [Math.max(0.5, d.w / 2 - 1.5), 0];
-      wall(d.x, d.y + d.h - 0.2, d.z, d.yaw, { half, r: reach, c: times(c, c === WARM ? 0.32 : 0.52), to: 0, off: PROUD });
+      wall(d.x, d.y + d.h - 0.2, d.z, d.yaw, { half, r: reach, c: times(c, c === WARM ? 0.46 : 0.52), to: 0, off: PROUD });
     } else if (d.k === 'box' && d.c === 'lamp') bar(d.x, d.y, d.z, d.w > d.d, Math.max(d.w, d.d), 1);
     else if (d.k === 'truss' && d.spots) {
       const yaw = d.axis === 'x' ? 0 : Math.PI / 2;
@@ -273,7 +277,7 @@ void main(){
   float d = length(max(abs(vAt) - vSize.xy, 0.));
   if (vSize.z < 0. && d <= 0.) discard;
   float l = max(0., 1. - d / abs(vSize.z));
-  gl_FragColor = vec4(vLit * l * l * k * (1. - smoothstep(fogNear, fogFar, far)), 1.);
+  gl_FragColor = vec4(vLit * l * l * k * 1.3 * (1. - smoothstep(fogNear, fogFar, far)), 1.);
 }`,
   });
   m.userData.own = true;

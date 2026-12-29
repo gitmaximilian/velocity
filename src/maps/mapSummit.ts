@@ -15,6 +15,7 @@ const SUMMIT: MapDefinition = {
   id: 'summit',
   backdrop: 'alps',
   weather: { dusk: 'snow', night: 'snow' },
+  clearNight: true,
   sun: [-30, 34, 26],
   bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -14,

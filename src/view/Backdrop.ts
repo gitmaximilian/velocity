@@ -81,7 +81,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .40, .54), win * .8);`
         '#include <emissivemap_fragment>',
         `if (uNight > 0.) {
   float rnd = fract(sin(dot(floor(vCell) + floor(vFront.xy * 9.), vec2(12.98, 78.23))) * 43758.5);
-  totalEmissiveRadiance += win * step(.6, rnd) * uNight * mix(vec3(1., .74, .44), vec3(.72, .86, 1.), step(.88, rnd)) * 1.2;
+  totalEmissiveRadiance += win * step(.55, rnd) * uNight * mix(vec3(1., .74, .44), vec3(.86, .92, 1.), step(.92, rnd)) * 1.2;
 }`
       );
   };
