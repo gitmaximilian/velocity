@@ -422,8 +422,10 @@ if (uWet > 0.) {
       // Loud colours stay loud after dark, white and grey do not change
       .replace(
         '#include <emissivemap_fragment>',
-        `float loud = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
-totalEmissiveRadiance += diffuseColor.rgb * uNight * smoothstep(.35, .8, loud) * .3;`
+        `if (uNight > 0.) {
+  float loud = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+  totalEmissiveRadiance += diffuseColor.rgb * uNight * smoothstep(.35, .8, loud) * .3;
+}`
       )
       .replace(
         '#include <normal_fragment_maps>',
