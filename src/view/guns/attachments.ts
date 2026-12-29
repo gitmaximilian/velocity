@@ -207,6 +207,8 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
   if (kind === 'iron') return irons(g, s, pistol);
   if (!s.rail) g.box(POLY, 0, s.top + 0.002, f, 0.0215, 0.006, pistol ? 0.044 : 0.07, { bevel: 0.0015 });
   const seat = s.rail ? base : s.top + 0.004;
+  // Half the width of the gun right below: no sight is wider than what it sits on
+  const half = Math.min(0.0195, Math.max(0.0118, g.halfWidth(f - 0.05, f + 0.03, s.top - 0.016, s.top + 0.002)));
   if (kind === 'lv' || kind === 'lvt') {
     // Open to the top: a low cradle, two slim posts and a small emitter, the dot floats between them.
     // Never wider than the gun it sits on
@@ -268,28 +270,31 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
   }
   if (kind === 'thermal') {
     // A closed box with a wide lens in front and a small screen behind. The box ends where the screen does
-    const y = seat + 0.0285;
+    const w = Math.max(0.0165, half);
+    const h = w * 0.86;
+    const y = seat + 0.0072 + h;
     g.loft(
       POLY,
       [
-        [f - 0.056, y, 0.0478, 0.0412],
-        [f - 0.05, y, 0.0492, 0.0426],
-        [f + 0.03, y, 0.0492, 0.0426],
-        [f + 0.05, y, 0.0452, 0.0386],
+        [f - 0.05, y, w * 2 - 0.0012, h * 2 - 0.0012],
+        [f - 0.045, y, w * 2, h * 2],
+        [f + 0.026, y, w * 2, h * 2],
+        [f + 0.044, y, w * 1.84, h * 1.84],
       ],
-      0.0052,
+      w * 0.2,
       4
     );
-    foot(g, seat, f - 0.036, f + 0.034, 0.0148, 0.0084);
+    foot(g, seat, f - 0.034, f + 0.03, w * 0.72, 0.0084);
+    const R = h * 0.8;
     g.turn(
       METAL,
       0,
       y,
       [
-        [f + 0.049, 0.0178],
-        [f + 0.054, 0.0178],
-        [f + 0.054, 0.0164],
-        [f + 0.0515, 0.0164],
+        [f + 0.043, R],
+        [f + 0.048, R],
+        [f + 0.048, R - 0.0013],
+        [f + 0.0455, R - 0.0013],
       ],
       32
     );
@@ -298,39 +303,45 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       0,
       y,
       [
-        [f + 0.0515, 0.0164],
-        [f + 0.0528, 0],
+        [f + 0.0455, R - 0.0013],
+        [f + 0.0468, 0],
       ],
       32
     );
-    for (const x of [-1, 1]) g.box(g.skin, x * 0.0247, y, f - 0.01, 0.0008, 0.0035, 0.05, { bevel: 0.0002 });
-    return { y, f: f - 0.056, glass: null, lens: [0.0228, 0.0195] };
+    for (const x of [-1, 1]) g.box(g.skin, x * w, y, f - 0.01, 0.0008, 0.003, 0.044, { bevel: 0.0002 });
+    return { y, f: f - 0.05, glass: null, lens: [w - 0.0016, h - 0.0016] };
   }
   if (kind === 'reflex') {
     // A hair of a frame, the same all around, on a flat foot
-    const [w, h, t] = [0.0176, 0.0138, 0.0014];
+    const t = 0.0013;
+    const w = Math.min(0.0168, half - t);
+    const h = w * 0.82;
+    const round: [number, number] = [w * 0.24, w * 0.5];
     const y = seat + 0.0082 + h;
-    foot(g, seat, f - 0.017, f + 0.017, 0.0122, 0.0066);
-    frame(g, METAL, y, w, h, [0.0042, 0.0086], t, f + 0.005, f + 0.0105);
+    foot(g, seat, f - 0.017, f + 0.017, w * 0.72, 0.0066);
+    frame(g, METAL, y, w, h, round, t, f + 0.005, f + 0.0105);
     // The lamp that draws the point, in the middle and below the window
-    g.box(INK, 0, seat + 0.0072, f - 0.009, 0.0082, 0.0022, 0.009, { bevel: 0.0008 });
-    g.box(LENS, 0, seat + 0.0074, f - 0.0043, 0.0056, 0.0012, 0.0008, { bevel: 0 });
-    return { y, f: f + 0.0078, glass: [w, h], round: [0.0042, 0.0086] };
+    g.box(INK, 0, seat + 0.0072, f - 0.009, w * 0.46, 0.0022, 0.009, { bevel: 0.0008 });
+    g.box(LENS, 0, seat + 0.0074, f - 0.0043, w * 0.32, 0.0012, 0.0008, { bevel: 0 });
+    return { y, f: f + 0.0078, glass: [w, h], round };
   }
   if (kind === 'holo') {
     // Wider than high, with an even hood one finger deep
-    const [w, h, t] = [0.0225, 0.0158, 0.0017];
+    const t = 0.0015;
+    const w = half - t;
+    const h = w * 0.7;
+    const round: [number, number] = [w * 0.17, w * 0.17];
     const y = seat + 0.0098 + h;
-    foot(g, seat, f - 0.03, f + 0.026, 0.0148, 0.0082);
-    frame(g, METAL, y, w, h, [0.0036, 0.0036], t, f + 0.002, f + 0.015);
-    g.box(INK, 0, seat + 0.0086, f - 0.016, 0.0122, 0.0024, 0.016, { bevel: 0.0009 });
-    g.box(LENS, 0, seat + 0.0088, f - 0.0077, 0.0088, 0.0013, 0.0008, { bevel: 0 });
+    foot(g, seat, f - 0.03, f + 0.026, w * 0.72, 0.0082);
+    frame(g, METAL, y, w, h, round, t, f + 0.002, f + 0.015);
+    g.box(INK, 0, seat + 0.0086, f - 0.016, w * 0.56, 0.0024, 0.016, { bevel: 0.0009 });
+    g.box(LENS, 0, seat + 0.0088, f - 0.0077, w * 0.4, 0.0013, 0.0008, { bevel: 0 });
     for (const x of [-1, 1]) g.box(g.skin, x * (w + t + 0.0001), y, f + 0.0085, 0.0008, h * 0.9, 0.0046, { bevel: 0.0002 });
-    return { y, f: f + 0.0085, glass: [w, h], round: [0.0036, 0.0036] };
+    return { y, f: f + 0.0085, glass: [w, h], round };
   }
   const big = kind === 'scope';
-  const R = big ? 0.0158 : 0.0165;
-  const y = seat + (big ? 0.04 : 0.034);
+  const R = big ? 0.0132 : 0.0142;
+  const y = seat + (big ? 0.0345 : 0.0295);
   const c = f + (big ? 0.03 : 0);
   if (big)
     g.turn(
@@ -339,16 +350,16 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       y,
       [
         [c - 0.145, 0],
-        [c - 0.145, 0.0236],
-        [c - 0.144, 0.0245],
-        [c - 0.112, 0.0241],
-        [c - 0.102, 0.0208],
+        [c - 0.145, 0.0201],
+        [c - 0.144, 0.0208],
+        [c - 0.112, 0.0205],
+        [c - 0.102, 0.0178],
         [c - 0.088, R],
         [c + 0.062, R],
-        [c + 0.09, 0.0255],
-        [c + 0.168, 0.0255],
-        [c + 0.17, 0.0235],
-        [c + 0.162, 0.0225],
+        [c + 0.09, 0.0204],
+        [c + 0.168, 0.0204],
+        [c + 0.17, 0.019],
+        [c + 0.162, 0.0182],
         [c + 0.162, 0],
       ],
       g.fine ? 56 : 26
@@ -360,16 +371,16 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       y,
       [
         [c - 0.062, 0],
-        [c - 0.062, 0.0204],
-        [c - 0.061, 0.0212],
-        [c - 0.042, 0.0208],
-        [c - 0.036, 0.0184],
+        [c - 0.062, 0.0181],
+        [c - 0.061, 0.0188],
+        [c - 0.042, 0.0185],
+        [c - 0.036, 0.0163],
         [c - 0.032, R],
         [c + 0.022, R],
-        [c + 0.034, 0.0205],
-        [c + 0.062, 0.0205],
-        [c + 0.064, 0.019],
-        [c + 0.056, 0.018],
+        [c + 0.034, 0.0178],
+        [c + 0.062, 0.0178],
+        [c + 0.064, 0.0166],
+        [c + 0.056, 0.0157],
         [c + 0.056, 0],
       ],
       g.fine ? 56 : 24
@@ -377,8 +388,8 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     g.loft(
       POLY,
       [
-        [c - 0.03, y - 0.012, 0.028, 0.03],
-        [c + 0.024, y - 0.012, 0.028, 0.03],
+        [c - 0.03, y - 0.011, 0.024, 0.026],
+        [c + 0.024, y - 0.011, 0.024, 0.026],
       ],
       0.006,
       2
@@ -402,8 +413,8 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
     0,
     y,
     [
-      [front - 0.001, big ? 0.0215 : 0.0175],
-      [front + 0.0006, big ? 0.0215 : 0.0175],
+      [front - 0.001, big ? 0.0175 : 0.0152],
+      [front + 0.0006, big ? 0.0175 : 0.0152],
       [front + 0.0014, 0],
     ],
     24
@@ -413,32 +424,32 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
   g.post(
     METAL,
     [
-      [y + R - 0.002, t, 0.021, 0.021],
-      [y + R + 0.006, t, 0.021, 0.021],
-      [y + R + 0.0062, t, 0.018, 0.018],
-      [y + R + 0.0105, t, 0.018, 0.018],
-      [y + R + 0.0115, t, 0.0165, 0.0165],
+      [y + R - 0.002, t, 0.018, 0.018],
+      [y + R + 0.006, t, 0.018, 0.018],
+      [y + R + 0.0062, t, 0.0155, 0.0155],
+      [y + R + 0.0095, t, 0.0155, 0.0155],
+      [y + R + 0.0105, t, 0.0142, 0.0142],
     ],
     0.0092,
     4
   );
-  for (const s of [1, -1]) g.disc(METAL, s, t, y, R + 0.0095, big ? 0.0095 : 0.0085, 16, g.b, 0.016);
+  for (const s of [1, -1]) g.disc(METAL, s, t, y, R + 0.0068, big ? 0.0082 : 0.0074, 16, g.b, 0.016);
   g.turn(
     g.skin,
     0,
     y,
     big
       ? [
-          [c + 0.154, 0.0254],
-          [c + 0.1545, 0.0259],
-          [c + 0.1595, 0.0259],
-          [c + 0.16, 0.0254],
+          [c + 0.154, 0.0203],
+          [c + 0.1545, 0.0208],
+          [c + 0.1595, 0.0208],
+          [c + 0.16, 0.0203],
         ]
       : [
-          [c + 0.052, 0.0204],
-          [c + 0.0525, 0.0209],
-          [c + 0.0575, 0.0209],
-          [c + 0.058, 0.0204],
+          [c + 0.052, 0.0177],
+          [c + 0.0525, 0.0182],
+          [c + 0.0575, 0.0182],
+          [c + 0.058, 0.0177],
         ],
     24
   );
@@ -447,21 +458,21 @@ export function optic(g: Gun, s: Spec, pistol: boolean): Sight {
       g.loft(
         METAL,
         [
-          [c + k - 0.009, y - 0.001, 0.039, 0.0375],
-          [c + k + 0.009, y - 0.001, 0.039, 0.0375],
+          [c + k - 0.009, y - 0.001, 0.0332, 0.032],
+          [c + k + 0.009, y - 0.001, 0.0332, 0.032],
         ],
         0.011,
         1
       );
       g.box(METAL, 0, (y + seat) / 2 - 0.006, c + k, 0.024, y - seat - 0.008, 0.018, { bevel: 0.002 });
-      for (const x of [-1, 1]) g.box(BRIGHT, x * 0.0172, y + 0.0165, c + k, 0.003, 0.004, 0.004, { bevel: 0.0008 });
+      for (const x of [-1, 1]) g.box(BRIGHT, x * 0.0146, y + 0.014, c + k, 0.003, 0.004, 0.004, { bevel: 0.0008 });
     }
-    g.box(INK, 0, y, c - 0.112, 0.046, 0.006, 0.01, { bevel: 0.002 });
+    g.box(INK, 0, y, c - 0.112, 0.0395, 0.005, 0.01, { bevel: 0.002 });
   } else {
     g.box(METAL, 0, seat + 0.0095, c - 0.002, 0.018, 0.012, 0.05, { bevel: 0.002 });
-    foot(g, seat, c - 0.034, c + 0.03, 0.0132, 0.0078);
+    foot(g, seat, c - 0.034, c + 0.03, 0.0122, 0.0078);
   }
-  return { y, f: back, glass: null, lens: big ? [0.0232, 0.0232] : [0.02, 0.02] };
+  return { y, f: back, glass: null, lens: big ? [0.0197, 0.0197] : [0.0177, 0.0177] };
 }
 
 /** Rear ring and front post, or notch and blade on pistols. */
