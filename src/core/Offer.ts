@@ -1,4 +1,4 @@
-import { goodOf, GOODS, type Good, type GoodId, type Shelf, type WareId } from '../modes/goods';
+import { goodOf, GOODS, TROPHIES, type Good, type GoodId, type Shelf, type WareId } from '../modes/goods';
 import { gunOf, quote } from '../modes/nightMarket';
 import { grenadeCap } from '../modes/nightPerks';
 import { armourAt } from '../modes/nightWorks';
@@ -102,7 +102,7 @@ function offer(m: Match, a: Actor, id: WareId): Offer {
     next: gun ? POWER.get(gun)! : e ? e(last ? q.level : q.level + 1, round) : null,
   };
 }
-const WARES: WareId[] = [...WEAPON_ORDER.map((id): WareId => `gun_${id}`), ...GOODS.map((g) => g.id)];
+const WARES: WareId[] = [...TROPHIES.map((g) => g.id), ...WEAPON_ORDER.map((id): WareId => `gun_${id}`), ...GOODS.map((g) => g.id)];
 /** The whole market as one player sees it, in the order of the shelves. Prices come from the rules themselves. */
 export const offers = (m: Match, a: Actor): Offer[] => WARES.map((id) => offer(m, a, id));
 

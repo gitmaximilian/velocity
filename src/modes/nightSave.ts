@@ -38,6 +38,8 @@ export interface NightSave {
   seed: number;
   round: number;
   shift: number;
+  /** Bosses that fell. Older saves have none. */
+  fallen?: number;
   /** Steps of the jobs of this shift that are done. */
   step: number;
   terms: { cheaper: number; rest: number; luck: number; second: boolean };
@@ -96,6 +98,7 @@ export function snapshot(m: Match): NightSave | null {
     seed: m.cfg.seed,
     round: s.round,
     shift: s.shift ?? 0,
+    ...(s.fallen ? { fallen: s.fallen } : {}),
     step: s.quest?.step ?? 0,
     terms: {
       cheaper: s.terms?.cheaper ?? 0,
@@ -214,6 +217,7 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
     round,
     // No shift is shorter than five rounds, except the first
     shift: whole(r.shift, 0, Math.ceil(round / 5) + 1),
+    ...(r.fallen === undefined ? {} : { fallen: whole(r.fallen, 0, round * 4) }),
     step: whole(r.step, 0, 20),
     terms: {
       cheaper: real(terms.cheaper, 0, 0.5),
@@ -284,6 +288,7 @@ export function restore(m: Match, raw: unknown): boolean {
   const s = m.state;
   s.round = save.round;
   s.shift = save.shift;
+  s.fallen = save.fallen ?? 0;
   s.terms = save.terms;
   s.team = save.team;
   for (const g of m.world.gates) m.setGate(g.def.id, save.gates.includes(g.def.id));

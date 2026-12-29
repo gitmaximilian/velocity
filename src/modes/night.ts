@@ -265,7 +265,7 @@ export class Night implements Mode {
     this.contract.onKill(m, k, head, this.works.last, n);
     return pts;
   }
-  onKill(m: Match, v: Actor, k: Actor | null): void {
+  onKill(m: Match, v: Actor, k: Actor | null, head = false): void {
     if (v.kind === 'player') return fade(v);
     if (v.kind !== 'zombie') return;
     const s = m.state;
@@ -276,10 +276,14 @@ export class Night implements Mode {
       // Points of a chain go to whoever set it off
       m.explode([v.x, v.y + 0.8, v.z], kind === 'bomber' ? 4.6 : 2.8, kind === 'bomber' ? 420 : 160, k, 'bomber', 0.16);
     }
-    if (k) this.spoils(k);
+    if (k) {
+      this.spoils(k);
+      this.works.trophies(m, v, k, head);
+    }
     this.jobs.onKill(m, v);
     if (kind === 'boss') {
       this.bosses.delete(v.id);
+      s.fallen = (s.fallen ?? 0) + 1;
       if (!this.bosses.size && !this.queue.includes('boss')) this.jobs.onBossDown(m);
       this.drop(m, 'max_ammo', v, -0.9);
       this.drop(m, 'forge', v, 0.9);

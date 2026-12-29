@@ -6,6 +6,7 @@ import type { Match } from '../sim/Match';
 import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { goodOf, goodPrice, gunPrice, type Good, type GoodId, type WareId, type Wares } from './goods';
 import { grenadeCap, tierOf } from './nightPerks';
+import { choiceOf } from './nightTrophies';
 import { MARKET_RANGE } from './nightRules';
 import { armourAt, fit, sentryPower } from './nightWorks';
 
@@ -53,6 +54,8 @@ export function quote(m: Match, a: Actor, ware: WareId): Quote {
   if (!gun && !g) return no('place');
   if (!a.mobile || m.state.phase !== 'live' || m.over) return no('busy');
   if (gun && a.guns.some((x) => x.id === gun)) return no('owned');
+  // Not for sale: a boss has to fall for it, then it can be taken anywhere
+  if (g?.shelf === 'trophies') return no(level ? 'max' : choiceOf(m, a).includes(g.id) ? null : 'place');
   if (g) {
     if (g.from && m.state.round < g.from) return no('early');
     if (g.max && level >= g.max) return no('max');

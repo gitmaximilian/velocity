@@ -269,6 +269,8 @@ export interface ModeState {
   };
   /** Seconds each of the small bells still sounds. */
   chimes?: number[];
+  /** Bosses that fell tonight. Each one is worth a trophy for everybody. */
+  fallen?: number;
   /** How often the team stayed when it could have left. */
   shift?: number;
   /** Who lies on the ground, and the seconds left. `self` gets up alone when they are over. */

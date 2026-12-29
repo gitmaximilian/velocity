@@ -5,8 +5,9 @@ import { WEAPON_DEFS } from '../weapons/WeaponDefs';
  * Everything the market of the night shift sells. Prices grow with every level, and what has no `max` can be bought forever:
  * the horde grows without end, so the players have to be able to as well.
  */
-export type Shelf = 'guns' | 'ammo' | 'perks' | 'training' | 'gear' | 'base';
-export const SHELVES: readonly Shelf[] = ['guns', 'ammo', 'perks', 'training', 'gear', 'base'];
+/** `trophies` is no tab: they cannot be bought, only chosen. */
+export type Shelf = 'guns' | 'ammo' | 'perks' | 'training' | 'gear' | 'base' | 'trophies';
+export const SHELVES: readonly Exclude<Shelf, 'trophies'>[] = ['guns', 'ammo', 'perks', 'training', 'gear', 'base'];
 
 export type NightPerk =
   | 'plates'
@@ -23,6 +24,7 @@ export type NightPerk =
   | 'grenadier'
   | 'wings'
   | 'thorns';
+export type TrophyId = 'momentum' | 'fever' | 'domino' | 'razor' | 'brink' | 'far' | 'storm' | 'hunter';
 export type AmmoMod = 'fire' | 'frost' | 'shock' | 'blast';
 /** A gun over the counter goes by `gun_` and its id. */
 export type WareId = GoodId | `gun_${WeaponId}`;
@@ -44,7 +46,8 @@ export type GoodId =
   | 'gates'
   | 'fence'
   | 'mender'
-  | 'sentry';
+  | 'sentry'
+  | `trophy_${TrophyId}`;
 
 export interface Good {
   id: GoodId;
@@ -131,7 +134,11 @@ export const GOODS: readonly Good[] = [
   { id: 'sentry', shelf: 'base', cost: 5000, grow: 1.5, team: true, from: 6 },
 ];
 
-const BY_ID = new Map(GOODS.map((g) => [g.id, g]));
+const trophy = (id: TrophyId): Good => ({ id: `trophy_${id}`, shelf: 'trophies', cost: 0, grow: 1, max: 1 });
+/** One of three after every boss, see nightTrophies. */
+export const TROPHIES: readonly Good[] = (['momentum', 'fever', 'domino', 'razor', 'brink', 'far', 'storm', 'hunter'] as const).map(trophy);
+
+const BY_ID = new Map([...GOODS, ...TROPHIES].map((g) => [g.id, g]));
 export const goodOf = (id: GoodId): Good | undefined => BY_ID.get(id);
 /** Price of the next level, rounded to something that reads well. */
 export function goodPrice(g: Good, level: number): number {

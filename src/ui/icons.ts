@@ -72,6 +72,16 @@ const GOOD: Record<Exclude<GoodId, `call_${StreakId}`>, string> = {
   overclock: '<path d="M4.500 12.500L12 5l7.500 7.500M4.500 19.500L12 12l7.500 7.500"/>',
   refill:
     '<path d="M3.500 21v-9l2-3.500 2 3.500v9zM10 21v-9l2-3.500 2 3.500v9zM16.500 21v-9l2-3.500 2 3.500v9zM3.500 17.500h4M10 17.500h4M16.500 17.500h4M3.500 4h17"/>',
+  trophy_momentum: '<path d="M3 6l6 6-6 6M10 6l6 6-6 6M17 6l5 6-5 6"/>',
+  trophy_fever:
+    '<path d="M12 3a9 9 0 1 0 9 9M12 12l6.500-6.500M14.500 5.500h4v4"/><path class="f" d="M12 9.500l2.500 2.500-2.500 2.500-2.500-2.500z"/>',
+  trophy_domino: '<path d="M4 5h4v15H4zM11 6l3.800-1.200 4.200 14-3.800 1.200z"/><path class="f" d="M4 5h4v5H4z"/>',
+  trophy_razor: '<path d="M20 3L8 15l2 2L21 7zM8 15l-4.500 4.500 2 2L10 17M6 13l5 5"/>',
+  trophy_brink: '<path d="M12 20.500L3.500 12V7L7 3.500h2l3 3 3-3h2L20.500 7v5z"/><path class="f" d="M12 20.500L3.500 12h17z"/>',
+  trophy_far:
+    '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M5 5l2.500 2.500M19 5l-2.500 2.500M5 19l2.500-2.500M19 19l-2.500-2.500"/><path class="f" d="M12 10.500l1.500 1.500-1.500 1.500-1.500-1.500z"/>',
+  trophy_storm: '<path d="M5 11l-2-3 3-4h11l4 4-2 3M13.500 8L8 14.500h4L10 21l6.500-8h-4z"/>',
+  trophy_hunter: '<path d="M4 4l5 3h6l5-3-1 8-4 7h-6l-4-7z"/><path class="f" d="M8 11l3 1.500L8.500 14zM16 11l-3 1.500 2.500 1.500z"/>',
   mod_fire: '<path d="M12 2l5.500 7.500v7L12 22l-5.500-5.500v-7l2.500 2z"/><path class="f" d="M12 12l2.500 3.500L12 19l-2.500-3.500z"/>',
   mod_frost:
     '<path d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M9 3.500l3 3 3-3M9 20.500l3-3 3 3M3.500 10.700L7.600 9.500 6.600 5.300M20.500 13.300l-4.100 1.200 1 4.200M20.500 10.700l-4.100-1.200 1-4.200M3.500 13.300l4.100 1.200-1 4.200"/>',
@@ -108,7 +118,7 @@ const GOOD: Record<Exclude<GoodId, `call_${StreakId}`>, string> = {
   mender: '<path d="M4 7.500V4h9l4.500 3.500H4zM8.500 7.500h4V13h-4zM9 13h3v8.500H9zM17 15.500h5M19.500 13v5"/>',
   sentry: STREAK.sentry,
 };
-const SHELF: Record<Shelf, string> = {
+const SHELF: Record<Exclude<Shelf, 'trophies'>, string> = {
   guns: '<path d="M2 8h17v-2h3v5h-8l-1.500 2.500H9L7.500 19H3.500L5 11H2zM10.500 11l-.500 2.500"/>',
   ammo: GOOD.refill,
   perks: GOOD.overclock,
@@ -167,7 +177,7 @@ export const nightIcon = (id: PerkId | 'double' | 'instakill'): SVGSVGElement =>
   draw(id in NIGHT ? NIGHT[id as 'plates'] : PERK[id as PickPerk]);
 export const goodIcon = (id: GoodId): SVGSVGElement =>
   draw(id.startsWith('call_') ? STREAK[id.slice(5) as StreakId] : GOOD[id as keyof typeof GOOD]);
-export const shelfIcon = (id: Shelf): SVGSVGElement => draw(SHELF[id]);
+export const shelfIcon = (id: Exclude<Shelf, 'trophies'>): SVGSVGElement => draw(SHELF[id]);
 export const shopIcon = (id: Branch): SVGSVGElement => draw(SHOP[id]);
 /** Empty for a trait nobody has drawn yet. */
 export const traitIcon = (id: string): SVGSVGElement => draw(TRAIT[id] ?? '');

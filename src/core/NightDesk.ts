@@ -9,7 +9,8 @@ import type { ContractState, SimEvent } from '../sim/events';
 import { magOf } from '../weapons/Gunsmith';
 import { SLAM } from '../sim/Horde';
 import type { Match } from '../sim/Match';
-import { GOODS, type WareId } from '../modes/goods';
+import { picksOf } from '../modes/nightTrophies';
+import { GOODS, TROPHIES, type WareId } from '../modes/goods';
 import { open } from '../modes/nightMarket';
 import { payAt } from '../modes/nightRules';
 import type { Hud, NightHud, Prompt } from '../ui/Hud';
@@ -66,6 +67,7 @@ export class NightDesk {
   private downMax = 1;
   private tally: Tally = noTally();
   private earned = 0;
+  private trophyT = 0;
   private account = NaN;
   private contract: { name: string; prize: number } | null = null;
   /** The contract of this round, and how long a decided one is still shown. */
@@ -117,6 +119,7 @@ export class NightDesk {
       ready: { me: !!st.ready?.includes(me.id), n: st.ready?.length ?? 0, of: m.people().length },
       weapon: slot.id,
       offers: all,
+      trophies: all.filter((o) => o.shelf === 'trophies' && o.state === 'ok'),
       best: suggest(all, me, (slot.mag + slot.reserve) / (magOf(slot.stats, slot.tier) * (1 + slot.stats.base.reserveMags))),
     };
   }
@@ -126,6 +129,7 @@ export class NightDesk {
     if (me.points > this.account) this.earned += me.points - this.account;
     this.account = me.points;
     if (this.contractT > 0) this.contractT -= dt;
+    if (this.trophyT > 0 && (this.trophyT -= dt) <= 0 && picksOf(this.match, me)) this.hud.banner(t('b_trophy'), 'good', t('b_trophy_d'));
     // Whoever takes the best one down needs it before it is replaced
     if (st.contract) this.offered = st.contract;
   }
@@ -151,7 +155,8 @@ export class NightDesk {
   report(escaped: boolean): NightReport {
     const { me, match: m } = this;
     // Goods first by what was put into them, so the page starts with what made the run
-    const built = GOODS.filter((g) => !g.spent)
+    const built = [...TROPHIES, ...GOODS]
+      .filter((g) => !g.spent)
       .map((g) => ({ id: g.id as WareId, level: (g.team ? (m.state.team ?? {}) : g.gun ? {} : me.wares)[g.id] ?? 0 }))
       .concat(this.guns.slots.map((s) => ({ id: `gun_${s.id}` as WareId, level: Math.max(1, s.tier) })))
       .filter((x) => x.level > 0)
@@ -167,7 +172,11 @@ export class NightDesk {
     const { night, audio } = this.stage;
     switch (e.t) {
       case 'kill':
-        if (m.actors.get(e.id)?.zombie === 'boss') this.tally.bosses++;
+        if (m.actors.get(e.id)?.zombie === 'boss') {
+          this.tally.bosses++;
+          // A moment later, when the blow has faded
+          this.trophyT = 2.6;
+        }
         return false;
       case 'ware':
         if (e.id === me.id) {
@@ -383,8 +392,8 @@ export class NightDesk {
             }
           : null,
       effects: [],
-      perks: GOODS.flatMap((g) => {
-        const level = g.shelf === 'perks' ? (me.wares[g.id] ?? 0) : 0;
+      perks: [...TROPHIES, ...GOODS].flatMap((g) => {
+        const level = g.shelf === 'perks' || g.shelf === 'trophies' ? (me.wares[g.id] ?? 0) : 0;
         return level > 0 ? [{ id: g.id, level, max: g.max ?? level }] : [];
       }),
       armour: me.armour,

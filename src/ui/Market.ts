@@ -1,7 +1,7 @@
 import type { Offer } from '../core/Offer';
 import type { WeaponId } from '../core/types';
 import { fmt, t, tx } from '../i18n';
-import { SHELVES, shortPoints, type GoodId, type Shelf, type WareId } from '../modes/goods';
+import { SHELVES, shortPoints, type GoodId, type WareId } from '../modes/goods';
 import { gunOf } from '../modes/nightMarket';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { fill, h, Txt, toggle, Var } from './dom';
@@ -33,6 +33,8 @@ export interface MarketView {
   weapon: WeaponId;
   offers: Offer[];
   best: Offer[];
+  /** Trophies to choose one from. They take the place of `best` until that is done. */
+  trophies: Offer[];
 }
 export interface MarketHost {
   view(): MarketView;
@@ -49,6 +51,7 @@ const REFRESH = 0.12;
 /** Columns of the shelf with the guns. All others are lists. */
 const GUN_COLS = 3;
 
+type Tab = (typeof SHELVES)[number];
 interface Row {
   id: WareId;
   el: HTMLButtonElement;
@@ -64,7 +67,7 @@ interface Row {
  */
 export class Market {
   public readonly el = h('section', { class: 'market', role: 'dialog', hidden: true });
-  private shelf: Shelf = 'perks';
+  private shelf: Tab = 'perks';
   private host: MarketHost | null = null;
   private v: MarketView | null = null;
   private rows: Row[] = [];
@@ -202,7 +205,8 @@ export class Market {
   }
   private hold(ware: WareId | null | undefined): void {
     if (!ware) return;
-    this.held = { ware, t: HOLD };
+    // The next three trophies would be under the same key
+    this.held = ware.startsWith('trophy_') ? null : { ware, t: HOLD };
     this.buy(ware);
   }
   private press(e: HTMLElement, ware: () => WareId | null): void {
@@ -233,6 +237,10 @@ export class Market {
 
   /** Something really changed hands. */
   bought(ware: WareId): void {
+    if (ware.startsWith('trophy_')) {
+      this.refreshT = 0;
+      return;
+    }
     this.last = ware;
     if (!this.open) return;
     fill(this.lastBtn, h('span', null, t('mk_last', { name: wareName(ware) })), h('span', { class: 'keycap' }, '0'));
@@ -263,7 +271,7 @@ export class Market {
     this.v = this.host.view();
     this.refresh();
   }
-  private go(s: Shelf, quiet = false): void {
+  private go(s: Tab, quiet = false): void {
     if (s === this.shelf && !quiet) return;
     this.shelf = s;
     this.held = null;
@@ -351,20 +359,23 @@ export class Market {
       );
       fill(r.level, ...levelMark(o));
     }
-    this.best = v.best;
-    const bk = v.best.map((o) => `${o.id}${o.state}${o.price}`).join();
+    const won = v.trophies.length > 0;
+    this.best = won ? v.trophies : v.best;
+    toggle(this.bestEl, 'won', won);
+    toggle(this.bestName, 'won', won);
+    const bk = this.best.map((o) => `${o.id}${o.state}${o.price}`).join();
     if (bk !== this.bestKey) {
       this.bestKey = bk;
-      this.bestName.textContent = t(v.best.some((o) => o.state === 'ok') || !v.best.length ? 'mk_worth' : 'mk_soon');
+      this.bestName.textContent = t(won ? 'mk_trophy' : v.best.some((o) => o.state === 'ok') || !v.best.length ? 'mk_worth' : 'mk_soon');
       fill(
         this.bestEl,
-        ...v.best.map((o, i) => {
+        ...this.best.map((o, i) => {
           const e = h(
             'button',
             { class: `tipp ${o.state}`, type: 'button', tabindex: -1 },
             h('span', { class: 'keycap' }, String(i + 7)),
             h('b', null, wareName(o.id)),
-            h('span', { class: 'price num' }, cash(o.price)),
+            won ? goodIcon(o.id as GoodId) : h('span', { class: 'price num' }, cash(o.price)),
             h('small', { class: 'num' }, wareLine(o))
           );
           this.press(e, () => o.id);

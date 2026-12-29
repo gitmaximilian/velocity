@@ -6,6 +6,7 @@ import type { Match } from '../sim/Match';
 import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import type { AmmoMod, GoodId } from './goods';
 import type { Weaponry } from './Mode';
+import { TrophyKills, trophyPower } from './nightTrophies';
 import { blastPower, maxHpOf, perkLevel, powerOf } from './nightPerks';
 import { harmAt, toolPower } from './nightRules';
 
@@ -37,6 +38,7 @@ export class NightWorks {
   private shoved = new Map<string, number>();
   private fenceT = 0;
   private mendT = 0;
+  private wins = new TrophyKills();
   /** Damage that is finished: neither goods nor rules change it again. */
   private raw = false;
   /** What the last hit came from. A kill follows its hit at once, so this is also what killed. */
@@ -51,6 +53,23 @@ export class NightWorks {
   /** A hit made by hand, not one that a spark or a machine made. */
   own(w: Weaponry): boolean {
     return !this.raw && (isGun(w) || w === 'melee');
+  }
+  /** After a kill made by hand: what the trophies add to it. */
+  trophies(m: Match, v: Actor, k: Actor, head: boolean): void {
+    if (k.kind !== 'player' || !this.own(this.last)) return;
+    const w = this.last;
+    const { blast, arc } = this.wins.on(k, head, w);
+    const hp = healthAt(m.state.round);
+    if (blast) {
+      m.emit({ t: 'boom', id: 0, p: [v.x, v.y + 1.2, v.z], r: 3, kind: 'sticky' });
+      for (const z of this.around(m, v, 3)) this.deal(m, z, k, hp * 0.5, 'blast');
+    }
+    if (arc) {
+      const near = this.around(m, v, 9).slice(0, 6);
+      m.emit({ t: 'spark', kind: 'shock', from: [v.x, v.y + 1.2, v.z], to: near.map((z) => [z.x, z.y + 1.2, z.z] as Vec3) });
+      for (const z of near) this.deal(m, z, k, hp * 0.8, 'blast');
+    }
+    this.last = w;
   }
   private rule(m: Match, k: string): boolean {
     return !!m.state.rules?.includes(k);
@@ -68,7 +87,7 @@ export class NightWorks {
     if (this.raw) return dmg;
     if (TOOLS.has(w)) dmg *= toolPower(round);
     if (by?.kind !== 'player') return dmg;
-    dmg *= powerOf(by) * (this.rule(m, 'glass') ? 1.5 : 1);
+    dmg *= trophyPower(by, v, w) * powerOf(by) * (this.rule(m, 'glass') ? 1.5 : 1);
     if (THROWN.has(w)) dmg *= blastPower(by);
     const air = !by.grounded;
     if (isGun(w)) {
