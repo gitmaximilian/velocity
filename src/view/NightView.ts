@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OWL_RED } from './OwlView';
 import { clamp, damp } from '../core/Rng';
 import type { Vec3, WeaponId } from '../core/types';
 import { BOX_COST, BOX_GUNS, BOX_WAIT, quote, rollOf, wareAt } from '../modes/night';
@@ -562,6 +563,11 @@ export class NightView {
       this.fuse!.position.set(...at);
       this.beams.column(at[0], at[1], at[2], 0.6, 9, 0xffc21a, 0.34 + Math.sin(t * 3) * 0.08);
       this.beams.disc(at[0], at[1], at[2], 2.2, 0xffc21a, 0.6);
+      return;
+    }
+    // Owls and the stand have a light of their own, only the way there is shown
+    if (q!.key === 'owl' || q!.key === 'bow') {
+      this.beams.column(at[0], at[1], at[2], 0.8, 11, OWL_RED, 0.3 + Math.sin(t * 3) * 0.07);
       return;
     }
     // A place to stand in: its edge, how much is done, and light all around

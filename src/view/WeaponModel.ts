@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { WeaponAttachments, WeaponId } from '../core/types';
 import type { Baker, Paint } from '../maps/Baker';
-import { WEAPON_DEFS } from '../weapons/WeaponDefs';
-import { isWonder } from '../weapons/WonderDefs';
+import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { isBow, type Bow } from '../weapons/BowDefs';
 import { GUNS } from './guns';
 import { barrel, optic, underbarrel } from './guns/attachments';
 import { dress } from './guns/dress';
@@ -31,6 +31,8 @@ export interface WeaponModel {
   /** Barrels, cylinder or feed cover, turning around `hinge`. */
   swing: THREE.Group | null;
   hinge: THREE.Vector3;
+  /** The halves of the string of a bow. */
+  string: THREE.Group[];
   grip: THREE.Vector3;
   /** Half width and half height of what the left hand holds. */
   hold: [number, number];
@@ -95,14 +97,15 @@ function frameOf(parts: Baker[], s: Spec, pistol: boolean): Frame {
 }
 
 /** `far` leaves out pins, lettering and other parts nobody can see on somebody else's gun. */
-export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = false): WeaponModel {
+export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = false, bow: Bow | null = null): WeaponModel {
   const pistol = WEAPON_DEFS[id].slot === 'secondary';
   // A second can on a silent gun would only be in the way
   if (WEAPON_DEFS[id].quiet && a.muzzle !== 'none') a = { ...a, muzzle: 'none' };
   const shell = shellOf(id);
   const g = new Gun(shell, bright(shell.c) ? POLY : CHALK, a, !far);
+  g.bow = bow;
   const parts = [g.b, g.mag, g.bolt, g.pump, g.swing];
-  const own = isWonder(id);
+  const own = isMagic(id);
   const painted = !far && skin > 0 && !own;
   // Rubber, bare steel, springs and sights stay as they are
   if (painted) for (const b of parts) b.coat = [shell, CHALK, GRAPHITE, NIGHT, BLUED, SIGNAL, NICKEL];
@@ -115,8 +118,9 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   const end = own ? s.barrel[1] : barrel(g, s, pistol);
   g.b = frame;
   if (s.rail) g.rail(s.rail[0], s.rail[1], s.top);
-  const sight = optic(g, s, pistol);
-  const laser = underbarrel(g, s, pistol);
+  // Nothing on a bow gets into the way of the eye
+  const sight = isBow(id) ? { y: 0, f: 0, glass: null, lens: undefined } : optic(g, s, pistol);
+  const laser = isBow(id) ? null : underbarrel(g, s, pistol);
   if (!far && !own) dress(g, pistol ? g.bolt : g.b, id, pistol);
   const group = new THREE.Group();
   const part = (b: Baker): THREE.Group => {
@@ -132,6 +136,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   const bolt = part(g.bolt);
   const pump = some(part(g.pump));
   const swing = some(part(g.swing));
+  const string = isBow(id) && !far ? g.string.map(part) : [];
   if (!far) detail(group, true, art);
   let pane: THREE.Mesh | null = null;
   if (sight.glass && a.optic === 'lvt') {
@@ -176,6 +181,7 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
     laser: laser && new THREE.Vector3(...laser),
     kind: s.kind,
     swing,
+    string,
     hinge: new THREE.Vector3(0, s.hinge?.[0] ?? 0, -(s.hinge?.[1] ?? 0)),
     grip: new THREE.Vector3(0, s.grip[1], -s.grip[0]),
     hold: [s.fore[2] / 2, s.fore[3] / 2],

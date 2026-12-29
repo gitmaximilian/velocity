@@ -242,6 +242,19 @@ export class World {
       const box = { minX: s.x - x, maxX: s.x + x, minY: s.y, maxY: s.y + h, minZ: s.z - z, maxZ: s.z + z };
       this.col.addBox({ ...box, vaultable: false, surface: 'metal' });
     }
+    // Round, so it is the same from every side
+    const q = this.def.bowStand?.p;
+    if (q)
+      this.col.addBox({
+        minX: q[0] - 0.4,
+        maxX: q[0] + 0.4,
+        minY: q[1],
+        maxY: q[1] + 1.05,
+        minZ: q[2] - 0.4,
+        maxZ: q[2] + 0.4,
+        vaultable: false,
+        surface: 'concrete',
+      });
   }
 
   private addBreakable(kind: BreakKind, box: BoxCollider, sink: BoxCollider = box): Breakable {

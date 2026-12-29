@@ -80,6 +80,8 @@ export interface Prompt {
   k: number;
   /** Shown instead of a price, when there is nothing to buy here. */
   note?: string;
+  /** Said below, next to a key that works. */
+  hint?: string;
   /** Colour of the machine it belongs to. */
   color?: string;
 }
@@ -659,7 +661,7 @@ export class Hud {
       );
   }
   prompt(p: Prompt | null): void {
-    const key = p ? `${p.key}|${p.label}|${p.cost}|${p.poor}|${p.note}` : '';
+    const key = p ? `${p.key}|${p.label}|${p.cost}|${p.poor}|${p.note}|${p.hint}` : '';
     if (key !== this.promptKey) {
       this.promptKey = key;
       this.promptEl.hidden = !p;
@@ -670,6 +672,7 @@ export class Hud {
           h('span', null, p.label),
           p.hold && h('small', null, t('hold_key')),
           p.note ? h('small', null, p.note) : p.cost ? h('em', null, t('cost', { n: cash(p.cost) })) : null,
+          p.hint && h('small', null, p.hint),
           this.promptFill
         );
         toggle(this.promptEl, 'poor', !!p.poor);

@@ -1,6 +1,8 @@
 import { fmt, t, tx } from '../i18n';
 import { MAX_PLANKS } from '../maps/World';
 import { isWonder } from '../weapons/WonderDefs';
+import { bellCost, bellRests, hasBow, owlSpot, strung } from '../modes/nightOwls';
+import { complete, PLACES } from '../weapons/BowDefs';
 import { BOX_COST, quote, rollOf, USE_RANGE, wareAt } from '../modes/night';
 import type { Actor } from '../sim/Actor';
 import type { ContractState, SimEvent } from '../sim/events';
@@ -14,6 +16,7 @@ import type { Hud, NightHud, Prompt } from '../ui/Hud';
 import type { MarketView } from '../ui/Market';
 import { gunName } from '../ui/icons';
 import type { Blip } from '../ui/Radar';
+import { OWL_RED } from '../view/OwlView';
 import type { Stage } from '../view/Stage';
 import { cssColor, STATION_COLOR } from '../view/Stations';
 import type { WeaponSystem } from '../weapons/WeaponSystem';
@@ -171,6 +174,13 @@ export class NightDesk {
           this.onWare?.(e.ware);
         }
         return false;
+      case 'owl':
+        this.stage.owls.on(e, m);
+        if (e.k === 'full') hud.banner(t('owl_full'), 'good', tx(`part_${e.part}`));
+        else if (e.k === 'take' && e.by === me.id) hud.banner(tx(`part_${e.part}`), 'good', tx(`part_${e.part}_d`));
+        else if (e.k === 'string' && e.by === me.id && !e.fresh) hud.banner(t('bow_new'), 'good', this.parts(me.bow ?? {}));
+        else if (e.k === 'bell') hud.banner(t('bell_rang'), 'good');
+        return false;
       case 'spawn': {
         const a = m.actors.get(e.id);
         if (e.id === me.id || (a && a.kind !== 'zombie')) return false;
@@ -228,6 +238,10 @@ export class NightDesk {
         return false;
     }
     return false;
+  }
+  /** Parts of a bow in words, without the name of their place. */
+  private parts(b: Partial<Record<(typeof PLACES)[number], string>>): string {
+    return PLACES.flatMap((k) => (b[k] ? [tx(`part_${b[k]}`)] : [])).join(', ');
   }
   private station(id: string, what: string): number {
     const a = this.match.actors.get(id);
@@ -409,6 +423,8 @@ export class NightDesk {
     const q = m.state.quest;
     if (q?.key === 'fuse' && q.at && near({ x: q.at[0], y: q.at[1], z: q.at[2] }, 2.4))
       return { key, label: t('use_fuse'), hold: true, k: q.k };
+    const owl = this.owlPrompt(key);
+    if (owl) return owl;
     const board = w.barricades.find((b) => b.planks < MAX_PLANKS && near(b.def, b.def.w / 2 + 1.2));
     if (board) return { key, label: t('use_repair'), hold: true, k: clamp(held / 0.55, 0, 1) };
     const pay = (label: string, n: number, color?: string): Prompt => ({ key, label, k: 0, cost: n, poor: me.points < n, color });
@@ -432,8 +448,42 @@ export class NightDesk {
     return pay(label, ask.price, color);
   }
 
+  /** Owls, the stand and the bell. The rules ask the same `owlSpot`. */
+  private owlPrompt(key: string): Prompt | null {
+    const { me, match: m } = this;
+    const at = owlSpot(m, me);
+    if (!at) return null;
+    const color = cssColor(OWL_RED);
+    if (at.what === 'pellet')
+      return { key, label: t('use_pellet', { name: tx(`part_${at.part}`) }), k: 0, hint: tx(`part_${at.part}_d`), color };
+    if (at.what === 'bell') {
+      const label = t('use_bell');
+      const rests = bellRests(m);
+      if (rests) return { key, label, k: 0, note: t('bell_rest', { n: rests }), color };
+      const cost = bellCost(m);
+      return { key, label, k: 0, cost, poor: me.points < cost, color };
+    }
+    const all = strung(me);
+    if (!complete(all)) {
+      const name = PLACES.filter((k) => !all[k])
+        .map((k) => tx(`place_${k}`))
+        .join(', ');
+      return { key, label: t('use_stand'), k: 0, note: t('stand_missing', { name }), color };
+    }
+    if (!hasBow(me)) return { key, label: t('use_string'), k: 0, hint: this.parts(all), color };
+    if (!Object.keys(me.parts).length) return { key, label: t('use_stand'), k: 0, note: t('deny_owned'), color };
+    return { key, label: t('use_restring', { name: this.parts(me.parts) }), k: 0, color };
+  }
+
   /** Machines on the radar, in their own colours. */
   blips(y: number): Blip[] {
+    const { def } = this.match.world;
+    const color = cssColor(OWL_RED);
+    const mine = [...(def.owls ?? []).map((o) => o.at), ...(def.bowStand ? [def.bowStand.p] : []), ...(def.bell ? [def.bell.from] : [])];
+    const own = mine.map((p): Blip => ({ x: p[0], z: p[2], dy: p[1] - y, kind: 'station', color }));
+    return own.concat(this.machines(y));
+  }
+  private machines(y: number): Blip[] {
     return this.match.world.def.zombieStations.map((s) => ({
       x: s.x,
       z: s.z,

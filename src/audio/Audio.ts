@@ -403,6 +403,34 @@ export class Audio {
     });
   }
   private wonders = new Map<string, number>();
+  /** Everything the bow does. Without a place it belongs to the own hands. */
+  bow(
+    kind: 'draw' | 'turn' | 'split' | 'stop' | 'catch' | 'gust' | 'toll' | 'ring' | 'briar' | 'share',
+    at: Vec3 | null,
+    rate = 1,
+    gain = 1
+  ): void {
+    if (!this.mix) return;
+    // Three arrows land as one, and what eight share is one sound
+    const now = this.mix.c.currentTime;
+    const gap = kind === 'draw' || kind === 'catch' ? 0 : kind === 'share' ? 0.09 : 0.045;
+    if (gap && now - (this.wonders.get(kind) ?? -1) < gap) return;
+    this.wonders.set(kind, now);
+    this.play(`bow.${kind}`, {
+      at,
+      gain: (at ? 0.95 : 0.55) * gain,
+      rate: rate * (kind === 'ring' ? 1 : 0.97 + Math.random() * 0.06),
+      wet: kind === 'ring' ? 0.4 : 0.22,
+      ref: kind === 'gust' || kind === 'ring' ? 9 : 6,
+      reach: 90,
+      prio: gap ? PRIO.shot : PRIO.event,
+    });
+  }
+  /** Stone owls, the stand of the bow and the big bell, which is heard everywhere. */
+  owl(kind: 'eat' | 'full' | 'take' | 'string' | 'bell', at: Vec3 | null): void {
+    const far = kind === 'bell' || kind === 'full';
+    this.play(`owl.${kind}`, { at, gain: 0.95, wet: far ? 0.45 : 0.25, ref: kind === 'bell' ? 60 : far ? 18 : 7, prio: PRIO.event });
+  }
   zombie(
     kind:
       | 'groan'

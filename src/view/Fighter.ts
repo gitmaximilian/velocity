@@ -4,7 +4,7 @@ import type { WeaponId } from '../core/types';
 import { HIT_AT, type Actor, type Trait } from '../sim/Actor';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { spellMaterial, type Spell } from './spells';
-import { heldKnife, heldMesh, heldWeapon, type HeldWeapon } from './Held';
+import { heldKey, heldKnife, heldMesh, heldWeapon, type HeldWeapon } from './Held';
 import { clothes } from './people/dress';
 import { GEAR, type GearId } from './people/gear';
 import { BONES, FRAME, HEAVY, NIGHT, PEOPLE, SPREAD, Y, type Bone, type Look } from './people/parts';
@@ -121,7 +121,7 @@ export class Fighter {
   private body = new THREE.Group();
   private bones = {} as Record<Bone, THREE.Bone>;
   private gun: THREE.Object3D | null = null;
-  private gunId: WeaponId | 'blade' | null = null;
+  private gunId: string | null = null;
   private held: HeldWeapon | null = null;
   private phase = Math.random() * 6;
   /** How far the legs swing. */
@@ -599,12 +599,12 @@ export class Fighter {
 
   private aim(a: Actor, ph: number, run: number, lie: number, dt: number): void {
     const b = this.bones;
-    const id = a.blade ? 'blade' : a.weapon;
+    const id = a.blade ? 'blade' : heldKey(a.weapon, a.bow);
     if (this.gunId !== id) {
       this.gunId = id;
-      this.held = heldWeapon(a.weapon);
+      this.held = heldWeapon(a.weapon, a.bow);
       if (this.gun) b.chest.remove(this.gun);
-      this.gun = a.blade ? heldKnife() : heldMesh(a.weapon);
+      this.gun = a.blade ? heldKnife() : heldMesh(a.weapon, a.bow);
       b.chest.add(this.gun);
       if (this.spell === 'ghost' && this.gun instanceof THREE.Mesh) this.gun.material = spellMaterial('ghost');
     }

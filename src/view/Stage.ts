@@ -12,6 +12,8 @@ import { NightView } from './NightView';
 import { Props } from './Props';
 import { Supports } from './Supports';
 import { Renderer } from './Renderer';
+import { BowView } from './BowView';
+import { OwlView } from './OwlView';
 import { WonderView } from './WonderView';
 import { ViewModel } from './ViewModel';
 
@@ -27,6 +29,8 @@ export class Stage {
   public readonly props: Props;
   public readonly night: NightView;
   public readonly wonders: WonderView;
+  public readonly bow: BowView;
+  public readonly owls: OwlView;
   public readonly supports: Supports;
   public readonly hands: ViewModel;
   public readonly audio = new Audio();
@@ -48,6 +52,8 @@ export class Stage {
     this.hands.root.visible = false;
     this.night = new NightView(this.scene, this.fx, this.map, this.hands);
     this.wonders = new WonderView(this.scene, this.fx, this.audio);
+    this.bow = new BowView(this.scene, this.fx, this.audio);
+    this.owls = new OwlView(this.scene, this.fx, this.cast, this.audio);
     this.renderer.onTier = (t) => this.map.setShadow(t.shadow, t.span);
     this.audio.occlusion = (x, y, z) => {
       const p = this.camera.position;
@@ -81,10 +87,12 @@ export class Stage {
     this.night.clear();
     this.supports.clear();
     this.wonders.clear();
+    this.bow.clear();
     this.fx.clear();
     this.def = def;
     this.daytime = time;
     this.map.load(def, this.world, time, this.renderer.tier.hiRes);
+    this.owls.load(def);
     this.sound();
   }
   setTime(time: TimeOfDay): void {

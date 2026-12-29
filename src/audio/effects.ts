@@ -738,6 +738,105 @@ const effects: Recipes = {
       .grains(0, 0.6, 20, 3000, 8000, 0.4, 0.006);
   }),
   'wonder.throw': signal(0.9, -13, (s) => sweep(s, 0, 0.5, 300, 2800, 0.8).tone(0, 0.4, 110, 440, 0.6, 0.03).noise(0, 0.2, 900, 400, 0.5)),
+  // The bow. It has no bang, so everything after the string carries the shot
+  'bow.draw': signal(0.5, -27, (s) => {
+    for (let i = 0; i < 9; i++) s.strike(0.02 + i * 0.045, 240 + i * 26, 0.03, 0.22, HOLLOW);
+    s.tone(0, 0.4, 130, 262, 0.3, 0.3).noise(0, 0.36, 900, 2100, 0.3, { q: 2.2, attack: 0.28 });
+  }),
+  'bow.turn': {
+    ...signal(0.42, -16, (s) =>
+      s.strike(0, 1180, 0.12, 0.4, HOLLOW).tone(0, 0.24, 260, 780, 0.5, 0.004).noise(0, 0.22, 1400, 4200, 0.5, { q: 1.5, attack: 0.02 })
+    ),
+    takes: 2,
+  },
+  'bow.split': signal(0.6, -15, (s) => {
+    // Many wings at once
+    for (let i = 0; i < 12; i++) s.noise(0.02 + i * 0.034, 0.045, 900 + i * 130, 500, 0.6 - i * 0.03, { q: 1.1, attack: 0.012 });
+    s.strike(0, 1560, 0.2, 0.3).tone(0, 0.3, 523, 1046, 0.25, 0.01);
+  }),
+  'bow.stop': {
+    ...signal(0.3, -17, (s) =>
+      s.strike(0, 210, 0.07, 0.8, HOLLOW).noise(0, 0.02, 2600, 1200, 0.7).tone(0.01, 0.2, 96, 92, 0.3).strike(0.01, 420, 0.16, 0.14)
+    ),
+    takes: 3,
+  },
+  'bow.catch': signal(0.4, -16, (s) => bar(s.noise(0, 0.03, 1500, 800, 0.7).strike(0, 320, 0.05, 0.5, HOLLOW), 0.03, F5, 0.26, 0.3)),
+  'bow.gust': {
+    ...signal(0.95, -12.5, (s) =>
+      s
+        .noise(0, 0.34, 260, 1700, 1, { q: 0.7, attack: 0.05 })
+        .noise(0.1, 0.62, 1500, 380, 0.7, { q: 0.9, attack: 0.1 })
+        .tone(0, 0.3, 62, 128, 0.9, 0.02)
+        .tone(0.05, 0.6, 392, 660, 0.12, 0.2)
+    ),
+    takes: 2,
+  },
+  'bow.toll': signal(0.5, -17, (s) => s.strike(0, 300, 0.06, 0.7, HOLLOW).strike(0.01, 1397, 0.35, 0.3).noise(0, 0.02, 2600, 1500, 0.6)),
+  'bow.ring': signal(1.5, -13, (s) =>
+    s
+      .strike(0, 698.5, 0.02, 0.7)
+      .tone(0, 1.25, 349.2, 349, 0.55, 0.002)
+      .tone(0, 0.9, 698.5, 698, 0.4, 0.002)
+      .tone(0, 0.7, 830.6, 830, 0.3, 0.002)
+      .tone(0, 0.4, 1397, 1396, 0.2, 0.001)
+      .tone(0, 1.1, 174.6, 174, 0.4, 0.004)
+      .noise(0, 0.02, 3200, 2200, 0.5)
+  ),
+  'bow.briar': signal(0.9, -14, (s) => {
+    // Something grows fast: creaks that get closer, then a pull
+    for (let i = 0; i < 14; i++) s.strike(0.4 * (1 - (1 - i / 14) ** 2), s.rng.range(260, 620), 0.035, 0.5, HOLLOW);
+    s.noise(0, 0.42, 500, 2400, 0.6, { q: 1.2, attack: 0.3 }).tone(0.36, 0.4, 110, 58, 0.9).strike(0.4, 233, 0.3, 0.35);
+  }),
+  'bow.share': {
+    ...signal(0.3, -19, (s) => s.strike(0, 466, 0.14, 0.4).noise(0, 0.03, 1500, 800, 0.6).tone(0, 0.12, 180, 90, 0.5)),
+    takes: 2,
+  },
+  // The owls: stone on stone, a wide throat, and a voice of two notes
+  'owl.eat': {
+    ...signal(1.1, -14, (s) => {
+      s.noise(0, 0.3, 420, 1500, 0.8, { q: 0.9, attack: 0.24 }).tone(0.3, 0.24, 210, 74, 1.1, 0.02);
+      s.strike(0.34, 140, 0.16, 0.8, HOLLOW).noise(0.34, 0.05, 900, 400, 0.6);
+      s.tone(0.52, 0.16, 88, 132, 0.7, 0.03).grains(0.34, 0.5, 16, 700, 2400, 0.4, 0.014);
+    }),
+    takes: 2,
+  },
+  'owl.full': signal(2.6, -12.5, (s) => {
+    for (const t of [0, 0.22, 0.4]) s.throat(t, 0.16, 92, 0.6, 0.9).noise(t, 0.09, 700, 300, 0.8, { q: 0.8 });
+    s.strike(0.66, 520, 0.12, 0.7, HOLLOW).strike(0.86, 610, 0.08, 0.4, HOLLOW).strike(0.96, 660, 0.06, 0.25, HOLLOW);
+    for (const [t, d, f] of [
+      [1.1, 0.3, F3],
+      [1.5, 0.95, 155.6],
+    ])
+      s.tone(t, d, f, f * 0.94, 0.8, 0.07)
+        .tone(t, d, f * 2, f * 1.88, 0.28, 0.08)
+        .noise(t, d * 0.8, f * 3, f * 2.6, 0.18, { q: 3, attack: 0.08 });
+  }),
+  'owl.take': signal(0.9, -15, (s) =>
+    bars(s.strike(0, 330, 0.09, 0.8, HOLLOW).grains(0, 0.2, 9, 900, 3000, 0.5, 0.012), 0.08, [Ab4, C5, F5], 0.07, 0.5, 0.32)
+  ),
+  'owl.string': signal(2, -13, (s) => {
+    for (const t of [0, 0.16, 0.32]) s.strike(t, 480 + t * 700, 0.1, 0.8, HOLLOW).noise(t, 0.03, 1800, 900, 0.6);
+    // Then the string is tuned
+    s.tone(0.5, 0.35, 116, F3, 0.7, 0.05);
+    bars(s, 0.62, [F4, C5, F5, Ab5], 0.09, 0.95, 0.3);
+  }),
+  'owl.bell': signal(7.5, -9.5, (s) => {
+    s.noise(0, 0.03, 1700, 700, 0.9).strike(0, 220, 0.05, 0.8);
+    // Hum, prime, tierce, quint, nominal and what shines above it
+    for (const [f, d, g] of [
+      [65.4, 7, 0.8],
+      [130.8, 5.6, 0.9],
+      [155.6, 4.4, 0.62],
+      [196, 3.6, 0.36],
+      [261.6, 3, 0.6],
+      [392, 1.9, 0.26],
+      [523.3, 1.4, 0.2],
+      [784, 0.8, 0.13],
+    ])
+      s.tone(0, d, f, f, g, 0.004).tone(0, d * 0.9, f * 1.0035, f * 1.0035, g * 0.5, 0.004);
+    // Everything holds its breath
+    s.noise(0.02, 0.8, 3000, 260, 0.35, { q: 0.7 });
+  }),
   'box.close': signal(0.5, -18, (s) => s.strike(0.05, 150, 0.3, 0.9, HOLLOW).noise(0, 0.06, 900, 400, 0.6)),
   // A better gun: charge, hit, open chord
   'station.overclock': signal(1.9, -13, (s) => {

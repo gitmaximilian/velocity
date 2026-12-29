@@ -29,6 +29,9 @@ const root = (a: Actor): string => a.id.split(GHOST)[0];
 export class Cast {
   private map = new Map<string, Fighter>();
   private dying: Fighter[] = [];
+  /** Dead ones by their name, for as long as they are seen, and those that are on their way into a beak. */
+  private fallen = new Map<string, Fighter>();
+  private eaten = new Map<Fighter, { from: THREE.Vector3; to: () => THREE.Vector3; t: number; size: number }>();
   private spare: Fighter[] = [];
   private blobs: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
@@ -98,7 +101,15 @@ export class Cast {
   private cut(n: number): number {
     return this.ranks[n - 1] ?? Infinity;
   }
-  update(dt: number, actors: Map<string, Actor>, me: Actor | null, hide: string | null, cam: THREE.PerspectiveCamera): void {
+  update(
+    dt: number,
+    actors: Map<string, Actor>,
+    me: Actor | null,
+    hide: string | null,
+    cam: THREE.PerspectiveCamera,
+    /** The horde does not move, not even a finger. */
+    still = false
+  ): void {
     let n = 0;
     this.wardens = [...actors.values()].filter((a) => a.zombie && a.alive && a.traits.includes('warden'));
     // What counts is the size on the screen, so a scope brings the fine body back
@@ -132,7 +143,7 @@ export class Cast {
       // In a horde only the closest few are worth the finest body
       f.detail(seen < 9 && this.fine && d <= this.cut(4) ? 0 : seen < 30 && d <= this.cut(12) ? 1 : 2);
       this.near.push(d);
-      f.update(dt, a, d < 160);
+      f.update(still && a.zombie ? 0 : dt, a, d < 160);
       if (n < 48 && a.grounded && !ghost) {
         this.m.makeScale(a.size, 1, a.size).setPosition(a.x, a.y + 0.03, a.z);
         this.blobs.setMatrixAt(n++, this.m);
@@ -152,6 +163,12 @@ export class Cast {
       (id) => this.map.get(id)
     );
     for (const f of [...this.dying]) {
+      if (this.eaten.has(f)) {
+        f.update(dt * 0.35, DUMMY.at(f), true);
+        if (this.gulp(f, dt)) continue;
+        this.forget(f);
+        continue;
+      }
       f.update(dt, DUMMY.at(f), true);
       if (f.dead > 0.85) {
         const dir: Vec3 = [0, 0, 0];
@@ -161,10 +178,15 @@ export class Cast {
           this.fx.burst(p, dir, ice ? 0x9fe0f7 : f.team || 0x8f9782, ice ? 4 * i++ + 3 : i++)
         );
         this.fx.dust(f.root.position.x, f.root.position.y, f.root.position.z, 3, 0xdfe6ea);
-        this.dying.splice(this.dying.indexOf(f), 1);
-        f.dispose();
+        this.forget(f);
       }
     }
+  }
+  private forget(f: Fighter): void {
+    this.dying.splice(this.dying.indexOf(f), 1);
+    this.eaten.delete(f);
+    for (const [id, x] of this.fallen) if (x === f) this.fallen.delete(id);
+    f.dispose();
   }
   die(id: string, dir: Vec3, head: boolean): void {
     const f = this.map.get(id);
@@ -175,6 +197,26 @@ export class Cast {
     if (f.spell === 'ice') f.dead = 0.86;
     else if (head && isZombie(f.look)) f.limb('head');
     this.dying.push(f);
+    this.fallen.set(id, f);
+  }
+  /** Whoever has just died does not fall: it is pulled into the beak at `to`. */
+  swallow(id: string, to: () => THREE.Vector3): void {
+    const f = this.fallen.get(id);
+    if (!f || !this.dying.includes(f) || f.spell === 'ice') return;
+    this.eaten.set(f, { from: f.root.position.clone(), to, t: 0, size: f.root.scale.x });
+  }
+  /** True as long as it is still on its way. */
+  private gulp(f: Fighter, dt: number): boolean {
+    const e = this.eaten.get(f);
+    if (!e) return false;
+    e.t += dt / 0.62;
+    const k = Math.min(1, e.t) ** 1.7;
+    const { position, scale, rotation } = f.root;
+    position.lerpVectors(e.from, e.to(), k);
+    position.y += Math.sin(k * Math.PI) * 0.5;
+    scale.setScalar(Math.max(0.02, e.size * (1 - k * 0.94)));
+    rotation.y += dt * 9 * k;
+    return e.t < 1;
   }
   /** Bodies, guns and the thermal look, to be drawn once before the match. */
   samples(night: boolean): THREE.Object3D[] {
@@ -239,6 +281,8 @@ export class Cast {
     for (const id of [...this.map.keys()]) this.drop(id);
     for (const f of this.dying) f.dispose();
     this.dying = [];
+    this.fallen.clear();
+    this.eaten.clear();
     this.blobs.count = 0;
   }
 }

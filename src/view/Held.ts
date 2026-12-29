@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponId } from '../core/types';
+import { bowKey, isBow, type Bow } from '../weapons/BowDefs';
 import { heat, paintMaterial } from '../maps/Materials';
 import { buildKnife } from './Knife';
 import { defaultAttachments, WEAPON_DEFS } from '../weapons/WeaponDefs';
@@ -11,12 +12,15 @@ export interface HeldWeapon {
   muzzle: THREE.Vector3;
   pistol: boolean;
 }
-const heldCache = new Map<WeaponId, HeldWeapon>();
+const heldCache = new Map<string, HeldWeapon>();
+/** Name of what somebody carries, with the parts of a bow. */
+export const heldKey = (id: WeaponId, bow: Bow | null | undefined): string => (isBow(id) && bow ? `${id}.${bowKey(bow)}` : id);
 /** One merged mesh per weapon for everyone but the player themself. */
-export function heldWeapon(id: WeaponId): HeldWeapon {
-  let h = heldCache.get(id);
+export function heldWeapon(id: WeaponId, bow: Bow | null = null): HeldWeapon {
+  const key = heldKey(id, bow);
+  let h = heldCache.get(key);
   if (h) return h;
-  const m = buildWeapon(id, defaultAttachments(id), 0, true);
+  const m = buildWeapon(id, defaultAttachments(id), 0, true, bow);
   m.group.updateMatrixWorld(true);
   const at: Record<'position' | 'normal' | 'color' | 'surf', number[]> = { position: [], normal: [], color: [], surf: [] };
   m.group.traverse((o) => {
@@ -28,7 +32,7 @@ export function heldWeapon(id: WeaponId): HeldWeapon {
   for (const k of ['position', 'normal', 'color', 'surf'] as const)
     geo.setAttribute(k, new THREE.Float32BufferAttribute(at[k], k === 'surf' ? 4 : 3));
   h = { geo, fore: m.fore, muzzle: m.muzzle, pistol: WEAPON_DEFS[id].slot === 'secondary' };
-  heldCache.set(id, h);
+  heldCache.set(key, h);
   return h;
 }
 
@@ -51,8 +55,8 @@ function warmMaterial(): THREE.MeshStandardMaterial {
   return m;
 }
 export const heldKnife = (): THREE.Object3D => (blade ??= buildKnife(1, 5).group).clone();
-export function heldMesh(id: WeaponId): THREE.Mesh {
-  const m = new THREE.Mesh(heldWeapon(id).geo, (mat ??= warmMaterial()));
+export function heldMesh(id: WeaponId, bow: Bow | null = null): THREE.Mesh {
+  const m = new THREE.Mesh(heldWeapon(id, bow).geo, (mat ??= warmMaterial()));
   m.castShadow = true;
   return m;
 }

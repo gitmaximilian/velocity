@@ -1,5 +1,6 @@
 import type { WeaponAttachments } from '../../core/types';
 import { Baker, bevelBox, type Paint } from '../../maps/Baker';
+import type { Bow } from '../../weapons/BowDefs';
 import { cornered, plate, print, skin, turned, type PlateOptions, type Pt, type V3 } from './Mesher';
 
 export const INK: Paint = { c: 0x14171b, r: 0.8 };
@@ -14,7 +15,7 @@ export const LENS: Paint = { c: 0x173448, r: 0.05, m: 0.7 };
 export const TRITIUM: Paint = { c: 0xff4a24, r: 0.5, glow: 2.2 };
 
 /** How the gun is loaded. The view model has one set of moves for each. */
-export type ReloadKind = 'mag' | 'bullpup' | 'belt' | 'pump' | 'cylinder' | 'break' | 'pistol' | 'bolt' | 'top' | WonderKind;
+export type ReloadKind = 'mag' | 'bullpup' | 'belt' | 'pump' | 'cylinder' | 'break' | 'pistol' | 'bolt' | 'top' | 'bow' | WonderKind;
 /** The guns of the box: marbles through a hatch, a spool of wire, a bottle, a lane of balls, a cassette. */
 export type WonderKind = 'orb' | 'spool' | 'flask' | 'plunger' | 'tape';
 
@@ -68,6 +69,10 @@ export class Gun {
   pump = new Baker();
   /** Barrels, cylinder arm or feed cover that swing open. */
   swing = new Baker();
+  /** Upper and lower half of the string of a bow, one metre long each. */
+  string = [new Baker(), new Baker()];
+  /** The parts of the bow that is built. */
+  bow: Bow | null = null;
 
   constructor(
     /** Main shell and small coloured details. */

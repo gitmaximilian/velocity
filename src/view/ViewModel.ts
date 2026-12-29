@@ -6,6 +6,8 @@ import { lens } from './Lens';
 import { buildArm, buildItem, dress } from './Arms';
 import { inspectGun, LOOK_CUES, lookTime } from './inspect';
 import { ease, seg, turnAt } from './moves';
+import { BOW_AIM, BOW_HIP, BOW_TILT, bowArms, bowParts, wheelRate } from './bowHands';
+import { heldKey } from './Held';
 import { spinRate, wonderKind, wonderParts, wonderReload } from './wonderHands';
 import { tierLook } from './guns/forge';
 import { KnifeHand } from './KnifeHand';
@@ -76,6 +78,8 @@ export class ViewModel {
   private cycle = 9;
   /** How far the moving part of a gun from the box has turned. */
   private spin = 0;
+  /** How fast whoever carries it runs. */
+  private pace = 0;
   /** How far a look at the gun has come, from 0 to 1, and how much of it still shows after it was broken off. */
   private lookT = 1;
   private lookK = 0;
@@ -147,15 +151,18 @@ export class ViewModel {
     this.inFront(this.laser);
   }
   private built(slot: WeaponSlot, camo: number): Built {
-    const key = `${this.outfit}.${slot.id}.${camo}.${Object.values(slot.stats.attachments).join('.')}`;
+    const key = `${this.outfit}.${heldKey(slot.id, slot.bow)}.${camo}.${Object.values(slot.stats.attachments).join('.')}`;
     let b = this.rack.get(key);
     if (!b) {
-      const m = buildWeapon(slot.id, slot.stats.attachments, camo);
+      const m = buildWeapon(slot.id, slot.stats.attachments, camo, false, slot.bow);
       dress(this.outfit);
-      const right = buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
-      const left = m.pistol
-        ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
-        : buildArm(-1, new THREE.Vector3(-0.17, -0.27, 0.3), ...m.hold);
+      const bow = m.kind === 'bow' ? bowArms() : null;
+      const right = bow?.right ?? buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
+      const left = bow
+        ? bow.left
+        : m.pistol
+          ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
+          : buildArm(-1, new THREE.Vector3(-0.17, -0.27, 0.3), ...m.hold);
       right.position.copy(m.grip);
       m.group.add(right, left);
       this.inFront(m.group);
@@ -306,7 +313,9 @@ export class ViewModel {
     if (m.lens) lens.share = m.lens / eye / LENS;
     lens.pane = m.pane;
     const r = this.pose.position;
-    r.lerpVectors(m.pistol || w.knife ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
+    const bow = m.kind === 'bow' && !w.knife;
+    if (bow) r.lerpVectors(BOW_HIP, BOW_AIM, ads);
+    else r.lerpVectors(m.pistol || w.knife ? HIP_PISTOL : HIP, this.tmp.set(0, -m.sightY, -eye - m.sightZ), ads);
     const down = 1 - ease(w.raise);
     r.x += bx + lx * steady + run * -0.03 + tac * 0.01;
     r.y += by + breath - ly * steady - drop * lerp(1, 0.4, a) - run * 0.035 - tac * 0.055 - down * 0.24;
@@ -316,6 +325,8 @@ export class ViewModel {
     e.x = rise * lerp(1, 0.16, a) - down * 0.8 - run * 0.24 + tac * 0.95 + ly * 1.2 * steady + breath * 2;
     e.y = -side * lerp(1, 0.16, a) + lx * 2 * steady + run * 0.68 + tac * 0.22 + 0.035 * (1 - a);
     e.z = lx * -1.6 * steady + lean * 0.36 * (1 - a) + run * 0.16 - tac * 0.2 + bx * 3;
+    if (bow) e.z += lerp(BOW_TILT.hip, BOW_TILT.aim, a);
+    this.pace = p.speed;
 
     this.hot = Math.max(0, this.hot - dt * 1.1);
     tierLook.uTierT.value = this.time % 1000;
@@ -341,7 +352,7 @@ export class ViewModel {
     this.blade.update(dt, w.knife, this.act === 'throw' ? t : null, this.act === 'stim' ? t : null);
     this.knife = w.knife;
     this.flashT -= dt;
-    this.flash.visible = this.flashT > 0 && !w.stats.suppressed;
+    this.flash.visible = this.flashT > 0 && !w.stats.suppressed && m.kind !== 'bow';
   }
 
   private animateParts(dt: number, w: WeaponSystem, m: WeaponModel): void {
@@ -372,6 +383,12 @@ export class ViewModel {
     // The bolt stays open on an empty magazine
     const open = w.slot.mag === 0 && m.kind !== 'bolt' && m.kind !== 'pump' && m.kind !== 'belt';
     m.bolt.position.z = m.throw * (open ? 1 : Math.sin(this.boltT * Math.PI));
+    if (m.kind === 'bow') {
+      this.spin = (this.spin + dt * wheelRate(this.pace, this.cycle)) % (Math.PI * 200);
+      bowParts(m, { left: hand, right }, w.draw, this.cycle, w.slot.mag > 0, this.spin);
+      if (this.act !== 'none') this.action(dt, m, hand);
+      return;
+    }
     const own = wonderKind(m);
     if (own) {
       this.spin = (this.spin + dt * spinRate(own, this.cycle)) % (Math.PI * 200);

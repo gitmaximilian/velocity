@@ -7,6 +7,7 @@ import { createMode } from '../modes';
 import { Course, MISS_PENALTY } from '../modes/course';
 import { STREAK_COST } from '../weapons/Kit';
 import type { AmmoMod, WareId } from '../modes/goods';
+import { GUST, isBow } from '../weapons/BowDefs';
 import { isWonder, WONDER_DEFS, WONDER_IDS } from '../weapons/WonderDefs';
 import { Ride } from '../player/Ride';
 import { gunName } from '../ui/icons';
@@ -34,7 +35,7 @@ import type { Stage } from '../view/Stage';
 import { free } from '../view/Supports';
 import { prepareFighters } from '../view/Fighter';
 import { tierShown } from '../weapons/Gunsmith';
-import { LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { isMagic, LADDER, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { makeSlot, WeaponSystem, type Shot, type WeaponSlot } from '../weapons/WeaponSystem';
 import { Between } from './Between';
 import type { Action, InputManager } from './InputManager';
@@ -247,6 +248,9 @@ export class Play {
           () => 0
         )
       );
+    // Only a map with owls has the bow
+    if (night && this.stage.def?.owls?.length)
+      extra.push(...this.stage.hands.prepare([makeSlot('nocturne')], () => 0), ...this.stage.owls.samples());
     this.guard(() => this.view(0, 0));
     const { supports, cast } = this.stage;
     const units = supports.samples();
@@ -348,6 +352,7 @@ export class Play {
       own.forEach((g, i) => (this.guns.slots[i].skin = g.skin));
       this.tiers();
       this.guns.refill();
+      this.guns.string(this.me.bow);
       this.held(this.guns.slot);
     } else this.guns.equip([l.primary, l.secondary], l.book);
   }
@@ -376,7 +381,7 @@ export class Play {
   }
   private held(s: WeaponSlot): void {
     // The guns of the box wear no paint
-    this.stage.hands.equip(s, isWonder(s.id) ? 0 : (s.skin ?? this.d.progress.skins[s.id] ?? 0));
+    this.stage.hands.equip(s, isMagic(s.id) ? 0 : (s.skin ?? this.d.progress.skins[s.id] ?? 0));
     this.stage.audio.swap();
     this.sync();
   }
@@ -409,6 +414,7 @@ export class Play {
   }
   private failed = new Set<string>();
   private hadKnife = false;
+  private wasDrawn = 0;
 
   frame(raw: number): void {
     const dt = Math.min(raw, 0.1);
@@ -655,8 +661,8 @@ export class Play {
       m.state.phase === 'live' &&
       !this.me.downed &&
       !m.over &&
-      // Nobody shoots in a full sprint, the knife cuts at any speed
-      (this.guns.knife || this.player.stance !== 'tac_sprint');
+      // Nobody shoots in a full sprint. The knife cuts at any speed, and a Runner is made for it
+      (this.guns.knife || this.player.stance !== 'tac_sprint' || (isBow(this.guns.slot.id) && this.guns.slot.bow?.grip === 'runner'));
     if (this.guns.knife && can && this.guns.raise > 0.5 && (input.isDown('fire') || input.isDown('ads'))) this.swing(!input.isDown('fire'));
     this.stage.hands.outfit = outfitOf(this.d.progress);
     if (this.guns.knife && !this.hadKnife) this.stage.audio.knife();
@@ -686,6 +692,10 @@ export class Play {
       );
       if (shot) this.fire(shot);
     }
+    // The string is heard once for every draw, not when legs do the work
+    const drawn = isBow(this.guns.slot.id) && !this.guns.knife ? this.guns.draw : 0;
+    if (drawn > 0.12 && this.wasDrawn <= 0.12 && input.isDown('fire')) this.stage.audio.bow('draw', null);
+    this.wasDrawn = drawn;
     if (this.guns.ads > 0.5 !== this.prevAds) {
       this.prevAds = !this.prevAds;
       this.stage.audio.aim(this.prevAds);
@@ -715,19 +725,20 @@ export class Play {
       const c = WONDER_DEFS[s.weaponId].accent;
       fx.sprite('flash', mz.x, mz.y, mz.z, 0, 0, 0, 0.07, big ? 0.4 : 0.2, 0.08, c, 1.6);
       fx.flash(mz.x, mz.y + 0.5, mz.z, 3, 0.07, c);
-    } else fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined);
+    } else if (isBow(s.weaponId)) fx.sprite('spark', mz.x, mz.y, mz.z, dir[0], dir[1], dir[2], 0.12, 0.03, 0.01, 0xffd9df, 2);
+    else fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined);
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
-    if (!isWonder(s.weaponId)) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
+    if (!isMagic(s.weaponId)) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
     this.stage.audio.shot(s.weaponId, s.stats.suppressed, tierShown(s.tier), null);
-    if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null);
+    if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null, s.draw);
     else {
       // Show the shot at once; whether it hit is decided by the host
       const targets = [...this.match.actors.values()].filter((a) => a.alive && this.match.hostile(this.me, a));
-      for (const d of isWonder(s.weaponId) ? [] : dirs) {
+      for (const d of isMagic(s.weaponId) ? [] : dirs) {
         const r = trace(this.stage.world, targets, this.me, eye, d, s.stats, s.tier, null);
         this.trail(mz, r.end.p, r.end.n, r.end.s, tierShown(s.tier));
       }
-      session!.fire(eye, dirs, s.weaponId);
+      session!.fire(eye, dirs, s.weaponId, s.draw);
     }
     if (this.course) this.hitTargets(eye, dirs);
     // Half of it stays and wants to be pulled down, the other half settles by itself
@@ -969,6 +980,14 @@ export class Play {
         if (e.k === 'catch' && e.by === me.id) this.guns.giveBack('pinball');
         stage.wonders.on(e, m, (id) => this.muzzleOf(id), 'by' in e && e.by === me.id);
         break;
+      case 'bow':
+        if (e.k === 'caught' && e.by === me.id) this.guns.giveBack('nocturne');
+        if (e.k === 'gust' && e.by === me.id) this.lifted(e.p);
+        stage.bow.on(e, (id) => this.muzzleOf(id), 'by' in e && e.by === me.id);
+        break;
+      case 'owl':
+        if (e.k === 'string' && e.by === me.id) this.guns.string(me.bow);
+        break;
       case 'unit':
         break;
       case 'unitfire': {
@@ -1105,6 +1124,15 @@ export class Play {
         break;
     }
   }
+  /** The wind of an own arrow takes its owner along. */
+  private lifted(q: Vec3): void {
+    const p = this.player;
+    const d = Math.hypot(p.position.x - q[0], p.position.y + 0.9 - q[1], p.position.z - q[2]);
+    if (d > GUST.own || !this.me.mobile || this.ride.on) return;
+    p.velocity.y = Math.max(p.velocity.y, GUST.lift);
+    this.stage.audio.wonder('throw', null);
+    this.rig.shake(0.06);
+  }
   /** Special rounds and electricity: short, bright, and gone. */
   private spark(e: Extract<SimEvent, { t: 'spark' }>): void {
     const { fx, audio, camera } = this.stage;
@@ -1174,12 +1202,13 @@ export class Play {
       stage.audio.hit('kill');
       this.hold = 0.05;
       // Ammunition has to stay worth something against a horde
-      if (!isWonder(this.guns.slot.id)) this.guns.scavenge(z ? (m.state.rules?.includes('scarce') ? 0.1 : loot(me)) : 1);
+      if (this.desk) this.guns.giveBack('nocturne');
+      if (!isMagic(this.guns.slot.id)) this.guns.scavenge(z ? (m.state.rules?.includes('scarce') ? 0.1 : loot(me)) : 1);
       this.multi = this.multiT > 0 ? this.multi + 1 : 1;
       this.multiT = z ? CHAIN : 4;
       this.heat = 1;
       const w = e.w as WeaponId;
-      if (w in WEAPON_DEFS && !isWonder(w)) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;
+      if (w in WEAPON_DEFS && !isMagic(w)) this.stats.weapons[w] = (this.stats.weapons[w] ?? 0) + 1;
       if (e.head) this.stats.heads++;
       const medals: string[] = [];
       if (e.head) medals.push(t('headshot'));
@@ -1221,7 +1250,8 @@ export class Play {
     if (e.what === 'weapon' && e.weapon) {
       g.replaceActive(e.weapon, {}, e.skin);
       if (e.tier) g.overclock(e.tier);
-      if (isWonder(e.weapon) && this.desk) this.hud.banner(gunName(e.weapon), 'good', tx(`wonder_${e.weapon}`));
+      if (isBow(e.weapon)) g.string(this.me.bow);
+      if (isMagic(e.weapon) && this.desk) this.hud.banner(gunName(e.weapon), 'good', tx(`wonder_${e.weapon}`));
       return;
     }
     if (e.what === 'refill' || e.what === 'ammo') g.refill();
@@ -1371,8 +1401,10 @@ export class Play {
       if (on && Math.hypot(g.a.x - cam.position.x, g.a.z - cam.position.z) > 1.4) actors.set('ghost', g.a);
     }
     if (!this.replay.playing) actors = stage.wonders.among(vis, actors, m);
-    stage.cast.update(vis, actors, me, hide, cam);
+    stage.cast.update(vis, actors, me, hide, cam, m.still && !this.replay.playing);
     stage.wonders.update(vis, m, cam, me);
+    stage.bow.update(vis, m);
+    stage.owls.update(vis, m, this.desk ? me : null);
     stage.hands.root.visible = hands && !this.covered;
     if (hands) {
       const p = this.player;
@@ -1519,7 +1551,7 @@ export class Play {
     this.multiT -= dt;
     const slot = g.slot;
     const st2 = g.stats;
-    const crossOn = me.alive && !this.replay.playing && g.ads < 0.45 && !g.reloading;
+    const crossOn = me.alive && !this.replay.playing && (g.ads < 0.45 || (isBow(slot.id) && !g.knife)) && !g.reloading;
     const px = (deg: number) => (Math.tan((deg * Math.PI) / 180) / Math.tan((this.rig.fov * Math.PI) / 360)) * innerHeight * 0.5;
     const move = this.player.currentSpeedKmh / 30;
     const kit = me.kit ?? kitOf(classOf(this.d.loadout));
@@ -1551,7 +1583,18 @@ export class Play {
         knife: g.knife,
         tier: slot.tier,
         kmh: me.alive ? this.player.currentSpeedKmh : 0,
-        gap: s.crosshair === 'static' ? 7 : clamp(4 + px(st2.hipDeg + g.bloom) * 0.62 + move * 4 + (this.player.grounded ? 0 : 6), 5, 90),
+        gap:
+          s.crosshair === 'static'
+            ? 7
+            : clamp(
+                4 +
+                  (isBow(slot.id) ? (1 - g.draw) * 13 : 0) +
+                  px(st2.hipDeg * (1 - (isBow(slot.id) ? g.ads : 0)) + g.bloom) * 0.62 +
+                  move * 4 +
+                  (this.player.grounded ? 0 : 6),
+                5,
+                90
+              ),
         crossOn,
         foe: crossOn && !!this.aimed,
         strafe: this.player.strafeGain,

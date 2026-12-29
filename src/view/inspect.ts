@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ReloadStage } from '../weapons/WeaponSystem';
 import { ease, hump, seg, turnAt } from './moves';
 import type { WeaponModel } from './WeaponModel';
+import { bowLook } from './bowHands';
 import { wonderKind, wonderLook } from './wonderHands';
 
 interface Hands {
@@ -37,6 +38,10 @@ export const LOOK_CUES: Record<Kind, [number, ReloadStage][]> = {
     [0.39, 'seat'],
   ],
   pump: [[0.68, 'bolt']],
+  bow: [
+    [0.38, 'in'],
+    [0.88, 'bolt'],
+  ],
   bolt: [[0.66, 'bolt']],
   cylinder: [
     [0.27, 'out'],
@@ -106,6 +111,12 @@ export function inspectGun(h: Hands, m: WeaponModel, t: number, k: number): void
   }
 
   const own = wonderKind(m);
+  if (m.kind === 'bow') {
+    // Seen from the side it fills the picture, so it stays further away
+    r.z -= both * 0.12;
+    e.z += both * 0.45;
+    return bowLook(h, m, t, k);
+  }
   if (own) return wonderLook(h, own, m, t, k);
   const reach = (to: THREE.Vector3, n: number): void => void left.position.lerp(to, n);
   if (m.kind === 'mag' || m.kind === 'bullpup' || m.kind === 'pistol') {
