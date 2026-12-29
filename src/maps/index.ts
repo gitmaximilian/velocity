@@ -1,6 +1,7 @@
 import type { MapId, PlayableMapId } from '../core/types';
 import type { MapDefinition } from './MapTypes';
 import { MAP_ACADEMY } from './mapAcademy';
+import { MAP_DAM } from './mapDam';
 import { MAP_GEMEINDEBAU } from './mapGemeindebau';
 import { MAP_GLASSHOUSE } from './mapGlasshouse';
 import { MAP_METRO } from './mapMetro';
@@ -20,10 +21,10 @@ export const MAPS: Record<Exclude<MapId, 'custom'>, MapDefinition> = {
   belfry: { ...MAP_YARD, id: 'belfry' },
   velodrome: { ...MAP_YARD, id: 'velodrome' },
   glasshouse: MAP_GLASSHOUSE,
-  dam: { ...MAP_YARD, id: 'dam' },
+  dam: MAP_DAM,
   academy: MAP_ACADEMY,
 };
-export const PLAYABLE: readonly PlayableMapId[] = ['gemeindebau', 'metro', 'summit', 'yard', 'skydeck', 'pier', 'glasshouse'];
+export const PLAYABLE: readonly PlayableMapId[] = ['gemeindebau', 'metro', 'summit', 'yard', 'skydeck', 'pier', 'glasshouse', 'dam'];
 
 let custom: MapDefinition | null = null;
 /** Registers the map from the editor. */

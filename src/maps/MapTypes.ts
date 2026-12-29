@@ -154,7 +154,17 @@ export type MapPropDef =
   | { kind: 'fir'; x: number; z: number; height: number; seed: number }
   | { kind: 'pylon'; x: number; y: number; z: number; height: number }
   | UrbanPropDef
-  | GardenPropDef;
+  | GardenPropDef
+  | HydroPropDef;
+
+/** Props of the dam, built by HydroKit. */
+export type HydroPropDef =
+  /** Water and solid body of a spillway. The ramp itself is one of the map: from `y` at `minZ` down to 0 at `maxZ`. */
+  | { kind: 'chute'; minX: number; maxX: number; minZ: number; maxZ: number; y: number; solidFrom: number; water: boolean }
+  /** Generator with a shaft up to `top`. Can be climbed in two steps. */
+  | { kind: 'turbine'; x: number; y: number; z: number; top: number }
+  /** Wide concrete pipe to run through. */
+  | { kind: 'culvert'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number };
 
 /** Props of the greenhouses, built by GardenKit. */
 export type GardenPropDef =
@@ -299,7 +309,7 @@ export interface OwlDef {
 
 export interface MapDefinition {
   id: MapId;
-  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'none';
+  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'valley' | 'none';
   indoor?: boolean;
   /** Weather that belongs to a time of day. */
   weather?: Partial<Record<TimeOfDay, 'rain' | 'snow'>>;
