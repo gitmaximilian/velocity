@@ -11,11 +11,12 @@ import type { KeepPropDef, MapPropDef } from './MapTypes';
 const ROOF: Paint = { c: 0x5c897b, r: 0.52, m: 0.25 };
 const SEAM: Paint = { c: 0x4b7367, r: 0.5, m: 0.3 };
 const COPPER: Paint = { c: 0xb8714a, r: 0.32, m: 0.65 };
-const BRONZE: Paint = { c: 0xb47a35, r: 0.3, m: 0.6, night: 0.3 };
+const BRONZE: Paint = { c: 0xb47a35, r: 0.3, m: 0.6, night: 0.16 };
 const IRON: Paint = { c: 0x2a2f38, r: 0.5, m: 0.45 };
 const SNOW: Paint = { c: 0xf6f9ff, r: 0.85 };
 const PANE: Paint = { c: 0xf2b25c, r: 0.25, glow: 0.12, night: 1.7 };
 const FLAME: Paint = { c: 0xffb661, r: 0.4, glow: 0.7, night: 5 };
+const FLAT = { shadow: false };
 const WHITE: Paint = { c: 0xf5f7f8, r: 0.7, night: 0.1 };
 const STRAW: Paint = { c: 0xe9b968, r: 0.95 };
 const LEAF: Paint = { c: 0x4c7d5a, r: 1 };
@@ -108,7 +109,7 @@ export class KeepKit {
         this.bell(p);
         return true;
       case 'drift':
-        this.s.geo('snow', new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(p.w / 2, p.h, p.d / 2), p.x, p.y, p.z);
+        this.s.geo('snow', new THREE.SphereGeometry(1, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(p.w / 2, p.h, p.d / 2), p.x, p.y, p.z);
         return true;
       case 'crag':
         this.crag(p);
@@ -140,7 +141,7 @@ export class KeepKit {
       [-w / 2 - 0.05, rise + 0.05],
       [w / 2 + 0.05, rise + 0.05],
       [w / 2 + 0.05, 0],
-      ...bow(w, rise - 0.12),
+      ...bow(w, rise - 0.12, 8),
     ]);
     this.s.at(p.x, p.y - rise, p.z, p.axis === 'x' ? 0 : Math.PI / 2, () => this.s.geo('ashlar', solid(s, t), 0, 0, 0));
     for (const e of [-1, 1]) {
@@ -157,8 +158,8 @@ export class KeepKit {
     const { w, h } = p;
     const red: Paint = { ...paintOf(p.c ?? 'main', this.accent), r: 0.88, night: 0.22 };
     s.at(p.x, p.y, p.z, p.yaw, () => {
-      s.geo(COPPER, new THREE.CylinderGeometry(0.045, 0.045, w + 0.4, 10), 0, 0, 0.12, { rz: Math.PI / 2 });
-      for (const e of [-1, 1]) s.geo(COPPER, new THREE.SphereGeometry(0.085, 10, 8), e * (w / 2 + 0.2), 0, 0.12);
+      s.geo(COPPER, new THREE.CylinderGeometry(0.045, 0.045, w + 0.4, 6), 0, 0, 0.12, { rz: Math.PI / 2, shadow: false });
+      for (const e of [-1, 1]) s.geo(COPPER, new THREE.SphereGeometry(0.085, 7, 5), e * (w / 2 + 0.2), 0, 0.12, FLAT);
       const cut = Math.min(w * 0.42, h * 0.2);
       const c = shape([
         [-w / 2, -h],
@@ -174,8 +175,8 @@ export class KeepKit {
           const r = w * 0.17;
           const y = -Math.min(h * 0.36, w * 0.95);
           for (const e of [-1, 1]) {
-            s.geo(WHITE, new THREE.RingGeometry(r * 0.62, r, 24), e * r * 1.06, y, 0.022, { shadow: false });
-            s.geo(WHITE, new THREE.CircleGeometry(r * 0.28, 14), e * r * 1.06, y, 0.022, { shadow: false });
+            s.geo(WHITE, new THREE.RingGeometry(r * 0.62, r, 18), e * r * 1.06, y, 0.022, { shadow: false });
+            s.geo(WHITE, new THREE.CircleGeometry(r * 0.28, 9), e * r * 1.06, y, 0.022, { shadow: false });
             // Brows
             const brow = shape([
               [0, r * 0.72],
@@ -204,17 +205,17 @@ export class KeepKit {
     const line = (k: number): P2[] => [
       [-w / 2 - k, -k],
       [w / 2 + k, -k],
-      ...bow(w + k * 2, rise + k * 1.2).map(([x, y]): P2 => [x, y + h - rise]),
+      ...bow(w + k * 2, rise + k * 1.2, 6).map(([x, y]): P2 => [x, y + h - rise]),
     ];
     s.at(p.x, p.y, p.z, p.yaw, () => {
       s.geo(PANE, new THREE.ShapeGeometry(shape(line(0.02))), 0, 0, 0.02, { shadow: false });
       const frame = shape(line(0.16));
       frame.holes.push(new THREE.Path(line(0).map(([x, y]) => new THREE.Vector2(x, y))));
-      s.geo('ashlar', solid(frame, 0.16), 0, 0, 0.06);
-      s.box(IRON, 0, h / 2 - 0.02, 0.045, 0.06, h - 0.08, 0.05);
-      for (let y = 0.7; y < h - rise * 0.6; y += 0.7) s.box(IRON, 0, y, 0.04, w - 0.01, 0.045, 0.04);
-      s.box('ashlar', 0, -0.2, 0.12, w + 0.5, 0.14, 0.26, { bevel: 0.02 });
-      s.box(SNOW, 0, -0.105, 0.13, w + 0.4, 0.06, 0.2, { bevel: 0.02 });
+      s.geo('ashlar', solid(frame, 0.16), 0, 0, 0.06, FLAT);
+      s.box(IRON, 0, h / 2 - 0.02, 0.045, 0.06, h - 0.08, 0.05, FLAT);
+      for (let y = 0.7; y < h - rise * 0.6; y += 0.7) s.box(IRON, 0, y, 0.04, w - 0.01, 0.045, 0.04, FLAT);
+      s.box('ashlar', 0, -0.2, 0.12, w + 0.5, 0.14, 0.26, FLAT);
+      s.box(SNOW, 0, -0.105, 0.13, w + 0.4, 0.06, 0.2, FLAT);
     });
   }
 
@@ -228,13 +229,13 @@ export class KeepKit {
         s.geo(IRON, new THREE.CylinderGeometry(0.07, 0.1, top, 10), 0, top / 2, 0);
         s.geo(IRON, new THREE.CylinderGeometry(0.16, 0.22, 0.3, 10), 0, 0.15, 0);
       } else {
-        s.box(IRON, 0, 0.5, 0.03, 0.14, 0.4, 0.06, { bevel: 0.01 });
+        s.box(IRON, 0, 0.5, 0.03, 0.14, 0.4, 0.06, FLAT);
         s.box(IRON, 0, 0.6, z / 2 + 0.03, 0.05, 0.05, z);
-        s.box(IRON, 0, 0.555, z, 0.03, 0.12, 0.03);
+        s.box(IRON, 0, 0.555, z, 0.03, 0.12, 0.03, FLAT);
       }
-      s.box(COPPER, 0, top + 0.04, z, 0.34, 0.08, 0.34, { bevel: 0.015 });
+      s.box(COPPER, 0, top + 0.04, z, 0.34, 0.08, 0.34);
       s.box(FLAME, 0, top + 0.25, z, 0.21, 0.34, 0.21, { shadow: false });
-      for (const a of [-1, 1]) for (const b of [-1, 1]) s.box(COPPER, a * 0.13, top + 0.25, z + b * 0.13, 0.035, 0.34, 0.035);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) s.box(COPPER, a * 0.13, top + 0.25, z + b * 0.13, 0.035, 0.34, 0.035, FLAT);
       s.geo(COPPER, facets(new THREE.CylinderGeometry(0.05, 0.28, 0.16, 4)), 0, top + 0.5, z, { ry: Math.PI / 4 });
     });
     if (p.post) this.block(p.x, p.z, 0.3, 0.3, p.y, p.y + p.post + 0.4, false, 'metal');
@@ -329,7 +330,7 @@ export class KeepKit {
       const [px, pz] = x ? [p.x + o, p.z] : [p.x, p.z + o];
       const w = step - 1.1;
       this.s.box('ashlar', px, p.y + h / 2 - 0.03, pz, x ? w : t, h + 0.06, x ? t : w, { bevel: 0.03 });
-      this.s.box(SNOW, px, p.y + h + 0.06, pz, x ? w - 0.08 : t - 0.08, 0.15, x ? t - 0.08 : w - 0.08, { bevel: 0.05 });
+      this.s.box(SNOW, px, p.y + h + 0.06, pz, x ? w - 0.08 : t - 0.08, 0.15, x ? t - 0.08 : w - 0.08, FLAT);
     }
   }
 
@@ -388,7 +389,7 @@ export class KeepKit {
         for (let i = 0; i < n; i++) {
           const x = (i - (n - 1) / 2) * 1.24;
           s.box(STRAW, x, 0.33 + r * 0.66, 0, 1.2, 0.65, 0.9, { bevel: 0.07 });
-          for (const e of [-0.32, 0.32]) s.box(band, x + e, 0.33 + r * 0.66, 0, 0.05, 0.665, 0.915, { bevel: 0.02 });
+          for (const e of [-0.32, 0.32]) s.box(band, x + e, 0.33 + r * 0.66, 0, 0.05, 0.665, 0.915, FLAT);
         }
       }
     });

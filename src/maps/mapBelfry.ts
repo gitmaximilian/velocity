@@ -347,9 +347,9 @@ function tower(): Part[] {
         ...[-1, 1].flatMap((x) => [-1, 1].map((z): MapPropDef => ({ kind: 'spire', x: x * 9.1, y: STAGE + 2, z: z * 9.1, w: 2.4, h: 4 }))),
         { kind: 'bell', x: 0, y: 16.9, z: 0, r: 1.9, beam: 14, rope: [0, UP + 1.2, -5.75], top: TOP },
       ],
-      // Updraughts: they lift onto the gallery
+      // Updraughts: they lift onto the gallery. The push counts on every step above the pad, so a little is enough
       jumpPads: [-1, 1].flatMap((x) =>
-        [-1, 1].map((z) => ({ x: x * 4.2, y: 0, z: z * 4.2, radius: 1.25, boostY: 17, boostX: x * 3.6, boostZ: z * 3.6 }))
+        [-1, 1].map((z) => ({ x: x * 3.8, y: 0, z: z * 3.8, radius: 1.2, boostY: 16.2, boostX: x * 0.7, boostZ: z * 0.7 }))
       ),
     },
     parapet('x', 13.3, 13.6, [[-4, 4]]),
