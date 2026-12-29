@@ -4,6 +4,7 @@ import { ArenaKit } from './ArenaKit';
 import { accentOf } from './accents';
 import { NULL_SINK, type GeoSink } from './Baker';
 import { Dress, paintOf } from './Dress';
+import { KeepKit } from './KeepKit';
 import type { BarricadeDef, GateDef, MapBlockDef, MapDefinition, MoverDef } from './MapTypes';
 import { SURFACE_OF } from './Materials';
 import { UrbanKit } from './UrbanKit';
@@ -128,7 +129,7 @@ export class World {
       }
       if (b.visible !== false) {
         const thin = Math.min(b.w, b.h, b.d);
-        const soft = b.collidable === false || b.material === 'grass' || b.material === 'snow';
+        const soft = b.flush || b.collidable === false || b.material === 'grass' || b.material === 'snow';
         const bevel = soft || thin < 0.16 ? 0 : Math.min(0.045, thin * 0.14);
         const o = dress && bevel ? seated(b, bevel, def.blocks) : b;
         sink.box(b.material, o.x, o.y, o.z, o.w, o.h, o.d, {
@@ -170,7 +171,7 @@ export class World {
       sink.box(r.material, cx + (x ? s : 0), cy - c, cz + (x ? 0 : s), x ? len : w0, 0.3, x ? w0 : len, x ? { rz: a } : { rx: -a });
       dress?.ramp(r);
     }
-    const kits = [new ArenaKit(sink, w, accent), new UrbanKit(sink, w, accent)];
+    const kits = [new ArenaKit(sink, w, accent), new UrbanKit(sink, w, accent), new KeepKit(sink, w, accent)];
     for (const p of def.props ?? []) {
       if (p.kind === 'crates') this.crates(p);
       else if (!kits.some((k) => k.build(p))) throw new Error(`Unknown prop ${p.kind}`);

@@ -107,6 +107,7 @@ type Sheet =
   | 'plaster'
   | 'stone'
   | 'brick'
+  | 'ashlar'
   | 'tile'
   | 'terrazzo'
   | 'asphalt'
@@ -169,6 +170,20 @@ const SHEETS: Record<Sheet, Recipe> = {
     },
   },
   brick: courses(8, 16, 2, [0.71, 0.33, 0.235], [0.8, 0.72, 0.64], 0.0032, 0.14, 0.86, 0.5),
+  /** Cut stone in courses of half a metre: fine joints, every stone a shade of its own. */
+  ashlar: {
+    size: 4,
+    bump: 0.9,
+    px: (u, v, o) => {
+      const row = Math.floor(v * 8);
+      const uu = (u + (row % 2) * 0.125 + hash(row, 5) * 0.05) % 1;
+      const j = Math.min(joint(uu, 4, 0.0022), joint(v, 8, 0.0022));
+      const cloud = noise(u, v, 7, 3) * 0.6 + noise(u, v, 26, 9) * 0.4;
+      const tone = 0.93 + hash(Math.floor(uu * 4) + 3, row + 9) * 0.055;
+      const grain = noise(u, v, 128, 6);
+      grey(o, tone * (0.78 + 0.22 * j) * (0.975 + cloud * 0.025), j * 0.6 + cloud * 0.2 + grain * 0.07, 0.7 + cloud * 0.16);
+    },
+  },
   tile: courses(4, 8, 1.6, [1, 1, 1], [0.78, 0.8, 0.8], 0.0022, 0.03, 0.16, 0.5),
   terrazzo: {
     size: 3,
@@ -287,6 +302,7 @@ const LOOK: Record<Exclude<MaterialTag, 'signal_glut' | 'glass'>, { sheet: Sheet
   corrugated: { sheet: 'ribs', tint: 0xffffff },
   snow: { sheet: 'snow', tint: 0xf4f7fc },
   rock: { sheet: 'stone', tint: 0xa9b0bb },
+  ashlar: { sheet: 'ashlar', tint: 0xf7f0e6 },
 };
 type SheetTag = keyof typeof LOOK;
 
@@ -316,6 +332,7 @@ export const SURFACE_OF: Record<MaterialTag, Surface> = {
   corrugated: 'metal',
   snow: 'snow',
   rock: 'concrete',
+  ashlar: 'concrete',
 };
 
 /** 1 while somebody looks through a thermal sight: bodies are written as magenta light, the last pass colours them. */
@@ -412,7 +429,7 @@ if (puddle > 0.) normal = normalize(mix(normal, nonPerturbedNormal, puddle * .9)
 }
 
 /** Sheets that cover most of what one sees close up. */
-const FINE = new Set<Sheet>(['panel', 'slab', 'plaster', 'asphalt', 'brick']);
+const FINE = new Set<Sheet>(['panel', 'slab', 'plaster', 'asphalt', 'brick', 'ashlar']);
 const cache = new Map<Sheet, THREE.MeshStandardMaterial>();
 
 export function tileSize(tag: MaterialTag): number {
