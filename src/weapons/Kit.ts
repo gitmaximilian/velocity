@@ -4,7 +4,8 @@ import { FIRST_IDS, SECONDARY_IDS } from './WeaponDefs';
 
 /** Everything a class brings into a match. Travels to the host as it is. */
 export interface Kit {
-  guns: { id: WeaponId; att: WeaponAttachments }[];
+  /** `skin` is only for the eyes of the others. */
+  guns: { id: WeaponId; att: WeaponAttachments; skin?: number }[];
   lethal: LethalId;
   tactical: TacticalId;
   perks: PickPerk[];
@@ -35,7 +36,7 @@ export interface KnifePick {
   kind: number;
   skin: number;
 }
-export const KNIFE_COUNT: KnifePick = { kind: 3, skin: 9 };
+export const KNIFE_COUNT: KnifePick = { kind: 3, skin: 17 };
 
 export interface ClassSlot {
   name: string;
@@ -95,6 +96,9 @@ export function cleanKnife(raw: unknown, d: KnifePick): KnifePick {
   };
   return { kind: pick('kind'), skin: pick('skin') };
 }
+/** Highest number of a gun skin: five of its own, then the series. */
+export const SKIN_MAX = 13;
+export const cleanSkin = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= SKIN_MAX ? v : 0);
 export const cleanGun = (raw: unknown, slot: 'primary' | 'secondary', fallback: WeaponId): WeaponId =>
   one(raw, slot === 'primary' ? FIRST_IDS : SECONDARY_IDS, fallback);
 /** Two different guns: the second one gives way. */

@@ -16,7 +16,7 @@ export interface Sheet {
   p: string[];
   r: Rng;
 }
-type P2 = [number, number];
+export type P2 = [number, number];
 type RGB = [number, number, number];
 
 const TAU = Math.PI * 2;
@@ -85,7 +85,7 @@ const fill = (s: Sheet, color: string | CanvasGradient): void => {
   s.c.fillStyle = color;
   s.c.fillRect(0, 0, s.w, s.h);
 };
-function shape(c: CanvasRenderingContext2D, pts: P2[], color: string | CanvasGradient | null, line?: string, width = 0.8): void {
+export function shape(c: CanvasRenderingContext2D, pts: P2[], color: string | CanvasGradient | null, line?: string, width = 0.8): void {
   c.beginPath();
   pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
   c.closePath();
@@ -122,7 +122,7 @@ function soft(c: CanvasRenderingContext2D, pts: P2[], color: string | CanvasGrad
     c.stroke();
   }
 }
-function line(c: CanvasRenderingContext2D, pts: P2[], color: string, width: number, cap: CanvasLineCap = 'round'): void {
+export function line(c: CanvasRenderingContext2D, pts: P2[], color: string, width: number, cap: CanvasLineCap = 'round'): void {
   c.beginPath();
   pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
   c.strokeStyle = color;
@@ -131,13 +131,13 @@ function line(c: CanvasRenderingContext2D, pts: P2[], color: string, width: numb
   c.lineJoin = 'round';
   c.stroke();
 }
-function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string | CanvasGradient): void {
+export function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string | CanvasGradient): void {
   c.beginPath();
   c.arc(x, y, r, 0, TAU);
   c.fillStyle = color;
   c.fill();
 }
-const ring = (c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, width: number, a = 0, b = TAU): void => {
+export const ring = (c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, width: number, a = 0, b = TAU): void => {
   c.beginPath();
   c.arc(x, y, r, a, b);
   c.strokeStyle = color;
@@ -203,13 +203,14 @@ function laminate(s: Sheet): void {
   const n = stops.length;
   const seed = s.r.range(0, 90);
   points(s, (x, y) => {
-    const v = y * 0.34 + cloud(x * 0.011 + seed, y * 0.018, 3) * 17 + Math.sin(x * 0.012) * 2.2;
+    const v = y * 0.2 + cloud(x * 0.008 + seed, y * 0.014, 2) * 9 + Math.sin(x * 0.012) * 1.6;
     const i = Math.floor(v);
     const e = v - i;
     const a = stops[((i % n) + n) % n];
     const b = stops[(((i + 1) % n) + n) % n];
-    const k = ease(0.86, 1, e);
-    const grain = 0.86 + 0.2 * noise(x * 0.09, y * 2.6 + i * 7) - 0.16 * ease(0.1, 0, e);
+    const k = ease(0.93, 1, e);
+    // Glue between the sheets, grain that runs with them
+    const grain = 0.84 + 0.26 * noise(x * 0.05 + i * 31, v * 9) - 0.34 * ease(0.09, 0.02, Math.min(e, 1 - e));
     return [0, 1, 2].map((c) => lerp(a[c], b[c], k) * grain) as RGB;
   });
 }
@@ -246,12 +247,13 @@ function topo(s: Sheet): void {
   const [g, a, b] = s.p.map(rgb);
   const seed = s.r.range(0, 200);
   points(s, (x, y) => {
-    const v = cloud(x * 0.013 + seed, y * 0.018, 3) * 17;
+    const v = cloud(x * 0.009 + seed, y * 0.012, 2) * 15;
     const e = Math.abs(v - Math.round(v));
     const d =
-      Math.hypot(cloud(x * 0.013 + 0.01 + seed, y * 0.018, 3) * 17 - v, cloud(x * 0.013 + seed, y * 0.018 + 0.01, 3) * 17 - v) * 1.1 + 0.02;
-    const major = Math.round(v) % 4 === 0;
-    const k = ease(major ? 1.3 : 0.75, major ? 0.8 : 0.35, e / d);
+      Math.hypot(cloud(x * 0.009 + 0.01 + seed, y * 0.012, 2) * 15 - v, cloud(x * 0.009 + seed, y * 0.012 + 0.01, 2) * 15 - v) * 0.75 +
+      0.02;
+    const major = Math.round(v) % 3 === 0;
+    const k = ease(major ? 1.5 : 0.6, major ? 1 : 0.3, e / d) * (major ? 1 : 0.55);
     const t = Math.floor(v) % 8 === 5 ? 0.9 : 0;
     const ground = [0, 1, 2].map((i) => lerp(g[i], b[i], t)) as RGB;
     return [0, 1, 2].map((i) => lerp(ground[i], a[i], k)) as RGB;
@@ -1256,12 +1258,12 @@ function web(s: Sheet): void {
     const k = 0.72 + 0.5 * cloud(x * 0.02, y * 0.03, 3);
     return rgb(p[0]).map((v) => v * k) as RGB;
   });
-  for (let q = 0; q < Math.ceil(s.w / 62); q++) {
-    const x = q * 62 + r.range(8, 54);
+  for (let q = 0; q < Math.ceil(s.w / 120); q++) {
+    const x = q * 120 + r.range(20, 90);
     const y = s.y + r.range(-26, 34);
     const n = 13;
     const at = Array.from({ length: n }, (_, i) => (i / n) * TAU + r.range(-0.16, 0.16));
-    const end = at.map(() => r.range(52, 92));
+    const end = at.map(() => r.range(88, 150));
     at.forEach((a, i) =>
       line(
         c,
@@ -1270,11 +1272,11 @@ function web(s: Sheet): void {
           [x + Math.cos(a) * end[i], y + Math.sin(a) * end[i]],
         ],
         p[1],
-        1
+        0.8
       )
     );
-    for (let k = 1; k < 8; k++) {
-      const d = k * k * 0.95 + 3;
+    for (let k = 1; k < 9; k++) {
+      const d = k * k * 1.5 + 4;
       c.beginPath();
       at.forEach((a, i) => {
         const b = i + 1 < n ? at[i + 1] : at[0] + TAU;
@@ -1620,52 +1622,15 @@ function graffiti(s: Sheet): void {
     dot(c, x, y + l, w * 0.85, color);
   };
   // Fat letters nobody can read, each with a shadow and a shine
+  // They read the same on both sides of a gun
+  // prettier-ignore
   const strokes: P2[][] = [
-    [
-      [0, 1],
-      [0.1, 0],
-      [0.5, 0.9],
-      [0.9, 0],
-      [1, 1],
-    ],
-    [
-      [1, 0.1],
-      [0.3, 0],
-      [0, 0.45],
-      [0.9, 0.55],
-      [0.8, 1],
-      [0, 0.95],
-    ],
-    [
-      [0, 0],
-      [0.45, 0.55],
-      [1, 0],
-      [0.45, 0.55],
-      [0.4, 1],
-    ],
-    [
-      [0.9, 0.15],
-      [0.35, 0],
-      [0, 0.5],
-      [0.35, 1],
-      [1, 0.8],
-      [0.95, 0.5],
-      [0.55, 0.5],
-    ],
-    [
-      [0, 1],
-      [0.05, 0.05],
-      [0.8, 0],
-      [0.75, 0.5],
-      [0.1, 0.5],
-      [0.95, 1],
-    ],
-    [
-      [0, 0],
-      [0.95, 0.05],
-      [0.05, 0.95],
-      [1, 1],
-    ],
+    [[0, 1], [0.1, 0], [0.5, 0.9], [0.9, 0], [1, 1]],
+    [[0, 0], [0.5, 0.55], [1, 0], [0.5, 0.55], [0.5, 1]],
+    [[0, 1], [0.5, 0], [1, 1], [0.78, 0.62], [0.22, 0.62]],
+    [[0.5, 0], [0, 0.35], [0.12, 0.9], [0.5, 1], [0.88, 0.9], [1, 0.35], [0.5, 0]],
+    [[0, 0], [0.2, 1], [0.5, 0.3], [0.8, 1], [1, 0]],
+    [[0, 0], [1, 1], [0.5, 0.5], [1, 0], [0, 1]],
   ];
   for (const [top, high] of [
     [s.y - 21, 42],
@@ -1835,13 +1800,13 @@ function circuit(s: Sheet): void {
   fill(s, p[0]);
   const G = 5;
   const taken = new Set<string>();
-  for (let i = 0; i < s.w * 0.62; i++) {
+  for (let i = 0; i < s.w * 0.34; i++) {
     let x = Math.round(r.range(0, s.w / G));
     let y = Math.round(r.range(0, s.h / G));
     let d = Math.floor(r.range(0, 8));
     const pts: P2[] = [[x * G, y * G]];
-    for (let k = 0; k < r.range(4, 15); k++) {
-      if (r.chance(0.3)) d = (d + (r.chance(0.5) ? 1 : 7)) % 8;
+    for (let k = 0; k < r.range(8, 24); k++) {
+      if (r.chance(0.16)) d = (d + (r.chance(0.5) ? 1 : 7)) % 8;
       const [u, v] = [x + Math.round(Math.cos((d * Math.PI) / 4)), y + Math.round(Math.sin((d * Math.PI) / 4))];
       if (taken.has(`${u},${v}`)) break;
       taken.add(`${u},${v}`);
@@ -1849,7 +1814,7 @@ function circuit(s: Sheet): void {
       pts.push([x * G, y * G]);
     }
     if (pts.length < 3) continue;
-    const live = r.chance(0.3);
+    const live = r.chance(0.2);
     if (live) {
       c.shadowColor = p[2];
       c.shadowBlur = 10;

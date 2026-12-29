@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/Rng';
 import type { WeaponId } from '../core/types';
-import { HIT_AT, type Actor, type Trait } from '../sim/Actor';
+import { HIT_AT, paintOf, type Actor, type Trait } from '../sim/Actor';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { spellMaterial, type Spell } from './spells';
 import { heldKey, heldKnife, heldMesh, heldWeapon, type HeldWeapon } from './Held';
@@ -608,12 +608,13 @@ export class Fighter {
 
   private aim(a: Actor, ph: number, run: number, lie: number, dt: number): void {
     const b = this.bones;
-    const id = a.blade ? 'blade' : heldKey(a.weapon, a.bow);
+    const skin = paintOf(a);
+    const id = a.blade ? 'blade' : `${heldKey(a.weapon, a.bow)}.${skin}`;
     if (this.gunId !== id) {
       this.gunId = id;
       this.held = heldWeapon(a.weapon, a.bow);
       if (this.gun) b.chest.remove(this.gun);
-      this.gun = a.blade ? heldKnife() : heldMesh(a.weapon, a.bow);
+      this.gun = a.blade ? heldKnife() : heldMesh(a.weapon, a.bow, skin);
       b.chest.add(this.gun);
       if (this.spell === 'ghost' && this.gun instanceof THREE.Mesh) this.gun.material = spellMaterial('ghost');
     }

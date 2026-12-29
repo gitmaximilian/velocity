@@ -1,5 +1,6 @@
 import { PULSE } from '../view/Pulse';
 import { KNIVES, paintKnife } from '../view/Knife';
+import { lifeHit, lifeShot, lifeTick } from '../view/SkinLife';
 import * as THREE from 'three';
 import { FEET, type CaptionKey } from '../audio/Audio';
 import { fmt, t, tx } from '../i18n';
@@ -173,7 +174,7 @@ export class Play {
       this.guard(() => this.on(e));
     });
     const id = ses?.id ?? 'me';
-    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout), d.shop));
+    this.me = this.match.addPlayer(id, d.settings.playerName, kitOf(classOf(d.loadout), d.shop, d.progress.skins));
     if (authority && ses) for (const m of ses.people) if (m.id !== id) this.match.addPlayer(m.id, m.name, ses.kitOf(m.id));
     if (ses) {
       this.between.elsewhere = (a) => ses.shown(a);
@@ -377,7 +378,7 @@ export class Play {
   /** The loadout screen was used during the match. */
   gearChanged(): void {
     if (this.d.cfg.mode === 'gunladder' || this.d.cfg.mode === 'zombies') return;
-    this.me.next = kitOf(classOf(this.d.loadout));
+    this.me.next = kitOf(classOf(this.d.loadout), undefined, this.d.progress.skins);
     if (this.course || this.match.canSuit(this.me)) {
       this.match.suit(this.me);
       this.equip();
@@ -735,6 +736,7 @@ export class Play {
     const fx = this.stage.fx;
     const hands = this.stage.hands;
     hands.fire(s.recoilV, s.recoilH, big);
+    lifeShot();
     this.stage.camera.updateMatrixWorld(true);
     const mz = hands.muzzle(this.v);
     if (isWonder(s.weaponId)) {
@@ -843,6 +845,7 @@ export class Play {
     // The knife keeps its own time, see Blade. Whoever puts it away has the hands free
     this.busy = this.guns.knife ? 0.08 : LIGHT_CUT;
     this.stage.hands.swing(heavy);
+    lifeShot();
     this.sync();
     if (this.match.authority) this.match.arsenal.swing(this.me, heavy);
     else this.d.session!.swing(heavy, this.guns.knife);
@@ -952,6 +955,7 @@ export class Play {
         } else fx.hit(e.at, actor ? (z ? 0x9fae6a : cast.color(actor, me)) : 0xffffff, e.head, !!z);
         if (e.by === me.id && e.id !== me.id) {
           hud.hit(e.head ? 'head' : 'body');
+          lifeHit();
           audio.hit(e.head ? 'head' : 'body');
           const d = this.dmg.find((x) => x.id === e.id && x.age < 0.55);
           if (d) {
@@ -1452,6 +1456,7 @@ export class Play {
     stage.hands.root.visible = hands && !this.covered;
     if (hands) {
       const p = this.player;
+      lifeTick(vis, this.guns.ads, s.reducedMotion);
       stage.hands.update(vis, this.guns, {
         stance: p.stance,
         speed: Math.hypot(p.velocity.x, p.velocity.z),

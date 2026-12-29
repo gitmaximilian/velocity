@@ -1,5 +1,5 @@
 import { KNIVES } from '../view/Knife';
-import { GUN_SKINS } from '../view/GunSkins';
+import { GUN_SKINS, seriesOf, skinCount } from '../view/GunSkins';
 import { KNIFE_SKINS } from '../view/KnifeFinish';
 import { levelOf, outfitOf, OUTFITS } from '../core/Progression';
 import { classOf, cleanName, partsOf } from '../core/Storage';
@@ -18,6 +18,24 @@ type Page = 'primary' | 'secondary' | 'lethal' | 'tactical' | 'knife' | 'outfit'
 const GUN_CLASSES: WeaponClass[] = ['ar', 'smg', 'shotgun', 'lmg', 'dmr', 'sniper', 'pistol'];
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 /** Sleeve, strap and glove side by side. */
+/** Own names of a gun are the same in every language, those of the series are texts. */
+const skinName = (id: WeaponId, i: number): string => {
+  const s = seriesOf(id, i);
+  return s ? tx(`series_${s.id}`) : (GUN_SKINS[id][i - 1]?.[0] ?? t('skin_plain'));
+};
+/** A small wave behind the name of everything that moves. */
+const wave = (on: boolean): Element | false => {
+  if (!on) return false;
+  const e = svg('0 0 20 12', '<path d="M1 6c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>', 'wave');
+  e.setAttribute('role', 'img');
+  e.setAttribute('aria-label', t('skin_live'));
+  return e;
+};
+const knifeSkin = (i: number): string => {
+  const s = KNIFE_SKINS[i].series;
+  return tx(s ? `series_${s.id}` : `skin_${i}`);
+};
+const alive = (id: WeaponId, i: number): boolean => (seriesOf(id, i)?.life ?? 'none') !== 'none';
 /** Hard stripes in the colours of a skin. */
 const stripes = (c: string[]) =>
   `linear-gradient(90deg,${c.map((v, i) => `${v} ${(i * 100) / c.length}% ${((i + 1) * 100) / c.length}%`).join(',')})`;
@@ -186,7 +204,8 @@ export class ClassEditor {
   }
   private bench(): HTMLElement {
     const att = partsOf(classOf(this.g.loadout), this.gun);
-    const skin = GUN_SKINS[this.gun][(this.g.progress.skins[this.gun] ?? 0) - 1];
+    const n = this.g.progress.skins[this.gun] ?? 0;
+    const colors = seriesOf(this.gun, n)?.colors ?? GUN_SKINS[this.gun][n - 1]?.[2];
     const part = (p: Page, label: string, value: string) =>
       h('button', { 'data-k': p, 'aria-pressed': String(p === this.page), onclick: () => this.open(p) }, h('small', null, label), value);
     const { knife } = classOf(this.g.loadout);
@@ -197,7 +216,7 @@ export class ClassEditor {
         'div',
         { class: 'bench' },
         this.shows === 'knife'
-          ? h('div', { class: 'name' }, h('h1', null, KNIVES[knife.kind]), h('p', null, tx(`skin_${knife.skin}`)))
+          ? h('div', { class: 'name' }, h('h1', null, KNIVES[knife.kind]), h('p', null, knifeSkin(knife.skin)))
           : h('div', { class: 'name' }, h('h1', null, tx(`outfit_${worn}`)), h('p', null, t('outfit_note'))),
         this.space
       );
@@ -214,8 +233,9 @@ export class ClassEditor {
         h(
           'button',
           { class: 'paint', 'data-k': 'skin', 'aria-pressed': String(this.page === 'skin'), onclick: () => this.open('skin') },
-          h('i', { class: 'swatch', style: `background:${stripes(skin?.[2] ?? [css(WEAPON_DEFS[this.gun].accent)])}` }),
-          h('span', null, `${t('camo')}: `, h('b', null, skin?.[0] ?? t('skin_plain')))
+          h('i', { class: 'swatch', style: `background:${stripes(colors ?? [css(WEAPON_DEFS[this.gun].accent)])}` }),
+          h('span', null, `${t('camo')}: `, h('b', null, skinName(this.gun, n))),
+          wave(alive(this.gun, n))
         )
       ),
       h('div', { class: 'partbar' }, ...this.pinEls.slice(0, 3)),
@@ -379,7 +399,7 @@ export class ClassEditor {
         ...KNIFE_SKINS.map((f, i) =>
           this.option(`skin${i}`, k.skin === i, () => (k.skin = i), [
             h('i', { class: 'swatch', style: `background:linear-gradient(90deg,${f.stops.join(',')})` }),
-            h('span', null, tx(`skin_${i}`)),
+            h('span', null, knifeSkin(i), wave((f.series?.life ?? 'none') !== 'none')),
           ])
         ),
       ];
@@ -405,9 +425,14 @@ export class ClassEditor {
       title = t('camo');
       kids = [
         h('h3', null, t('kills_with', { n: fmt(mastery[id] ?? 0) })),
-        ...[t('skin_plain'), ...GUN_SKINS[id].map((v) => v[0])].map((name, i) =>
-          this.option(`skin${i}`, (skins[id] ?? 0) === i, () => (skins[id] = i), [h('span', null, name), gunPicture(id, i)])
-        ),
+        ...Array.from({ length: skinCount(id) + 1 }, (_, i) => {
+          const own = GUN_SKINS[id].length;
+          const o = this.option(`skin${i}`, (skins[id] ?? 0) === i, () => (skins[id] = i), [
+            h('span', null, skinName(id, i), wave(alive(id, i))),
+            gunPicture(id, i),
+          ]);
+          return i === own + 1 ? [h('h3', null, t('skins_all')), o] : i === 1 ? [h('h3', null, t('skins_own')), o] : o;
+        }).flat(),
       ];
     } else {
       const att = partsOf(c, this.gun);

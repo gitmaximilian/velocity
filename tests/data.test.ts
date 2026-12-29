@@ -1,6 +1,7 @@
 import { FEET } from '../src/audio/Audio';
 import { PAINTERS } from '../src/view/GunArt';
-import { GUN_SKINS } from '../src/view/GunSkins';
+import { GUN_SKINS, SERIES, seriesOf, skinCount } from '../src/view/GunSkins';
+import { life, lifeHit, lifeShot, lifeShow, lifeTick } from '../src/view/SkinLife';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMatch, levelOf, OUTFITS, outfitOf, refreshGoals, seriesBonus, type MatchResult } from '../src/core/Progression';
 import { decodeRun, encodeRun } from '../src/core/runLink';
@@ -20,7 +21,7 @@ import type { WeaponAttachments, WeaponId } from '../src/core/types';
 import { de } from '../src/i18n/de';
 import { en } from '../src/i18n/en';
 import { computeStats, damageAt, timeToKill } from '../src/weapons/Gunsmith';
-import { defaultClasses, KNIFE_COUNT } from '../src/weapons/Kit';
+import { defaultClasses, cleanSkin, KNIFE_COUNT, SKIN_MAX } from '../src/weapons/Kit';
 import { KNIVES } from '../src/view/Knife';
 import { KNIFE_SKINS } from '../src/view/KnifeFinish';
 import { defaultAttachments, WEAPON_DEFS, WEAPON_ORDER } from '../src/weapons/WeaponDefs';
@@ -311,6 +312,45 @@ describe('skins', () => {
       });
     });
     expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe('the series of skins', () => {
+  it('fits every gun and every knife and has a name in both languages', () => {
+    for (const id of WEAPON_ORDER) {
+      expect(skinCount(id)).toBe(SKIN_MAX);
+      for (let i = 1; i <= SKIN_MAX; i++) expect(GUN_SKINS[id][i - 1]?.[0] ?? seriesOf(id, i)?.id).toBeTruthy();
+    }
+    expect(KNIFE_SKINS.filter((k) => k.series).map((k) => k.series)).toEqual(SERIES);
+    for (const words of [de, en] as unknown as Record<string, string>[]) {
+      const names = KNIFE_SKINS.map((k, i) => words[k.series ? `series_${k.series.id}` : `skin_${i}`]);
+      for (const n of names) expect(n).toBeTruthy();
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+  it('moves on its own, answers to shots and hits, and slows down while aiming', () => {
+    const t = life.uLifeT.value;
+    lifeTick(0.5, 0, false);
+    const free = life.uLifeT.value - t;
+    lifeTick(0.5, 1, false);
+    expect(life.uLifeT.value - t - free).toBeLessThan(free / 2);
+    lifeShot();
+    expect(life.uShot.value).toBe(0);
+    for (let i = 0; i < 10; i++) lifeHit();
+    for (let i = 0; i < 60; i++) lifeTick(1 / 60, 0, false);
+    expect(life.uStreak.value).toBeGreaterThan(0.9);
+  });
+  it('stands still with reduced motion', () => {
+    lifeTick(0.1, 0, true);
+    const was = Object.values(life).map((u) => u.value);
+    for (const f of [() => lifeTick(1, 0, true), () => (lifeShot(), lifeTick(1, 0, true)), () => lifeShow(3, true)]) {
+      f();
+      expect(Object.values(life).map((u) => u.value)).toEqual(was);
+    }
+  });
+  it('takes only numbers of skins from others', () => {
+    expect([1, SKIN_MAX].map(cleanSkin)).toEqual([1, SKIN_MAX]);
+    for (const v of [0, -1, SKIN_MAX + 1, 1.5, '3', null, undefined, NaN]) expect(cleanSkin(v)).toBe(0);
   });
 });
 

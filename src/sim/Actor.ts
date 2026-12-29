@@ -126,6 +126,8 @@ export class Actor {
   public swingT = 0;
   /** Runs after a cut: the next one is a follow-up. */
   public cutT = 0;
+  /** Skin of the gun in the hands as the host told it, see `paintOf`. */
+  public paint = 0;
   /** Holds the knife instead of the gun. */
   public blade = false;
   public ghost = false;
@@ -234,3 +236,7 @@ export class Actor {
     }
   }
 }
+
+/** Skin of the gun somebody holds: from the weapon box, from their class, or as the host told it. */
+export const paintOf = (a: Actor): number =>
+  a.guns.find((g) => g.id === a.weapon)?.skin ?? a.kit?.guns.find((g) => g.id === a.weapon)?.skin ?? a.paint;
