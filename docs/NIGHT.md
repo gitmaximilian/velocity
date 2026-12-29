@@ -40,6 +40,26 @@ Five guns that only the box hands out, never the market or a class. Each one cha
 - **Falling:** going down costs one level of every perk and the armour, unless a self-revive was there. Whoever dies for good comes back with the next round: training and special rounds stay, guns come back with half of their tiers, perks with half of the levels that were left (both rounded up). Armour, self-revives and scorestreaks are gone.
 - **A new gun** starts with half the tiers of the one it replaces, or with its own if it had more of them before.
 
+### Belfry, the map with the bows
+
+A map of our own for the night shift: a white mountain keep around a bell tower, loud colour violet. Name, floor plan, figures, bows and jobs are ours; what we take from the best maps of the genre is only what makes them work: rings to run in, a gun one earns instead of buying, and a choice of upgrades that everybody in a room makes differently.
+
+- **Floor plan:** one large ring (gate, stables, wall walk, chapel, garden terrace) around the tower, three short cuts through it, two floors everywhere. Every room has at least two ways out. Updraughts in the tower lift whoever jumps in, slides run from the wall walk into the yard. Easy to read in round 1, room for a horde in round 100.
+- **Three stone owls** sit on the chapel, the stables and the terrace. Whoever dies in the circle under one is swallowed whole. After eight an owl is full, turns its head to the next and coughs up a pellet with a piece of the bow: grip, limbs, string. Eyes and circle show how full it is. With all three the bow **Hush** can be strung at the foot of the tower, one for every player.
+- **Hush** has no magazine and no noise: draw longer and it flies further and goes through more of them. A quiver refills with kills. It moves as fast as the knife.
+- **Four bells** hang in the tower, each turns Hush into another bow. One of each kind per run, so a room of four has all of them:
+
+| Bow | What it does | What it asks for |
+|---|---|---|
+| **Chime** | The arrow sticks and rings five times. Every ring hits all around, louder the more of them stand there. | Hit four small bells on the roofs within one run round the ring, then ten kills while the big bell swings |
+| **Gale** | A gust lifts everybody at the target, and you too. Whoever is up there takes double, you glide. | Light five vanes from the air, without touching the floor between two of them |
+| **Bramble** | Thorns tie up to eight together. What one of them suffers, all suffer. | Carry a seed over three planters, it only grows while kills happen beside it |
+| **Tide** | A wave runs over the floor and takes them along. Jump on and it carries you at full speed. | Open three sluices in order, then ride the water down to the yard before it has run off |
+
+- **The big bell** in the tower: for points, once every two rounds, everything on the map stands still for four seconds.
+- The bows are as strong as the wonder guns, held by the same test, and never come out of the box. They work alone, for the host and for guests, are kept with a saved run, and bots never carry them.
+- On this map the first shift asks for the owls instead of the fuses. In other modes the owls are only stone, and the map plays like the others.
+
 ## 3. What stays after a run
 
 - **Scrap** for every round, boss, contract and shift, paid when the run ends however it ends.
