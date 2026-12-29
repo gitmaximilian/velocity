@@ -110,6 +110,7 @@ export class App implements MenuHost {
     this.apply();
     void readLayout();
 
+    this.stage.audio.prepare();
     const wake = () => {
       const first = !this.stage.audio.ctx;
       this.stage.audio.unlock();

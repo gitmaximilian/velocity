@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { effectRecipes } from '../src/audio/effects';
 import { loudness, peakOf, Sketch } from '../src/audio/Sketch';
+import { orders, render } from '../src/audio/Bank';
+import { allRecipes } from '../src/audio/recipes';
 import { chainRate, Hops, lastRounds, Once, Spree, Stop } from '../src/core/Feel';
 import { Rng } from '../src/core/Rng';
 
@@ -69,5 +71,15 @@ describe('feel', () => {
   it('climbs with what is bought in one go', () => {
     const s = new Spree();
     expect([s.buy(0), s.buy(0.2), s.buy(0.4), s.buy(5)]).toEqual([1, 2, 3, 1]);
+  });
+});
+
+describe('sounds painted ahead', () => {
+  it('come out the same wherever they are painted, and none is missing', () => {
+    const all = allRecipes();
+    const list = [...orders(all)];
+    expect(new Set(list.map(([k]) => k)).size).toBe(Object.keys(all).length);
+    expect(list.length).toBe(Object.values(all).reduce((n, r) => n + Math.min(4, r.takes ?? 1), 0));
+    expect(render('ui.click', all['ui.click'], 0)[0]).toEqual(render('ui.click', allRecipes()['ui.click'], 0)[0]);
   });
 });

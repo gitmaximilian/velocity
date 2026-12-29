@@ -5,8 +5,9 @@ import type { Sign } from '../sim/events';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { Bank } from './Bank';
 import { chainRate, Once } from '../core/Feel';
-import { effectRecipes, slideHz } from './effects';
-import { actionOf, CYCLE, gunRecipes, makerOf, type ReloadStage, tailLevel, tailSize, type UnitKind } from './guns';
+import { slideHz } from './effects';
+import { allRecipes } from './recipes';
+import { actionOf, CYCLE, makerOf, type ReloadStage, tailLevel, tailSize, type UnitKind } from './guns';
 import { Machines, type Unit } from './Machines';
 import { type Bus, type Cue, Mixer, PRIO, type Strip, type Volumes } from './Mixer';
 import { Music } from './Music';
@@ -40,7 +41,7 @@ export class Audio {
   public occlusion: (x: number, y: number, z: number) => number = () => 0;
   private pellets = new Once(28);
   private brass = new Once(95);
-  private bank = new Bank({ ...effectRecipes(), ...gunRecipes() });
+  private bank = new Bank(allRecipes());
   private mix: Mixer | null = null;
   private machines: Machines | null = null;
   private vol: Volumes = { master: 0.7, sfx: 1, music: 0.55, ui: 0.8, ambience: 0.7 };
@@ -82,7 +83,11 @@ export class Audio {
     this.setVolumes(this.vol, this.mono);
     this.wind = mix.loop('loop.wind', mix.bus.ambience, 'lowpass', 500, 0.6);
     this.music = new Music(c, mix.bus.music, this.bank.get('noise'));
-    this.bank.warm();
+    this.bank.ahead();
+  }
+  /** Can be called as soon as the page is up: painting needs no click. */
+  prepare(): void {
+    this.bank.ahead();
   }
   setVolumes(v: Volumes, mono: boolean): void {
     this.vol = v;
