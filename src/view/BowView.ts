@@ -117,7 +117,7 @@ export class BowView {
         12
       );
   }
-  on(e: BowEvent, muzzle: Muzzle, own: boolean): void {
+  on(e: BowEvent, muzzle: Muzzle, own: boolean, eye: THREE.Vector3): void {
     const { fx, audio } = this;
     switch (e.k) {
       case 'loose': {
@@ -197,7 +197,15 @@ export class BowView {
         // The more of them stand there the louder, and every ring a little higher
         audio.bow('ring', e.p, 0.86 + e.i * 0.045, 0.45 + 0.055 * Math.min(10, e.c));
         this.beamsRing(e.p, e.r, 0.5 + 0.09 * Math.min(10, e.c));
-        fx.flash(e.p[0], e.p[1] + 0.6, e.p[2], 12 + e.c * 3, 0.14, GOLD);
+        // Right in front of the eyes it would only blind
+        fx.flash(
+          e.p[0],
+          e.p[1] + 1.4,
+          e.p[2],
+          Math.min(30, 10 + e.c * 1.5) * Math.min(1, eye.distanceTo(new THREE.Vector3(...e.p)) / 7),
+          0.14,
+          GOLD
+        );
         break;
       case 'briar':
         break;

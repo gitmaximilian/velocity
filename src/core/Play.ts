@@ -983,7 +983,7 @@ export class Play {
       case 'bow':
         if (e.k === 'caught' && e.by === me.id) this.guns.giveBack('nocturne');
         if (e.k === 'gust' && e.by === me.id) this.lifted(e.p);
-        stage.bow.on(e, (id) => this.muzzleOf(id), 'by' in e && e.by === me.id);
+        stage.bow.on(e, (id) => this.muzzleOf(id), 'by' in e && e.by === me.id, stage.camera.position);
         break;
       case 'owl':
         if (e.k === 'string' && e.by === me.id) this.guns.string(me.bow);
