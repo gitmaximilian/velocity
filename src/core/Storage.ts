@@ -2,6 +2,7 @@ import { WEAPON_ORDER, defaultAttachments } from '../weapons/WeaponDefs';
 import { rulesOf } from '../modes/rules';
 import { ATTACHMENTS, SLOTS } from '../weapons/AttachmentDefs';
 import { cleanGun, cleanKnife, otherGun, cleanPicks, defaultClasses, type ClassSlot, type Kit, type KnifePick } from '../weapons/Kit';
+import { HINTS, type HintId } from './Hints';
 import { DEFAULT_BINDINGS, type Action, type Bindings } from './InputManager';
 import { clamp } from './Rng';
 import type { Difficulty, MapId, MatchConfig, ModeId, TimeOfDay, WeaponAttachments, WeaponId } from './types';
@@ -176,6 +177,7 @@ const KEYS = {
   maps: 'velocity.maps.v1',
   night: 'velocity.night.v1',
   pick: 'velocity.pick.v1',
+  hints: 'velocity.hints.v1',
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -440,6 +442,14 @@ export function cleanNight(raw: unknown): NightBook {
 }
 export const loadNight = (): NightBook => cleanNight(read<NightBook>(KEYS.night));
 export const saveNight = (n: NightBook): void => write(KEYS.night, n);
+
+/** Lines of the first nights that were shown or are not needed any more. Only names that exist. */
+export const cleanHints = (raw: unknown): Set<HintId> => new Set(Array.isArray(raw) ? HINTS.filter((id) => raw.includes(id)) : []);
+export const loadHints = (): Set<HintId> => cleanHints(read(KEYS.hints));
+export const saveHints = (seen: ReadonlySet<HintId>): void => write(KEYS.hints, [...seen]);
+/** Has played so many night shifts that the lines of the first ones would only be in the way. */
+export const knowsNight = (p: Progress): boolean =>
+  Object.values(p.maps).some((m) => (m?.round ?? 0) >= 10) || p.history.filter((x) => x.mode === 'zombies').length >= 5;
 
 const cleanDifficulty = (v: unknown): Difficulty => (v === 'recruit' || v === 'veteran' ? v : 'mercenary');
 const cleanTime = (v: unknown): TimeOfDay => (v === 'day' || v === 'dusk' ? v : 'night');

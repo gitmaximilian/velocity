@@ -171,10 +171,39 @@
 .kit:not(.off) i {
   opacity: 0;
 }
+/* Small type on a quiet plate: yellow floors, snow and beams of light stand behind it */
+.points,
+.shift :is(.left, .rule),
+.marks .ping span {
+  position: relative;
+  z-index: 0;
+  width: max-content;
+  padding: 0.32em 0.75em;
+  line-height: 1;
+  text-shadow: none;
+}
+/* Below its diamond, not on it */
+.marks .ping span {
+  display: block;
+  margin-top: 0.3em;
+}
+.points::before,
+.shift :is(.left, .rule)::before,
+.marks .ping span::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(20 32 43 / 0.72);
+  transform: skewX(-12deg);
+}
 .points {
   color: var(--sodium);
-  font-size: 1.25em;
-  margin-bottom: 0.8em;
+  font-size: 1.4em;
+  margin-bottom: 0.75em;
+}
+.shift :is(.left, .rule) {
+  font-size: 1.15em;
 }
 /* Night shift: round, account, perks, the others */
 .shift {
@@ -299,7 +328,8 @@
 }
 .points .gain {
   display: inline-block;
-  margin-left: 0.7em;
+  position: absolute;
+  left: calc(100% + 0.6em);
   font-size: 0.85em;
   opacity: 0;
   color: var(--chalk);
@@ -683,10 +713,19 @@
   width: 11.5em;
   height: 11.5em;
 }
+.job,
+.contract,
+.feathers {
+  margin-top: 0.6em;
+  padding: 0.5em 0.7em;
+  font-size: 1.08em;
+  text-shadow: none;
+  background: rgb(20 32 43 / 0.72);
+}
 .job {
-  margin-top: 0.8em;
   width: max-content;
-  max-width: 19em;
+  max-width: 17em;
+  text-wrap: pretty;
 }
 .job .meter {
   margin-top: 0.45em;
@@ -867,6 +906,34 @@
   mask: conic-gradient(from -17deg, #000 34deg, transparent 0);
   opacity: 0;
 }
+.behind {
+  /* Straight behind is straight below: small enough to end above the prompt */
+  --r: min(4.2em, 8.4vh);
+  left: calc(50% - var(--r));
+  top: calc(50% - var(--r));
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+  opacity: 0;
+  transform: rotate(var(--a, 0rad));
+  transition: opacity 0.1s;
+}
+.behind.on {
+  opacity: 1;
+}
+.behind svg {
+  display: block;
+  overflow: visible;
+}
+.behind path {
+  fill: none;
+  stroke: var(--sodium);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.behind .rim {
+  stroke: rgb(20 32 43 / 0.7);
+  stroke-width: 6px;
+}
 .events {
   left: calc(50% + 4.5em);
   top: calc(50% - 0.75em);
@@ -918,6 +985,47 @@
 .prompt em {
   font-style: normal;
   color: var(--sodium);
+}
+.hint {
+  top: calc(59% + 3.1em);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--m));
+  padding: 0.55em 1.2em;
+  font-size: 1.1em;
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: none;
+  text-wrap: balance;
+  animation: hint 0.25s var(--ease);
+}
+.hint::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(20 32 43 / 0.82);
+  transform: skewX(-12deg);
+}
+.hint .keycap {
+  min-width: 1.7em;
+  margin: 0 0.25em;
+  padding: 0.12em 0.4em;
+  font-size: 0.85em;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+.hint .keycap .ic {
+  display: block;
+  width: 1.4em;
+  height: 1.4em;
+  margin: auto;
+}
+@keyframes hint {
+  from {
+    opacity: 0;
+  }
 }
 /* Between the crosshair and the other prompt, so both fit */
 .prompt.grab {
@@ -1198,6 +1306,32 @@ body:has(.touch:not([hidden])) :is(.speed, .streaks, .guns2, .hud .gun, .ticks, 
 body:has(.touch:not([hidden])) .shift .ticks {
   display: block;
   width: 15em;
+}
+
+/* The middle is narrow between two thumbs: the account goes beside the health, a hint stands on two lines */
+@media (max-height: 480px) {
+  body:has(.touch:not([hidden])) .points {
+    position: absolute;
+    right: calc(100% + 1em);
+    bottom: 0;
+    margin: 0;
+    font-size: 1.25em;
+  }
+  body:has(.touch:not([hidden])) .points .gain {
+    left: auto;
+    right: 0.75em;
+    bottom: calc(100% + 0.4em);
+  }
+  body:has(.touch:not([hidden])) .hint {
+    top: calc(59% + 2.9em);
+    max-width: 17.8em;
+    padding: 0.45em 0.8em;
+    font-size: 1em;
+    line-height: 1.4;
+  }
+  body:has(.touch:not([hidden])) .hud:has(.hint:not([hidden])) :is(.kits, .perks) {
+    visibility: hidden;
+  }
 }
 
 .hud .gone {

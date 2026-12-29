@@ -4,10 +4,12 @@ import { isWonder } from '../weapons/WonderDefs';
 import { bellCost, bellRests, hasBow, LATE, owlSpot, ripe, strung } from '../modes/nightOwls';
 import { complete, FEATHERS, isBow, PLACES, TRIAL } from '../weapons/BowDefs';
 import { BOX_COST, quote, rollOf, USE_RANGE, wareAt } from '../modes/night';
-import type { Actor } from '../sim/Actor';
+import type { Actor, BossKind, ZombieKind } from '../sim/Actor';
 import type { ContractState, SimEvent } from '../sim/events';
 import { magOf } from '../weapons/Gunsmith';
 import { SLAM } from '../sim/Horde';
+import { behind, toward } from './Behind';
+import { Hints, type HintId } from './Hints';
 import type { Match } from '../sim/Match';
 import { picksOf } from '../modes/nightTrophies';
 import { GOODS, TROPHIES, type WareId } from '../modes/goods';
@@ -23,7 +25,7 @@ import { cssColor, STATION_COLOR } from '../view/Stations';
 import type { WeaponSystem } from '../weapons/WeaponSystem';
 import { offers, suggest } from './Offer';
 import { clamp, damp } from './Rng';
-import type { SavedRun } from './Storage';
+import { knowsNight, loadHints, saveHints, type Progress, type SavedRun } from './Storage';
 import type { Vec3 } from './types';
 import { noTally, type Tally } from './Workshop';
 
@@ -46,6 +48,21 @@ const INSTAKILL = 20;
 /** Seconds a contract stays on the screen after it was decided. */
 const CONTRACT_REST = 4;
 
+/** This many this near is a fight, and so is a hit a moment ago. Nobody reads then. */
+const CROWD = 3;
+const NEAR = 8;
+const HURT_REST = 2.5;
+/** Seconds the middle of the screen belongs to a new round. */
+const SPLASH = 3.4;
+/** How long the sign for a blow from behind stays after its reason, so that it never flashes. */
+const LINGER = 0.18;
+
+/** What took a player down: a kind of zombie, or `boss_n`, or something without a name. */
+export interface Fall {
+  by: ZombieKind | `boss_${BossKind}` | 'self' | 'fall' | 'other';
+  round: number;
+}
+
 /** How a night went, for the last page and for the books. */
 export interface NightReport {
   round: number;
@@ -55,6 +72,8 @@ export interface NightReport {
   built: { id: WareId; level: number }[];
   /** The contract with the highest prize. */
   contract: { name: string; prize: number } | null;
+  /** The last time this player went down. Nothing for those who got away. */
+  fall: Fall | null;
 }
 
 /**
@@ -76,6 +95,15 @@ export class NightDesk {
   /** A new round began. */
   public onRound: (() => void) | null = null;
   private fresh = false;
+  private fall: Fall | null = null;
+  private hints: Hints;
+  private due = new Set<HintId>();
+  /** Seconds since the last splash of a round. */
+  private splash = 0;
+  private near = 0;
+  /** Whoever is about to hit from outside the picture, and how long the sign for it still stays. */
+  private threat: Actor | null = null;
+  private threatT = 0;
   /** What the music should do, 0..1. */
   public mood = 0.2;
   public onWare: ((ware: WareId) => void) | null = null;
@@ -86,8 +114,10 @@ export class NightDesk {
     private match: Match,
     private me: Actor,
     private guns: WeaponSystem,
-    calm: boolean
+    calm: boolean,
+    progress: Progress
   ) {
+    this.hints = new Hints(loadHints(), saveHints, knowsNight(progress));
     const { night, audio } = stage;
     night.load(match);
     night.calm = calm;
@@ -161,7 +191,14 @@ export class NightDesk {
       .concat(this.guns.slots.map((s) => ({ id: `gun_${s.id}` as WareId, level: Math.max(1, s.tier) })))
       .filter((x) => x.level > 0)
       .sort((x, y) => Number(y.id.startsWith('gun_')) - Number(x.id.startsWith('gun_')) || y.level - x.level);
-    return { round: m.state.round, tally: this.sum(escaped), earned: this.earned, built, contract: this.contract };
+    return {
+      round: m.state.round,
+      tally: this.sum(escaped),
+      earned: this.earned,
+      built,
+      contract: this.contract,
+      fall: escaped ? null : this.fall,
+    };
   }
 
   // ---- events ---------------------------------------------------------------------
@@ -174,12 +211,18 @@ export class NightDesk {
       case 'kill':
         if (m.actors.get(e.id)?.zombie === 'boss') {
           this.tally.bosses++;
+          this.hints.learn('boss');
           // A moment later, when the blow has faded
           this.trophyT = 2.6;
         }
+        if (e.id === me.id && e.w === 'fall') this.fall = { by: 'fall', round: m.state.round };
+        return false;
+      case 'hurt':
+        if (e.id === me.id && e.hp <= 0) this.fall = { by: this.striker(e.by), round: m.state.round };
         return false;
       case 'ware':
         if (e.id === me.id) {
+          this.hints.learn('market');
           this.onWare?.(e.ware);
         }
         return false;
@@ -219,6 +262,7 @@ export class NightDesk {
       }
       case 'grant': {
         const at = this.station(e.id, e.what);
+        if (e.id === me.id && e.what === 'arsenal') this.hints.learn('box');
         if (at < 0 || e.cost <= 0) return false;
         const s = m.world.def.zombieStations[at];
         const p: Vec3 = [s.x, s.y + 1, s.z];
@@ -235,6 +279,7 @@ export class NightDesk {
         return true;
       case 'planks': {
         const b = m.world.barricades[e.id].def;
+        if (e.by === me.id) this.hints.learn('boards');
         if (!e.by) night.splinter(b.x, b.y + 0.3 + e.n * 0.2, b.z);
         return false;
       }
@@ -261,6 +306,11 @@ export class NightDesk {
     if (!a) return -1;
     return this.match.world.def.zombieStations.findIndex((s) => s.kind === what && Math.hypot(a.x - s.x, a.z - s.z) < 4);
   }
+  private striker(id: string): Fall['by'] {
+    if (id === this.me.id) return 'self';
+    const a = this.match.actors.get(id);
+    return a?.zombie ? (a.zombie === 'boss' ? `boss_${a.boss}` : a.zombie) : 'other';
+  }
   private banner(e: Extract<SimEvent, { t: 'banner' }>): boolean {
     const { hud } = this;
     const { audio, night } = this.stage;
@@ -278,6 +328,7 @@ export class NightDesk {
           this.match.state.contract && `${t('b_contract')}: ${contractName(this.match.state.contract)}`
         );
         this.fresh = true;
+        this.splash = 0;
         night.round();
         audio.night(e.name === 'boss' ? 'boss' : 'start');
         return true;
@@ -287,6 +338,7 @@ export class NightDesk {
         audio.night('end');
         return true;
       case 'quest_done':
+        this.hints.learn('job');
         hud.banner(t('b_quest_done'), 'good');
         audio.night('job');
         return true;
@@ -344,19 +396,69 @@ export class NightDesk {
       this.fresh = false;
       this.onRound?.();
     }
+    this.splash += dt;
+    this.threatT -= dt;
+    this.near = 0;
     let near = 0;
     this.bosses.length = 0;
     for (const a of m.actors.values()) {
       if (a.kind !== 'zombie' || !a.alive) continue;
       if (a.zombie === 'boss') this.bosses.push(a);
-      if (Math.hypot(a.x - this.me.x, a.z - this.me.z) < 18) near++;
+      const d = Math.hypot(a.x - this.me.x, a.z - this.me.z);
+      if (d < 18) near++;
+      if (d < NEAR && a.doing !== 'rise') this.near++;
     }
+    const { me } = this;
+    this.moments();
+    this.hints.step(dt, this.due, !me.mobile || this.near >= CROWD || me.sinceHurt < HURT_REST || this.splash < SPLASH);
     const pause = (m.state.waitNext ?? 0) > 0;
     const goal = pause || m.state.phase !== 'live' ? 0.08 : this.bosses.length ? 1 : 0.3 + clamp(near / 12, 0, 1) * 0.6;
     this.mood = damp(this.mood, goal, goal > this.mood ? 1.6 : 0.6, dt);
   }
 
-  show(keys: { market: string; next: string }, aimed: Actor | null): void {
+  /** Which of the short lines would fit now. */
+  private moments(): void {
+    const { me, match: m, due } = this;
+    const st = m.state;
+    due.clear();
+    if (st.phase !== 'live' || !st.round) return;
+    if (m.people().some((a) => a !== me && a.downed)) due.add('mate');
+    if (this.bosses.length) due.add('boss');
+    if (this.resting && this.canShop) due.add('market');
+    const close = (p: { x: number; y: number; z: number }, r: number) => Math.hypot(me.x - p.x, me.z - p.z) < r && Math.abs(me.y - p.y) < 2;
+    if (!st.box && me.points >= BOX_COST && m.world.def.zombieStations.some((s) => s.kind === 'arsenal' && close(s, 6))) due.add('box');
+    if (m.world.barricades.some((b) => b.planks < MAX_PLANKS && close(b.def, b.def.w / 2 + 4))) due.add('boards');
+    if (st.quest?.at && st.quest.key !== 'extract') due.add('job');
+  }
+  private hint(keys: { market: string; use: string }): NightHud['hint'] {
+    const id = this.hints.now;
+    if (!id) return null;
+    const market = id === 'market';
+    return {
+      text: t(`hint_${id}`, {
+        key: '{key}',
+        n: fmt(BOX_COST),
+        name: this.match.people().find((a) => a !== this.me && a.downed)?.name ?? '',
+      }),
+      key: market ? keys.market : keys.use,
+      sign: market ? 'market' : 'use',
+    };
+  }
+  /** The sign for a blow from outside the picture. `half` is half the width of the picture as an angle. */
+  guard(yaw: number, half: number): void {
+    const { me, match: m, hud } = this;
+    const col = m.world.col;
+    this.threat = me.mobile
+      ? behind({ x: me.x, y: me.y, z: me.z, yaw, half }, m.actors.values(), this.threat, (a) =>
+          col.canSee(a.x, a.y + 1.1, a.z, me.x, me.y + me.height * 0.6, me.z)
+        )
+      : null;
+    if (this.threat) this.threatT = LINGER;
+    if (!me.mobile || this.threatT <= 0) hud.behind(null);
+    else if (this.threat) hud.behind(yaw - toward(me, this.threat));
+  }
+
+  show(keys: { market: string; next: string; use: string }, aimed: Actor | null): void {
     const { me, match: m } = this;
     const st = m.state;
     const fx = st.effects;
@@ -408,6 +510,7 @@ export class NightDesk {
         : null,
       aimed: aimed?.zombie ? traitsOf(aimed) : [],
       feathers: this.feathers(),
+      hint: this.hint(keys),
     };
     if (fx && fx.double > 0) v.effects.push({ id: 'double', t: fx.double, k: fx.double / DOUBLE });
     if (fx && fx.instakill > 0) v.effects.push({ id: 'instakill', t: fx.instakill, k: fx.instakill / INSTAKILL });

@@ -87,8 +87,7 @@
 }
 /* The contract stands with the other job, below the radar */
 .contract {
-  width: 11.5em;
-  margin-top: 1em;
+  width: 14em;
 }
 .contract p {
   display: flex;
@@ -116,8 +115,7 @@
 }
 /* Three feathers for the bow, below the contract */
 .feathers {
-  width: 16.5em;
-  margin-top: 1em;
+  width: 17.5em;
 }
 .feathers p {
   display: flex;
@@ -396,6 +394,9 @@
 }
 .built .top-job b {
   color: var(--sodium);
+}
+.gain .fall {
+  font-weight: 600;
 }
 .gain .can {
   display: flex;
