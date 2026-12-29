@@ -12,12 +12,23 @@ const UNDER = UP - 0.5;
 /** Half the width of the tower, the gallery inside, and the way up through its middle. */
 const T = 10;
 const SHAFT = 6;
-const STAGE = 11;
-const TOP = 16;
+/** Where the tower steps back, how wide it is above, and the eaves. */
+const STAGE = 13;
+const BELL = 7.6;
+const TOP = 19.4;
 const E = Math.PI / 2;
 
+/** Lettering cut into the stone. */
+const INK = '#4a0f22';
 const low = { vaultable: true };
 const quiet = { minimap: false };
+const flush = { flush: true };
+/** Warm grey, so that floors do not melt into the white walls. */
+const YARD = { minimap: false, tint: 0xbcb0a2 };
+/** Under a roof the light is blue, so the floors there are warmer. */
+const WARM = 0xcfa582;
+const BOARDS = { minimap: false, tint: 0xe2ad76 };
+const DECK = { minimap: false, tint: 0xcdc3b6 };
 type Pair = readonly [number, number];
 /** Wall along `axis`: from..to along it, a..b across. */
 const wall = (
@@ -30,7 +41,9 @@ const wall = (
   e: Partial<MapBlockDef> = {}
 ): MapBlockDef[] =>
   pieces.map(([f, t]) =>
-    axis === 'x' ? span(f, t, y0, y1, a, b, e.material ?? 'ashlar', e) : span(a, b, y0, y1, f, t, e.material ?? 'ashlar', e)
+    axis === 'x'
+      ? span(f, t, y0, y1, a, b, e.material ?? 'ashlar', { ...flush, ...e })
+      : span(a, b, y0, y1, f, t, e.material ?? 'ashlar', { ...flush, ...e })
   );
 /** Arch in an opening from..to along `axis`, `at` is the middle of the wall. */
 const arch = (axis: 'x' | 'z', at: number, [f, t]: Pair, y: number, rise: number, thick = 1): MapPropDef => ({
@@ -91,7 +104,7 @@ const BELFRY: MapDefinition = {
   killPlaneY: -14,
   previewCamera: { radius: 66, height: 31, lookY: 5 },
   blocks: [
-    span(-X - 1, X + 1, -2, 0, -Z - 1, Z + 1, 'paving', quiet),
+    span(-X - 1, X + 1, -2, 0, -Z - 1, Z + 1, 'paving', YARD),
     // Outer wall, and what keeps everybody inside above it
     ...[-1, 1].flatMap((s) => [
       span(-X - 1, X + 1, 0, 6, Math.min(s * Z, s * (Z + 1)), Math.max(s * Z, s * (Z + 1)), 'ashlar', quiet),
@@ -100,12 +113,12 @@ const BELFRY: MapDefinition = {
       border(Math.min(s * X, s * (X + 1)), Math.max(s * X, s * (X + 1)), -Z, Z, 6, 30),
     ]),
     // Upper floor of the ring
-    span(-X, X, UNDER, UP, -Z, -31, 'paving', quiet),
-    span(-X, -43, UNDER, UP, -31, 33, 'paving', quiet),
-    span(-X, 24, UNDER, UP, 33, Z, 'paving', quiet),
-    span(-13, 13, UNDER, UP, 25, 33, 'paving', quiet),
-    span(24, X, UNDER, UP, -2, Z, 'paving', quiet),
-    span(42, X, UNDER, UP, -11, -2, 'paving', quiet),
+    span(-X, X, UNDER, UP, -Z, -31, 'paving', DECK),
+    span(-X, -43, UNDER, UP, -31, 33, 'paving', DECK),
+    span(-X, 24, UNDER, UP, 33, Z, 'paving', DECK),
+    span(-13, 13, UNDER, UP, 25, 33, 'paving', DECK),
+    span(24, X, UNDER, UP, -2, Z, 'paving', DECK),
+    span(42, X, UNDER, UP, -11, -2, 'paving', DECK),
   ],
   ramps: [],
   jumpPads: [],
@@ -171,7 +184,7 @@ const BELFRY: MapDefinition = {
     { id: 'tip', at: [37, UP, 19], r: 5, perch: [37, UP + 3.4, 26.4], yaw: Math.PI },
   ],
   bowStand: { p: [0, 0, -7.6], yaw: 0 },
-  bell: { p: [0, 12.4, 0], from: [0, UP, -7.4] },
+  bell: { p: [0, 15.6, 0], from: [0, UP, -7.4] },
   parcoursRings: [
     { x: 0, y: 1.4, z: 29 },
     { x: -16, y: 1.4, z: 16.4 },
@@ -211,8 +224,10 @@ const DOOR = 2.2;
 function tower(): Part[] {
   const sides = SIDES.map(([axis, s]): Part => {
     const [a, b] = [Math.min(s * (T - 1), s * T), Math.max(s * (T - 1), s * T)];
+    const [c, d] = [Math.min(s * (BELL - 1), s * BELL), Math.max(s * (BELL - 1), s * BELL)];
     // The corners belong to the walls along x
     const end = axis === 'x' ? T : T - 1;
+    const bend = axis === 'x' ? BELL : BELL - 1;
     const at = s * (T - 0.5);
     const yaw = axis === 'x' ? (s > 0 ? 0 : Math.PI) : s * E;
     const out = (u: number, y: number, far = 0): [number, number, number] => (axis === 'x' ? [u, y, s * (T + far)] : [s * (T + far), y, u]);
@@ -225,42 +240,39 @@ function tower(): Part[] {
         ]),
         ...wall(axis, a, b, north ? 0 : 4, UP, [[-DOOR, DOOR]]),
         ...wall(axis, a, b, 8.4, STAGE, [[-DOOR, DOOR]]),
-        // Belfry: two tall openings on every side
+        // Belfry: narrower, one wide opening on every side, so that the bell is seen from afar
         ...wall(
           axis,
-          a,
-          b,
+          c,
+          d,
           STAGE,
           TOP,
           [
-            [-end, -6.6],
-            [-0.8, 0.8],
-            [6.6, end],
+            [-bend, -4.4],
+            [4.4, bend],
           ],
           quiet
         ),
-        ...wall(
-          axis,
-          a + (s > 0 ? 0.3 : 0),
-          b - (s < 0 ? 0.3 : 0),
-          STAGE,
-          STAGE + 0.9,
-          [
-            [-6.6, -0.8],
-            [0.8, 6.6],
-          ],
-          quiet
-        ),
+        ...wall(axis, c, d, STAGE, STAGE + 1, [[-4.4, 4.4]], quiet),
       ],
       props: [
         ...(north ? [] : [arch(axis, at, [-DOOR, DOOR], 4, 1.5)]),
         arch(axis, at, [-DOOR, DOOR], 8.4, 1.7),
-        arch(axis, at, [-6.6, -0.8], TOP, 3.3),
-        arch(axis, at, [0.8, 6.6], TOP, 3.3),
+        arch(axis, s * (BELL - 0.5), [-4.4, 4.4], TOP, 3.6),
+        {
+          kind: 'merlons',
+          x: axis === 'x' ? 0 : s * 9.8,
+          y: STAGE + 0.4,
+          z: axis === 'x' ? s * 9.8 : 0,
+          axis,
+          length: 15.6,
+          h: 0.8,
+          t: 0.6,
+        },
         ...[-5.9, 5.9].flatMap((u): KeepPropDef[] => {
-          const [x, y, z] = out(u, 10.2);
+          const [x, y, z] = out(u, 11.4);
           const [lx, ly, lz] = out(Math.sign(u) * 3.1, 7, 0);
-          return [cloth(x, y, z, yaw, 2.1, 4.6), lantern(lx, ly, lz, yaw)];
+          return [cloth(x, y, z, yaw, 2.2, 5), lantern(lx, ly, lz, yaw)];
         }),
         ...(axis === 'z'
           ? [-1, 1].map((k): KeepPropDef => {
@@ -271,10 +283,10 @@ function tower(): Part[] {
       ],
       dress: [
         // String courses
-        ...[STAGE, TOP - 0.02].map((y, i): DressDef => {
+        ...[STAGE - 0.3].map((y): DressDef => {
           const [x, , z] = out(0, y, 0.1);
           const w = T * 2 + 0.44 - (axis === 'z' ? 0.5 : 0);
-          return { k: 'box', x, y, z, w: axis === 'x' ? w : 0.3, h: 0.3, d: axis === 'x' ? 0.3 : w, c: i ? 'white' : 'main' };
+          return { k: 'box', x, y, z, w: axis === 'x' ? w : 0.3, h: 0.34, d: axis === 'x' ? 0.3 : w, c: 'main' };
         }),
       ],
     };
@@ -288,13 +300,38 @@ function tower(): Part[] {
     {
       blocks: [
         // Gallery around the shaft
-        ...ring.map(([a, b]) => span(-T + 1, T - 1, UNDER, UP, a, b, 'timber', quiet)),
-        ...ring.map(([a, b]) => span(a, b, UNDER, UP, -SHAFT, SHAFT, 'timber', quiet)),
+        ...ring.map(([a, b]) => span(-T + 1, T - 1, UNDER, UP, a, b, 'timber', BOARDS)),
+        ...ring.map(([a, b]) => span(a, b, UNDER, UP, -SHAFT, SHAFT, 'timber', BOARDS)),
         // Ceiling and eaves
-        span(-T - 0.5, T + 0.5, TOP, TOP + 0.6, -T - 0.5, T + 0.5, 'ashlar', quiet),
+        span(-BELL - 0.4, BELL + 0.4, TOP, TOP + 0.6, -BELL - 0.4, BELL + 0.4, 'ashlar', quiet),
+        ...[-1, 1].flatMap((s) => [
+          span(
+            -T - 0.3,
+            T + 0.3,
+            STAGE,
+            STAGE + 0.4,
+            Math.min(s * (BELL - 1), s * (T + 0.3)),
+            Math.max(s * (BELL - 1), s * (T + 0.3)),
+            'ashlar',
+            quiet
+          ),
+          span(
+            Math.min(s * (BELL - 1), s * (T + 0.3)),
+            Math.max(s * (BELL - 1), s * (T + 0.3)),
+            STAGE,
+            STAGE + 0.4,
+            -BELL + 1,
+            BELL - 1,
+            'ashlar',
+            quiet
+          ),
+        ]),
+        ...[-1, 1].flatMap((x) =>
+          [-1, 1].map((z) => span(x * 9.1 - 1, x * 9.1 + 1, STAGE + 0.4, STAGE + 2, z * 9.1 - 1, z * 9.1 + 1, 'ashlar', quiet))
+        ),
         // Balcony over the south door, where both stairs meet
         span(-4, 4, UNDER, UP, T, 13.6, 'ashlar', quiet),
-        flat(-T + 1, T - 1, 0.02, -T + 1, T - 1, 'terrazzo'),
+        { ...flat(-T + 1, T - 1, 0.02, -T + 1, T - 1, 'terrazzo'), tint: WARM },
       ],
       props: [
         ...[-1, 1].flatMap((s): MapPropDef[] => [
@@ -306,8 +343,9 @@ function tower(): Part[] {
           lantern(s * 5.6, UP + 2.2, T - 1, Math.PI),
           lantern(s * 5.6, 2.3, T - 1, Math.PI),
         ]),
-        { kind: 'spire', x: 0, y: TOP + 0.6, z: 0, w: T * 2 + 1.4, h: 12 },
-        { kind: 'bell', x: 0, y: 11.6, z: 0, r: 1.9, beam: 18.4, rope: [0, UP + 1.25, -6.7] },
+        { kind: 'spire', x: 0, y: TOP + 0.6, z: 0, w: BELL * 2 + 1.5, h: 17 },
+        ...[-1, 1].flatMap((x) => [-1, 1].map((z): MapPropDef => ({ kind: 'spire', x: x * 9.1, y: STAGE + 2, z: z * 9.1, w: 2.4, h: 4 }))),
+        { kind: 'bell', x: 0, y: 14.3, z: 0, r: 1.9, beam: 14, rope: [0, UP + 1.2, -5.75], top: TOP },
       ],
       // Updraughts: they lift onto the gallery
       jumpPads: [-1, 1].flatMap((x) =>
@@ -378,6 +416,10 @@ function gatehouse(): Part[] {
         span(-13.3, 13.3, GATE_TOP, GATE_TOP + 0.5, 24.7, Z + 1, 'ashlar', quiet),
         span(-12.6, 12.6, GATE_TOP + 0.5, GATE_TOP + 0.62, 26, Z + 0.3, 'snow', { collidable: false, minimap: false }),
         span(-13, 13, 6, GATE_TOP, Z, Z + 1, 'ashlar', quiet),
+        { ...flat(-12, 12, UP + 0.02, 25.6, Z, 'timber'), tint: BOARDS.tint },
+        // Tables of the watch
+        ...[-1, 1].map((s) => span(s * 5.6 - 2, s * 5.6 + 2, UP + 0.86, UP + 0.98, 32.4, 33.6, 'timber', { ...low, ...quiet })),
+        ...[-7, -4.2, 4.2, 7].map((x) => span(x - 0.12, x + 0.12, UP, UP + 0.86, 32.6, 33.4, 'timber', { ...low, ...quiet })),
       ],
       props: [
         arch('x', 25.5, [-4, 4], UNDER, 2.2),
@@ -429,7 +471,7 @@ function gatehouse(): Part[] {
           lancet(s * 13, 6.2, 31.2, s * E, 0.9, 1.9),
           lancet(s * 12, 6.2, 31.2, -s * E, 0.9, 1.9),
           { kind: 'pier', x: s * 5.6, y: 0, z: 33, h: UNDER, r: 0.55 },
-          { kind: 'light_strip', x: s * 4, y: GATE_TOP - 0.12, z: 33, axis: 'z', length: 6 },
+          { kind: 'chandelier', x: s * 5.6, y: GATE_TOP, z: 33, drop: 1, r: 0.9 },
         ],
         dress: [{ k: 'box', x: s * 11.3, y: 9.76, z: 26.3, w: 4.9, h: 0.24, d: 4.9, c: 'main' }],
       };
@@ -454,7 +496,7 @@ function stables(): Part[] {
       blocks: [
         ...wall('z', -32, -31, 0, UNDER, solid),
         ...wall('z', -25, -24, 0, UNDER, solid),
-        span(-32, -24, UNDER, UP, -15, 15, 'timber', quiet),
+        span(-32, -24, UNDER, UP, -15, 15, 'timber', BOARDS),
         // Loft: hatches towards the court, open at both ends
         ...wall(
           'z',
@@ -558,6 +600,12 @@ function wallWalk(): Part[] {
         { kind: 'barrel', x: -22.6, y: 0, z: -39.3 },
         { kind: 'barrel', x: -21.6, y: 0, z: -39.4 },
         { kind: 'barrel', x: 8.6, y: 0, z: -39.4 },
+        drift(-34, -39.6, 9, 2.2, 0.5, UP),
+        drift(6, -39.7, 7, 1.8, 0.4, UP),
+        drift(30, -39.6, 8, 2.4, 0.5, UP),
+        drift(-49.6, -24, 2.2, 8, 0.45, UP),
+        drift(-49.7, 24, 1.8, 7, 0.4, UP),
+        drift(-22, 39.7, 7, 1.8, 0.4, UP),
         { kind: 'hay', x: -14, y: UP, z: -39.3, axis: 'x', rows: 1 },
         { kind: 'hay', x: 14, y: UP, z: -39.3, axis: 'x', rows: 1 },
         { kind: 'crates', x: 21, y: UP, z: -38.8, cols: 3, rows: 2, axis: 'x' },
@@ -621,10 +669,10 @@ function chapel(): Part[] {
         span(X, X + 1, 6, CEIL, -31, -11, 'ashlar', quiet),
         span(27, X + 1, CEIL, CEIL + 0.3, -31, -11, 'timber', quiet),
         // Galleries on three sides of the nave
-        span(28, X, UNDER, UP, -30, -26, 'timber', quiet),
-        span(28, X, UNDER, UP, -16, -12, 'timber', quiet),
-        span(28, 31, UNDER, UP, -26, -16, 'timber', quiet),
-        flat(28, X, 0.02, -30, -12, 'terrazzo'),
+        span(28, X, UNDER, UP, -30, -26, 'timber', BOARDS),
+        span(28, X, UNDER, UP, -16, -12, 'timber', BOARDS),
+        span(28, 31, UNDER, UP, -26, -16, 'timber', BOARDS),
+        { ...flat(28, X, 0.02, -30, -12, 'terrazzo'), tint: WARM },
         // Altar stone with the owl on it
         span(45.9, 49.3, 0, 0.4, -23, -19, 'ashlar', quiet),
         span(46.6, 48.6, 0.4, 5.2, -22, -20, 'ashlar'),
@@ -656,10 +704,13 @@ function chapel(): Part[] {
         ...[37, 48].map((x) => lantern(x, 2.5, -30, 0)),
         ...[30, 38].map((x) => lantern(x, 2.5, -12, Math.PI)),
         lantern(37.4, 2.5, -11, 0),
-        { kind: 'light_strip', x: 36, y: CEIL - 0.12, z: -21, axis: 'x', length: 6 },
-        { kind: 'light_strip', x: 44, y: CEIL - 0.12, z: -21, axis: 'x', length: 6 },
+        ...[33, 43.4].map((x): MapPropDef => ({ kind: 'chandelier', x, y: CEIL - 0.6, z: -21, drop: 1.7, r: 1 })),
       ],
       dress: [
+        ...[
+          [30.6, 5],
+          [44.8, 2],
+        ].map(([x, h]): DressDef => ({ k: 'paint', x, y: 0.02, z: -21, yaw: E, w: 2.6, h, c: 'main', floor: true })),
         // Trusses under the roof
         ...[33, 38.2, 43.4].map((x): DressDef => ({ k: 'box', x, y: CEIL - 0.35, z: -21, w: 0.36, h: 0.5, d: 17.96, c: 'dark' })),
       ],
@@ -676,6 +727,18 @@ function terrace(): Part[] {
     { props: [arch('z', 24.5, [34.85, Z], UNDER, 1.7)] },
     {
       blocks: [
+        { ...flat(25, X, 0.02, -1, Z, 'terrazzo'), tint: WARM },
+        // Ribs of the vault
+        ...[33, 41.6].map((x) => span(x - 0.3, x + 0.3, UNDER - 0.35, UNDER, -1, Z, 'ashlar', { ...quiet, collidable: false })),
+        ...[4.8, 11, 17.2, 23.4, 29.6, 35.2].map((z) =>
+          span(25, X, UNDER - 0.28, UNDER, z - 0.25, z + 0.25, 'ashlar', { ...quiet, collidable: false })
+        ),
+        // Pergola in front of the south wall
+        ...[31, 35, 39, 43].flatMap((x) => [36, 39.4].map((z) => span(x - 0.2, x + 0.2, UP, UP + 3, z - 0.2, z + 0.2, 'ashlar', quiet))),
+        ...[36, 39.4].map((z) => span(30.3, 43.7, UP + 3, UP + 3.3, z - 0.14, z + 0.14, 'timber', quiet)),
+        ...Array.from({ length: 12 }, (_, i) =>
+          span(31 + i * 1.09 - 0.09, 31 + i * 1.09 + 0.09, UP + 3.3, UP + 3.5, 35.4, 39.9, 'timber', { ...quiet, collidable: false })
+        ),
         // North side of the vault, behind the stair
         ...wall('x', -2, -1, 0, UNDER, [
           [30, 42],
@@ -693,6 +756,12 @@ function terrace(): Part[] {
             ];
           })
         ),
+        ...[-1, 1].flatMap((sx) =>
+          [-1, 1].map((sz) => {
+            const [a, b, c, d] = [cx + sx * 3.1, cx + sx * 7.1, cz + sz * 7.1, cz + sz * 3.1];
+            return flat(Math.min(a, b), Math.max(a, b), UP + 0.03, Math.min(c, d), Math.max(c, d), 'snow');
+          })
+        ),
         // Plinth of the owl
         span(cx - 1, cx + 1, UP, UP + 3.2, 25.4, 27.4, 'ashlar'),
         span(cx - 1.15, cx + 1.15, UP + 3.2, UP + 3.4, 25.25, 27.55, 'ashlar', { tone: 'main', minimap: false }),
@@ -705,12 +774,14 @@ function terrace(): Part[] {
         arch('z', 42.5, [-11, -6.9], UNDER, 1.5),
         ...[33, 41.6].flatMap((x) => [4.8, 11, 17.2, 23.4, 29.6].map((z): MapPropDef => ({ kind: 'pier', x, y: 0, z, h: UNDER, r: 0.42 }))),
         ...[33, 41.6].map((x): MapPropDef => ({ kind: 'pier', x, y: 0, z: 35.2, h: UNDER, r: 0.42 })),
-        ...[1.6, 8, 14.2, 26.5, 32.8].map((z) => lancet(X, 1.6, z, -E, 1.2, 2.4)),
-        ...[4.8, 11, 17.2, 23.4, 29.6].flatMap((z) => [lantern(X, 2.6, z, -E), lantern(24, 2.8, z, -E), lantern(25, 2.6, z, E)]),
+        ...[4.8, 11, 17.2, 23.4, 29.6].map((z) => lancet(X, 1.6, z, -E, 1.2, 2.4)),
+        ...[8, 14.2, 26.5].map((z) => lantern(X, 3, z, -E)),
+        ...[4.8, 11, 17.2, 23.4, 29.6].flatMap((z) => [lantern(24, 2.8, z, -E), lantern(25, 2.6, z, E)]),
         ...[31, 40].map((x) => lantern(x, 2.6, Z, Math.PI)),
         ...[28, 46].map((x) => lancet(x, 1.5, Z, Math.PI, 1.2, 2.5)),
         ...[33, 39].map((x) => lantern(x, 2.6, -1, 0)),
-        ...[14.4, 15.4, 27.4, 28.4].map((z, i): MapPropDef => ({ kind: 'barrel', x: 49.4 - (i % 2) * 0.2, y: 0, z })),
+        ...[1.6, 8, 14.2, 26.5, 32.8].map((z): MapPropDef => ({ kind: 'cask', x: 48.5, y: 0, z, yaw: -E, r: 1.15 })),
+        ...[16.6, 23.8].map((z): MapPropDef => ({ kind: 'barrel', x: 49.4, y: 0, z })),
         { kind: 'crates', x: 29, y: 0, z: 14, cols: 3, rows: 2, axis: 'z' },
         { kind: 'crates', x: 45.4, y: 0, z: 25, cols: 2, rows: 2, axis: 'x' },
         ...[-1, 1].flatMap((sx) =>
@@ -768,6 +839,14 @@ function yard(): Part[] {
         drift(-36.4, 31.4, 3.4, 3.4, 0.4),
         drift(15, 23, 3.4, 4, 0.35),
         drift(-15, 23, 3.4, 4, 0.35),
+      ],
+      graphics: [
+        { x: 0, y: 10.3, z: T, yaw: 0, text: 'BELFRY', w: 6.4, h: 1.5, color: INK },
+        { x: 0, y: 5.46, z: 25, yaw: Math.PI, text: 'GATE', w: 4, h: 0.76, color: INK },
+        { x: -24, y: 6.5, z: -8.4, yaw: E, text: 'STABLES', w: 8, h: 1.5, color: '#f5f7f8' },
+        { x: 27, y: 4.92, z: -21, yaw: -E, text: 'CHAPEL', w: 3.8, h: 0.62, color: INK },
+        { x: 24, y: 5.46, z: 14, yaw: -E, text: 'TERRACE', w: 6, h: 0.76, color: INK },
+        ...[-7.4, 7.4].map((x) => ({ x, y: 5.46, z: -31, yaw: 0, text: 'WALL WALK', w: 7, h: 0.76, color: INK })),
       ],
       dress: [
         ...[-1, 1].flatMap((s): DressDef[] => [

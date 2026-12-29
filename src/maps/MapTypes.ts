@@ -51,6 +51,8 @@ export interface MapBlockDef {
   trim?: Tone;
   /** Marks the upper edges as a way up. */
   ledge?: boolean;
+  /** Sharp edges, for walls built from several pieces in one plane. */
+  flush?: boolean;
 }
 
 /** Named colours. `main`, `deep` and `light` come from the accent of the map, `route` is always orange. */
@@ -215,9 +217,13 @@ export type KeepPropDef =
   | { kind: 'pier'; x: number; y: number; z: number; h: number; r: number }
   | { kind: 'hay'; x: number; y: number; z: number; axis: 'x' | 'z'; rows?: number }
   | { kind: 'barrel'; x: number; y: number; z: number }
+  /** Big cask on its side, the head faces `yaw`. */
+  | { kind: 'cask'; x: number; y: number; z: number; yaw: number; r: number }
+  /** Ring of candles on a chain of the given length, `y` is where it hangs from. */
+  | { kind: 'chandelier'; x: number; y: number; z: number; drop: number; r: number }
   | { kind: 'topiary'; x: number; y: number; z: number; h: number }
-  /** `y` is the lip, `beam` the length of the yoke along z, `rope` the lower end of the rope. */
-  | { kind: 'bell'; x: number; y: number; z: number; r: number; beam: number; rope: Vec3 }
+  /** `y` is the lip, `beam` the length of the yoke along z, `rope` the lower end of the rope, `top` the ceiling. */
+  | { kind: 'bell'; x: number; y: number; z: number; r: number; beam: number; rope: Vec3; top: number }
   /** Snow blown against a wall. */
   | { kind: 'drift'; x: number; y: number; z: number; w: number; d: number; h: number }
   | { kind: 'crag'; hx: number; hz: number; depth: number; spread: number; seed: number };

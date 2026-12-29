@@ -8,16 +8,16 @@ import { paintOf } from './Dress';
 import type { KeepPropDef, MapPropDef } from './MapTypes';
 
 /** Old copper on the roofs, polished copper on everything small. */
-const ROOF: Paint = { c: 0x4f8478, r: 0.52, m: 0.25 };
-const SEAM: Paint = { c: 0x3f6f66, r: 0.5, m: 0.3 };
+const ROOF: Paint = { c: 0x5c897b, r: 0.52, m: 0.25 };
+const SEAM: Paint = { c: 0x4b7367, r: 0.5, m: 0.3 };
 const COPPER: Paint = { c: 0xb8714a, r: 0.32, m: 0.65 };
-const BRONZE: Paint = { c: 0xa9763a, r: 0.3, m: 0.75 };
+const BRONZE: Paint = { c: 0xb47a35, r: 0.3, m: 0.6, night: 0.3 };
 const IRON: Paint = { c: 0x2a2f38, r: 0.5, m: 0.45 };
 const SNOW: Paint = { c: 0xf6f9ff, r: 0.85 };
 const PANE: Paint = { c: 0xf2b25c, r: 0.25, glow: 0.12, night: 1.7 };
 const FLAME: Paint = { c: 0xffb661, r: 0.4, glow: 0.7, night: 5 };
 const WHITE: Paint = { c: 0xf5f7f8, r: 0.7, night: 0.1 };
-const STRAW: Paint = { c: 0xe3c274, r: 0.95 };
+const STRAW: Paint = { c: 0xe9b968, r: 0.95 };
 const LEAF: Paint = { c: 0x4c7d5a, r: 1 };
 
 type Of<K> = Extract<KeepPropDef, { kind: K }>;
@@ -95,6 +95,12 @@ export class KeepKit {
       case 'barrel':
         this.barrel(p);
         return true;
+      case 'cask':
+        this.cask(p);
+        return true;
+      case 'chandelier':
+        this.chandelier(p);
+        return true;
       case 'topiary':
         this.topiary(p);
         return true;
@@ -128,7 +134,7 @@ export class KeepKit {
   /** Fills the upper corners of an opening. `y` is its top, `t` the thickness of the wall. */
   private arch(p: Of<'arch'>): void {
     const { w, rise, t } = p;
-    // A hair thinner than the wall, and a finger into it on all sides
+    // A finger into the wall on all sides, in one plane with it
     const s = shape([
       [-w / 2 - 0.05, 0],
       [-w / 2 - 0.05, rise + 0.05],
@@ -136,7 +142,7 @@ export class KeepKit {
       [w / 2 + 0.05, 0],
       ...bow(w, rise - 0.12),
     ]);
-    this.s.at(p.x, p.y - rise, p.z, p.axis === 'x' ? 0 : Math.PI / 2, () => this.s.geo('ashlar', solid(s, t - 0.03), 0, 0, 0));
+    this.s.at(p.x, p.y - rise, p.z, p.axis === 'x' ? 0 : Math.PI / 2, () => this.s.geo('ashlar', solid(s, t), 0, 0, 0));
     for (const e of [-1, 1]) {
       const o = e * (w / 2 - w * 0.04);
       const [ax, az] = p.axis === 'x' ? [o, 0] : [0, o];
@@ -407,6 +413,53 @@ export class KeepKit {
     this.block(p.x, p.z, 0.78, 0.78, p.y, p.y + 1.05, true, 'wood');
   }
 
+  private cask(p: Of<'cask'>): void {
+    const { s } = this;
+    const { r } = p;
+    const l = r * 1.1;
+    const out = [
+      [0, -l + 0.09],
+      [r * 0.8, -l + 0.09],
+      [r * 0.82, -l],
+      [r * 0.88, -l],
+      [r * 0.98, -l * 0.4],
+      [r, 0],
+      [r * 0.98, l * 0.4],
+      [r * 0.88, l],
+      [r * 0.82, l],
+      [r * 0.8, l - 0.09],
+      [0, l - 0.09],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    s.at(p.x, p.y, p.z, p.yaw, () => {
+      s.geo({ c: 0xa06c44, r: 0.7 }, new THREE.LatheGeometry(out, 24), 0, r + 0.22, 0, { rx: Math.PI / 2 });
+      for (const [z, k] of [
+        [-0.72, 0.945],
+        [-0.3, 0.995],
+        [0.3, 0.995],
+        [0.72, 0.945],
+      ])
+        s.geo(COPPER, new THREE.CylinderGeometry(r * k + 0.015, r * k + 0.015, 0.1, 24), 0, r + 0.22, z * l, { rx: Math.PI / 2 });
+      for (const z of [-0.6, 0.6]) s.box('timber', 0, 0.22, z * l, r * 1.7, 0.44, 0.3, { bevel: 0.03 });
+      s.geo(COPPER, new THREE.CylinderGeometry(0.05, 0.05, 0.3, 10), 0, 0.62, l - 0.02, { rx: Math.PI / 2 });
+    });
+    const long = Math.abs(Math.cos(p.yaw)) > 0.5;
+    this.block(p.x, p.z, long ? r * 1.8 : l * 2, long ? l * 2 : r * 1.8, p.y, p.y + r * 2 + 0.2, true, 'wood');
+  }
+
+  private chandelier(p: Of<'chandelier'>): void {
+    const { s } = this;
+    const y = p.y - p.drop;
+    s.geo(IRON, new THREE.CylinderGeometry(0.025, 0.025, p.drop, 6), p.x, y + p.drop / 2, p.z);
+    s.geo(COPPER, new THREE.TorusGeometry(p.r, 0.055, 8, 32), p.x, y, p.z, { rx: Math.PI / 2 });
+    for (const a of [0, Math.PI / 2]) s.box(COPPER, p.x, y, p.z, p.r * 2, 0.05, 0.05, { ry: a });
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * Math.PI * 2;
+      const [x, z] = [p.x + Math.cos(a) * p.r, p.z + Math.sin(a) * p.r];
+      s.geo(WHITE, new THREE.CylinderGeometry(0.045, 0.045, 0.22, 8), x, y + 0.13, z);
+      s.geo(FLAME, new THREE.SphereGeometry(0.065, 8, 6).scale(1, 1.7, 1), x, y + 0.33, z, { shadow: false });
+    }
+  }
+
   /** Clipped cone of box in a stone tub. */
   private topiary(p: Of<'topiary'>): void {
     const { s } = this;
@@ -445,6 +498,8 @@ export class KeepKit {
       s.geo(COPPER, new THREE.TorusGeometry(k * r, 0.035 * r, 8, 36), p.x, p.y + y * r, p.z, { rx: Math.PI / 2 });
     s.geo(IRON, new THREE.CylinderGeometry(0.05 * r, 0.07 * r, 1.2 * r, 10), p.x, p.y + 0.65 * r, p.z);
     s.geo(IRON, new THREE.SphereGeometry(0.17 * r, 16, 12), p.x, p.y + 0.06 * r, p.z);
+    // The ceiling above it, lit from below after dark
+    s.geo({ c: 0xf2dfc4, r: 0.9, night: 0.6 }, new THREE.CircleGeometry(r * 1.9, 32), p.x, p.top - 0.02, p.z, { rx: Math.PI / 2 });
     const yoke = p.y + 1.72 * r;
     s.box('timber', p.x, yoke + 0.2, p.z, 0.5, 0.52, p.beam, { bevel: 0.05 });
     for (const e of [-1, 1]) s.box(IRON, p.x, yoke + 0.2, p.z + e * r * 0.4, 0.56, 0.58, 0.12, { bevel: 0.02 });

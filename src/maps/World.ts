@@ -129,7 +129,7 @@ export class World {
       }
       if (b.visible !== false) {
         const thin = Math.min(b.w, b.h, b.d);
-        const soft = b.collidable === false || b.material === 'grass' || b.material === 'snow';
+        const soft = b.flush || b.collidable === false || b.material === 'grass' || b.material === 'snow';
         const bevel = soft || thin < 0.16 ? 0 : Math.min(0.045, thin * 0.14);
         const o = dress && bevel ? seated(b, bevel, def.blocks) : b;
         sink.box(b.material, o.x, o.y, o.z, o.w, o.h, o.d, {

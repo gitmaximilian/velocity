@@ -302,7 +302,7 @@ const LOOK: Record<Exclude<MaterialTag, 'signal_glut' | 'glass'>, { sheet: Sheet
   corrugated: { sheet: 'ribs', tint: 0xffffff },
   snow: { sheet: 'snow', tint: 0xf4f7fc },
   rock: { sheet: 'stone', tint: 0xa9b0bb },
-  ashlar: { sheet: 'ashlar', tint: 0xf3f2ee },
+  ashlar: { sheet: 'ashlar', tint: 0xf7f0e6 },
 };
 type SheetTag = keyof typeof LOOK;
 
