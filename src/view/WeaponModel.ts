@@ -4,6 +4,7 @@ import type { Baker, Paint } from '../maps/Baker';
 import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { isBow, type Bow } from '../weapons/BowDefs';
 import { GUNS } from './guns';
+import { glow } from './Cell';
 import { barrel, optic, underbarrel } from './guns/attachments';
 import { dress } from './guns/dress';
 import { detail } from './guns/forge';
@@ -18,6 +19,10 @@ export interface WeaponModel {
   mag: THREE.Group;
   bolt: THREE.Group;
   pump: THREE.Group | null;
+  /** Column of light that sinks with the magazine, its foot, and the core that turns around the bore. */
+  cell: THREE.Group | null;
+  coil: THREE.Group | null;
+  foot: THREE.Vector3;
   /** Points in weapon space, forward is -z. */
   sightY: number;
   sightZ: number;
@@ -149,8 +154,16 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   const bolt = part(g.bolt);
   const pump = some(part(g.pump));
   const swing = some(part(g.swing));
+  const cell = some(part(g.cell));
+  const coil = some(part(g.coil));
+  // The light leaves together with the magazine it stands in
+  if (cell) mag.add(cell);
   const string = isBow(id) && !far ? g.string.map(part) : [];
-  if (!far) detail(group, true, art);
+  if (!far) {
+    glow(cell, 'cell');
+    glow(coil, 'coil');
+    detail(group, true, art);
+  }
   let pane: THREE.Mesh | null = null;
   if (sight.glass && a.optic === 'lvt') {
     pane = lens.window(...sight.glass, pistol ? 0.00085 : 0.00044);
@@ -185,6 +198,9 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
     mag,
     bolt,
     pump,
+    cell,
+    coil,
+    foot: new THREE.Vector3(0, s.cell ?? 0, 0),
     sightY: sight.y,
     sightZ: -sight.f,
     muzzle: new THREE.Vector3(0, s.bore, -end),

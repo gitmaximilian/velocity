@@ -44,6 +44,8 @@ export interface Spec {
   hinge?: [y: number, f: number];
   /** The magazine hooks in at the front and swings back. */
   rock?: boolean;
+  /** Foot of the column of light that sinks with the magazine. */
+  cell?: number;
   /** Plain muzzle: `none` when the gun brings its own. */
   crown?: boolean;
 }
@@ -69,6 +71,9 @@ export class Gun {
   pump = new Baker();
   /** Barrels, cylinder arm or feed cover that swing open. */
   swing = new Baker();
+  /** Light that sinks with the magazine, and light that turns faster and brighter with every shot. */
+  cell = new Baker();
+  coil = new Baker();
   /** Upper and lower half of the string of a bow, one metre long each. */
   string = [new Baker(), new Baker()];
   /** The parts of the bow that is built. */

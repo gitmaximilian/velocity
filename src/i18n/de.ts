@@ -90,6 +90,10 @@ export const de: Record<Key, string> = {
   best_round: 'Dein Bestes: Runde {n}',
   room_change: 'Modus oder Map ändern',
 
+  bonus: 'Bonus',
+  bonus_flurry: 'Tempo aus nächster Nähe',
+  bonus_lumen: 'Höchste Feuerrate',
+  bonus_quill: 'Schneller Verschluss',
   w_ar: 'Sturmgewehre',
   w_smg: 'Maschinenpistolen',
   w_shotgun: 'Schrotflinten',

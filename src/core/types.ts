@@ -25,7 +25,10 @@ export type GunId =
   | 'sparrow'
   | 'stitch'
   | 'trey'
-  | 'stump';
+  | 'stump'
+  | BonusId;
+/** The bonus series: three guns with a group of their own in the class editor. */
+export type BonusId = 'flurry' | 'lumen' | 'quill';
 export type PlayableMapId =
   'yard' | 'skydeck' | 'pier' | 'gemeindebau' | 'metro' | 'summit' | 'belfry' | 'velodrome' | 'glasshouse' | 'dam';
 export type MapId = PlayableMapId | 'academy' | 'custom';

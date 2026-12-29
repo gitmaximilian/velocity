@@ -1,5 +1,6 @@
 import type { WeaponId } from '../../core/types';
 import type { Gun, Spec } from './Gun';
+import { flurry, lumen, quill } from './bonus';
 import { torrent, gavel, bison, racket, stump } from './heavy';
 import { monarch, tally, sparrow, meridian } from './precision';
 import { karst, argon, hush, trident } from './rifles';
@@ -31,6 +32,9 @@ export const GUNS: Record<WeaponId, (g: Gun) => Spec> = {
   stitch,
   trey,
   stump,
+  flurry,
+  lumen,
+  quill,
   undertow,
   tramline,
   firstfrost,
