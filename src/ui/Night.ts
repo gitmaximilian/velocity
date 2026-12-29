@@ -1,7 +1,8 @@
-import type { Progress, SavedRun } from '../core/Storage';
+import type { Fall } from '../core/NightDesk';
+import { loadNight, type NightBook, type Progress, type SavedRun } from '../core/Storage';
 import type { MapId } from '../core/types';
 import { BRANCH, BRANCHES, branchPrice, PAY, scrapOf, startOf, type Branch, type Shop, type Tally } from '../core/Workshop';
-import { fmt, t, tx } from '../i18n';
+import { fmt, lang, t, tx } from '../i18n';
 import type { WareId } from '../modes/goods';
 import { gunOf } from '../modes/nightMarket';
 import { PAUSE } from '../modes/nightRules';
@@ -131,19 +132,46 @@ export interface NightResult {
   can: Branch | null;
   built: { id: WareId; level: number }[];
   contract: { name: string; prize: number } | null;
+  fall?: Fall | null;
 }
-/** The card of the last page with the scrap and where it came from. */
-export function scrapCard(v: NightResult): HTMLElement {
+/** One line on what took the player down. */
+export function fallLine({ by, round: n }: Fall): string {
+  if (by === 'self' || by === 'fall' || by === 'other') return t(`nr_by_${by}`, { n });
+  const boss = by.startsWith('boss');
+  const name = tx(boss ? (by === 'boss_0' ? 'boss_name' : by) : `z_${by}`);
+  // Only German writes them with a capital inside a sentence
+  return t(boss ? 'nr_by_boss' : 'nr_by', { name: lang === 'de' ? name : name.toLowerCase(), n });
+}
+/** The cheapest branch that is still open, and how much scrap it still needs. */
+export function nextBranch({ scrap, shop }: Pick<NightBook, 'scrap' | 'shop'>): { b: Branch; missing: number } | null {
+  let best: { b: Branch; cost: number } | null = null;
+  for (const b of BRANCHES) {
+    const cost = branchPrice(b, shop[b] ?? 0);
+    if (cost !== null && cost < (best?.cost ?? Infinity)) best = { b, cost };
+  }
+  return best && { b: best.b, missing: Math.max(0, best.cost - scrap) };
+}
+/** The card of the last page with the scrap and where it came from. The run is already paid into `book`. */
+export function scrapCard(v: NightResult, book: Pick<NightBook, 'scrap' | 'shop'> = loadNight()): HTMLElement {
+  const next = v.can ? { b: v.can, missing: 0 } : nextBranch(book);
+  const name = next && tx(`w_${next.b}`);
   return h(
     'div',
     { class: 'card num' },
+    v.fall && h('p', { class: 'fall' }, fallLine(v.fall)),
     h('p', { class: 'xp' }, t('nr_scrap', { n: fmt(v.scrap) })),
     h(
       'dl',
       null,
       ...scrapOf(v.tally).parts.map(([k, n]) => h('div', null, h('dt', null, `${t(`sc_${k}`)} × ${v.tally[k]}`), h('dd', null, fmt(n))))
     ),
-    v.can && h('p', { class: 'can' }, shopIcon(v.can), t('nr_can', { name: tx(`w_${v.can}`) }))
+    next &&
+      h(
+        'p',
+        { class: 'can' },
+        shopIcon(next.b),
+        next.missing ? t('nr_missing', { name: name!, n: fmt(next.missing) }) : t('nr_can', { name: name! })
+      )
   );
 }
 /** Everything that was bought and stayed, guns first. */

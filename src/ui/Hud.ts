@@ -4,7 +4,7 @@ import { clock, fmt, lap, t, tx } from '../i18n';
 import type { GoodId } from '../modes/goods';
 import type { ModeState } from '../sim/events';
 import { STREAK_COST } from '../weapons/Kit';
-import { fill, h, Int, toggle, Txt, Var } from './dom';
+import { fill, h, Int, svg, toggle, Txt, Var } from './dom';
 import { causeMark, equipmentIcon, goodIcon, gunName, isGun, nightIcon, setGunShape, sign, streakIcon, traitIcon } from './icons';
 import { cash, levelMark } from './Market';
 import { Radar, type Blip } from './Radar';
@@ -111,6 +111,8 @@ export interface NightHud {
   aimed: string[];
   /** The three feathers a bow still wants. `left`: seconds until the first small bell falls silent. */
   feathers: { name: string; k: number; need: number; done: boolean; left: number }[];
+  /** A short line for new players. `{key}` in the text is where the key goes, `sign` its button on a phone, where `key` is empty. */
+  hint: { text: string; key: string; sign: 'use' | 'market' } | null;
 }
 export interface BoardRow {
   name: string;
@@ -122,6 +124,7 @@ export interface BoardRow {
 const EVENT_TIME = 1.9;
 const CALL_TIME = 2.6;
 const FPS_EVERY = 0.25;
+const ARC = ['rim', 'line'].map((c) => `<path class="${c}" d="M-22.7-44.6A50 50 0 0 1 22.7-44.6"/>`).join('');
 const b = (cls = 'num') => h('b', { class: cls });
 const div = (cls: string) => h('div', { class: cls });
 const span = (cls?: string) => h('span', { class: cls });
@@ -270,6 +273,11 @@ export class Hud {
   private dirN = 0;
   private dirT = [0, 0, 0, 0, 0, 0];
   private dirA = [0, 0, 0, 0, 0, 0];
+  /** A quarter of a circle around the crosshair, for whoever strikes from behind. */
+  private behindEl = h('div', { class: 'behind' }, svg('-50 -50 100 100', ARC));
+  private vBehind = new Var(this.behindEl, '--a', 'rad', 0.01);
+  private hintEl = h('div', { class: 'hint', role: 'status', hidden: true });
+  private hintKey = '';
   private blind = div('blind');
   private vBlind = new Var(this.blind, 'opacity', '', 0.01);
 
@@ -368,6 +376,7 @@ export class Hud {
       this.marksEl,
       this.blind,
       this.dirs,
+      this.behindEl,
       this.cross,
       this.hitm,
       this.aimedEl,
@@ -399,6 +408,7 @@ export class Hud {
       this.waveEl,
       this.promptEl,
       this.grabEl,
+      this.hintEl,
       this.callEl,
       this.deadEl,
       this.tipEl,
@@ -452,6 +462,8 @@ export class Hud {
     this.perksKey = this.matesKey = this.restKey = this.choiceKey = this.contractKey = this.aimedKey = '';
     for (const e of [this.restEl, this.choiceEl, this.contractEl, this.feathersEl, this.armour, this.revives]) e.hidden = true;
     this.aimedEl.replaceChildren();
+    this.hint(null);
+    this.behind(null);
     this.tellTouch(false, false);
     this.vPts = NaN;
     for (const e of [this.waveEl, this.perksEl, this.matesEl]) e.replaceChildren();
@@ -610,6 +622,20 @@ export class Hud {
     const i = this.dirN++ % 6;
     this.dirA[i] = angle;
     this.dirT[i] = 1.2;
+  }
+  /** Somebody strikes from outside the picture: `angle` is clockwise from straight ahead. */
+  behind(angle: number | null): void {
+    toggle(this.behindEl, 'on', angle !== null);
+    if (angle !== null) this.vBehind.set(angle);
+  }
+  private hint(v: NightHud['hint']): void {
+    const key = v ? `${v.text}|${v.key}` : '';
+    if (key === this.hintKey) return;
+    this.hintKey = key;
+    this.hintEl.hidden = !v;
+    if (!v) return;
+    const [a, b2] = v.text.split('{key}');
+    fill(this.hintEl, h('p', null, a, b2 !== undefined && h('span', { class: 'keycap' }, v.key || sign(v.sign)), b2));
   }
   /** Points next to the crosshair. Events that follow quickly add up to one number. */
   kill(title: string, points: string, medals: string[], alone = false): void {
@@ -793,6 +819,7 @@ export class Hud {
     this.choice(v.choice);
     this.contract(v.contract);
     this.feathers(v.feathers);
+    this.hint(v.hint);
     for (const e of this.fxEls) {
       const on = v.effects.find((x) => x.id === e.id);
       if (e.el.hidden === !!on) e.el.hidden = !on;

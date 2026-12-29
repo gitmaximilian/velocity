@@ -210,7 +210,7 @@ export class Play {
     this.hud.show(true);
     d.stage.props.load(this.match);
     if (d.cfg.mode === 'zombies') {
-      this.desk = new NightDesk(d.stage, this.hud, this.match, this.me, this.guns, d.settings.reducedMotion);
+      this.desk = new NightDesk(d.stage, this.hud, this.match, this.me, this.guns, d.settings.reducedMotion, d.progress);
       this.desk.onRound = () => d.onRound?.();
     }
     if (this.course) d.stage.props.course(this.course);
@@ -1699,7 +1699,10 @@ export class Play {
     if (this.desk) {
       const { device } = this.d.input;
       const key = (a: Action) => (device === 'touch' ? '' : keyFor(this.d.settings.bindings, a, device === 'pad'));
-      this.desk.show({ market: key('loadout'), next: key('skip') }, this.aimed);
+      this.desk.show({ market: key('loadout'), next: key('skip'), use: key('use') }, this.aimed);
+      const c = this.stage.camera;
+      if (this.replay.playing || this.done) hud.behind(null);
+      else this.desk.guard(c.rotation.y, Math.atan(Math.tan((this.rig.fov * Math.PI) / 360) * c.aspect));
       return;
     }
     if (TEAM_MODES.has(mode)) {
