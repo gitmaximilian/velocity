@@ -1,6 +1,6 @@
 # The new arsenal
 
-22 guns in 7 categories. Every one gets a new model, its own moves, its own sound and its own set of skins. Nothing is copied: shapes, names, maker marks and paintings are drawn here.
+25 guns in 7 categories, three of them the bonus series. Every one gets a new model, its own moves, its own sound and its own set of skins. Nothing is copied: shapes, names, maker marks and paintings are drawn here.
 
 ## What stays
 
@@ -44,6 +44,18 @@ Rules for each model: one big readable shape first, then three levels of detail 
 | HP-3 Trey | jay | Halden | Pistol | bursts of three | tall slide with windows, folding foregrip |
 | OB-2 Stump | stub | Orsa | Pistol | two barrels | sawn-off, wood, exposed hammers |
 | N-1 Nightjar | nightjar | Nox | Pistol | silent, made for fun | slim slide, long square suppressor |
+
+### Bonus series
+
+Three designs of our own in white and graphite, model numbers with `VX`. Each has one part no other gun has and one loud colour. They live in `src/view/guns/bonus.ts`, their paintings in `src/view/BonusSkins.ts`, and stand in a dark block on top of the list in the class editor (`bonus` in `WeaponDefs.ts`). The market and the box of the night shift have them too, bots do not pick them.
+
+| Name | Category | Role | Values | Signature |
+| --- | --- | --- | --- | --- |
+| VX-7 Flurry | Submachine gun | wins a room, empty at once | 1040 rpm, 25 damage, 44 rounds, full damage to 8 m, climbs hard | open window with the acid yellow breech running in it, clear magazine leaning forward |
+| VX-1 Lumen | Submachine gun | stays on target | 1380 rpm, 16 damage, 48 rounds, 13 m, calm | ring with a column of light that sinks with the magazine, core that spins up while firing |
+| VX-3 Quill | Sniper rifle | quick, one hit to the body up to 45 m | 60 rpm, 100 damage, 4 rounds | feather for a stock, open truss, split nib as the muzzle |
+
+The light is in `src/view/Cell.ts`: two unlit materials, no lamp and no extra pass. Guns with `light` in their definition throw no empty cases.
 
 ## Moves
 

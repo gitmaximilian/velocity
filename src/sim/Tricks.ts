@@ -1,5 +1,5 @@
 import type { Vec3 } from '../core/types';
-import { HIT_AT, type Actor, type BossKind, type Doing, type Trait, type ZombieKind } from './Actor';
+import { HIT_AT, type Actor, type BossKind, type Doing, type ZombieKind } from './Actor';
 import { moveBody, turn } from './Body';
 import type { Sign } from './events';
 import type { Brain, Horde } from './Horde';

@@ -65,7 +65,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
 - Ten maps and a training course, each by day, at dusk and at night, plus a map editor
-- 22 guns with six part slots, eight sights for every one of them (from a dot without zoom to thermal, also both in one), and sidearms that can carry a whole match
+- 25 guns, three of them a bonus series, with six part slots, eight sights for every one of them (from a dot without zoom to thermal, also both in one), and sidearms that can carry a whole match
 - Five skins for every gun, all of them free to pick
 - Players and zombies sculpted in code, with clothes, masks and numbers
 - Five classes with two guns, throwables, perks and three scorestreaks each
