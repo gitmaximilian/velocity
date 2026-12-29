@@ -72,7 +72,8 @@ test('menu works with the keyboard', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).toBeVisible();
   for (const [tab, seen] of [
-    ['Classes', 'Assault rifles'],
+    // The night shift is the first mode, so its class is open
+    ['Classes', 'Starting pistol'],
     ['Profile', 'All time'],
     ['Settings', 'Mouse sensitivity'],
   ]) {
@@ -88,6 +89,7 @@ test('class editor keeps a changed gun and the FPS counter can be switched on', 
   const errors = await open(page);
   await page.getByRole('button', { name: 'Classes', exact: true }).click();
   await page.getByRole('radio', { name: 'Runner' }).click();
+  await expect(page.getByText('Assault rifles')).toBeVisible();
   await page.getByRole('radio', { name: 'Hush' }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('velocity.classes.v1')!).classes[1].primary)).toBe('hush');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

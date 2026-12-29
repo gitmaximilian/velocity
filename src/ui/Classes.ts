@@ -117,6 +117,8 @@ export class ClassEditor {
     return this.night ? this.g.loadout.night : classOf(this.g.loadout);
   }
   private turn(night: boolean): void {
+    // Coming from the pistol of the night, a class begins with its first gun again
+    if (this.night && !night && this.page === 'secondary') this.page = this.kind = 'primary';
     this.night = night;
     if (night && !NIGHT_PAGES.includes(this.page)) this.page = 'secondary';
     if (night) this.kind = 'secondary';
