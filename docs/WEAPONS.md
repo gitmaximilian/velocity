@@ -47,13 +47,13 @@ Rules for each model: one big readable shape first, then three levels of detail 
 
 ### Bonus series
 
-Three designs of our own in white and graphite, model numbers with `VX`. Each has one part no other gun has and one loud colour. They live in `src/view/guns/bonus.ts`, their paintings in `src/view/BonusSkins.ts`, and stand in a dark block on top of the list in the class editor (`bonus` in `WeaponDefs.ts`). The market and the box of the night shift have them too, bots do not pick them.
+Three designs of our own, dark service guns of a later decade, model numbers with `VX`. Heavy shells over an open frame, one small loud mark each. They live in `src/view/guns/bonus.ts`, their paintings in `src/view/BonusSkins.ts`, and stand in a dark block on top of the list in the class editor (`bonus` in `WeaponDefs.ts`). The market and the box of the night shift have them too, bots do not pick them.
 
 | Name | Category | Role | Values | Signature |
 | --- | --- | --- | --- | --- |
-| VX-7 Flurry | Submachine gun | wins a room, empty at once | 1040 rpm, 25 damage, 44 rounds, full damage to 8 m, climbs hard | open window with the acid yellow breech running in it, clear magazine leaning forward |
-| VX-1 Lumen | Submachine gun | stays on target | 1380 rpm, 16 damage, 48 rounds, 13 m, calm | ring with a column of light that sinks with the magazine, core that spins up while firing |
-| VX-3 Quill | Sniper rifle | quick, one hit to the body up to 45 m | 60 rpm, 100 damage, 4 rounds | feather for a stock, open truss, split nib as the muzzle |
+| VX-7 Flurry | Submachine gun | wins a room, empty at once | 1040 rpm, 25 damage, 44 rounds, full damage to 8 m, climbs hard | pale stepped shell over a dark frame, long magazine in the grip, stub of a stock on two bars |
+| VX-1 Lumen | Submachine gun | stays on target | 1380 rpm, 16 damage, 48 rounds, 13 m, calm | cage of slanted ribs, inside it a mint core that spins up while firing, magazine in a raked grip |
+| VX-3 Quill | Sniper rifle | quick, one hit to the body up to 45 m | 60 rpm, 100 damage, 4 rounds | ribs that wind around the long barrel, drilled bare metal keel, stock that slides on two rods |
 
 The light is in `src/view/Cell.ts`: two unlit materials, no lamp and no extra pass. Guns with `light` in their definition throw no empty cases.
 

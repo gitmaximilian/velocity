@@ -673,7 +673,7 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 440,
     inertia: 0.24,
-    accent: 0xe9edf0,
+    accent: 0xa9aca6,
     bonus: true,
   },
   /** Fastest of all, and each hit is a pinprick: whoever stays on target wins. */
@@ -702,7 +702,7 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 900,
     inertia: 0.22,
-    accent: 0xe9edf0,
+    accent: 0x363c3b,
     bonus: true,
     light: 0x4dffc8,
   },
@@ -732,7 +732,7 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 900,
     inertia: 0.5,
-    accent: 0xe9edf0,
+    accent: 0x363d48,
     bonus: true,
   },
 };
