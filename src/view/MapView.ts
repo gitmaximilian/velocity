@@ -9,6 +9,7 @@ import { cardMaterial } from '../maps/UrbanKit';
 import { MAX_PLANKS, type BreakKind, type World } from '../maps/World';
 import { buildBackdrop } from './Backdrop';
 import { lampGlow } from './LampGlow';
+import { moon } from './people/dress';
 import { LIGHT, Sky, type LightPreset } from './Sky';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -168,6 +169,7 @@ export class MapView {
     this.red = 0;
     this.shine(1);
     worldUniforms.uNight.value = p.night;
+    moon.uMoon.value = p.night >= 1 ? 1 : 0;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
     for (const l of this.lamps) {
       l.intensity = inside ? inside.lamps : p.night * 34;

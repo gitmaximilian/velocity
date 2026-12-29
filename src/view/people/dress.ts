@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../../core/Rng';
 import { heat, worldUniforms } from '../../maps/Materials';
 import { FACE, SLOTS, type Corpse, type Look, type Person, type Slot } from './parts';
+import { dissolve } from '../spells';
 import type { Trait } from '../../sim/Actor';
 import type { GearId } from './gear';
 import type { Body, Shape } from './sculpt';
@@ -106,6 +107,12 @@ const RIM: Record<Trait | 'warded', number> = {
   healer: 0.8,
   warded: 1.1,
 };
+
+/** Moonlight on the edges of the dead, so that they stand out from any background. 0 by day, 1 at night. */
+export const moon = { uMoon: { value: 0 } };
+const PALE = new THREE.Color(0xf0ecd8);
+/** How strong it is on whoever wears this: only the dead and their gear, never a person. */
+export const paleRim = (who: Shape): number => (isGear(who) || isDead(who) ? 0.34 : 0);
 
 const isDead = (who: Look): who is Corpse => who in DEAD;
 
@@ -424,6 +431,8 @@ export function clothes(who: Shape, team: number, tone: number, trait: Trait | '
   const rim = new THREE.Color(aura ? AURA[aura] : 0);
   const cold = gear && !who.startsWith('split');
   const own = {
+    ...moon,
+    uPale: { value: PALE.clone().multiplyScalar(paleRim(who)) },
     uHeat: cold ? { value: 0 } : heat.uHeat,
     uSheet: { value: gear ? noSheet() : sheetOf(who) },
     uAura: { value: new THREE.Vector4(rim.r, rim.g, rim.b, aura ? RIM[aura] : 0) },
@@ -464,7 +473,7 @@ vSurf = mix(uStuff[one], uStuff[two], vTwo.a); vPrint = print; vRest = position;
         '#include <common>',
         `#include <common>
 varying vec4 vOne; varying vec4 vTwo; varying vec4 vSurf; varying vec4 vPrint; varying vec3 vRest;
-uniform float uNight; uniform float uWet; uniform float uHeat; uniform float uTime; uniform sampler2D uSheet; uniform vec4 uAura; uniform float uCrust;
+uniform float uNight; uniform float uWet; uniform float uHeat; uniform float uTime; uniform sampler2D uSheet; uniform vec4 uAura; uniform float uCrust; uniform float uMoon; uniform vec3 uPale;
 float grit(vec3 i) { i = fract(i * vec3(.1031, .1030, .0973)); i += dot(i, i.yzx + 33.33); return fract((i.x + i.y) * i.z); }
 float lump(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -476,7 +485,8 @@ float lump(vec3 p) {
       )
       .replace(
         '#include <color_fragment>',
-        `// Smooth edges sample a little outside the triangle, where these values leave their range
+        `${dissolve('vViewPosition')}
+        // Smooth edges sample a little outside the triangle, where these values leave their range
         vec4 surf = vec4(clamp(vSurf.x, .05, 1.), max(vSurf.yzw, 0.));
         float e1 = max(fwidth(vTwo.a), .004), e2 = max(fwidth(vOne.a), .004);
         diffuseColor.rgb = mix(max(vOne.rgb, 0.), max(vTwo.rgb, 0.), smoothstep(.5 - e1, .5 + e1, vTwo.a));
@@ -509,7 +519,7 @@ float lump(vec3 p) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(surf.x, surf.x * .6, uWet);')
       .replace(
         '#include <emissivemap_fragment>',
-        'totalEmissiveRadiance += diffuseColor.rgb * (surf.z + uNight * surf.w) * open;\nfloat edge = 1. - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0., 1.);\n// Fades out where a body is only a few pixels wide, otherwise its outline flickers\nedge *= edge * (1. - smoothstep(.12, .5, fwidth(edge)));\ntotalEmissiveRadiance += uAura.rgb * uAura.a * edge + vec3(3.2, .75, .1) * ember;'
+        'totalEmissiveRadiance += diffuseColor.rgb * (surf.z + uNight * surf.w) * open;\nfloat edge = 1. - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0., 1.);\n// Fades out where a body is only a few pixels wide, otherwise its outline flickers\nfloat thin = smoothstep(.12, .5, fwidth(edge));\n// The dead do not lose it there, it spreads evenly instead\nfloat pale = mix(edge * edge, .3, thin) * mix(.35, 1., smoothstep(1., 4., vViewPosition.z));\nedge *= edge * (1. - thin);\ntotalEmissiveRadiance += uAura.rgb * uAura.a * edge + uPale * uMoon * pale + vec3(3.2, .75, .1) * ember;'
       )
       .replace(
         '#include <dithering_fragment>',
