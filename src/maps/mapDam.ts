@@ -52,7 +52,7 @@ const mirror = (s: number, [x0, x1, z0, z1]: Rect): Rect => [...side(s, [x0, x1]
 
 /** Stairs from the galleries to the crest, and the lift, both in the outer blocks. */
 const STAIR: Rect = [33.8, 41, -17.6, -14.4];
-const LIFT: Rect = [38.8, 42.4, -13.7, -10.1];
+const LIFT: Rect = [39.9, 43.53, -13.1, -9.5];
 
 const DAM: MapDefinition = {
   id: 'dam',
@@ -73,6 +73,9 @@ const DAM: MapDefinition = {
     span(-HALL, HALL, 0, CREST - 1, -Z, -34, 'arch_white', M),
     // Towards the lake
     span(-X, X, CREST, CREST + 1.1, -Z, -Z + 0.5, 'arch_white', { trim: 'main', minimap: false }),
+    // Nobody stands on the railings
+    border(-X, X, -Z, -Z + 0.5, CREST + 1, 34),
+    border(-X, X, Z - 0.4, Z, 1, 34),
     border(-X - 1, X + 1, -Z - 1, -Z, 0, 34),
     border(-X - 1, X + 1, Z, Z + 1, 0, 34),
     border(-X - 1, -X, -Z, Z, 0, 34),
@@ -88,7 +91,7 @@ const DAM: MapDefinition = {
     // Balcony along the galleries
     span(-HALL + 0.02, HALL - 0.02, MID - 0.4, MID, -21.5, BACK, 'terrazzo', M),
     // Back of the middle spillway
-    span(-MIDDLE, MIDDLE, 0, 7.7, BACK, BACK + 0.4, 'arch_white', M),
+    span(-MIDDLE - 0.3, MIDDLE + 0.3, 0, 7.7, BACK, BACK + 0.4, 'arch_white', M),
     // Deck in the valley
     span(-8, 8, 3.2, 3.5, 24.6, 30.6, 'steel', { trim: 'main' }),
     ...[-7.6, 7.6].flatMap((x) => [25, 30.2].map((z) => span(x - 0.2, x + 0.2, 0, 3.2, z - 0.2, z + 0.2, 'arch_white', M))),
@@ -115,6 +118,12 @@ const DAM: MapDefinition = {
   ],
   dress: [
     { k: 'paint', x: 0, y: CREST + 3.1, z: -26.6, yaw: 0, w: 5.4, h: 3, c: 'main', skew: 0.25 },
+    { k: 'paint', x: 0, y: 2.6, z: -34, yaw: 0, w: 14, h: 0.5, c: 'main' },
+    { k: 'paint', x: 0, y: 2.4, z: BACK, yaw: Math.PI, w: 11, h: 3.6, c: 'main', skew: 0.35 },
+    ...[-1, 1].flatMap((k): DressDef[] => [
+      { k: 'stripes', x: 0, y: 0, z: -26 + k * 4.1, yaw: 0, w: 8.6, h: 0.5, c: 'main', n: 12, floor: true },
+      { k: 'stripes', x: k * 4.1, y: 0, z: -26, yaw: Math.PI / 2, w: 7, h: 0.5, c: 'main', n: 10, floor: true },
+    ]),
     { k: 'stripes', x: 0, y: CREST, z: EDGE - 0.6, yaw: 0, w: 12.4, h: 0.8, c: 'route', n: 14, floor: true },
     { k: 'stripes', x: 0, y: 0, z: TOE + 1, yaw: 0, w: 12.4, h: 0.8, c: 'main', n: 14, floor: true },
     { k: 'stripes', x: 0, y: 0, z: 20.7, yaw: 0, w: 70, h: 0.6, c: 'main', n: 60, floor: true },
@@ -297,7 +306,7 @@ export const MAP_DAM = withParts(
         pier(B[0]),
         pier(B[1] - 0.5, EDGE),
         // Back of the side spillway
-        box(s * SIDE[0], s * SIDE[1], 0, 7.7, BACK, BACK + 0.4, 'arch_white', M),
+        box(s * (SIDE[0] - 0.3), s * (SIDE[1] + 0.3), 0, 7.7, BACK, BACK + 0.4, 'arch_white', M),
         // Solid ground below the end of the crest
         box(s * HALL, s * X, 0, CREST - 0.2, -Z, EDGE, 'arch_white', M),
         // Bridges across the hall, landing of the stairs
@@ -306,13 +315,14 @@ export const MAP_DAM = withParts(
         // Retaining walls at the sides
         box(s * X, s * (X + 1), 0, CREST + 4.4, -Z, TOE, 'arch_white', M),
         box(s * X, s * (X + 1), 0, 7, TOE, Z, 'arch_white', M),
+        box(s * (X - 0.2), s * X, 1.6, 5.6, 11, 22, 'arch_white', { ...PAINT, tone: 'main' }),
         // Parapets that leave the best places to jump open
         box(s * 6.5, s * 9.6, CREST, CREST + 0.9, FRONT - 0.4, FRONT, 'arch_white', { vaultable: true, minimap: false }),
         box(s * 16.9, s * 20, CREST, CREST + 0.9, FRONT - 0.4, FRONT, 'arch_white', { vaultable: true, minimap: false }),
         box(s * 30, s * 44, CREST, CREST + 0.9, FRONT - 0.4, FRONT, 'arch_white', { vaultable: true, minimap: false }),
         // Houses on the crest: no line of sight from one end to the other
-        box(s * 22.6, s * 27.4, CREST, CREST + 3.2, -35.5, -31.6, 'arch_white', { trim: 'main' }),
-        box(s * 11.6, s * 14.9, CREST, CREST + 3.2, -26.2, -22.9, 'arch_white', { tone: 'main', trim: 'dark' }),
+        box(s * 22.6, s * 27.4, CREST, CREST + 4.2, -35.5, -31.6, 'arch_white', { trim: 'main' }),
+        box(s * 11.6, s * 14.9, CREST, CREST + 4.2, -26.2, -22.9, 'arch_white', { tone: 'main', trim: 'dark' }),
         // Hoist above the side spillway
         ...[20.4, 29.6].map((x) => box(s * (x - 0.3), s * (x + 0.3), CREST, CREST + 4.2, -21.8, -21.2, 'arch_white', M)),
         box(s * 19.8, s * 30.2, CREST + 4.2, CREST + 5, -22, -21, 'arch_white', { tone: 'main', minimap: false }),
@@ -321,6 +331,7 @@ export const MAP_DAM = withParts(
         box(s * 40.6, s * 41, 0, MID - 0.3, -30.7, -30.3, 'arch_white', M),
         // Stairs
         wedge(s * 31.4, s * 40.5, -33.9, -30.9, 0, MID),
+        wedge(s * 16, s * 8, 26, 29.2, 0, 3.5),
         wedge(s * 32, s * 41, -17.5, -14.5, MID, CREST),
       ],
       ramps: [
@@ -348,7 +359,8 @@ export const MAP_DAM = withParts(
         { kind: 'culvert', x: s * 24, y: 0, z: 27.6, axis: 'x', length: 9.6 },
         { kind: 'culvert', x: s * 42, y: 0, z: 9, axis: 'z', length: 9.6 },
         { kind: 'crates', x: s * 39, y: 0, z: 29, cols: 3, rows: 2, axis: 'z' },
-        { kind: 'crates', x: s * 15, y: 0, z: -11.4, cols: 2, rows: 2, axis: 'x' },
+        { kind: 'counter', x: s * 13.25, y: MID, z: -15.9, axis: 'x', length: 4.4 },
+        { kind: 'crates', x: s * 14, y: 0, z: -13.6, cols: 2, rows: 2, axis: 'x' },
         { kind: 'jersey_barrier', x: s * 36, y: CREST, z: -28.4, axis: 'z', length: 3.8 },
         { kind: 'jersey_barrier', x: s * 48, y: 0, z: 21, axis: 'x', length: 3.8 },
         { kind: 'jersey_barrier', x: s * 25, y: 0, z: -0.6, axis: 'x', length: 3.8 },
@@ -356,7 +368,6 @@ export const MAP_DAM = withParts(
       dress: [
         { k: 'wall', x: s * X, y: 0, z: (TOE + Z) / 2, yaw, w: Z - TOE, h: 7, c: 'main', every: 6.4, lamp: true },
         { k: 'wall', x: s * X, y: CREST, z: (-Z + EDGE) / 2, yaw, w: EDGE + Z, h: 4.4, c: 'main', every: 5, lamp: true },
-        { k: 'paint', x: s * X, y: 3.4, z: 17, yaw, w: 13, h: 4.8, c: 'main', skew: 0.35 },
         { k: 'chevrons', x: s * 40, y: CREST, z: -33.4, yaw: s < 0 ? 0 : Math.PI, h: 2, c: 'main', n: 4, floor: true },
         { k: 'chevrons', x: s * 18.6, y: CREST, z: -28.8, yaw: s < 0 ? 0 : Math.PI, h: 2, c: 'main', n: 4, floor: true },
         { k: 'chevrons', x: s * 48, y: 0, z: TOE + 2.4, yaw: -Math.PI / 2, h: 2, c: 'main', n: 3, floor: true },
@@ -369,6 +380,25 @@ export const MAP_DAM = withParts(
         { k: 'box', x: s * 13.25, y: 8.14, z: -13.4, w: 11, h: 0.06, d: 0.24, c: 'lamp' },
         { k: 'box', x: s * 13.25, y: 4.54, z: -13.4, w: 11, h: 0.06, d: 0.24, c: 'lamp' },
         { k: 'box', x: s * 34, y: 4.54, z: -13, w: 6, h: 0.06, d: 0.24, c: 'lamp' },
+        // Colour in the hall: a band along the lake side, fields behind the spillways, frames around the generators
+        { k: 'paint', x: s * 22, y: 2.6, z: -34, yaw: 0, w: 17, h: 0.5, c: 'main' },
+        { k: 'stripes', x: s * 25, y: 2.3, z: BACK, yaw: Math.PI, w: 9, h: 3.4, c: 'main', n: 7 },
+        ...[-1, 1].flatMap((k): DressDef[] => [
+          { k: 'stripes', x: s * 24, y: 0, z: -26 + k * 4.1, yaw: 0, w: 8.6, h: 0.5, c: 'main', n: 12, floor: true },
+          { k: 'stripes', x: s * 24 + k * 4.1, y: 0, z: -26, yaw: Math.PI / 2, w: 7, h: 0.5, c: 'main', n: 10, floor: true },
+        ]),
+        { k: 'chevrons', x: s * 36, y: 0, z: -24, yaw: s < 0 ? 0 : Math.PI, h: 2, c: 'main', n: 4, floor: true },
+        { k: 'chevrons', x: s * 12, y: 0, z: -19.6, yaw: s < 0 ? 0 : Math.PI, h: 1.6, c: 'main', n: 4, floor: true },
+        // Galleries
+        { k: 'paint', x: s * 7, y: MID + 1.7, z: -13.4, yaw: (s * Math.PI) / 2, w: 6, h: 2.2, c: 'main', skew: 0.35 },
+        { k: 'stripes', x: s * 19.5, y: MID + 1.7, z: -13.4, yaw, w: 6, h: 2.2, c: 'main', n: 6 },
+        { k: 'chevrons', x: s * 25, y: MID, z: -19.8, yaw: s < 0 ? 0 : Math.PI, h: 1.5, c: 'main', n: 4, floor: true },
+        { k: 'planter', x: s * 31.9, y: MID, z: -9.84, axis: 'x', length: 2.4 },
+        // Crest road: edge lines and green
+        { k: 'paint', x: s * 27, y: CREST, z: -30.4, yaw: 0, w: 34, h: 0.22, c: 'main', floor: true },
+        { k: 'paint', x: s * 27, y: CREST, z: -23, yaw: 0, w: 22, h: 0.22, c: 'main', floor: true },
+        ...[8, 18.5, 32.5, 42].map((x): DressDef => ({ k: 'planter', x: s * x, y: CREST, z: FRONT - 0.7, axis: 'x', length: 2.6 })),
+        ...[9, 16, 33].map((x): DressDef => ({ k: 'planter', x: s * x, y: CREST, z: -35.2, axis: 'x', length: 3.4 })),
         // Pipes along the lake side
         { k: 'pipe', axis: 'x', x: s * 21.8, y: 5.6, z: -33.3, length: 18, r: 0.42, c: 'main' },
         { k: 'pipe', axis: 'x', x: s * 21.8, y: 6.9, z: -33.5, length: 18, r: 0.26, c: 'white' },
@@ -377,12 +407,12 @@ export const MAP_DAM = withParts(
       graphics: [
         { x: s * 13.25, y: 9.1, z: FRONT + 0.01, yaw: 0, text: s < 0 ? 'GALLERY WEST' : 'GALLERY EAST', w: 11.6, h: 1.1, color: '#14202b' },
         { x: s * 37, y: 9.1, z: FRONT + 0.01, yaw: 0, text: s < 0 ? 'LIFT WEST' : 'LIFT EAST', w: 9, h: 1.1, color: '#14202b' },
-        { x: s * (X - 0.02), y: 3.4, z: 17, yaw, text: s < 0 ? 'WEST' : 'EAST', w: 8, h: 2.6, color: '#14202b' },
+        { x: s * (X - 0.22), y: 3.6, z: 16.5, yaw, text: s < 0 ? 'WEST' : 'EAST', w: 8, h: 2.6, color: '#14202b' },
       ],
     };
   }),
   // Lane along the valley: one hop after the other, walls to run along beside the deck
-  hops('x', 33.4, 2.8, 1, [
+  hops('x', 32.9, 2.6, 1, [
     [-20.5, -14],
     [-9, -2.6],
     [2.6, 9],
