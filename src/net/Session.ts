@@ -151,6 +151,8 @@ export class Session {
   private bagSent = new Map<string, number>();
   private out: SimEvent[] = [];
   private needT = 0;
+  /** Guest: where the host has the own figure, while it is alive. */
+  public standing: { p: Vec3; yaw: number } | null = null;
   /** Presses of the own use key. */
   private presses = 0;
   private pressing = false;
@@ -720,6 +722,7 @@ export class Session {
       a.hp = r[12];
       const f = r[9];
       a.alive = !!(f & FLAG.alive);
+      if (r[0] === this.id) this.standing = a.alive ? { p: [r[1], r[2], r[3]], yaw: r[7] } : null;
       a.downed = !!(f & FLAG.downed);
       a.armLost = !!(f & FLAG.arm);
       a.crawl = !!(f & FLAG.crawl);
