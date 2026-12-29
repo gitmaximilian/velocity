@@ -10,7 +10,7 @@ import type { WeaponModel } from './WeaponModel';
 
 /** Where it is carried, where it is held to take aim, and how far it is tilted. The arrow points at the middle in both. */
 export const BOW_HIP = new THREE.Vector3(0.085, -0.115, -0.47);
-export const BOW_AIM = new THREE.Vector3(0.042, -0.07, -0.4);
+export const BOW_AIM = new THREE.Vector3(0.05, -0.1, -0.54);
 export const BOW_TILT = { hip: -0.62, aim: -0.42 };
 /** The nock lies between the first two fingers. */
 const FINGERS = 0.024;

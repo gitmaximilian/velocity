@@ -19,6 +19,7 @@ const pictures = await page.evaluate(async (only: string[]) => {
   const app = (window as unknown as { velocity: any }).velocity;
   app.tick = () => {};
   const { buildWeapon, disposeModel } = await load('/src/view/WeaponModel.ts');
+  const { bowBend } = await load('/src/view/bowHands.ts');
   const { KNIVES, buildKnife } = await load('/src/view/Knife.ts');
   const { GUN_SKINS } = await load('/src/view/GunSkins.ts');
   const { KNIFE_SKINS } = await load('/src/view/KnifeFinish.ts');
@@ -40,6 +41,25 @@ const pictures = await page.evaluate(async (only: string[]) => {
         () => buildWeapon(id, defaultAttachments(id), k).group,
       ])
     ),
+    // The bow lies on its side, the pictures are twice as wide as high
+    [
+      'nocturne',
+      () => {
+        const g = new THREE.Group();
+        const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7);
+        const m = buildWeapon('nocturne', defaultAttachments('nocturne'), 0, false, {
+          grip: 'longdraw',
+          limbs: 'homecoming',
+          tip: 'briar',
+        });
+        // Without an arrow, only the string from end to end
+        m.mag.visible = false;
+        bowBend(m, new THREE.Object3D(), 0);
+        // Half from behind, so that the limbs show how wide they are
+        m.group.rotation.set(Math.PI / 2, 0, 0).setFromQuaternion(m.group.quaternion.multiply(turn));
+        return g.add(m.group);
+      },
+    ],
     ...KNIVES.flatMap((_: string, i: number) => KNIFE_SKINS.map((__: any, k: number) => [`knife${i}-${k}`, () => buildKnife(i, k).group])),
   ];
   for (const [id, build] of models) {

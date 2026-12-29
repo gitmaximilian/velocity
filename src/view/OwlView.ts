@@ -3,6 +3,8 @@ import type { Audio } from '../audio/Audio';
 import { clamp, damp, wrapAngle } from '../core/Rng';
 import type { Vec3 } from '../core/types';
 import { Baker, type Paint } from '../maps/Baker';
+import { accentOf } from '../maps/accents';
+import { drawBell, yokeOf, type BellProp } from '../maps/KeepKit';
 import type { MapDefinition, OwlDef } from '../maps/MapTypes';
 import { sharedPaint } from '../maps/Materials';
 import { bellRests, FULL, hasBow, lies, STILL } from '../modes/nightOwls';
@@ -21,16 +23,16 @@ import { ease, hump, seg } from './moves';
 
 /** The loud colour of the owls and everything that belongs to them. */
 export const OWL_RED = 0xf0244e;
-const STONE: Paint = { c: 0xf0ece4, r: 0.78 };
-const SHADE: Paint = { c: 0xcfc8bc, r: 0.86 };
+const STONE: Paint = { c: 0xddd8ce, r: 0.78 };
+const SHADE: Paint = { c: 0xc4bdb1, r: 0.86 };
 const DEEP: Paint = { c: 0x8c847b, r: 0.9 };
 const DARK: Paint = { c: 0x241a1f, r: 0.5 };
 const CRIMSON: Paint = { c: 0x9e1531, r: 0.45 };
 const BRONZE: Paint = { c: 0xb98546, r: 0.3, m: 0.85 };
-const IRON: Paint = { c: 0x34373c, r: 0.5, m: 0.6 };
 
 /** Height of the neck, where the head turns, and where the beak is when it looks straight ahead. */
 const NECK = 1.62;
+const SIZE = 1.45;
 const BEAK = new THREE.Vector3(0, 0.3, 0.62);
 /** Seconds of one swallow, one cough, and until a pellet lies there. */
 const GULP = 1.15;
@@ -58,6 +60,12 @@ interface Owl {
   at: Vec3 | null;
 }
 
+interface Bell {
+  body: THREE.Group;
+  clapper: THREE.Group;
+  rope: THREE.Group;
+}
+
 /** Stone owls, the stand of the bow and the big bell. In other modes the owls sleep. */
 export class OwlView {
   private group = new THREE.Group();
@@ -66,7 +74,7 @@ export class OwlView {
   private stand: THREE.Group | null = null;
   private strung: THREE.Group | null = null;
   private shown = '';
-  private bell: THREE.Group | null = null;
+  private bell: Bell | null = null;
   private rung = 99;
   private time = 0;
   private parts = new Map<PartId, THREE.Group>();
@@ -88,6 +96,7 @@ export class OwlView {
       const { root, head, jaw, eyes } = buildOwl();
       root.position.set(...d.perch);
       root.rotation.y = d.yaw;
+      root.scale.setScalar(SIZE);
       const pellet = new THREE.Group();
       pellet.visible = false;
       this.group.add(root, pellet);
@@ -108,19 +117,21 @@ export class OwlView {
       this.group.add(this.stand);
     }
     if (def.bell) {
-      this.bell = buildBell();
-      this.bell.position.set(...def.bell.p);
-      this.group.add(this.bell);
+      this.bell = buildBell(def);
+      this.group.add(...this.hung());
     }
   }
+  private hung(): THREE.Group[] {
+    return this.bell ? [this.bell.body, this.bell.clapper, this.bell.rope] : [];
+  }
   clear(): void {
-    for (const o of [...this.owls.map((x) => x.root), this.stand, this.bell])
+    for (const o of [...this.owls.map((x) => x.root), this.stand, ...this.hung()])
       o?.traverse((m) => {
         if (m instanceof THREE.Mesh && !m.userData.kept) m.geometry.dispose();
       });
     for (const x of this.owls) this.group.remove(x.root, x.pellet);
     if (this.stand) this.group.remove(this.stand);
-    if (this.bell) this.group.remove(this.bell);
+    for (const x of this.hung()) this.group.remove(x);
     this.owls = [];
     this.stand = this.strung = this.bell = null;
     this.shown = '';
@@ -260,7 +271,7 @@ export class OwlView {
     o.jaw.rotation.x = open * 0.75;
     // What goes down makes the whole bird shake a little
     const gulp = g < 1 ? Math.sin(seg(g, 0.5, 0.85) * Math.PI) : 0;
-    o.root.scale.set(1 + gulp * 0.03, 1 - gulp * 0.025, 1 + gulp * 0.03);
+    o.root.scale.set(1 + gulp * 0.03, 1 - gulp * 0.025, 1 + gulp * 0.03).multiplyScalar(SIZE);
   }
   private eyes(dt: number, o: Owl, night: boolean, k: number, waits: boolean): void {
     // The light comes when it has swallowed, not before
@@ -280,7 +291,7 @@ export class OwlView {
     const [x, y, z] = o.def.at;
     const { r } = o.def;
     const { beams } = this;
-    beams.ring(x, y, z, r, 0.012, OWL_RED, waits ? 0.12 : 0.5);
+    beams.ring(x, y, z, r, 0.012, OWL_RED, waits ? 0.15 : 0.9);
     if (!waits) {
       beams.disc(x, y, z, r, OWL_RED, 0.045 + (k / FULL) * 0.09);
       for (let i = 0; i < FULL; i++) {
@@ -292,8 +303,8 @@ export class OwlView {
     }
     if (!mine) return;
     const up = seg(o.spat, FALL + 0.75, FALL + 1.1);
-    beams.column(x, y, z, 0.42, 5, OWL_RED, 0.9 * up);
-    beams.disc(x, y, z, 1.6, OWL_RED, 0.55 * up);
+    beams.column(x, y, z, 0.5, 5, OWL_RED, 0.34 * up);
+    beams.disc(x, y, z, 1.6, OWL_RED, 0.4 * up);
     const pulse = (this.time * 0.8) % 1;
     beams.ring(x, y, z, 0.5 + pulse * 1.1, 0.06, OWL_RED, (1 - pulse) * 0.9 * up);
   }
@@ -353,10 +364,13 @@ export class OwlView {
   }
   private toll(dt: number, m: Match | null, me: Actor | null): void {
     this.rung += dt;
-    const bell = this.bell!;
-    // One heavy stroke, then it swings itself to rest
+    const { body, clapper, rope } = this.bell!;
+    // One long pull at the rope, then it swings itself to rest. The clapper is always a little late
     const t = this.rung;
-    bell.rotation.x = t < 14 ? Math.sin(t * 2.5) * 0.62 * Math.exp(-t * 0.28) : 0;
+    const swing = (x: number) => (x > 0 && x < 16 ? Math.sin(x * 2.3) * 0.5 * Math.exp(-x * 0.24) * Math.min(1, x * 3) : 0);
+    body.rotation.z = swing(t);
+    clapper.rotation.z = swing(t - 0.24) * 1.35;
+    rope.position.y = -swing(t) * 1.1;
     const from = m?.world.def.bell?.from;
     if (!from || !m?.state.bell || !me) return;
     const { beams } = this;
@@ -498,12 +512,12 @@ function buildOwl(): { root: THREE.Group; head: THREE.Group; jaw: THREE.Group; e
         0,
         0,
         [
-          [-0.1, 0.27],
-          [-0.06, 0.285],
-          [-0.035, 0.27],
-          [-0.015, 0.2],
-          [0.02, 0.165],
-          [0.02, 0],
+          [-0.02, 0],
+          [-0.02, 0.165],
+          [0.015, 0.2],
+          [0.035, 0.27],
+          [0.06, 0.285],
+          [0.1, 0.27],
         ],
         36
       );
@@ -538,7 +552,6 @@ function buildOwl(): { root: THREE.Group; head: THREE.Group; jaw: THREE.Group; e
       ]),
       false
     );
-    h.box(CRIMSON, s * 0.2, 0.632, 0.415, 0.2, 0.018, 0.03, { rz: s * 0.68, ry: s * 0.3, bevel: 0.004 });
   }
   // Rows of small feathers over the crown and the neck
   for (let row = 0; row < 3; row++)
@@ -669,7 +682,7 @@ function buildPart(part: PartId): THREE.Group {
   const place = placeOf(part);
   for (const o of all.children) o.position.set(0, 0, place === 'tip' ? 0.3 : BOW.riser);
   const out = new THREE.Group();
-  all.scale.setScalar(place === 'grip' ? 3.2 : place === 'limbs' ? 2 : 2.4);
+  all.scale.setScalar(place === 'grip' ? 4 : place === 'limbs' ? 1.9 : 2.6);
   out.add(all);
   return out;
 }
@@ -720,55 +733,26 @@ function buildStand(): THREE.Group {
   b.box(STONE, 0, 1.5, -0.12, 0.09, 0.95, 0.07, { bevel: 0.02 });
   return finish(b);
 }
-/** Hangs from its origin. Two and a half metres high. */
-function buildBell(): THREE.Group {
-  const b = new Baker();
-  const lathe = (p: Paint, pts: [number, number][]) =>
-    b.geo(
-      p,
-      new THREE.LatheGeometry(
-        pts.map(([r, y]) => new THREE.Vector2(r, y)),
-        48
-      ),
-      0,
-      0,
-      0
-    );
-  // Outside from the rim to the crown, then back down inside
-  lathe(BRONZE, [
-    [1.02, -2.34],
-    [1.24, -2.4],
-    [1.27, -2.32],
-    [1.1, -2.02],
-    [0.88, -1.6],
-    [0.76, -1.1],
-    [0.7, -0.62],
-    [0.6, -0.4],
-    [0.36, -0.28],
-    [0, -0.25],
-  ]);
-  lathe(DARK, [
-    [0, -0.42],
-    [0.5, -0.5],
-    [0.62, -0.8],
-    [0.72, -1.4],
-    [0.92, -2],
-    [1.02, -2.34],
-  ]);
-  for (const [y, r] of [
-    [-0.72, 0.725],
-    [-1.72, 0.945],
-    [-1.8, 0.985],
-  ])
-    b.geo(CRIMSON, new THREE.TorusGeometry(r, 0.022, 8, 48), 0, y, 0, { rx: Math.PI / 2 });
-  // Six loops to hang on, and a beam
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    b.geo(BRONZE, new THREE.TorusGeometry(0.12, 0.035, 8, 16), Math.cos(a) * 0.16, -0.17, Math.sin(a) * 0.16, { ry: -a });
-  }
-  b.box(IRON, 0, 0.02, 0, 2.7, 0.2, 0.26, { bevel: 0.03 });
-  for (const s of SIDES) b.geo(IRON, new THREE.CylinderGeometry(0.09, 0.09, 0.4, 16), s * 1.45, 0.02, 0, { rz: Math.PI / 2 });
-  b.geo(IRON, new THREE.CylinderGeometry(0.04, 0.05, 1.9, 10), 0, -1.35, 0);
-  b.geo(IRON, new THREE.SphereGeometry(0.2, 18, 12), 0, -2.3, 0);
-  return finish(b);
+/** The bell the map has hung up, or a plain one where a map only names the place. */
+function buildBell(def: MapDefinition): Bell {
+  const at = def.bell!.p;
+  const prop = (def.props ?? []).find((x): x is BellProp => x.kind === 'bell');
+  const p: BellProp = prop ?? {
+    kind: 'bell',
+    x: at[0],
+    y: at[1] - 1,
+    z: at[2],
+    r: 1,
+    beam: 3,
+    rope: [at[0], at[1] - 3, at[2] + 1.2],
+    top: at[1] + 2,
+  };
+  const make = (part: 'bell' | 'clapper' | 'rope'): THREE.Group => {
+    const b = new Baker();
+    drawBell(part, b, p, accentOf(def.id));
+    const g = finish(b);
+    if (part !== 'rope') g.position.set(p.x, yokeOf(p), p.z);
+    return g;
+  };
+  return { body: make('bell'), clapper: make('clapper'), rope: make('rope') };
 }

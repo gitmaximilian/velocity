@@ -467,47 +467,12 @@ export class KeepKit {
     this.block(p.x, p.z, 1, 1, p.y, p.y + 0.54 + p.h * 0.7, false, 'grass');
   }
 
-  /** The bell with its yoke, and a rope that hangs down to a balcony. `y` is the lip. */
+  /** What holds the bell. The bell itself, its wheel and the rope move, `drawBell` makes them for the view. `y` is the lip. */
   private bell(p: Of<'bell'>): void {
     const { s } = this;
-    const r = p.r;
-    const line = [
-      [0.98, 0.02],
-      [1, 0],
-      [1.02, 0.08],
-      [0.9, 0.3],
-      [0.74, 0.62],
-      [0.62, 1.05],
-      [0.56, 1.42],
-      [0.44, 1.6],
-      [0.2, 1.7],
-      [0, 1.72],
-    ].map(([a, b]) => new THREE.Vector2(a * r, b * r));
-    s.geo(BRONZE, new THREE.LatheGeometry(line, 36), p.x, p.y, p.z);
-    // Seen from below: the inside
-    const inner = line.slice(0, 8).map((v) => new THREE.Vector2(v.x * 0.9, v.y));
-    s.geo({ ...BRONZE, c: 0x6d4a26 }, new THREE.LatheGeometry(inner.reverse(), 36), p.x, p.y + 0.01, p.z);
-    for (const [y, k] of [
-      [0.34, 0.9],
-      [1.36, 0.585],
-    ])
-      s.geo(COPPER, new THREE.TorusGeometry(k * r, 0.035 * r, 8, 36), p.x, p.y + y * r, p.z, { rx: Math.PI / 2 });
-    s.geo(IRON, new THREE.CylinderGeometry(0.05 * r, 0.07 * r, 1.2 * r, 10), p.x, p.y + 0.65 * r, p.z);
-    s.geo(IRON, new THREE.SphereGeometry(0.17 * r, 16, 12), p.x, p.y + 0.06 * r, p.z);
     // The ceiling above it, lit from below after dark
     s.box({ c: 0xf0dcc0, r: 0.9, night: 0.42 }, p.x, p.top - 0.06, p.z, p.beam - 0.9, 0.1, p.beam - 0.9, { shadow: false });
-    const yoke = p.y + 1.72 * r;
-    s.box('timber', p.x, yoke + 0.2, p.z, 0.5, 0.52, p.beam, { bevel: 0.05 });
-    for (const e of [-1, 1]) s.box(IRON, p.x, yoke + 0.2, p.z + e * r * 0.4, 0.56, 0.58, 0.12, { bevel: 0.02 });
-    // Wheel at the end of the yoke, the rope runs over it
-    const [rx, ry, rz] = p.rope;
-    const wheel = 0.75;
-    s.geo(COPPER, new THREE.TorusGeometry(wheel, 0.06, 8, 32), p.x, yoke + 0.2, rz, { ry: 0 });
-    for (const a of [0, Math.PI / 2]) s.box(COPPER, p.x, yoke + 0.2, rz, wheel * 2, 0.07, 0.07, { rz: a });
-    const len = yoke + 0.2 - ry;
-    s.geo({ c: 0xe8dcc4, r: 0.95 }, new THREE.CylinderGeometry(0.035, 0.035, len, 8), rx, ry + len / 2, rz);
-    s.geo(paintOf('main', this.accent), new THREE.CylinderGeometry(0.075, 0.09, 0.62, 12), rx, ry + 0.3, rz);
-    s.geo(COPPER, new THREE.SphereGeometry(0.1, 12, 8), rx, ry - 0.03, rz);
+    s.box('timber', p.x, yokeOf(p), p.z, 0.5, 0.52, p.beam, { bevel: 0.05 });
   }
 
   /** The rock the keep stands on: a ragged slope all the way down, snow where it is flat. */
@@ -567,4 +532,55 @@ export class KeepKit {
       this.s.geo(f, g, 0, 0, 0, { shadow: false });
     }
   }
+}
+
+export type BellProp = Of<'bell'>;
+/** Height of the axis a bell swings around. */
+export const yokeOf = (p: Pick<BellProp, 'y' | 'r'>): number => p.y + 1.72 * p.r + 0.2;
+/** The parts of the bell that move: with its wheel around the yoke, the clapper around the same line, and the rope up and down. */
+export function drawBell(part: 'bell' | 'clapper' | 'rope', s: GeoSink, p: BellProp, accent: Accent): void {
+  const { r } = p;
+  const yoke = yokeOf(p);
+  const [rx, ry, rz] = p.rope;
+  if (part === 'rope') {
+    // Longer than it looks, its upper end stays behind the wheel when somebody pulls
+    const len = yoke - ry;
+    s.geo({ c: 0xe8dcc4, r: 0.95 }, new THREE.CylinderGeometry(0.035, 0.035, len, 8), rx, ry + len / 2, rz);
+    s.geo(paintOf('main', accent), new THREE.CylinderGeometry(0.075, 0.09, 0.62, 12), rx, ry + 0.3, rz);
+    s.geo(COPPER, new THREE.SphereGeometry(0.1, 12, 8), rx, ry - 0.03, rz);
+    return;
+  }
+  // From here on around the yoke
+  const y = p.y - yoke;
+  if (part === 'clapper') {
+    s.geo(IRON, new THREE.CylinderGeometry(0.05 * r, 0.07 * r, 1.2 * r, 10), 0, y + 0.65 * r, 0);
+    s.geo(IRON, new THREE.SphereGeometry(0.17 * r, 16, 12), 0, y + 0.06 * r, 0);
+    return;
+  }
+  const line = [
+    [0.98, 0.02],
+    [1, 0],
+    [1.02, 0.08],
+    [0.9, 0.3],
+    [0.74, 0.62],
+    [0.62, 1.05],
+    [0.56, 1.42],
+    [0.44, 1.6],
+    [0.2, 1.7],
+    [0, 1.72],
+  ].map(([a, b]) => new THREE.Vector2(a * r, b * r));
+  s.geo(BRONZE, new THREE.LatheGeometry(line, 36), 0, y, 0);
+  // Seen from below: the inside
+  const inner = line.slice(0, 8).map((v) => new THREE.Vector2(v.x * 0.9, v.y));
+  s.geo({ ...BRONZE, c: 0x6d4a26 }, new THREE.LatheGeometry(inner.reverse(), 36), 0, y + 0.01, 0);
+  for (const [h, k] of [
+    [0.34, 0.9],
+    [1.36, 0.585],
+  ])
+    s.geo(COPPER, new THREE.TorusGeometry(k * r, 0.035 * r, 8, 36), 0, y + h * r, 0, { rx: Math.PI / 2 });
+  for (const e of [-1, 1]) s.box(IRON, 0, 0, e * r * 0.4, 0.56, 0.58, 0.12, { bevel: 0.02 });
+  // Wheel at the end of the yoke, the rope runs over it
+  const wheel = 0.75;
+  s.geo(COPPER, new THREE.TorusGeometry(wheel, 0.06, 8, 32), 0, 0, rz - p.z);
+  for (const a of [0, Math.PI / 2]) s.box(COPPER, 0, 0, rz - p.z, wheel * 2, 0.07, 0.07, { rz: a });
 }

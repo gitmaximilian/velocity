@@ -1578,7 +1578,7 @@ export class Play {
         reload: g.reloading ? g.reloadProgress : undefined,
         mag: slot.mag,
         cap: g.magCap(slot),
-        reserve: this.course || this.d.cfg.mode === 'gunladder' ? Infinity : slot.reserve,
+        reserve: this.course || this.d.cfg.mode === 'gunladder' || isBow(slot.id) ? Infinity : slot.reserve,
         gun: g.knife ? KNIVES[this.stage.hands.pick.kind] : st2.base.name.split(' ')[1],
         knife: g.knife,
         tier: slot.tier,
