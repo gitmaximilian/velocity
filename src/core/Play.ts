@@ -748,14 +748,14 @@ export class Play {
       fx.sprite('flash', mz.x, mz.y, mz.z, 0, 0, 0, 0.07, big ? 0.4 : 0.2, 0.08, c, 1.6);
       fx.flash(mz.x, mz.y + 0.5, mz.z, 3, 0.07, c);
     } else if (isBow(s.weaponId)) fx.sprite('spark', mz.x, mz.y, mz.z, dir[0], dir[1], dir[2], 0.12, 0.03, 0.01, 0xffd9df, 2);
-    else fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : undefined);
+    else fx.muzzle(mz, s.stats.suppressed, big, s.tier ? TIER_COLOR[tierShown(s.tier)] : s.stats.base.light);
     this.f.set(1, 0, 0).applyQuaternion(this.stage.camera.quaternion);
-    if (!isMagic(s.weaponId)) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
+    if (!isMagic(s.weaponId) && !s.stats.base.light) fx.shell(hands.ejectPort(this.v2), this.f, s.stats.base.weaponClass === 'shotgun');
     this.stage.audio.shot(s.weaponId, s.stats.suppressed, tierShown(s.tier), null);
     if (!isMagic(s.weaponId)) {
       const shotgun = s.stats.base.weaponClass === 'shotgun';
       this.stage.audio.lastRounds(lastRounds(this.guns.slot.mag, this.guns.magCap(this.guns.slot)));
-      this.stage.audio.casing(p.surface, shotgun);
+      if (!s.stats.base.light) this.stage.audio.casing(p.surface, shotgun);
       this.d.input.rumble(big || shotgun ? 0.55 : 0.12, big || shotgun ? 0.6 : 0.3, big || shotgun ? 110 : 45);
     }
     if (this.match.authority) this.match.fire(this.me, eye, dirs, s.stats, null, s.draw);

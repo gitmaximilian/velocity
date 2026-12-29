@@ -182,6 +182,43 @@
 .choices .list > h3:first-child {
   margin-top: 0;
 }
+/* The bonus series: a dark block of its own on top of the list */
+.choices .bonus {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background: var(--ink);
+  box-shadow: inset 0 3px 0 var(--flare);
+}
+.choices .bonus h3 {
+  margin: 0;
+  color: var(--chalk);
+}
+.bonus .option {
+  min-height: 78px;
+  font-size: 18px;
+}
+.bonus .option small {
+  font-size: 13.5px;
+  color: #b5c3cd;
+}
+.bonus .option:not([aria-checked='true']) {
+  background: #2b3a46;
+  color: var(--chalk);
+}
+.classes .bonus .option:not(:disabled, [aria-checked='true']):hover {
+  background: #3a4c5a;
+}
+.bonus .option .gunpic {
+  width: 136px;
+}
+.bonus .option[aria-checked='true'] {
+  background: var(--flare);
+  color: var(--ink);
+}
+.bonus .option[aria-checked='true'] small {
+  color: var(--ink);
+}
 .swatch {
   width: 34px;
   height: 34px;

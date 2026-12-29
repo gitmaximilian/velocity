@@ -88,6 +88,10 @@ export const en = {
   best_round: 'Your best: round {n}',
   room_change: 'Change mode or map',
 
+  bonus: 'Bonus',
+  bonus_flurry: 'Pace at close range',
+  bonus_lumen: 'Highest rate of fire',
+  bonus_quill: 'Fast bolt',
   w_ar: 'Assault rifles',
   w_smg: 'Submachine guns',
   w_shotgun: 'Shotguns',

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/Rng';
 import type { GunId, WeaponId } from '../core/types';
+import { BONUS_PAINTS } from './BonusSkins';
 import { PAINTERS, type Painter, type Sheet } from './GunArt';
 import { SERIES_PAINTERS } from './SeriesArt';
 import type { Life } from './SkinLife';
@@ -164,6 +165,7 @@ const PAINTS: Record<GunId, GunSkin[]> = {
     ['Head Case', 'skull', ['#e8a01a', '#ffc84a', '#fff8e6', '#e8231c']],
     ['Dusk', 'fade', ['#2b1a5a', '#8c2f8f', '#ff6a5a', '#ffc46a']],
   ],
+  ...BONUS_PAINTS,
 };
 /** The guns of the box stay as they were built. */
 export const GUN_SKINS: Record<WeaponId, GunSkin[]> = {

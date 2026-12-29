@@ -253,6 +253,37 @@ const VOICES: Record<ShotId, Voice> = {
     loud: -14.2,
     tail: 0.45,
   },
+  // Bonus series: a sewing machine gone wild, a glass bell that never stops, a dry whip
+  flurry: {
+    snap: [0.6, 5900, 0.01],
+    wave: [0.95, 0.0008],
+    body: [1, 2700, 820, 0.8, 0.07],
+    thump: [0.85, 360, 112, 0.066],
+    action: [0.5, 2500],
+    drive: 3.2,
+    loud: -14,
+    tail: 0.5,
+  },
+  lumen: {
+    snap: [0.22, 7600, 0.007],
+    wave: [0.22, 0.0006],
+    body: [0.42, 4600, 2300, 1.5, 0.05],
+    thump: [0.4, 520, 230, 0.05],
+    action: [0, 4000],
+    drive: 1.3,
+    loud: -15.6,
+    tail: 0.35,
+  },
+  quill: {
+    snap: [1.9, 6700, 0.036],
+    wave: [1.6, 0.0017],
+    body: [0.95, 2500, 420, 0.6, 0.24],
+    thump: [1.15, 250, 50, 0.24],
+    action: [0, 1000],
+    drive: 3,
+    loud: -9.6,
+    tail: 1.2,
+  },
   // The box: heavy water, a spark, a breath of ice, a spring, a chord. What makes them themselves is in OWN
   undertow: {
     snap: [0.08, 2200, 0.02],
@@ -369,6 +400,14 @@ const OWN: Partial<Record<ShotId, (s: Sketch, j: number) => void>> = {
       .tone(0, 0.09, 190, 640, 0.5)
       .strike(0.06, 2220 * j, 0.16, 0.2);
   },
+  lumen: (s, j) => {
+    s.tone(0, 0.06, 2350 * j, 1480 * j, 0.5, 0.001)
+      .tone(0, 0.075, 1174 * j, 880 * j, 0.42, 0.001)
+      .strike(0, 3520 * j, 0.05, 0.1, HOLLOW);
+  },
+  quill: (s, j) => {
+    s.strike(0.004, 2650 * j, 0.2, 0.1);
+  },
   nocturne: (s, j) => {
     s.strike(0, 147 * j, 0.22, 0.75, [1, 2.01, 3.02, 4.6])
       .strike(0.002, 588 * j, 0.05, 0.22, HOLLOW)
@@ -441,7 +480,8 @@ function paintTail(s: Sketch, big: number, indoor: boolean, ch: number): void {
 // ---- hands on metal --------------------------------------------------------
 
 /** How a gun is loaded. */
-export type Action = 'box' | 'slide' | 'belt' | 'tube' | 'cylinder' | 'hinge' | 'turnbolt' | 'orb' | 'spool' | 'flask' | 'plunger' | 'tape';
+export type Action =
+  'box' | 'slide' | 'belt' | 'tube' | 'cylinder' | 'hinge' | 'turnbolt' | 'cell' | 'orb' | 'spool' | 'flask' | 'plunger' | 'tape';
 const ACTIONS: Partial<Record<WeaponId, Action>> = {
   bison: 'belt',
   torrent: 'belt',
@@ -450,6 +490,8 @@ const ACTIONS: Partial<Record<WeaponId, Action>> = {
   stump: 'hinge',
   monarch: 'turnbolt',
   sparrow: 'turnbolt',
+  quill: 'turnbolt',
+  lumen: 'cell',
   pip: 'slide',
   nightjar: 'slide',
   stitch: 'slide',
@@ -627,6 +669,25 @@ const HANDS: Record<Action, Record<Exclude<ReloadStage, 'start'>, (s: Sketch) =>
     },
     bolt: (s) => turn(s),
   },
+  // A column of light: it dies away, the next one wakes up
+  cell: {
+    out: (s) => {
+      clack(s, 0, 2500, 0.6, 0.04);
+      s.tone(0.02, 0.2, 1320, 330, 0.35, 0.01);
+    },
+    in: (s) => {
+      s.strike(0, 1980, 0.12, 0.35, HOLLOW);
+      scrape(s, 0.01, 0.06, 1500, 2600, 0.5);
+    },
+    seat: (s) => {
+      clack(s, 0, 1300, 1, 0.05);
+      s.tone(0.02, 0.26, 440, 1760, 0.4, 0.05).tone(0.05, 0.22, 660, 2640, 0.18, 0.05);
+    },
+    bolt: (s) => {
+      clack(s, 0, 2300, 0.7, 0.04);
+      s.strike(0.05, 2640, 0.16, 0.22, HOLLOW);
+    },
+  },
   // Marbles that roll down into water
   orb: {
     out: (s) => {
@@ -735,6 +796,7 @@ export const CYCLE: Partial<Record<WeaponId, { key: string; at: number }>> = {
   gavel: { key: 'cycle.pump', at: 0.27 },
   monarch: { key: 'cycle.bolt', at: 0.42 },
   sparrow: { key: 'cycle.bolt', at: 0.3 },
+  quill: { key: 'cycle.quick', at: 0.2 },
 };
 
 export function gunRecipes(): Record<string, Recipe> {
@@ -789,6 +851,19 @@ export function gunRecipes(): Record<string, Recipe> {
     sec: 0.55,
     paint: (s) => {
       turn(s);
+      s.loud(-17);
+    },
+  };
+  // Short way, slick rails
+  r['cycle.quick'] = {
+    sec: 0.42,
+    paint: (s) => {
+      clack(s, 0, 2900, 0.6, 0.03);
+      scrape(s, 0.03, 0.07, 2100, 1400, 0.6);
+      clack(s, 0.11, 1500, 0.8, 0.05);
+      scrape(s, 0.18, 0.06, 1400, 2300, 0.55);
+      clack(s, 0.25, 1700, 0.9, 0.05);
+      clack(s, 0.31, 2500, 0.8, 0.04);
       s.loud(-17);
     },
   };

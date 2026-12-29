@@ -1,14 +1,15 @@
+import type { Paint } from '../../maps/Baker';
 import { BRIGHT, CHALK, FOG, INK, METAL, STEEL, type Gun, type Spec } from './Gun';
 import { band, BLUED, bow, brake, cover, ergo, GRAPHITE, NIGHT, polyMag, RUBBER, shroud, SIGNAL, steelMag } from './kit';
 
 /** Bolt with a bent handle and a ball at its end, on the right. */
-function boltHandle(g: Gun, f: number, y: number, r: number, knob: number): void {
+export function boltHandle(g: Gun, f: number, y: number, r: number, knob: number, p: Paint = INK): void {
   g.tube(BRIGHT, 0, y, f - 0.03, f + 0.12, r, 18, g.bolt);
   g.tube(METAL, 0, y, f - 0.052, f - 0.03, r + 0.0016, 18, g.bolt);
   g.box(BRIGHT, r + 0.012, y - 0.004, f, 0.03, 0.011, 0.012, { rz: -0.4, bevel: 0.0035, into: g.bolt });
   g.box(BRIGHT, r + 0.031, y - 0.019, f - 0.004, 0.009, 0.026, 0.0095, { rz: 0.35, bevel: 0.003, into: g.bolt });
   g.turn(
-    INK,
+    p,
     r + 0.037,
     y - 0.035,
     [
