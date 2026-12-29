@@ -64,7 +64,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 ## What is inside
 
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
-- Six maps and a training course, each by day, at dusk and at night, plus a map editor
+- Ten maps and a training course, each by day, at dusk and at night, plus a map editor
 - 22 guns with six part slots, eight sights for every one of them (from a dot without zoom to thermal, also both in one), and sidearms that can carry a whole match
 - Five skins for every gun, all of them free to pick
 - Players and zombies sculpted in code, with clothes, masks and numbers
