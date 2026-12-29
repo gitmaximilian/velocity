@@ -23,6 +23,27 @@ Severity: critical, important, small.
 | Interface | 7 | Clean and consistent. Small type without a background is hard to read on yellow, white and in beams of light |
 | Code | 7 | Strict types, 530 tests, no known holes in packages, nothing private in the repository. 35 exports nobody uses |
 
+## Marks after the work
+
+Second tour on the final build (`316f7bf`), same reviewer, so take the numbers as a direction.
+
+| Area | Before | After | Why |
+|---|---|---|---|
+| First impression | 6 | 8 | Hints lead through the first night, the menu is calmer, a match can be set up before it starts |
+| Night shift | 7 | 8 | A trophy after every boss changes how a run plays, a warning shows who strikes from behind |
+| Belfry | 7 | 8 | All 28 of the horde arrive, clear evening sky, brighter nights |
+| Maps | 7 | 8 | White is white by day, every night has the colour of its map. Terminus and the inside of the dam stay plain |
+| Guns, knives, skins | 7 | 8 | Thin sights, natural arms, a bonus series of three, eight new skins, six of them alive |
+| Movement | 8 | 8 | Unchanged on purpose |
+| Bots, zombies, figures | 7 | 7 | Reload and run with real arm movement, but guns of others show only the colours of a skin |
+| Other modes | 7 | 7 | Bots, goal and length can be set, the modes themselves are the same |
+| Rooms | 4 | 7 | Guests stay, every press of F counts, a reload brings you back. Not tried across two internet connections |
+| Performance | 6 | 7 | Way finding and new figures no longer stop the game. Yard with 28 zombies: 115 pictures a second on the M4, 114 before the light, guns and skins |
+| Interface | 7 | 8 | Readable small type, a sober crosshair with the real spread, a bar for the reload |
+| Code | 7 | 7 | 620 tests instead of 530. A few unused exports are left |
+
+Still not judged: sound, a real gaming PC, two internet connections, a real phone, a controller.
+
 ## Confirmed faults
 
 - **F1, critical: a guest makes itself the host of a room that still has one.** Room of four on Belfry: the last guest ended with `host: true`, round 2 and an empty bag, while the other three played on together in round 1. While a guest builds the map, `Session.receive` puts messages aside without noting that the host is alive (`src/net/Session.ts`, `held`). After 15 s it picks a new host, in the end itself, and nothing ever brings it back. *Fix:* every message counts as a sign of life, and a host without people gives way to one that has them.
