@@ -9,6 +9,7 @@ import { inspectGun, LOOK_CUES, lookTime } from './inspect';
 import { ease, seg, turnAt } from './moves';
 import { BOW_AIM, BOW_HIP, BOW_TILT, bowArms, bowParts, wheelRate } from './bowHands';
 import { heldKey } from './Held';
+import { shine } from './Cell';
 import { spinRate, wonderKind, wonderParts, wonderReload } from './wonderHands';
 import { tierLook } from './guns/forge';
 import { KnifeHand } from './KnifeHand';
@@ -146,6 +147,8 @@ export class ViewModel {
     this.first = this.seen.has(slot) ? 0 : 1;
     this.seen.add(slot);
     this.flash.position.copy(m.muzzle);
+    const tint = (this.flash.material as THREE.MeshBasicMaterial).color.setRGB(3.2, 2.1, 1.1);
+    if (slot.stats.base.light) tint.setHex(slot.stats.base.light).multiplyScalar(2.4);
     this.laser.visible = !!m.laser;
     if (m.laser) this.laser.position.copy(m.laser);
     this.pose.add(m.group);
@@ -412,6 +415,7 @@ export class ViewModel {
       this.spin = (this.spin + dt * spinRate(own, this.cycle)) % (Math.PI * 200);
       wonderParts(own, m, this.spin, this.cycle, w.slot.mag > 0);
     }
+    if (m.cell || m.coil) shine(m, w, this.cycle, dt);
     if (!w.reloading) {
       if (m.kind === 'pump') this.pumpAction(m, hand, seg(this.cycle, 0.13, 0.56));
       if (m.kind === 'bolt') this.boltAction(m, right, seg(this.cycle, 0.14, 0.82));

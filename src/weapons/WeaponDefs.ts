@@ -37,6 +37,10 @@ export interface WeaponDef {
   accent: number;
   /** Built around a suppressor. */
   quiet?: boolean;
+  /** Has a place of its own in the class editor. */
+  bonus?: boolean;
+  /** Shoots light instead of bullets: colour of the flash, and no empty cases. */
+  light?: number;
 }
 
 const AR = [0, 0.1, -0.2, -0.5, -0.7, -0.4, 0.1, 0.6, 0.9, 0.7, 0.2, -0.3];
@@ -643,6 +647,94 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
     inertia: 0.15,
     accent: 0x7a4824,
   },
+  /** The bonus series. Climbs hard and is empty at once: made for the length of a room. */
+  flurry: {
+    id: 'flurry',
+    name: 'VX-7 Flurry',
+    weaponClass: 'smg',
+    slot: 'primary',
+    fireMode: 'auto',
+    rpm: 1040,
+    magSize: 44,
+    reserveMags: 5,
+    damage: 25,
+    headMult: 1.3,
+    pellets: 1,
+    adsMs: 55,
+    reloadSec: 2.3,
+    recoilV: 0.0104,
+    recoilH: 0.0058,
+    pattern: SMG,
+    hipDeg: 1.7,
+    adsDeg: 0.3,
+    moveMult: 1.05,
+    range: 8,
+    minMult: 0.42,
+    penetration: 0,
+    muzzleVelocity: 440,
+    inertia: 0.24,
+    accent: 0xe9edf0,
+    bonus: true,
+  },
+  /** Fastest of all, and each hit is a pinprick: whoever stays on target wins. */
+  lumen: {
+    id: 'lumen',
+    name: 'VX-1 Lumen',
+    weaponClass: 'smg',
+    slot: 'primary',
+    fireMode: 'auto',
+    rpm: 1380,
+    magSize: 48,
+    reserveMags: 5,
+    damage: 16,
+    headMult: 1.3,
+    pellets: 1,
+    adsMs: 55,
+    reloadSec: 2,
+    recoilV: 0.0036,
+    recoilH: 0.003,
+    pattern: FLAT,
+    hipDeg: 1.8,
+    adsDeg: 0.18,
+    moveMult: 1.05,
+    range: 13,
+    minMult: 0.6,
+    penetration: 0,
+    muzzleVelocity: 900,
+    inertia: 0.22,
+    accent: 0xe9edf0,
+    bonus: true,
+    light: 0x4dffc8,
+  },
+  /** One hit to the body is enough up to 45 m, further out only the head. The Monarch does it at any distance. */
+  quill: {
+    id: 'quill',
+    name: 'VX-3 Quill',
+    weaponClass: 'sniper',
+    slot: 'primary',
+    fireMode: 'semi',
+    rpm: 60,
+    magSize: 4,
+    reserveMags: 6,
+    damage: 100,
+    headMult: 1.6,
+    pellets: 1,
+    adsMs: 85,
+    reloadSec: 2.6,
+    recoilV: 0.033,
+    recoilH: 0.0056,
+    pattern: FLAT,
+    hipDeg: 6.2,
+    adsDeg: 0.01,
+    moveMult: 0.96,
+    range: 45,
+    minMult: 0.8,
+    penetration: 2,
+    muzzleVelocity: 900,
+    inertia: 0.5,
+    accent: 0xe9edf0,
+    bonus: true,
+  },
 };
 
 /** Everything one can hold, wonder guns and the bow too. What is on offer anywhere is in `WEAPON_ORDER`. */
@@ -673,6 +765,9 @@ export const WEAPON_ORDER: WeaponId[] = [
   'trey',
   'stump',
   'nightjar',
+  'flurry',
+  'lumen',
+  'quill',
 ];
 export const PRIMARY_IDS = WEAPON_ORDER.filter((id) => WEAPON_DEFS[id].slot === 'primary');
 /** Whoever wants to may carry a sidearm in the first place as well. */

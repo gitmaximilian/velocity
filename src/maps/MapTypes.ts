@@ -363,7 +363,7 @@ export interface MapDefinition {
   indoor?: boolean;
   /** Weather that belongs to a time of day. */
   weather?: Partial<Record<TimeOfDay, 'rain' | 'snow'>>;
-  /** It snows out of a sky that is not covered at night. */
+  /** It snows out of a sky that is not covered in the evening and at night. */
   clearNight?: boolean;
   /** Where the light of this map differs from the usual one. */
   light?: Partial<Record<TimeOfDay, Partial<LightPreset>>>;
