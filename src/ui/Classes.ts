@@ -315,26 +315,30 @@ export class ClassEditor {
     if (p === 'primary' || p === 'secondary') {
       const ids = p === 'primary' ? FIRST_IDS : SECONDARY_IDS;
       title = t(p);
-      kids = GUN_CLASSES.flatMap((k) => {
-        const list = ids.filter((id) => WEAPON_DEFS[id].weaponClass === k);
-        return list.length
-          ? [
-              h('h3', null, tx(`w_${k}`)),
-              ...list.map((id) =>
-                this.option(
-                  id,
-                  c[p] === id,
-                  () => {
-                    c[p] = id;
-                    c.secondary = otherGun(c.primary, c.secondary);
-                  },
-                  [h('span', null, gunName(id)), gunPicture(id, this.g.progress.skins[id])],
-                  { hover: { id }, disabled: p === 'secondary' && c.primary === id }
-                )
-              ),
-            ]
-          : [];
-      });
+      const card = (id: WeaponId) => {
+        const { bonus, weaponClass } = WEAPON_DEFS[id];
+        return this.option(
+          id,
+          c[p] === id,
+          () => {
+            c[p] = id;
+            c.secondary = otherGun(c.primary, c.secondary);
+          },
+          [
+            bonus ? text(gunName(id), `${tx(`wt_${weaponClass}`)}. ${tx(`bonus_${id}`)}`) : h('span', null, gunName(id)),
+            gunPicture(id, this.g.progress.skins[id]),
+          ],
+          { hover: { id }, disabled: p === 'secondary' && c.primary === id }
+        );
+      };
+      const extra = ids.filter((id) => WEAPON_DEFS[id].bonus);
+      kids = [
+        extra.length > 0 && h('div', { class: 'bonus' }, h('h3', null, t('bonus')), ...extra.map(card)),
+        ...GUN_CLASSES.flatMap((k) => {
+          const list = ids.filter((id) => WEAPON_DEFS[id].weaponClass === k && !WEAPON_DEFS[id].bonus);
+          return list.length ? [h('h3', null, tx(`w_${k}`)), ...list.map(card)] : [];
+        }),
+      ];
     } else if (p === 'lethal') {
       title = t('lethal');
       kids = LETHALS.map((v) =>
