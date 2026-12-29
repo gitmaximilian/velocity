@@ -133,7 +133,6 @@ export class KnifeHand {
     const h = HOLDS[this.kind];
     this.arm.add(buildForearm(0.8));
     this.freeArm.add(buildForearm(0.8));
-    this.free.add(buildArm(1, null, undefined, undefined, 'rest'));
     const shut = buildArm(1, null, undefined, undefined, 'fist');
     const open = buildArm(1, null, undefined, undefined, 'open');
     this.fingers = [];
@@ -147,7 +146,7 @@ export class KnifeHand {
           open: b[k].array.slice() as Float32Array,
         });
     });
-    disposeModel(open);
+    this.free.add(loose(open));
     this.spread = -1;
     const k = (this.knife = buildKnife(this.kind, skin));
     k.group.position.copy(k.hub).negate();
@@ -175,8 +174,8 @@ export class KnifeHand {
     this.way = heavy ? 1 : -this.way;
   }
 
-  /** `throwing` and `stim` run from 0 to 1, or are null. */
-  update(dt: number, shown: boolean, throwing: number | null = null, stim: number | null = null): void {
+  /** `throwing` and `stim` run from 0 to 1, or are null. `run` is how much of a sprint it is, `step` its rhythm. */
+  update(dt: number, shown: boolean, throwing: number | null = null, stim: number | null = null, run = 0, step = 0): void {
     if (shown && !this.was) {
       this.drawT = 0;
       this.way = -1;
@@ -330,6 +329,13 @@ export class KnifeHand {
       away += hump(c, 0, 0.3, 0.55, 1) * 0.35;
     }
 
+    // In a sprint both arms swing against each other, close to the body
+    const swing = Math.sin(step) * run * (1 - over);
+    r.y -= run * 0.045 - swing * 0.03;
+    r.z += run * 0.05 - swing * 0.085;
+    r.x -= swing * 0.03;
+    e.x += swing * 0.35 - run * 0.1;
+
     this.palm.quaternion.slerpQuaternions(h.idle.turn, h.look.turn, over).premultiply(this.q.setFromEuler(e));
     r.x += lerp(h.idle.at.x, h.look.at.x, over);
     r.y += lerp(h.idle.at.y, h.look.at.y, over);
@@ -353,6 +359,13 @@ export class KnifeHand {
     this.free.position.y -= away * 0.24;
     this.free.position.z += away * 0.06;
     this.free.quaternion.copy(FREE.turn);
+    if (throwing === null && stim === null) {
+      // It hangs loosely, breathes a little and swings along
+      this.free.position.y -= run * 0.02 + swing * 0.035;
+      this.free.position.z += run * 0.03 + swing * 0.09;
+      this.free.position.x -= swing * 0.03;
+      this.free.quaternion.premultiply(this.q.setFromAxisAngle(X, -swing * 0.4 - run * 0.15));
+    }
     if (throwing !== null) {
       // Back over the shoulder, then forward
       const low = ease(seg(throwing, 0, 0.25)) * (1 - ease(seg(throwing, 0.72, 1)));
@@ -393,6 +406,22 @@ export class KnifeHand {
       mesh.needsUpdate = true;
     }
   }
+}
+/** Half way between a fist and a stretched hand: that is how a hand hangs when it has nothing to do. */
+function loose(open: THREE.Group): THREE.Group {
+  const shut = buildArm(1, null, undefined, undefined, 'fist');
+  open.children.forEach((c, i) => {
+    const a = (c as THREE.Mesh).geometry.attributes;
+    const b = (shut.children[i] as THREE.Mesh).geometry.attributes;
+    for (const k of ['position', 'normal'] as const) {
+      const to = a[k].array as Float32Array;
+      const from = b[k].array;
+      for (let n = 0; n < to.length; n++) to[n] += (from[n] - to[n]) * 0.45;
+      a[k].needsUpdate = true;
+    }
+  });
+  disposeModel(shut);
+  return open;
 }
 const X = new THREE.Vector3(1, 0, 0);
 const UP = new THREE.Vector3(0, 1, 0);

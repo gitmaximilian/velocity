@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { NOCK } from '../weapons/BowDefs';
-import { buildArm } from './Arms';
+import { buildArm, WRIST } from './Arms';
 import { BOW } from './guns/bow';
 import { ease, hump, seg, turnAt } from './moves';
+import { limb, type Limb } from './Reach';
 import type { Moves } from './wonderHands';
 import type { WeaponModel } from './WeaponModel';
 
@@ -22,12 +23,15 @@ const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()
 const BACK = new THREE.Vector3(0, 0, -1);
 
 /** Both arms for a bow. A left hand around an upright handle is the right one in a mirror. */
-export function bowArms(): { left: THREE.Group; right: THREE.Group } {
+export function bowArms(): { left: Limb; right: Limb } {
   const left = new THREE.Group();
-  const hand = buildArm(1, new THREE.Vector3(0.12, -0.3, 0.36), undefined, undefined, 'fist');
+  const hand = buildArm(1, null, undefined, undefined, 'fist');
   hand.scale.x = -1;
   left.add(hand);
-  return { left, right: buildArm(1, new THREE.Vector3(0.2, -0.2, 0.3), undefined, undefined, 'fist') };
+  return {
+    left: limb(left, [-WRIST[0], WRIST[1], WRIST[2]], [-0.12, -0.3, 0.36]),
+    right: limb(buildArm(1, null, undefined, undefined, 'fist'), WRIST, [0.2, -0.2, 0.3]),
+  };
 }
 
 /** Bends the limbs, runs the string through the nock and moves arrow and hand along. `pull` is 0 at rest and 1 at a full draw. */

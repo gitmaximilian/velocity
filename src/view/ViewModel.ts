@@ -3,7 +3,8 @@ import { clamp, lerp } from '../core/Rng';
 import type { Stance, ThrowId } from '../core/types';
 import type { ReloadStage, WeaponSlot, WeaponSystem } from '../weapons/WeaponSystem';
 import { lens } from './Lens';
-import { buildArm, buildItem, dress } from './Arms';
+import { buildArm, buildItem, dress, WRIST, wristLeft } from './Arms';
+import { follow, limb, type Limb } from './Reach';
 import { inspectGun, LOOK_CUES, lookTime } from './inspect';
 import { ease, seg, turnAt } from './moves';
 import { BOW_AIM, BOW_HIP, BOW_TILT, bowArms, bowParts, wheelRate } from './bowHands';
@@ -35,8 +36,8 @@ class Spring {
 
 interface Built {
   m: WeaponModel;
-  left: THREE.Group;
-  right: THREE.Group;
+  left: Limb;
+  right: Limb;
 }
 /** Light of an upgraded gun, one colour for each tier. */
 const TIERS = [0x000000, 0xffb01a, 0x3f8cff, 0xff4a1f].map((c) => new THREE.Color(c));
@@ -58,6 +59,7 @@ export class ViewModel {
   private rack = new Map<string, Built>();
   private left: THREE.Group | null = null;
   private right: THREE.Group | null = null;
+  private limbs: { left: Limb; right: Limb } | null = null;
   private laser: THREE.Mesh;
   private flash: THREE.Mesh;
   private flashT = 0;
@@ -131,8 +133,9 @@ export class ViewModel {
     if (this.model) this.pose.remove(this.model.group);
     const { m, left, right } = this.built(slot, camo);
     this.model = m;
-    this.left = left;
-    this.right = right;
+    this.left = left.hand;
+    this.right = right.hand;
+    this.limbs = { left, right };
     m.group.add(this.flash, this.laser);
     this.held?.removeFromParent();
     this.held = null;
@@ -157,14 +160,11 @@ export class ViewModel {
       const m = buildWeapon(slot.id, slot.stats.attachments, camo, false, slot.bow);
       dress(this.outfit);
       const bow = m.kind === 'bow' ? bowArms() : null;
-      const right = bow?.right ?? buildArm(1, new THREE.Vector3(0.13, -0.27, 0.34));
-      const left = bow
-        ? bow.left
-        : m.pistol
-          ? buildArm(-1, new THREE.Vector3(-0.15, -0.2, 0.34), 0.02, 0.012)
-          : buildArm(-1, new THREE.Vector3(-0.17, -0.27, 0.3), ...m.hold);
-      right.position.copy(m.grip);
-      m.group.add(right, left);
+      const right = bow?.right ?? limb(buildArm(1, null), WRIST, [0.13, -0.27, 0.34]);
+      const [w, h] = m.pistol ? [0.02, 0.012] : m.hold;
+      const left = bow?.left ?? limb(buildArm(-1, null, w, h), wristLeft(w, h), m.pistol ? [-0.15, -0.2, 0.34] : [-0.17, -0.27, 0.3]);
+      right.hand.position.copy(m.grip);
+      m.group.add(right.hand, left.hand, right.sleeve, left.sleeve);
       this.inFront(m.group);
       b = { m, left, right };
     }
@@ -182,8 +182,9 @@ export class ViewModel {
   /** The same gun without the arms, to stand somewhere in the world. Shares its geometry with the one in the hands. */
   display(slot: WeaponSlot, camo: number): THREE.Group {
     const { m, left, right } = this.built(slot, camo);
+    const own: THREE.Object3D[] = [left.hand, left.sleeve, right.hand, right.sleeve, this.flash, this.laser];
     const g = new THREE.Group();
-    for (const o of m.group.children) if (![left, right, this.flash, this.laser].includes(o as THREE.Mesh)) g.add(o.clone());
+    for (const o of m.group.children) if (!own.includes(o)) g.add(o.clone());
     g.traverse((o) => (o.renderOrder = 0));
     return g;
   }
@@ -289,8 +290,11 @@ export class ViewModel {
     const a = clamp(ads, 0, 1);
     const free = !(w.knife && this.blade.busy) && !w.reloading && w.sinceShot > 0.3 && w.ads < 0.1 && this.act === 'none' && !this.looking;
     const running = free && (p.stance === 'sprint' || p.stance === 'tac_sprint');
-    const run = this.run.to(running && p.stance === 'sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
-    const tac = this.tac.to(running && p.stance === 'tac_sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
+    const gait = this.run.to(running && p.stance === 'sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
+    const dash = this.tac.to(running && p.stance === 'tac_sprint' ? 1 : 0, 150 - slow * 60, 19, dt);
+    // With a knife the arms swing instead of carrying something across the body
+    const run = w.knife ? 0 : gait;
+    const tac = w.knife ? 0 : dash;
     const lean = this.lean.to(p.stance === 'slide' || p.stance === 'dive' ? 1 : p.stance === 'wallrun' ? -0.7 : 0, 130, 17, dt);
     const drop = this.drop.to(clamp(p.vy * 0.0022, -0.02, 0.02), 170, 17, dt);
     const push = 0.00036 * (0.5 + slow) * p.calm;
@@ -347,9 +351,23 @@ export class ViewModel {
       if (this.lookT >= 1) this.looking = false;
     }
     m.group.visible = !w.knife;
+    if (this.limbs && !w.knife) {
+      this.pose.updateMatrix();
+      m.group.updateMatrix();
+      this.inv.multiplyMatrices(this.pose.matrix, m.group.matrix);
+      follow(this.limbs.left, 'left', this.inv);
+      follow(this.limbs.right, 'right', this.inv);
+    }
     this.blade.pick(this.pick.kind, this.pick.skin, this.outfit);
     const t = 1 - this.actT;
-    this.blade.update(dt, w.knife, this.act === 'throw' ? t : null, this.act === 'stim' ? t : null);
+    this.blade.update(
+      dt,
+      w.knife,
+      this.act === 'throw' ? t : null,
+      this.act === 'stim' ? t : null,
+      clamp(gait * 0.75 + dash, 0, 1),
+      this.bob
+    );
     this.knife = w.knife;
     this.flashT -= dt;
     this.flash.visible = this.flashT > 0 && !w.stats.suppressed && m.kind !== 'bow';

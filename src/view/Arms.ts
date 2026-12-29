@@ -62,6 +62,9 @@ function limb(b: Baker, p: Paint, pts: V3[], r: number[], flat = 1): void {
 /** Where the right hand ends and the forearm begins. */
 export const WRIST: V3 = [0.027, -0.078, 0.082];
 
+/** The same for the left hand under something `w` wide and `h` high (half sizes). */
+export const wristLeft = (w: number, h: number): V3 => [-w * 0.3, -h - 0.026, 0.066];
+
 function finish(b: Baker): THREE.Group {
   const g = new THREE.Group();
   b.flush(g, false, () => new THREE.MeshBasicMaterial());
@@ -249,7 +252,7 @@ export function buildArm(
     );
     b.geo(GLOVE, bevelBox(w * 1.5 + 0.018, 0.024, 0.088, 0.0095), -w * 0.2, -h - 0.016, 0.012);
     b.geo(PANEL, bevelBox(w * 1.1 + 0.006, 0.005, 0.044, 0.002), -w * 0.2, -h - 0.029, 0.004);
-    wrist = [-w * 0.3, -h - 0.026, 0.066];
+    wrist = wristLeft(w, h);
   }
   if (reach) forearm(b, wrist, reach);
   return finish(b);
