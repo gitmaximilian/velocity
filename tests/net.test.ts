@@ -369,6 +369,23 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(again.live).toBe(true);
     expect(m.actors.get('guest')!.kills).toBe(5);
   }, 20_000);
+  it('tells a player who reloads the page where the own figure stands', () => {
+    const m = rig.launch(host);
+    rig.run(4);
+    // Gone and back before the host has noticed anything: there is no new spawn to hear of
+    rig.all = [host];
+    rig.hub.leave('guest');
+    rig.run(1);
+    const again = rig.add('guest');
+    const heard: string[] = [];
+    again.onEvent = (e) => void (e.t === 'spawn' && heard.push(e.id));
+    const a = m.actors.get('guest')!;
+    a.maxHp = a.hp = 5000;
+    rig.run(4);
+    expect(heard).not.toContain('guest');
+    expect(again.standing).not.toBeNull();
+    expect(Math.hypot(again.standing!.p[0] - a.x, again.standing!.p[2] - a.z)).toBeLessThan(1.5);
+  }, 20_000);
   it('waits for people who sat in the room for a while', () => {
     rig.run(20);
     rig.launch(host);

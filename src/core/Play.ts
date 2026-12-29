@@ -441,6 +441,9 @@ export class Play {
     this.useTap ||= this.useDown && input.framePressed('use');
     // The clock of the room runs on, however long this picture took
     session?.update(raw, this.useDown);
+    // Back in a running match the own figure may stand there already: nobody tells of a spawn that was before
+    const there = session && !session.isHost && !this.spawned && this.me.alive ? session.standing : null;
+    if (there && this.match.state.phase === 'live') this.guard(() => this.on({ t: 'spawn', id: this.me.id, ...there }));
     const frozen = this.paused && !session;
     const { match: m, me } = this;
     if (!frozen) {
