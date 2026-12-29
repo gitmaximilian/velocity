@@ -51,9 +51,9 @@ Three designs of our own, dark service guns of a later decade, model numbers wit
 
 | Name | Category | Role | Values | Signature |
 | --- | --- | --- | --- | --- |
-| VX-7 Flurry | Submachine gun | wins a room, empty at once | 1040 rpm, 25 damage, 44 rounds, full damage to 8 m, climbs hard | pale shell that runs on into the stock, fat drum around the barrel, rail on a bridge of its own, magazine in the grip |
-| VX-1 Lumen | Submachine gun | stays on target | 1380 rpm, 16 damage, 48 rounds, 13 m, calm | high carrying bridge, wedge of a front, slanted ribs with a mint core that spins up while firing, magazine in a raked grip |
-| VX-3 Quill | Sniper rifle | quick, one hit to the body up to 45 m | 60 rpm, 100 damage, 4 rounds | ribs that wind around the long barrel, drilled bare metal keel, stock that slides on two rods |
+| VX-7 Flurry | Submachine gun | wins a room, empty at once | 1040 rpm, 25 damage, 44 rounds, full damage to 8 m, climbs hard | pale shell that runs on into the stock, tall eight-sided block around the barrel, rail on a bridge of its own, frame from the foot of the grip to the shoulder |
+| VX-1 Lumen | Submachine gun | stays on target | 1380 rpm, 16 damage, 48 rounds, 13 m, calm | high carrying bridge, big guard that slants forward, thick barrel behind clasps with two mint lines that light up while firing, strut between stock and grip |
+| VX-3 Quill | Sniper rifle | quick, one hit to the body up to 45 m | 60 rpm, 100 damage, 4 rounds | ribs that wind around the thick barrel, square brake, two folded metal legs, stock that slides on two rods |
 
 The light is in `src/view/Cell.ts`: two unlit materials, no lamp and no extra pass. Guns with `light` in their definition throw no empty cases.
 
