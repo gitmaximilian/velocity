@@ -129,6 +129,11 @@ const YARD: MapDefinition = {
     ]),
     { k: 'stripes', x: 0, y: 0, z: 8.2, yaw: 0, w: 7.4, h: 0.7, c: 'main', n: 9, floor: true },
     { k: 'chevrons', x: -8, y: 1.3, z: -14.5, yaw: -Math.PI / 2, h: 1.2, c: 'main', n: 4 },
+    // Lamps below the decks
+    { k: 'box', x: -25.5, y: 3.69, z: 0, w: 0.24, h: 0.06, d: 9, c: 'lamp' },
+    { k: 'box', x: 25.5, y: 3.69, z: 0, w: 0.24, h: 0.06, d: 9, c: 'lamp' },
+    { k: 'box', x: 0, y: 3.36, z: -14.5, w: 11, h: 0.06, d: 0.24, c: 'lamp' },
+    { k: 'box', x: 0, y: 6.49, z: -14.5, w: 11, h: 0.06, d: 0.24, c: 'lamp' },
     { k: 'screen', x: 0, y: 9.8, z: -41, yaw: 0, w: 11, h: 3.6, text: 'VELOCITY', sub: 'LIVE FROM THE YARD', legs: 7 },
     { k: 'truss', x: 0, y: 6.1, z: 21, axis: 'x', length: 30, spots: 6 },
     { k: 'camera', x: -13, y: 4.2, z: -22, yaw: 0 },

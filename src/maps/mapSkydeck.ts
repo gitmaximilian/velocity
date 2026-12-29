@@ -131,6 +131,12 @@ const SKYDECK: MapDefinition = {
     ]),
     { k: 'stripes', x: 0, y: 0, z: -11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
     { k: 'stripes', x: 0, y: 0, z: 11.4, yaw: 0, w: 13, h: 0.7, c: 'main', n: 14, floor: true },
+    // Lamps below the decks
+    { k: 'box', x: -24.5, y: 3.34, z: 0, w: 0.24, h: 0.06, d: 18, c: 'lamp' },
+    { k: 'box', x: -24.5, y: 6.86, z: 0, w: 0.24, h: 0.06, d: 18, c: 'lamp' },
+    { k: 'box', x: 24.5, y: 3.34, z: 0, w: 0.24, h: 0.06, d: 18, c: 'lamp' },
+    { k: 'box', x: 24.5, y: 6.86, z: 0, w: 0.24, h: 0.06, d: 18, c: 'lamp' },
+    { k: 'box', x: 0, y: 4.34, z: 17.5, w: 17, h: 0.06, d: 0.24, c: 'lamp' },
     { k: 'screen', x: 0, y: 9, z: -44, yaw: 0, w: 12, h: 3.8, text: 'PLUM AIR', sub: 'NEXT STOP: EVERYWHERE', legs: 9 },
     { k: 'camera', x: -29.4, y: 6.5, z: 13, yaw: Math.PI / 2 },
   ],

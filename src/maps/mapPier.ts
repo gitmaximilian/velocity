@@ -118,6 +118,8 @@ const PIER: MapDefinition = {
       { k: 'paint', x: 0, y: 0, z: 15.4 + s * 0.6, yaw: 0, w: 34, h: 0.2, c: 'main', floor: true },
     ]),
     { k: 'paint', x: 0, y: 0, z: -15, yaw: 0, w: 30, h: 1.4, c: 'main', floor: true },
+    // Lamp below the bridge
+    { k: 'box', x: 0, y: 4.94, z: -18.5, w: 26, h: 0.06, d: 0.24, c: 'lamp' },
     { k: 'screen', x: 0, y: 9.6, z: 45, yaw: Math.PI, w: 11, h: 3.6, text: 'BIG JUMP', sub: 'SPONSOR OF PIER 9', legs: 7 },
     { k: 'camera', x: 18, y: 4, z: 24, yaw: Math.PI },
   ],
