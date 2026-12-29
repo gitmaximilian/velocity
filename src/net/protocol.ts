@@ -8,7 +8,7 @@ import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 import { WONDER_IDS } from '../weapons/WonderDefs';
 
-export const PROTOCOL = 13;
+export const PROTOCOL = 14;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
