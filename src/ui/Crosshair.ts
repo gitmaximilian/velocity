@@ -51,8 +51,8 @@ const LOW = [1, 0.8, 0.65] as const;
 /** Where everything wants to be. Pure, so the rules can be tested; the movement in between is up to `Crosshair`. */
 export function aimLook(f: AimFrame): AimLook {
   const still = f.style !== 'dynamic';
-  // The knife does not scatter, so nothing moves: the edges only turn red when a cut would land
-  if (f.shape === 'knife') return { gap: 9, len: 0, up: 1, side: 1, dot: 1 };
+  // The knife does not scatter: a point is enough, and it turns red when a cut would land
+  if (f.shape === 'knife') return { gap: 4, len: 0, up: 0, side: 0, dot: 1 };
   // The sight takes over: the lines run together and are gone the moment it is up, so there is always something to aim with
   const open = f.shape === 'bow' ? 1 : clamp((0.95 - f.ads) / 0.7, 0, 1);
   const show = open * (f.reload !== null ? 0.6 : 1) * (still ? 1 : LOW[f.sprint]);
@@ -68,16 +68,11 @@ export function aimLook(f: AimFrame): AimLook {
   };
 }
 
-/** One edge of the knife's crosshair: a slim sickle, thick in the middle. */
-const EDGE = 'M0 -9 Q7 0 0 9 Q3.6 0 0 -9Z';
-/** The four lines, the point, the two edges of the knife and the bar of the reload. */
+/** The four lines, the point and the bar of the reload. */
 export function crossParts(): HTMLElement {
   const box = h('div', { class: 'cross', 'aria-hidden': 'true' });
   for (let i = 0; i < 5; i++) box.append(h('i', null));
-  const edges = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  edges.setAttribute('viewBox', '-32 -32 64 64');
-  edges.innerHTML = `<path d="${EDGE}"/><path d="${EDGE}"/>`;
-  box.append(edges, h('b', null));
+  box.append(h('b', null));
   return box;
 }
 

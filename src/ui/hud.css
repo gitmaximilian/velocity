@@ -876,7 +876,7 @@
   width: 16px;
   transform-origin: 8px 0;
 }
-.cross.dot i:nth-child(5) {
+.cross:is(.dot, .s-knife) i:nth-child(5) {
   transform: scale(2);
 }
 .cross.low i:nth-child(5) {
@@ -887,36 +887,6 @@
   background: #ff5d73;
 }
 /* The reload runs around the point, where the eyes are anyway */
-.cross svg {
-  position: absolute;
-  left: -32px;
-  top: -32px;
-  width: 64px;
-  height: 64px;
-}
-/* The knife: two slim edges left and right of the point */
-.cross svg {
-  display: none;
-}
-.cross.s-knife svg {
-  display: block;
-}
-.cross.dot svg {
-  display: none;
-}
-.cross path {
-  fill: var(--cc, var(--chalk));
-  stroke: rgb(12 20 28 / 0.55);
-  stroke-width: 1.4;
-  paint-order: stroke;
-  transform: translateX(var(--gap));
-}
-.cross path + path {
-  transform: scaleX(-1) translateX(var(--gap));
-}
-.cross.foe path {
-  fill: #ff5d73;
-}
 /* The reload: a slim bar below, clear enough to see through */
 .cross b {
   position: absolute;
