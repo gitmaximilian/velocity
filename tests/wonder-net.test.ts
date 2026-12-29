@@ -79,7 +79,7 @@ const WANT: Record<WonderId, WonderEvent['k'][]> = {
 
 describe('wonder guns in a room', () => {
   it('has a number for every gun', () => {
-    expect(PROTOCOL).toBe(11);
+    expect(PROTOCOL).toBe(12);
     for (const id of Object.keys(WEAPON_DEFS) as WeaponId[]) expect(weaponAt(weaponIndex(id))).toBe(id);
   });
   for (const w of WONDER_IDS)
