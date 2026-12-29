@@ -109,7 +109,10 @@ function frameOf(parts: Baker[], s: Spec, pistol: boolean): Frame {
   return { f0, f1, y0, y1, at: [f, s.bore - (pistol ? 0.004 : 0.012)], pistol };
 }
 
-/** `far` leaves out pins, lettering and other parts nobody can see on somebody else's gun. */
+/**
+ * `far` leaves out pins, lettering and other parts nobody can see on somebody else's gun. A skin then only marks what would be
+ * painted, see Held.
+ */
 export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = false, bow: Bow | null = null): WeaponModel {
   const pistol = WEAPON_DEFS[id].slot === 'secondary';
   // A second can on a silent gun would only be in the way
@@ -119,11 +122,11 @@ export function buildWeapon(id: WeaponId, a: WeaponAttachments, skin = 0, far = 
   g.bow = bow;
   const parts = [g.b, g.mag, g.bolt, g.pump, g.swing];
   const own = isMagic(id);
-  const painted = !far && skin > 0 && !own;
+  const painted = skin > 0 && !own;
   // Rubber, bare steel, springs and sights stay as they are
   if (painted) for (const b of parts) b.coat = [shell, CHALK, GRAPHITE, NIGHT, BLUED, SIGNAL, NICKEL];
   const s = GUNS[id](g);
-  const art = painted ? artOf(id, skin, frameOf(parts, s, pistol)) : null;
+  const art = painted && !far ? artOf(id, skin, frameOf(parts, s, pistol)) : null;
   for (const b of parts) b.coat = [];
   // Barrels that tip open take whatever sits on the muzzle along
   const frame = g.b;

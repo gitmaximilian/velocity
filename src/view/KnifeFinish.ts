@@ -1,23 +1,27 @@
 import * as THREE from 'three';
-import { STUDIO } from './guns/forge';
+import { lifeOf, STUDIO } from './guns/forge';
+import { paintSeries, SERIES, type SeriesSkin } from './GunSkins';
+import { LIVE, NOISE, type Life } from './SkinLife';
 
-/** Swatch colours for the menu; the finish itself is painted below, in the same order. */
-export const KNIFE_SKINS: { stops: string[] }[] = [
-  { stops: ['#f6c445', '#ee7350', '#d8349c', '#7a3be0', '#2f63ee'] },
-  { stops: ['#03150f', '#12b56c', '#5cf5b4', '#0c6fb8', '#04140f'] },
-  { stops: ['#1c0006', '#c00526', '#ff4a5e', '#8c0018', '#1c0006'] },
-  { stops: ['#f3a91b', '#6b3506', '#ffd257', '#6b3506', '#f3a91b'] },
-  { stops: ['#8c0c14', '#c4141f', '#16060a', '#b8121c'] },
+/** Swatch colours for the menu; the finish itself is painted below, in the same order. The series of the guns follows. */
+export const KNIFE_SKINS: { stops: string[]; series?: SeriesSkin }[] = [
+  { stops: ['#ffd27a', '#ff8a4a', '#e0455e', '#7a2f8f', '#26245c'] },
+  { stops: ['#04211f', '#0e8f7a', '#7df0c8', '#0b5f7a', '#04211f'] },
+  { stops: ['#16080a', '#5c0f12', '#ff5a24', '#5c0f12', '#16080a'] },
+  { stops: ['#ffc23a', '#5a3208', '#f0a01e', '#5a3208', '#ffc23a'] },
+  { stops: ['#15171c', '#d3202c', '#15171c', '#d3202c'] },
   { stops: ['#10141a', '#2c3644', '#161b22'] },
-  { stops: ['#1b3fd0', '#d3221c', '#f7b41c', '#d3221c', '#1b3fd0'] },
+  { stops: ['#1b4fd0', '#19b0a0', '#f2a62a', '#e0482c', '#1b4fd0'] },
   { stops: ['#50555b', '#c3c8cc', '#5b6066', '#b4babf'] },
   { stops: ['#23272b', '#23272b', '#d3d8dc', '#d3d8dc'] },
+  ...SERIES.map((q) => ({ stops: q.colors, series: q })),
 ];
 
 /** The finish without paint. */
 const VANILLA = 8;
 
 type RGB = [number, number, number];
+type V3 = [number, number, number];
 const hex = (s: string): RGB => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255) as RGB;
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const step = (a: number, b: number, x: number): number => {
@@ -54,12 +58,17 @@ function cloud(x: number, y: number, octaves = 4): number {
   }
   return s / (1 - Math.pow(0.5, octaves));
 }
-/** Smoke that has been stirred: clouds looked up through other clouds. */
-function smoke(x: number, y: number, pull: number): [number, number] {
-  const qx = cloud(x, y);
-  const qy = cloud(x + 5.2, y + 1.3);
-  const n = cloud(x + pull * qx, y + pull * qy);
-  return [n, qy];
+/** Distance to the seam between two shards, and a number for the shard. */
+function shards(x: number, y: number): [seam: number, id: number] {
+  let [a, b, id] = [9, 9, 0];
+  for (let j = -1; j < 2; j++)
+    for (let i = -1; i < 2; i++) {
+      const [u, v] = [Math.floor(x) + i, Math.floor(y) + j];
+      const d = Math.hypot(u + 0.15 + hash(u, v) * 0.7 - x, v + 0.15 + hash(u + 40, v) * 0.7 - y);
+      if (d < a) [b, a, id] = [a, d, hash(u + 7, v + 90)];
+      else if (d < b) b = d;
+    }
+  return [b - a, id];
 }
 
 /** Colour at u (handle to tip) and v (back to edge). */
@@ -68,46 +77,18 @@ type Painter = (u: number, v: number, kind: number) => RGB;
 export const PLUNGE = [0.15, 0.13, 0.27];
 /** And here the false edge along the back. */
 export const SWEDGE = [0.12, 0.24, 0.6];
-const doppler =
-  (deep: RGB, body: RGB, light: RGB, second: RGB, seed: number): Painter =>
-  (u, v) => {
-    const [n, q] = smoke(u * 2.3 + seed, v * 0.8 + seed, 2.6);
-    let c = mix(deep, body, step(0.3, 0.56, n));
-    c = mix(c, second, step(0.5, 0.72, q) * 0.75);
-    // Bright veins where the smoke folds
-    const vein = Math.pow(1 - Math.min(1, Math.abs(n - 0.54) * 11), 2);
-    return mix(c, light, vein * 0.8);
-  };
-const WEB: [number, number][] = [
-  [0.1, 0.15],
-  [0.4, 0.95],
-  [0.66, 0.1],
-  [0.95, 0.75],
-];
-const fade = KNIFE_SKINS[0].stops.map(hex);
-const marble = ['#1a37c4', '#2350e6', '#d8261c', '#f8b81e', '#dd3a18', '#1b3fd0', '#f5a81a'].map(hex);
+const dusk = KNIFE_SKINS[0].stops.map(hex);
+const glass = ['#1b4fd0', '#19b0a0', '#f2a62a', '#e0482c', '#123a8f', '#0f7f86'].map(hex);
+/** Taut threads across the blade: where each starts on the back, how far it leans, how thick it is. */
+const THREADS = Array.from({ length: 26 }, (_, i): V3 => [hash(i, 5) * 1.3 - 0.15, (hash(i, 6) - 0.5) * 0.9, 0.0016 + hash(i, 7) * 0.003]);
 const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: boolean; bump?: boolean }[] = [
   {
-    at: (u, v) => ramp(fade, u * 1.02 + (v - 0.5) * 0.2 + (cloud(u * 3, v * 2) - 0.5) * 0.05),
-    rough: 0.2,
-    metal: 0.8,
-    coat: 0.6,
-    edge: true,
-  },
-  { at: doppler(hex('#010d09'), hex('#0b9a59'), hex('#7dffc6'), hex('#075fae'), 3.1), rough: 0.12, metal: 0.75, coat: 1, edge: true },
-  { at: doppler(hex('#3a0009'), hex('#d8062b'), hex('#ff7a83'), hex('#8c0420'), 5.7), rough: 0.12, metal: 0.75, coat: 1, edge: true },
-  {
+    // Layers of haze at dusk, a hairline of light on each
     at: (u, v) => {
-      const gold = mix(hex('#e9971a'), hex('#ffd45c'), cloud(u * 5, v * 2 + 3));
-      // Claws from the back and from the edge in turn
-      let d = 0;
-      for (const s of [0, 1]) {
-        const h = s ? 1 - v : v;
-        const x = u * 11 + s * 0.5 + (noise(u * 9, v * 5 + s * 9) - 0.5) * 0.55 + h * 0.55;
-        const w = 0.27 * (1 - h / (0.62 + hash(Math.floor(x), s) * 0.3));
-        d = Math.max(d, step(0, 0.06, w - Math.abs(x - Math.floor(x) - 0.5)));
-      }
-      return mix(gold, hex('#4d2203'), d * 0.88);
+      const t = (u * 1.04 + (v - 0.5) * 0.26 + (cloud(u * 2.4, v * 1.4) - 0.5) * 0.16) * 11;
+      const e = t - Math.floor(t);
+      const c = ramp(dusk, (Math.floor(t) + 0.35 + e * 0.4) / 11);
+      return mix(mix(c, [0, 0, 0], step(0.6, 1, e) * 0.22), hex('#ffe9c4'), step(0.09, 0.02, e) * 0.6);
     },
     rough: 0.2,
     metal: 0.8,
@@ -115,28 +96,66 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
     edge: true,
   },
   {
+    // Water that runs along the blade
     at: (u, v) => {
-      let c = mix(hex('#7d0910'), hex('#c5141f'), cloud(u * 14, v * 4));
-      let near = WEB[0];
-      let d = 9;
-      for (const w of WEB) {
-        const q = Math.hypot((u - w[0]) * 4, v - w[1]);
-        if (q < d) {
-          d = q;
-          near = w;
+      const n = v * 2.6 + cloud(u * 2.6, v * 1.3 + 3, 3) * 5.4;
+      const e = Math.abs(((n * 2.4) % 1) - 0.5) * 2;
+      const c = mix(hex('#04211f'), mix(hex('#0b5f7a'), hex('#12a586'), cloud(u * 4 + 9, v * 2)), step(0.1, 0.9, e));
+      return mix(c, hex('#a6ffe0'), step(0.93, 1, e) * 0.75);
+    },
+    rough: 0.14,
+    metal: 0.75,
+    coat: 1,
+    edge: true,
+  },
+  {
+    // Cooled crust, still hot in the cracks
+    at: (u, v) => {
+      const [d] = shards(u * 13 + cloud(u * 9, v * 4) * 0.9, v * 3.1);
+      const crust = mix(hex('#16080a'), hex('#4a1014'), cloud(u * 22, v * 7));
+      const hot = step(0.2, 0.02, d);
+      return mix(mix(crust, hex('#c4200f'), hot), hex('#ffb347'), step(0.07, 0, d) * step(0.35, 0.65, cloud(u * 5 + 4, v * 2)));
+    },
+    rough: 0.3,
+    metal: 0.45,
+    coat: 0.6,
+    edge: true,
+  },
+  {
+    // Honeycomb in amber, some cells are full
+    at: (u, v) => {
+      const [x, y] = [u * 24, v * 6];
+      const row = Math.round(y / 0.866);
+      let [a, b, id] = [9, 9, 0];
+      for (let j = row - 1; j <= row + 1; j++) {
+        const o = j & 1 ? 0.5 : 0;
+        for (const i of [Math.floor(x - o), Math.floor(x - o) + 1]) {
+          const d = Math.hypot(i + o - x, j * 0.866 - y);
+          if (d < a) [b, a, id] = [a, d, hash(i, j)];
+          else if (d < b) b = d;
         }
       }
-      const a = Math.atan2(v - near[1], (u - near[0]) * 4) + near[0] * 9;
-      const spokes = (a / (Math.PI * 2)) * 13;
-      const k = Math.abs(spokes - Math.round(spokes)) * 2;
-      const r = Math.sqrt(d) * 7.5 + (1 - (1 - k) * (1 - k)) * -0.42;
-      const ring = Math.abs(r - Math.round(r)) / 7.5;
-      const line = Math.max(1 - step(0.004, 0.013, (k / 2) * d * 0.48), 1 - step(0.006, 0.02, ring * Math.sqrt(d) * 2));
-      c = mix(c, hex('#0d0305'), line * 0.95);
+      const fill = mix(hex('#f0a01e'), hex('#ffd76a'), step(0.5, 0, a) * 0.8);
+      return mix(id > 0.3 ? fill : hex('#7a4408'), hex('#3a1f05'), step(0.17, 0.09, b - a));
+    },
+    rough: 0.18,
+    metal: 0.6,
+    coat: 1,
+    edge: true,
+  },
+  {
+    // One red thread, drawn tight again and again
+    at: (u, v) => {
+      let c = mix(hex('#101216'), hex('#262a31'), cloud(u * 16, v * 4));
+      for (const [x, lean, w] of THREADS) {
+        const d = Math.abs(u - x - lean * v) / Math.hypot(1, lean * 0.25);
+        c = mix(c, [0, 0, 0], step(w * 3, w, d) * 0.6);
+        c = mix(c, mix(hex('#8c1018'), hex('#ff3a40'), step(w, 0, d)), step(w, w * 0.6, d));
+      }
       return c;
     },
-    rough: 0.34,
-    metal: 0.35,
+    rough: 0.3,
+    metal: 0.5,
     coat: 0.5,
     edge: true,
   },
@@ -151,12 +170,14 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
     edge: true,
   },
   {
+    // Shards of coloured glass, set in lead
     at: (u, v) => {
-      const [n] = smoke(u * 2.1 + 21, v * 0.6 + 4, 2.2);
-      return ramp(marble, (n - 0.24) * 1.9);
+      const [d, id] = shards(u * 7.5 + 3, v * 2.2);
+      const c = glass[Math.floor(id * glass.length)];
+      return mix(mix(c, [1, 1, 1], step(0.1, 0.5, d) * 0.16), hex('#0d1016'), step(0.07, 0.03, d));
     },
     rough: 0.14,
-    metal: 0.75,
+    metal: 0.6,
     coat: 1,
     edge: true,
   },
@@ -187,10 +208,29 @@ const PAINT: { at: Painter; rough: number; metal: number; coat: number; edge: bo
   },
 ];
 
+/** What a series skin needs in the shader of the blades. The relief brings along where the skin lives. */
+const LIVELY = /* glsl */ `#include <color_fragment>
+float kRough = 0., kMetal = 0.;
+vec2 kSlope = vec2(0.);
+#if defined(USE_BUMPMAP) && defined(USE_MAP)
+if (uLife > .5) {
+  vec2 lv = texture2D(bumpMap, vBumpMapUv).gb;
+  vec3 vn = normalize(vNormal), vv = normalize(vViewPosition);
+  skinLife(vMapUv.x, vec2(vMapUv.x * 190., vMapUv.y * 42.), lv.x, lv.y, vec3((vv - vn * dot(vv, vn)).xy, abs(dot(vv, vn))), diffuseColor.rgb, kRough, kMetal, kSlope);
+}
+#endif`;
 /** Lights that travel with the camera, so that a turning blade flashes. */
-export function studio(m: THREE.Material): void {
+export function studio(m: THREE.Material, kind: Life = 'none', glow = '#000000'): void {
+  const own = lifeOf(kind, glow);
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', STUDIO);
+    Object.assign(s.uniforms, own);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <bumpmap_pars_fragment>', `#include <bumpmap_pars_fragment>\n${NOISE}\n${LIVE}`)
+      .replace('#include <color_fragment>', LIVELY)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, kMetal * .9);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + vec3(kSlope, 0.) * .5);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += skinGlow;')
+      .replace('#include <aomap_fragment>', STUDIO);
   };
   m.customProgramCacheKey = () => 'studio';
 }
@@ -251,11 +291,42 @@ function reliefMap(kind: number): THREE.CanvasTexture {
   return t;
 }
 
+/** The series is painted for the guns, 190 mm of it fit on a blade. */
+function seriesSheets(q: SeriesSkin, kind: number, W: number, H: number): [color: ImageData, relief: THREE.CanvasTexture] {
+  const [w, h] = [190, (190 * H) / W];
+  const [c, m, l] = [0, 1, 2].map(() => {
+    const k = document.createElement('canvas');
+    k.width = W;
+    k.height = H;
+    const g = k.getContext('2d', { willReadFrequently: true })!;
+    g.scale(W / w, H / h);
+    return g;
+  });
+  paintSeries(q.id, { w, h, x: w * 0.36, y: h * 0.42 }, 7 + kind, [c, m, l]);
+  const [matter, lives] = [m, l].map((g) => g.getImageData(0, 0, W, H).data);
+  const steel = (reliefMap(kind).image as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, W, H);
+  for (let i = 0; i < steel.data.length; i += 4) {
+    steel.data[i] += (matter[i + 2] - 128) * 0.14;
+    steel.data[i + 1] = lives[i + 1];
+    steel.data[i + 2] = lives[i + 2];
+  }
+  const k = document.createElement('canvas');
+  k.width = W;
+  k.height = H;
+  k.getContext('2d')!.putImageData(steel, 0, 0);
+  const relief = new THREE.CanvasTexture(k);
+  relief.anisotropy = 8;
+  return [c.getImageData(0, 0, W, H), relief];
+}
+
+const SERIES_BASE = { rough: 0.2, metal: 0.55, coat: 1, edge: true, bump: false };
 /** Paints a finish and wraps it into a lacquered metal. */
 export function paintFinish(i: number, kind: number): THREE.Material {
-  const { at, rough, metal, coat, edge, bump } = PAINT[i];
   const W = 1024;
   const H = 224;
+  const { series } = KNIFE_SKINS[i];
+  const [sheet, relief] = series ? seriesSheets(series, kind, W, H) : [null, reliefMap(kind)];
+  const { at, rough, metal, coat, edge, bump } = series ? { ...SERIES_BASE, at: null } : { bump: false, ...PAINT[i] };
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -266,7 +337,8 @@ export function paintFinish(i: number, kind: number): THREE.Material {
     for (let x = 0; x < W; x++) {
       const u = x / (W - 1);
       const v = y / (H - 1);
-      let c = at(u, v, kind);
+      const from = (y * W + x) * 4;
+      let c = at ? at(u, v, kind) : ([0, 1, 2].map((k) => sheet!.data[from + k] / 255) as RGB);
       // Polished lengthwise, so the streaks run along the blade
       const flat = v < GRIND;
       let grain = 0.92 + 0.16 * (flat ? noise(x * 0.05, y * 0.8 + 40) : noise(x * 1.6 + y * 0.45, y * 0.04));
@@ -306,9 +378,9 @@ export function paintFinish(i: number, kind: number): THREE.Material {
     emissive: 0xffffff,
     emissiveMap: map,
     emissiveIntensity: 0.12,
-    bumpMap: reliefMap(kind),
+    bumpMap: relief,
     bumpScale: bump ? 5 : 3.5,
   });
-  studio(m);
+  studio(m, series?.life, series?.glow);
   return m;
 }

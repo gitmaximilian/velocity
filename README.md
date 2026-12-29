@@ -67,7 +67,7 @@ Press `X` for a vision pulse: for a few seconds it shows every enemy within 40 m
 - Eight modes: free for all, team match, zones, elimination, gun ladder, duel, night shift, parkour with ghost and course of the day
 - Ten maps and a training course, each by day, at dusk and at night, plus a map editor
 - 25 guns, three of them bonus designs, with six part slots, eight sights for every one of them (from a dot without zoom to thermal, also both in one), and sidearms that can carry a whole match
-- Skins for every gun and knife, some of them moving, all of them free to pick
+- Five skins of its own for every gun and eight more for all guns and knives, six of them moving, all free to pick
 - The night shift: endless waves with a market, wonder weapons only from the box, bosses, and one of three trophies after each boss
 - A crosshair that shows the real spread, and a point for the knife
 - Bots, goal, length and difficulty can be set before every match

@@ -4,12 +4,12 @@ import type { MatchConfig, StreakId, ThrowId, Vec3, WeaponId } from '../core/typ
 import { cleanShop } from '../core/Workshop';
 import type { WareId } from '../modes/goods';
 import { fireRate, handSpeed, tierOf } from '../modes/nightPerks';
-import { Actor, DOING, TRAITS } from '../sim/Actor';
+import { Actor, DOING, paintOf, TRAITS } from '../sim/Actor';
 import type { SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
 import { DRAW, isBow, RUN, SNAP } from '../weapons/BowDefs';
 import { computeStats, magOf, type WeaponStats } from '../weapons/Gunsmith';
-import { cleanGun, cleanPicks, defaultClasses, type Kit } from '../weapons/Kit';
+import { cleanGun, cleanPicks, cleanSkin, defaultClasses, type Kit } from '../weapons/Kit';
 import {
   DOING_AT,
   FLAG,
@@ -849,6 +849,7 @@ export class Session {
     a.boss = x.boss ?? 0;
     a.guard = x.guard ?? 0;
     a.plate = x.plate ?? 0;
+    a.paint = cleanSkin(x.sk);
   }
 
   /** Call once per frame. */
@@ -910,7 +911,7 @@ export class Session {
     this.scoreT -= dt;
     const meta: Meta[] = [];
     for (const a of m.actors.values()) {
-      const key = `${a.name}|${a.team}|${a.maxHp}|${a.boss}|${a.traits.length}`;
+      const key = `${a.name}|${a.team}|${a.maxHp}|${a.boss}|${a.traits.length}|${paintOf(a)}`;
       if (this.metaSent.get(a.id) !== key) {
         this.metaSent.set(a.id, key);
         meta.push(metaOf(a));
@@ -1068,12 +1069,13 @@ function readGear(raw: unknown): { gear: Kit; stats: Map<WeaponId, WeaponStats> 
   const r = (raw && typeof raw === 'object' ? raw : {}) as { guns?: unknown; shop?: unknown };
   const stats = new Map<WeaponId, WeaponStats>();
   const d = defaultClasses()[0];
-  const list = Array.isArray(r.guns) ? (r.guns as { id?: unknown; att?: unknown }[]) : [];
+  const list = Array.isArray(r.guns) ? (r.guns as { id?: unknown; att?: unknown; skin?: unknown }[]) : [];
   const guns = ([d.primary, d.secondary] as const).map((fallback, i) => {
     const id = cleanGun(list[i]?.id, i ? 'secondary' : 'primary', fallback);
     const att = sanitizeAttachments(id, list[i]?.att);
     stats.set(id, computeStats(id, att));
-    return { id, att };
+    const skin = list[i]?.id === id ? cleanSkin(list[i]?.skin) : 0;
+    return skin ? { id, att, skin } : { id, att };
   });
   return { gear: { guns, ...cleanPicks(raw, d), shop: cleanShop(r.shop) }, stats };
 }
@@ -1118,6 +1120,8 @@ function metaOf(a: Actor): Meta {
   if (a.boss) m.boss = a.boss;
   if (a.guard) m.guard = r2(a.guard);
   if (a.plate) m.plate = r2(a.plate);
+  const sk = paintOf(a);
+  if (sk) m.sk = sk;
   return m;
 }
 const bagOf = (m: Match, a: Actor): Bag => ({

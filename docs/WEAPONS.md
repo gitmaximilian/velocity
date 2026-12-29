@@ -57,6 +57,25 @@ One recipe per gun in `src/audio/guns.ts`: crack, body, mechanics, tail. The thr
 
 Freely selectable like the knives, with a picture, without unlocking. The paint after kills goes away. Six for each gun: the plain one and five of its own, painted in code for the outline of that gun. Moods taken from what people love most, drawn anew: hand-painted beasts, comic panels, neon city, gold with ornaments, red laminate, asphalt with bright lines, cold printed waves, fade.
 
+Behind the five of its own every gun and every knife has the same eight, the series. All of them are free to pick:
+
+| Id | German / English | What it does |
+| --- | --- | --- |
+| `route` | Nachtlinie / Night Route | Engraved lines of a night network, light runs along them |
+| `melt` | Schmelzfluss / Slow Melt | Bright metal over carbon that slowly flows |
+| `pulse` | Startschuss / Starting Gun | White ceramic, arrows, every shot sends a wave to the muzzle |
+| `pearl` | Launenhaft / Fickle | Cut facets, the colour depends on where you look from |
+| `dust` | Nachtflug / Night Flight | Star dust in three depths, long flights in gold |
+| `cells` | Heiße Hand / Hot Hand | Glass cells light up with hits in a row |
+| `heat` | Titanglut / Heat Soak | Turned titanium in heat colours, does not move |
+| `bank` | Steilkurve / Banked Turn | Lacquered lanes with gold edges, does not move |
+
+- **Painting:** `src/view/SeriesArt.ts` draws three sheets: colours, matter (metal, roughness, height) and life (where it lives, a number for each line or cell). They share one texture. The own skins of a gun get their matter from their colours (`MATTER` in `GunSkins.ts`).
+- **Movement:** `src/view/SkinLife.ts` holds one clock, the time since the last shot or cut, and the hits in a row. The shaders of guns and knives read them. There is no pass, draw call or program of its own. Aiming slows and dims everything, reduced motion stops the clock.
+- **Others:** the gun in somebody else's hands wears the colours of the skin as bands in its vertices. The number travels as `skin` in the class and `sk` in the description of a player, both optional. Knives travel in no form.
+- **A new gun** takes the series by itself as long as it has skins of its own. Its pictures come from `npm run guns`.
+- The guns out of the box that are one of a kind, and the bow, take no paint.
+
 ## Order
 
 1. Names, ids (old saves are carried over), values

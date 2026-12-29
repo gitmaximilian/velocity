@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sharedPaint } from '../../maps/Materials';
 import type { Art } from '../GunSkins';
+import { LIFE, LIVE, life, NOISE, type Life } from '../SkinLife';
 
 /**
  * Surface of everything held in front of the camera. All detail is computed in the space of the part itself:
@@ -121,20 +122,17 @@ uniform float uHas;
 #ifdef ART
 uniform sampler2D uArt;
 uniform vec4 uArtBox;
-uniform vec2 uArtFin;
+uniform float uArtCoat;
+float fCoat = 0.;
 #endif
 uniform mat3 normalMatrix;
 float fRough, fMetal, fAo, fFull;
 vec2 fUv;
 vec3 fGrad;
-float fh(vec2 p){ p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 43.7); }
-/** Value noise with its slope in yz. */
-vec3 fn(vec2 p){
-  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f), du = 6. * f * (1. - f);
-  float a = fh(i), b = fh(i + vec2(1., 0.)), c = fh(i + vec2(0., 1.)), d = fh(i + vec2(1., 1.));
-  float k = a - b - c + d;
-  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
-}`;
+${NOISE}
+#ifdef ART
+${LIVE}
+#endif`;
 
 const BODY = /* glsl */ `
 {
@@ -154,8 +152,24 @@ const BODY = /* glsl */ `
     vec3 ox = dFdx(vObj), oy = dFdy(vObj);
     vec2 at = vec2(-vObj.z + wrap.x * vObj.x, vObj.y + wrap.y * vObj.x);
     vec2 ax = vec2(-ox.z + wrap.x * ox.x, ox.y + wrap.y * ox.x), ay = vec2(-oy.z + wrap.x * oy.x, oy.y + wrap.y * oy.x);
-    diffuseColor.rgb = textureGrad(uArt, (at - uArtBox.xy) * uArtBox.zw, ax * uArtBox.zw, ay * uArtBox.zw).rgb;
-    fRough = uArtFin.x; fMetal = uArtFin.y;
+    vec2 a = clamp((at - uArtBox.xy) * uArtBox.zw, .003, .997), gx = ax * uArtBox.zw, gy = ay * uArtBox.zw;
+    // Colours above, matter and life at half the size below
+    const vec2 S = vec2(1., .66667), M = vec2(.5, .33333);
+    diffuseColor.rgb = textureGrad(uArt, vec2(a.x, .33333 + a.y * .66667), gx * S, gy * S).rgb;
+    vec3 of = sRGBTransferOETF(textureGrad(uArt, a * M, gx * M, gy * M)).rgb;
+    // Pure metal would be black wherever there is nothing to mirror
+    fMetal = of.x; fRough = of.y; fCoat = uArtCoat;
+    // Lines are cut in, foil stands out
+    vec2 e = .0005 * uArtBox.zw * M;
+    float hx = sRGBTransferOETF(textureGrad(uArt, a * M + vec2(e.x, 0.), gx * M, gy * M)).b, hy = sRGBTransferOETF(textureGrad(uArt, a * M + vec2(0., e.y), gx * M, gy * M)).b;
+    float near = smoothstep(1.1, .2, max(length(ax), length(ay)) * 1000.);
+    vec2 cut = vec2(of.b - hx, an.x > an.y && an.x > an.z ? hy - of.b : 0.) * 1.5 * near;
+    if (uLife > .5) {
+      vec2 lv = sRGBTransferOETF(textureGrad(uArt, a * M + vec2(.5, 0.), gx * M, gy * M)).gb;
+      vec3 vn = normalize(vNormal), vv = normalize(vViewPosition);
+      skinLife(a.x, vec2(-at.x, at.y) * 1000., lv.x, lv.y, vec3((vv - vn * dot(vv, vn)).xy, abs(dot(vv, vn))), diffuseColor.rgb, fRough, fMetal, cut);
+    }
+    fGrad = T * cut.x + B * cut.y;
   }
 #endif
   float px = max(length(dFdx(uv)), length(dFdy(uv)));
@@ -166,6 +180,20 @@ const BODY = /* glsl */ `
   fFull = full; fUv = uv;
   float big = fn(uv * .045 + 7.).x, mid = fn(uv * .23 + 31.).x;
   vec2 g = vec2(0.);
+#ifdef ART
+  if (kind > 2.5) {
+    // Lacquer over paint, brushed metal where the painting has metal
+    float line = mix(.5, fn(vec2(uv.x * .06, uv.y * 4.3)).x, smoothstep(1., .25, px * 1.6)) - .5;
+    fRough = clamp(fRough + line * .16 * fMetal + (big - .5) * .06, .1, 1.);
+    diffuseColor.rgb *= 1. + line * .22 * fMetal + (big - .5) * .06;
+    // Only the outermost edges are worn, and only here and there
+    float chip = edge * smoothstep(.6, .7, fn(uv * .42 + 3.).x * .55 + mid * .3 + edge * .3);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .58, .61), chip * .5);
+    fMetal = mix(fMetal, .9, chip * .6);
+    fCoat *= 1. - chip;
+    fMetal *= .8;
+  } else
+#endif
   if (kind > .5 && kind < 1.5) {
     // Woven cloth with soft folds
     vec2 w = uv * vec2(1.25, 1.25);
@@ -218,7 +246,7 @@ const BODY = /* glsl */ `
   float dirt = corner * (.45 + .55 * mid);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .42, dirt * .75);
   fRough = mix(fRough, .82, dirt * .6);
-  fGrad = T * g.x + B * g.y;
+  fGrad += T * g.x + B * g.y;
 }`;
 
 /** The same two softboxes for the blades, sharper and in the colour of the finish. */
@@ -245,6 +273,15 @@ const LIGHTS = /* glsl */ `
   float k = (1. - fRough * .72) * fAo;
   vec3 sky = irradiance * RECIPROCAL_PI;
   reflectedLight.indirectSpecular += f0 * k * (sky * 1. + .3) * (top * 2. + left * 1.5);
+#ifdef ART
+  if (fCoat > 0.) {
+    // Clear coat: the same lights once more, sharp and white, on the smooth surface above the relief
+    vec3 cn = normalize(vNormal), cv = normalize(vViewPosition), cr = reflect(-cv, cn);
+    float cf = .05 + .6 * pow(1. - clamp(dot(cn, cv), 0., 1.), 4.);
+    float ct = smoothstep(.46, .56, cr.y) * smoothstep(.97, .84, cr.y), cl = smoothstep(.62, .72, -cr.x) * smoothstep(-.4, .2, cr.y);
+    reflectedLight.indirectSpecular += cf * fCoat * fAo * (sky + .3) * (ct * 2.4 + cl * 1.6 + .25);
+  }
+#endif
   reflectedLight.directDiffuse *= mix(1., fAo, .45);
   reflectedLight.directSpecular *= mix(1., fAo, .7);
   reflectedLight.indirectDiffuse *= fAo * 1.3;
@@ -269,6 +306,13 @@ NONE.format = THREE.RedFormat;
 NONE.unpackAlignment = 1;
 NONE.needsUpdate = true;
 
+/** What a material needs to join the shared clock. */
+export const lifeOf = (kind: Life, glow: string) => ({
+  ...life,
+  uLife: { value: LIFE[kind] },
+  uGlow: { value: new THREE.Color(glow) },
+});
+
 function forge(v: Volume | null, art: Art | null = null): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
   const own = {
@@ -276,7 +320,7 @@ function forge(v: Volume | null, art: Art | null = null): THREE.MeshStandardMate
     uMin: { value: v?.min ?? new THREE.Vector3() },
     uInv: { value: v?.inv ?? new THREE.Vector3(1, 1, 1) },
     uHas: { value: v ? 1 : 0 },
-    ...(art && { uArt: { value: art.tex }, uArtBox: { value: art.box }, uArtFin: { value: new THREE.Vector2(...art.finish) } }),
+    ...(art && { uArt: { value: art.tex }, uArtBox: { value: art.box }, uArtCoat: { value: art.coat }, ...lifeOf(art.life, art.glow) }),
   };
   if (art) m.defines = { ...m.defines, ART: 1 };
   m.onBeforeCompile = (s) => {
@@ -290,7 +334,10 @@ function forge(v: Volume | null, art: Art | null = null): THREE.MeshStandardMate
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - normalMatrix * fGrad);')
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vSurf.z;\n${TIER}`)
+      .replace(
+        '#include <emissivemap_fragment>',
+        `totalEmissiveRadiance += diffuseColor.rgb * vSurf.z;\n#ifdef ART\ntotalEmissiveRadiance += skinGlow;\n#endif\n${TIER}`
+      )
       .replace('#include <aomap_fragment>', LIGHTS);
   };
   m.customProgramCacheKey = () => (art ? 'forge-art' : 'forge');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lifeShow } from '../view/SkinLife';
 import { Spree } from './Feel';
 import { setLang, fmt, lap, t, tx } from '../i18n';
 import { getMap, PLAYABLE } from '../maps';
@@ -269,6 +270,7 @@ export class App implements MenuHost {
     const p = this.stage.def!.previewCamera;
     if (!this.settings.reducedMotion) this.orbit += dt * 0.022;
     if (this.gun) {
+      lifeShow(dt, this.settings.reducedMotion);
       // Same light on every map: the sun stands behind the left shoulder
       c.position.set(0, 30, 0);
       c.rotation.set(0, this.stage.map.sunYaw + 0.75, 0);
@@ -486,7 +488,7 @@ export class App implements MenuHost {
   // ---- night shifts ----------------------------------------------------------------------
 
   private kit() {
-    return kitOf(classOf(this.loadout), this.book.shop);
+    return kitOf(classOf(this.loadout), this.book.shop, this.progress.skins);
   }
   /** Runs to go on with, on maps that still exist. */
   saved(): SavedRun[] {

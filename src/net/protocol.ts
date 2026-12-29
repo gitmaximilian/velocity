@@ -32,6 +32,8 @@ export interface Meta {
   size: number;
   maxHp: number;
   arm?: boolean;
+  /** Skin of the gun in the hands, left out for a plain one. */
+  sk?: number;
   /** Elites only: traits as bits in the order of TRAITS, which boss, and what is left of shield and plates. */
   tr?: number;
   boss?: BossKind;

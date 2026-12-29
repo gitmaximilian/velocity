@@ -142,8 +142,8 @@ export interface Loadout {
 }
 export const classOf = (l: Loadout): ClassSlot => l.classes[l.active];
 export const partsOf = (c: ClassSlot, id: WeaponId): WeaponAttachments => c.book[id] ?? defaultAttachments(id);
-export const kitOf = (c: ClassSlot, shop?: Shop): Kit => ({
-  guns: [c.primary, c.secondary].map((id) => ({ id, att: partsOf(c, id) })),
+export const kitOf = (c: ClassSlot, shop?: Shop, skins: Progress['skins'] = {}): Kit => ({
+  guns: [c.primary, c.secondary].map((id) => ({ id, att: partsOf(c, id), ...(skins[id] && { skin: skins[id] }) })),
   lethal: c.lethal,
   tactical: c.tactical,
   perks: c.perks,
