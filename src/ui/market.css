@@ -183,7 +183,7 @@
 .ware {
   position: relative;
   display: grid;
-  grid-template-columns: 1.75em 9.2em minmax(0, 1fr) auto 5.2em;
+  grid-template-columns: 1.75em 9.2em minmax(0, 1fr) auto 5.9em;
   align-items: center;
   gap: 0 0.9em;
   width: 100%;
@@ -384,7 +384,7 @@ footer h3.won {
 }
 
 /* While it is open the display moves into the left half: danger first, own gun last */
-.hud:has(~ .market:not([hidden])) :is(.br, .tr, .bc, .cross, .hitm, .aimed, .events, .prompt, .call, .points, .rest) {
+.hud:has(~ .market:not([hidden])) :is(.br, .tr, .bc, .cross, .hitm, .aimed, .events, .prompt, .hint, .call, .points, .rest) {
   visibility: hidden;
 }
 .hud:has(~ .market:not([hidden])) .tc {

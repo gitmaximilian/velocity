@@ -9,6 +9,7 @@ import { accentOf } from '../maps/accents';
 import type { Session } from '../net/Session';
 import { cleanCode } from '../net/Transport';
 import { WEAPON_DEFS } from '../weapons/WeaponDefs';
+import { crossParts } from './Crosshair';
 import { ClassEditor } from './Classes';
 import { fill, h } from './dom';
 import { table } from './Hud';
@@ -672,7 +673,7 @@ export class Menu {
           redraw();
         });
         // On the three grounds it has to stand out from: wall, sky, shade
-        const crosses = [0, 1, 2].map(() => h('div', null, ...Array.from({ length: 5 }, () => h('i', null))));
+        const crosses = [0, 1, 2].map(() => crossParts());
         const sample = h('div', { class: 'crosses', 'aria-hidden': 'true' }, ...crosses.map((c) => h('div', null, c)));
         const aim = () => crosses.forEach((c) => (c.className = `cross ${S.crosshair} c-${S.crossColor}`));
         aim();

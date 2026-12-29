@@ -827,39 +827,94 @@
 .cross.c-pink {
   --cc: #ff6ad5;
 }
-.cross i:nth-child(-n + 2) {
-  width: 2px;
-  height: 8px;
+.cross {
+  transform: rotate(var(--tilt, 0deg));
+}
+/* A soft edge: readable on snow, without the look of a sticker */
+.cross i {
+  border-radius: 1px;
+  box-shadow:
+    0 0 0 0.5px rgb(12 20 28 / 0.55),
+    0 0 3px 0.5px rgb(12 20 28 / 0.55);
+}
+/* Every line starts at the middle and moves outwards: down, left, up, right */
+.cross i {
   left: -1px;
-  top: -4px;
-  transform: translateY(calc(4px + var(--gap)));
+  top: 0;
+  width: 2px;
+  height: var(--len, 8px);
+  transform-origin: 1px 0;
+  transform: rotate(var(--turn, 0deg)) translateY(var(--gap));
+  opacity: var(--up, 1);
 }
-.cross i:nth-child(1) {
-  transform: translateY(calc(-4px - var(--gap)));
-}
-.cross i:nth-child(n + 3) {
-  width: 8px;
-  height: 2px;
-  left: -4px;
-  top: -1px;
-  transform: translateX(calc(4px + var(--gap)));
+.cross i:nth-child(2) {
+  --turn: 90deg;
 }
 .cross i:nth-child(3) {
-  transform: translateX(calc(-4px - var(--gap)));
+  --turn: 180deg;
+}
+.cross i:nth-child(4) {
+  --turn: 270deg;
+}
+.cross i:nth-child(2n) {
+  opacity: var(--side, 1);
 }
 .cross i:nth-child(5) {
-  width: 2px;
-  left: -1px;
+  top: -1px;
+  height: 2px;
   transform: none;
+  opacity: var(--dot, 1);
 }
+/* Free view above the sights of a small gun */
+.cross.s-pistol i:nth-child(3),
+.cross.s-sniper i:nth-child(odd):not(:nth-child(5)),
+.cross.s-dmr i:nth-child(3),
+.cross.s-knife i:nth-child(odd):not(:nth-child(5)),
 .cross.dot i:nth-child(-n + 4) {
   display: none;
 }
-.cross.dot i:nth-child(5) {
+/* A frame around the pellets */
+.cross.s-shotgun i:nth-child(-n + 4) {
+  left: -8px;
+  width: 16px;
+  transform-origin: 8px 0;
+}
+.cross.dot i:nth-child(5),
+.cross.s-knife i:nth-child(5) {
+  transform: scale(2);
+}
+.cross.low i:nth-child(5) {
+  background: var(--sodium);
   transform: scale(2);
 }
 .cross.foe i {
   background: #ff5d73;
+}
+/* The reload runs around the point, where the eyes are anyway */
+.cross svg {
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  transform: rotate(calc(-90deg - var(--tilt, 0deg)));
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.cross.refill svg {
+  opacity: 1;
+}
+.cross circle {
+  fill: none;
+  stroke: var(--cc, var(--chalk));
+  stroke-width: 2.5;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--ring, 0));
+}
+.cross .rim {
+  stroke: rgb(12 20 28 / 0.5);
+  stroke-width: 4;
+  stroke-dasharray: none;
 }
 .hitm {
   opacity: 0;

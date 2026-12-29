@@ -1597,7 +1597,6 @@ export class Play {
     const st2 = g.stats;
     const crossOn = me.alive && !this.replay.playing && (g.ads < 0.45 || (isBow(slot.id) && !g.knife)) && !g.reloading;
     const px = (deg: number) => (Math.tan((deg * Math.PI) / 180) / Math.tan((this.rig.fov * Math.PI) / 360)) * innerHeight * 0.5;
-    const move = this.player.currentSpeedKmh / 30;
     const kit = me.kit ?? kitOf(classOf(this.d.loadout));
     this.aimed = crossOn || (this.desk && me.alive) ? this.aimedAt() : null;
     hud.frame(
@@ -1627,20 +1626,24 @@ export class Play {
         knife: g.knife,
         tier: slot.tier,
         kmh: me.alive ? this.player.currentSpeedKmh : 0,
-        gap:
-          s.crosshair === 'static'
-            ? 7
-            : clamp(
-                4 +
-                  (isBow(slot.id) ? (1 - g.draw) * 13 : 0) +
-                  px(st2.hipDeg * (1 - (isBow(slot.id) ? g.ads : 0)) + g.bloom) * 0.62 +
-                  move * 4 +
-                  (this.player.grounded ? 0 : 6),
-                5,
-                90
-              ),
-        crossOn,
-        foe: crossOn && !!this.aimed,
+        aim: {
+          on: me.alive && !this.replay.playing && (g.ads < 0.5 || (isBow(slot.id) && !g.knife)),
+          style: s.crosshair,
+          shape: g.knife ? 'knife' : isBow(slot.id) ? 'bow' : st2.base.weaponClass,
+          spread: g.knife
+            ? 0
+            : (isBow(slot.id) ? (1 - g.draw) * 13 : 0) + px(st2.hipDeg * (1 - (isBow(slot.id) ? g.ads : 0)) + g.bloom) * 0.62,
+          speed: this.player.currentSpeedKmh / 3.6,
+          sprint: g.knife ? 0 : this.player.stance === 'tac_sprint' ? 2 : this.player.stance === 'sprint' ? 1 : 0,
+          air: !this.player.grounded,
+          slide: this.player.stance === 'slide',
+          crouch: this.player.stance === 'crouch',
+          ads: g.knife ? 0 : g.ads,
+          reload: g.reloading && !g.knife ? g.reloadProgress : null,
+          sinceShot: me.sinceShot,
+          mag: slot.mag / Math.max(1, g.magCap(slot)),
+          foe: crossOn && !!this.aimed,
+        },
         strafe: this.player.strafeGain,
         points: this.d.cfg.mode === 'zombies' ? me.points : null,
         fps: s.showFps ? this.stage.renderer.stats.fps : null,

@@ -1,4 +1,5 @@
 import type { Settings } from '../core/Storage';
+import { Crosshair, type AimFrame } from './Crosshair';
 import type { LethalId, StreakId, TacticalId, WeaponId } from '../core/types';
 import { clock, fmt, lap, t, tx } from '../i18n';
 import type { GoodId } from '../modes/goods';
@@ -40,9 +41,7 @@ export interface HudFrame {
   gun: string;
   tier: number;
   kmh: number;
-  gap: number;
-  crossOn: boolean;
-  foe: boolean;
+  aim: AimFrame;
   /** Speed won by strafing, metres per second each second. */
   strafe: number;
   points: number | null;
@@ -265,8 +264,8 @@ export class Hud {
   private spdBox = div('speed');
   private spd: Int;
   private vSpd = new Var(this.spdBox, '--k', '', 0.012);
-  private cross = blades('cross', 5);
-  private vGap = new Var(this.cross, '--gap', 'px', 0.4);
+  private cross = new Crosshair();
+  private crossColor = 'white';
   private hitm = blades('hitm', 4);
   private hitAnim: Animation | null = null;
   private dirs = blades('hurtdir', 6);
@@ -377,7 +376,7 @@ export class Hud {
       this.blind,
       this.dirs,
       this.behindEl,
-      this.cross,
+      this.cross.el,
       this.hitm,
       this.aimedEl,
       h('div', { class: 'tl' }, this.radar.canvas, this.job, this.contractEl, this.feathersEl),
@@ -436,7 +435,7 @@ export class Hud {
   }
 
   apply(s: Settings): void {
-    this.cross.className = `cross ${s.crosshair} c-${s.crossColor}`;
+    this.crossColor = s.crossColor;
     this.solidT = 0;
     this.fpsEl.hidden = !s.showFps;
     this.fpsT = 0;
@@ -528,9 +527,7 @@ export class Hud {
 
     this.spd.set(Math.round(f.kmh));
     this.vSpd.set(Math.min(1, f.kmh / 55));
-    this.vGap.set(f.gap);
-    if (this.cross.hidden === f.crossOn) this.cross.hidden = !f.crossOn;
-    toggle(this.cross, 'foe', f.foe);
+    this.cross.frame(f.aim, this.crossColor, dt);
     toggle(this.spdBox, 'gain', f.strafe > 0.6);
     this.vBlind.set(f.blind);
     this.radar.jammed = f.jammed;
