@@ -21,9 +21,19 @@ export class Radar {
   private minX = 0;
   private minZ = 0;
   private size = 352;
+  private edge: Path2D;
+  private cone: CanvasGradient;
+  private noiseAt = 0;
 
   constructor() {
     this.canvas.width = this.canvas.height = this.size;
+    // Two corners are cut like everything else that is slanted here
+    const [a, cut] = [this.size - 3, 46];
+    this.edge = new Path2D(`M${cut} 3H${a}V${a - cut}L${a - cut} ${a}H3V${cut}Z`);
+    const R = this.size / 2;
+    this.cone = this.g.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+    this.cone.addColorStop(0, 'rgba(255,194,26,.42)');
+    this.cone.addColorStop(1, 'rgba(255,194,26,0)');
   }
   load(world: World): void {
     const d = world.def;
@@ -64,13 +74,16 @@ export class Radar {
     g.fill(bank);
     this.plan = c;
   }
+  /** Runs with every picture, so it turns as smoothly as the view. Only the noise of a jammer keeps a slower beat. */
   draw(x: number, z: number, yaw: number, blips: Blip[], colors: { ally: string; foe: string }): void {
-    const g = this.g;
+    if (this.jammed) {
+      const now = performance.now();
+      if (now < this.noiseAt) return;
+      this.noiseAt = now + 45;
+    }
+    const { g, edge } = this;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.size, this.size);
-    // Two corners are cut like everything else that is slanted here
-    const [a, cut] = [this.size - 3, 46];
-    const edge = new Path2D(`M${cut} 3H${a}V${a - cut}L${a - cut} ${a}H3V${cut}Z`);
     g.save();
     g.clip(edge);
     g.fillStyle = 'rgba(20,32,43,.66)';
@@ -98,10 +111,7 @@ export class Radar {
     g.save();
     g.translate(R, R);
     // What lies in view
-    const cone = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
-    cone.addColorStop(0, 'rgba(255,194,26,.42)');
-    cone.addColorStop(1, 'rgba(255,194,26,0)');
-    g.fillStyle = cone;
+    g.fillStyle = this.cone;
     g.beginPath();
     g.moveTo(0, 0);
     g.lineTo(-R * 1.1, -R * 1.2);

@@ -110,8 +110,8 @@ test('every class keeps its own knife, and a match uses the one of the class in 
     await page.getByRole('radio', { name: knife, exact: true }).click();
     await page.getByRole('radio', { name: finish, exact: true }).click();
   };
-  await choose('Runner', 'Flip', 'Ruby Doppler');
-  await choose('Support', 'Butterfly', 'Vanilla');
+  await choose('Runner', 'Flip', 'Ember Crust');
+  await choose('Support', 'Butterfly', 'Bare Steel');
   await page.reload();
   await show('Support');
   await expect(row).toContainText('Butterfly');
@@ -122,6 +122,18 @@ test('every class keeps its own knife, and a match uses the one of the class in 
 
   await page.evaluate(() => window.velocity.start({ mode: 'tdm', mapId: 'yard', time: 'day', difficulty: 'recruit', bots: 1, seed: 3 }));
   await live(page);
+  // The map in the corner is drawn with every picture, it used to run at 20 a second
+  const drawn = await page.evaluate(async () => {
+    const { hud } = window.velocity.play_;
+    let maps = 0;
+    const draw = hud.drawRadar;
+    hud.drawRadar = (...v: unknown[]) => (maps++, draw.apply(hud, v));
+    let pictures = 0;
+    while (pictures < 20) await new Promise((r) => requestAnimationFrame(() => r(pictures++)));
+    hud.drawRadar = draw;
+    return maps;
+  });
+  expect(drawn).toBeGreaterThanOrEqual(18);
   const held = () => page.evaluate(() => ({ ...window.velocity.stage.hands.pick, gun: window.velocity.play_.guns.slots[0].id }));
   expect(await held()).toEqual({ kind: 1, skin: 2, gun: 'zip' });
   await page.evaluate(() => window.velocity.play_.guns.drawKnife());

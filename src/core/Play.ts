@@ -132,7 +132,6 @@ export class Play {
   private pings: { id: string; p: Vec3; foe: boolean; t: number; name: string }[] = [];
   private multi = 0;
   private multiT = 0;
-  private radarT = 0;
   private boardT = 0;
   private groanT = 1;
   private heat = 0;
@@ -1690,11 +1689,7 @@ export class Play {
     this.score();
     this.objective(pad);
     this.markers(dt);
-    this.radarT -= dt;
-    if (this.radarT <= 0) {
-      this.radarT = 0.045;
-      this.radar();
-    }
+    this.radar();
     if (input.isDown('scores')) {
       this.boardT -= dt;
       if (this.boardT <= 0) {

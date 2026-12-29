@@ -702,7 +702,7 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
     penetration: 0,
     muzzleVelocity: 900,
     inertia: 0.22,
-    accent: 0x363c3b,
+    accent: 0x4a5447,
     bonus: true,
     light: 0x4dffc8,
   },
@@ -732,7 +732,7 @@ const GUN_DEFS: Record<GunId, WeaponDef> = {
     penetration: 2,
     muzzleVelocity: 900,
     inertia: 0.5,
-    accent: 0x363d48,
+    accent: 0x3a4657,
     bonus: true,
   },
 };
