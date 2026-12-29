@@ -32,6 +32,8 @@ export interface RampCollider {
   yEnd: number;
   axis: 'x' | 'z';
   surface?: Surface;
+  /** Piece of a banked bend: it also rises across its axis, per metre from its middle, but never higher than `top`. */
+  tilt?: { across: number; top: number };
 }
 export interface JumpPad {
   x: number;
@@ -77,6 +79,9 @@ const SLOP = 0.12;
 /** Corners that stand in the way by less than this do not count as a wall. */
 const GRAZE = 0.08;
 const CELL = 4;
+/** The feet hold on to a ramp this far beside it. */
+const RAMP_EDGE = 0.25;
+const NONE: readonly RampCollider[] = [];
 
 /** Axis-aligned boxes and ramps in a 2D hash grid. */
 export class CollisionWorld {
@@ -89,9 +94,12 @@ export class CollisionWorld {
   public bounds = { minX: -40, maxX: 40, minZ: -40, maxZ: 40 };
 
   private grid = new Map<number, number[]>();
+  /** Ramps by cell, a little wider than they are: a banked bend is made of hundreds. */
+  private slopes = new Map<number, RampCollider[]>();
   private stamp: number[] = [];
   private mark = 0;
   private near: BoxCollider[] = [];
+  private crossed = new Set<RampCollider>();
   private result: MoveResult = {
     grounded: false,
     steppedUp: 0,
@@ -113,6 +121,7 @@ export class CollisionWorld {
     this.jumpPads = [];
     this.dynamic = [];
     this.grid.clear();
+    this.slopes.clear();
     this.stamp = [];
     this.killPlaneY = -14;
   }
@@ -142,6 +151,17 @@ export class CollisionWorld {
   }
   addRamp(r: RampCollider): void {
     this.ramps.push(r);
+    const at = (v: number) => Math.floor(v / CELL);
+    for (let x = at(r.minX - RAMP_EDGE); x <= at(r.maxX + RAMP_EDGE); x++)
+      for (let z = at(r.minZ - RAMP_EDGE); z <= at(r.maxZ + RAMP_EDGE); z++) {
+        const list = this.slopes.get(key(x, z));
+        if (list) list.push(r);
+        else this.slopes.set(key(x, z), [r]);
+      }
+  }
+  /** Ramps that may lie under or over a point. */
+  rampsAt(x: number, z: number): readonly RampCollider[] {
+    return this.slopes.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE;
   }
   addJumpPad(p: JumpPad): void {
     this.jumpPads.push(p);
@@ -171,13 +191,18 @@ export class CollisionWorld {
 
   rampY(r: RampCollider, x: number, z: number): number {
     const t = r.axis === 'x' ? (x - r.minX) / (r.maxX - r.minX) : (z - r.minZ) / (r.maxZ - r.minZ);
+    if (r.tilt) {
+      // Goes on beyond its edges, so that the pieces of a bend flow into each other
+      const v = r.axis === 'x' ? z - (r.minZ + r.maxZ) / 2 : x - (r.minX + r.maxX) / 2;
+      return Math.min(r.tilt.top, r.yStart + (r.yEnd - r.yStart) * t + r.tilt.across * v);
+    }
     return r.yStart + (r.yEnd - r.yStart) * clamp(t, 0, 1);
   }
 
   getRampHeightAt(x: number, z: number, y: number): number | null {
     let best: number | null = null;
-    for (const r of this.ramps) {
-      if (x < r.minX - 0.25 || x > r.maxX + 0.25 || z < r.minZ - 0.25 || z > r.maxZ + 0.25) continue;
+    for (const r of this.rampsAt(x, z)) {
+      if (x < r.minX - RAMP_EDGE || x > r.maxX + RAMP_EDGE || z < r.minZ - RAMP_EDGE || z > r.maxZ + RAMP_EDGE) continue;
       const ry = this.rampY(r, x, z);
       if (ry <= y + MAX_STEP + 0.15 && (best === null || ry > best)) best = ry;
     }
@@ -187,7 +212,7 @@ export class CollisionWorld {
   /** Lowest ramp underside above the feet, or null. */
   private rampCeiling(x: number, z: number, y: number): number | null {
     let best: number | null = null;
-    for (const r of this.ramps) {
+    for (const r of this.rampsAt(x, z)) {
       if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
       const top = this.rampY(r, x, z);
       if (top <= y + MAX_STEP + 0.15) continue;
@@ -262,7 +287,9 @@ export class CollisionWorld {
       pos.y = ry;
       vel.y = 0;
       res.grounded = true;
-      res.surface = this.ramps.find((r) => pos.x >= r.minX && pos.x <= r.maxX && pos.z >= r.minZ && pos.z <= r.maxZ)?.surface ?? 'concrete';
+      res.surface =
+        this.rampsAt(pos.x, pos.z).find((r) => pos.x >= r.minX && pos.x <= r.maxX && pos.z >= r.minZ && pos.z <= r.maxZ)?.surface ??
+        'concrete';
     }
 
     if (!res.grounded && vel.y <= 0.05) {
@@ -375,12 +402,13 @@ export class CollisionWorld {
   /** Rise per metre of the ramp under the feet, along x and z. */
   slopeAt(x: number, y: number, z: number, out: { x: number; z: number }): void {
     out.x = out.z = 0;
-    for (const r of this.ramps) {
+    for (const r of this.rampsAt(x, z)) {
       if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
       const run = r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ;
       const k = (r.yEnd - r.yStart) / run;
-      if (Math.abs(r.yStart + k * (r.axis === 'x' ? x - r.minX : z - r.minZ) - y) > 0.3) continue;
+      if (Math.abs(this.rampY(r, x, z) - y) > 0.3) continue;
       out[r.axis] = k;
+      if (r.tilt) out[r.axis === 'x' ? 'z' : 'x'] = r.tilt.across;
       return;
     }
   }
@@ -426,6 +454,8 @@ export class CollisionWorld {
     let tx = Math.abs(dx) > 1e-9 ? ((cx + (dx > 0 ? 1 : 0)) * CELL - ox) / dx : Infinity;
     let tz = Math.abs(dz) > 1e-9 ? ((cz + (dz > 0 ? 1 : 0)) * CELL - oz) / dz : Infinity;
     let entered = 0;
+    const slopes = this.crossed;
+    slopes.clear();
     for (let i = 0; i < 160 && entered < t; i++) {
       const list = this.grid.get(key(cx, cz));
       if (list) {
@@ -435,6 +465,7 @@ export class CollisionWorld {
           test(this.boxes[idx]);
         }
       }
+      for (const r of this.slopes.get(key(cx, cz)) ?? NONE) slopes.add(r);
       if (tx < tz) {
         entered = tx;
         tx += tdx;
@@ -451,25 +482,29 @@ export class CollisionWorld {
     let rnx = 0;
     let rny = 1;
     let rnz = 0;
-    for (const r of this.ramps) {
+    for (const r of slopes) {
       const run = r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ;
       const slope = (r.yEnd - r.yStart) / run;
-      // Plane y = yStart + slope * (u - uMin)
+      const across = r.tilt?.across ?? 0;
+      // Plane y = yStart + slope * (u - uMin) + across * (v - vMid)
       const u0 = r.axis === 'x' ? ox - r.minX : oz - r.minZ;
       const du = r.axis === 'x' ? dx : dz;
-      const denom = dy - slope * du;
+      const dv = r.axis === 'x' ? dz : dx;
+      const v0 = r.axis === 'x' ? oz - (r.minZ + r.maxZ) / 2 : ox - (r.minX + r.maxX) / 2;
+      const denom = dy - slope * du - across * dv;
       if (Math.abs(denom) < 1e-9) continue;
-      const th = (r.yStart + slope * u0 - oy) / denom;
+      const th = (r.yStart + slope * u0 + across * v0 - oy) / denom;
       if (th <= 0.02 || th >= t) continue;
       const hx = ox + dx * th;
       const hz = oz + dz * th;
       if (hx < r.minX || hx > r.maxX || hz < r.minZ || hz > r.maxZ) continue;
+      if (r.tilt && oy + dy * th > r.tilt.top) continue;
       t = th;
       ramp = r;
-      const inv = 1 / Math.hypot(slope, 1);
+      const inv = 1 / Math.hypot(slope, across, 1);
       const side = denom < 0 ? 1 : -1;
-      rnx = r.axis === 'x' ? -slope * inv * side : 0;
-      rnz = r.axis === 'z' ? -slope * inv * side : 0;
+      rnx = -(r.axis === 'x' ? slope : across) * inv * side;
+      rnz = -(r.axis === 'z' ? slope : across) * inv * side;
       rny = inv * side;
     }
     if (ramp) return { t, nx: rnx, ny: rny, nz: rnz, box: null, surface: ramp.surface ?? 'concrete' };

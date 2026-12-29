@@ -78,8 +78,8 @@ export class KeepKit {
       case 'spire':
         this.spire(p);
         return true;
-      case 'gable':
-        this.gable(p);
+      case 'saddle':
+        this.saddle(p);
         return true;
       case 'merlons':
         this.merlons(p);
@@ -266,7 +266,7 @@ export class KeepKit {
   }
 
   /** Pitched copper roof over a rectangle, with stone gables. */
-  private gable(p: Of<'gable'>): void {
+  private saddle(p: Of<'saddle'>): void {
     const { s } = this;
     const x = p.axis === 'x';
     const len = x ? p.maxX - p.minX : p.maxZ - p.minZ;

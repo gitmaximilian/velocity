@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Accent } from './accents';
 import { FLARE, type Fill, type GeoSink, type Paint } from './Baker';
-import type { DressDef, MapBlockDef, RouteRamp, Tone } from './MapTypes';
+import { bandGeometry, bike, surroundGeometry } from './oval';
+import type { DressDef, MapBlockDef, MaterialTag, RouteRamp, Tone } from './MapTypes';
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 const GLASS: Paint = { c: 0x5d8aa8, r: 0.07, m: 0.45 };
@@ -56,6 +57,7 @@ export const chevron = (h: number): THREE.BufferGeometry =>
   ]);
 const flatShape = (p: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))));
 const FLAT = { shadow: false };
+const TONES = new Set<string>(['main', 'deep', 'light', 'white', 'grey', 'dark', 'steel', 'route', 'lamp'] satisfies Tone[]);
 
 /** Draws the detail that has no influence on the game. */
 export class Dress {
@@ -134,6 +136,11 @@ export class Dress {
     }
     if (d.k === 'truss') return this.truss(d);
     if (d.k === 'planter') return this.planter(d);
+    if (d.k === 'band' || d.k === 'surround') {
+      const f = TONES.has(d.fill) ? this.tone(d.fill as Tone) : (d.fill as MaterialTag);
+      s.geo(f, d.k === 'band' ? bandGeometry(d) : surroundGeometry(d), d.x, d.y, d.z, { tint: d.tint });
+      return;
+    }
     s.at(d.x, d.y, d.z, d.yaw, () => {
       switch (d.k) {
         case 'paint':
@@ -160,6 +167,9 @@ export class Dress {
           break;
         case 'windows':
           this.windows(d);
+          break;
+        case 'bike':
+          bike(s, this.tone(d.c), this.tone('dark'), this.tone('steel'));
           break;
         case 'camera':
           s.box(this.tone('steel'), 0, 0.1, 0.1, 0.06, 0.06, 0.3);

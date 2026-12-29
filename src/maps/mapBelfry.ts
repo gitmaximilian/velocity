@@ -556,7 +556,7 @@ function stables(): Part[] {
       ],
       props: [
         ...[-31.5, -24.5].flatMap((x) => doors.map((d) => arch('z', x, d, UNDER, 1.5))),
-        { kind: 'gable', minX: -32.2, maxX: -23.8, minZ: -15.2, maxZ: 15.2, y: 8.3, h: 3.6, axis: 'z' },
+        { kind: 'saddle', minX: -32.2, maxX: -23.8, minZ: -15.2, maxZ: 15.2, y: 8.3, h: 3.6, axis: 'z' },
         { kind: 'pier', x: -29.6, y: 0, z: -23, h: UNDER, r: 0.4 },
         { kind: 'pier', x: -26.4, y: 0, z: -23, h: UNDER, r: 0.4 },
         { kind: 'hay', x: -30.2, y: 0, z: 4, axis: 'z' },
@@ -695,7 +695,7 @@ function chapel(): Part[] {
         { kind: 'rail', x: 40.5, y: UP, z: -26.1, axis: 'x', length: 19 },
         { kind: 'rail', x: 40.5, y: UP, z: -15.9, axis: 'x', length: 19 },
         { kind: 'rail', x: 30.9, y: UP, z: -21, axis: 'z', length: 10.2 },
-        { kind: 'gable', minX: 27, maxX: X + 1, minZ: -31, maxZ: -11, y: CEIL + 0.3, h: 6.4, axis: 'x' },
+        { kind: 'saddle', minX: 27, maxX: X + 1, minZ: -31, maxZ: -11, y: CEIL + 0.3, h: 6.4, axis: 'x' },
         // Windows: a tall group behind the altar, pairs along the nave, three over the door
         ...[-23.4, -21, -18.6].map((z) => lancet(X, 5.7, z, -E, 1.3, z === -21 ? 4 : 3.3)),
         ...[-24.2, -21, -17.8].map((z) => lancet(27, 5.6, z, -E, 1.4, z === -21 ? 3.9 : 3.2)),

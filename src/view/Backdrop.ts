@@ -88,9 +88,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .40, .54), win * .8);`
   return new THREE.Mesh(g, m);
 }
 
-function ground(color: number, y: number, rough = 1, metal = 0): THREE.Mesh {
+/** `hole` leaves room for cellars below the middle of the map. */
+function ground(color: number, y: number, rough = 1, metal = 0, hole = 0): THREE.Mesh {
   const m = new THREE.Mesh(
-    new THREE.CircleGeometry(320, 40),
+    hole ? new THREE.RingGeometry(hole, 320, 40) : new THREE.CircleGeometry(320, 40),
     new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })
   );
   m.material.userData.own = true;
@@ -142,6 +143,28 @@ function mountains(snow: boolean): THREE.Mesh {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide });
   m.userData.own = true;
   return new THREE.Mesh(g, m);
+}
+
+/** Rounded hill with flat faces, half sunk into the ground. */
+function hill(x: number, z: number, w: number, h: number, d: number, r: Rng): THREE.Mesh {
+  const g = new THREE.SphereGeometry(1, 22, 14).toNonIndexed();
+  const p = g.attributes.position;
+  const [a, k] = [r.range(0, 6), r.range(2, 4)];
+  const col: number[] = [];
+  const [low, high] = [new THREE.Color(0x7d9c74), new THREE.Color(0xc4cbc6)];
+  for (let i = 0; i < p.count; i++) {
+    const [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const s = 1 + 0.07 * Math.sin(px * k * 2.3 + a) * Math.cos(pz * 5 + a) + 0.04 * Math.sin(py * 9 + px * 6);
+    p.setXYZ(i, px * w * s, py * h * s, pz * d * s);
+    const c = low.clone().lerp(high, THREE.MathUtils.smoothstep(py + 0.12 * Math.sin(px * 9 + pz * 7), 0.35, 0.75));
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+  m.material.userData.own = true;
+  m.position.set(x, -4, z);
+  return m;
 }
 
 export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
@@ -205,7 +228,7 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       break;
     }
     case 'court':
-      out.push(ground(0xa9c187, -1.02));
+      out.push(ground(0xa9c187, -1.02, 1, 0, def.id === 'glasshouse' ? 32 : 0));
       out.push(buildings(ring(70, 140, 40, () => r.range(12, 26), -1)));
       break;
     case 'harbour': {
@@ -242,6 +265,30 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       out.push(mountains(true));
       out.push(ground(0xe9eefb, -30));
       break;
+    case 'valley': {
+      // A lake behind the wall, almost as high as its crest, and hills on both sides that hold it
+      out.push(ground(0x8fae86, -1.02));
+      out.push(
+        buildings([
+          {
+            x: 0,
+            z: b.minZ - 150,
+            w: 420,
+            d: 300,
+            y0: -2,
+            y1: 8.4,
+            c: new THREE.Color(accent).lerp(new THREE.Color(0x2f7fa0), 0.55).getHex(),
+          },
+        ])
+      );
+      for (const s of [-1, 1])
+        out.push(hill(s * (b.maxX + 47), b.minZ + 8, 48, 34, 40, r), hill(s * (b.maxX + 70), b.maxZ + 30, 58, 30, 56, r));
+      const m = mountains(false);
+      m.scale.setScalar(1.25);
+      m.position.y = -6;
+      out.push(m);
+      break;
+    }
     case 'none':
       break;
   }

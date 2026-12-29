@@ -171,7 +171,7 @@ export class NavGrid {
       if (x < b.minX - 0.05 || x > b.maxX + 0.05 || z < b.minZ - 0.05 || z > b.maxZ + 0.05) continue;
       out.push({ y: b.maxY, ramp: false, vaultable: b.vaultable !== false });
     }
-    for (const r of world.ramps) {
+    for (const r of world.rampsAt(x, z)) {
       if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
       out.push({ y: world.rampY(r, x, z), ramp: true, vaultable: false });
     }

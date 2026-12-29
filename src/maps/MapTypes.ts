@@ -79,10 +79,18 @@ export type DressDef = { x: number; y: number; z: number } & (
   /** Row of windows with deep reveals. */
   | { k: 'windows'; yaw: number; w: number; h: number; n: number }
   | { k: 'camera'; yaw: number }
+  /** Band around an oval, from radius `r0` at its foot to `r1`, `rise` higher. `ax` and `az` are the middles of its bends. */
+  | { k: 'band'; ax: number; az: number; r0: number; r1: number; rise: number; fill: Tone | MaterialTag; tint?: number }
+  /** Floor of `w` by `d` around an oval. */
+  | { k: 'surround'; ax: number; az: number; r: number; w: number; d: number; fill: MaterialTag; tint?: number }
+  /** Track bike, its front wheel to the right. */
+  | { k: 'bike'; yaw: number; c: Tone }
 );
 
 export interface MapRampDef extends RampCollider {
   material: MaterialTag;
+  /** false = collider only, for slopes that something else draws. */
+  visible?: boolean;
 }
 
 /** What a ramp needs to be drawn. */
@@ -157,7 +165,36 @@ export type MapPropDef =
   | { kind: 'fir'; x: number; z: number; height: number; seed: number }
   | { kind: 'pylon'; x: number; y: number; z: number; height: number }
   | UrbanPropDef
-  | KeepPropDef;
+  | KeepPropDef
+  | GardenPropDef
+  | HydroPropDef;
+
+/** Props of the dam, built by HydroKit. */
+export type HydroPropDef =
+  /** Water and solid body of a spillway. The ramp itself is one of the map: from `y` at `minZ` down to 0 at `maxZ`. */
+  | { kind: 'chute'; minX: number; maxX: number; minZ: number; maxZ: number; y: number; solidFrom: number; water: boolean }
+  /** Generator with a shaft up to `top`. Can be climbed in two steps. */
+  | { kind: 'turbine'; x: number; y: number; z: number; top: number }
+  /** Wide concrete pipe to run through. */
+  | { kind: 'culvert'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number };
+
+/** Props of the greenhouses, built by GardenKit. */
+export type GardenPropDef =
+  | { kind: 'palm'; x: number; y: number; z: number; height: number; seed: number }
+  /** Leafy plants on an area, `h` is their height. Nobody bumps into them. */
+  | { kind: 'plants'; x: number; y: number; z: number; w: number; d: number; h: number; seed: number }
+  /** Pitched glass roof. `y` is the eaves, the ridge runs along `axis`. Nobody gets through it or onto it. */
+  | {
+      kind: 'gable';
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      y: number;
+      rise: number;
+      axis: 'x' | 'z';
+      bays: number;
+    };
 
 export type FacadeSide = '+x' | '-x' | '+z' | '-z';
 
@@ -210,7 +247,7 @@ export type KeepPropDef =
   /** On the wall behind it, or on a post of the given height. */
   | { kind: 'lantern'; x: number; y: number; z: number; yaw: number; post?: number }
   | { kind: 'spire'; x: number; y: number; z: number; w: number; h: number }
-  | { kind: 'gable'; minX: number; maxX: number; minZ: number; maxZ: number; y: number; h: number; axis: 'x' | 'z' }
+  | { kind: 'saddle'; minX: number; maxX: number; minZ: number; maxZ: number; y: number; h: number; axis: 'x' | 'z' }
   | { kind: 'merlons'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number; h?: number; t?: number }
   /** Masonry below a ramp with the same limits. */
   | ({ kind: 'flight'; y?: number } & RouteRamp)
@@ -313,7 +350,7 @@ export interface OwlDef {
 
 export interface MapDefinition {
   id: MapId;
-  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'none';
+  backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'valley' | 'none';
   indoor?: boolean;
   /** Weather that belongs to a time of day. */
   weather?: Partial<Record<TimeOfDay, 'rain' | 'snow'>>;

@@ -5,6 +5,8 @@ import { accentOf } from './accents';
 import { NULL_SINK, type GeoSink } from './Baker';
 import { Dress, paintOf } from './Dress';
 import { KeepKit } from './KeepKit';
+import { GardenKit } from './GardenKit';
+import { HydroKit } from './HydroKit';
 import type { BarricadeDef, GateDef, MapBlockDef, MapDefinition, MoverDef } from './MapTypes';
 import { SURFACE_OF } from './Materials';
 import { UrbanKit } from './UrbanKit';
@@ -155,6 +157,7 @@ export class World {
     }
     for (const r of def.ramps) {
       w.addRamp({ ...r, surface: SURFACE_OF[r.material] });
+      if (r.visible === false) continue;
       const run = r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ;
       const wide = r.axis === 'x' ? r.maxZ - r.minZ : r.maxX - r.minX;
       const a = Math.atan2(r.yEnd - r.yStart, run);
@@ -171,7 +174,13 @@ export class World {
       sink.box(r.material, cx + (x ? s : 0), cy - c, cz + (x ? 0 : s), x ? len : w0, 0.3, x ? w0 : len, x ? { rz: a } : { rx: -a });
       dress?.ramp(r);
     }
-    const kits = [new ArenaKit(sink, w, accent), new UrbanKit(sink, w, accent), new KeepKit(sink, w, accent)];
+    const kits = [
+      new ArenaKit(sink, w, accent),
+      new UrbanKit(sink, w, accent),
+      new GardenKit(sink, w, accent),
+      new HydroKit(sink, w, accent),
+      new KeepKit(sink, w, accent),
+    ];
     for (const p of def.props ?? []) {
       if (p.kind === 'crates') this.crates(p);
       else if (!kits.some((k) => k.build(p))) throw new Error(`Unknown prop ${p.kind}`);
