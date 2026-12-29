@@ -50,8 +50,7 @@ export class GardenKit {
   }
 
   /** Feathered leaf along +x that rises, then hangs. */
-  private frond(len: number, wide: number, lift: number, droop: number): THREE.BufferGeometry {
-    const n = 11;
+  private frond(len: number, wide: number, lift: number, droop: number, n = 11): THREE.BufferGeometry {
     const at = (t: number): P => [len * t * (1 - 0.18 * t * droop), len * (lift * t - droop * t * t), 0];
     const out: P[] = [];
     for (let i = 0; i < n; i++) {
@@ -122,8 +121,8 @@ export class GardenKit {
         const turn = r.range(0, 6);
         for (let j = 0; j < n; j++) {
           const up = r.range(0.75, 1.15);
-          const g = broad ? this.blade(h * up, h * 0.2) : this.frond(h * up, h * 0.2, 1.25, 0.8);
-          this.s.geo(f, g, x, p.y - 0.02, z, { ry: turn + (j / n) * Math.PI * 2 });
+          const g = broad ? this.blade(h * up, h * 0.2) : this.frond(h * up, h * 0.24, 1.25, 0.8, 6);
+          this.s.geo(f, g, x, p.y - 0.02, z, { ry: turn + (j / n) * Math.PI * 2, shadow: p.h > 0.6 });
         }
       }
   }
@@ -131,7 +130,7 @@ export class GardenKit {
   private blade(len: number, w: number): THREE.BufferGeometry {
     const at = (t: number): P => [len * (0.12 + 0.62 * t * t), len * (1.05 * t - 0.42 * t * t), 0];
     const out: P[] = [];
-    const n = 5;
+    const n = 4;
     const half = (t: number) => w * Math.sin(Math.PI * Math.min(1, t * 0.94 + 0.06));
     for (let i = 0; i < n; i++) {
       const [t, u] = [i / n, (i + 1) / n];

@@ -1,6 +1,6 @@
 import { both, hops, type Part, rim, runWall, withParts } from './flow';
 import { flat, span } from './helpers';
-import type { DressDef, MapBlockDef, MapDefinition, MapPropDef } from './MapTypes';
+import type { DressDef, MapBlockDef, MapDefinition, MapPropDef, MapRampDef } from './MapTypes';
 
 // Glasshouse: a tall palm hall between two lower houses, a cellar with pumps below, a yard with a ring of water around.
 const X = 46;
@@ -49,11 +49,12 @@ function glazed(axis: 'x' | 'z', at: number, grid: readonly number[], doors: rea
       bay ??= a;
       blocks.push(put(a + 0.09, b - 0.09, 0.4, BEAM, 0.04, 'glass', { breakable: 'glass', minimap: false }));
     }
-    if (!within(high, mid)) blocks.push(put(a, b, BEAM + 0.3, top - 0.2, 0.035, 'glass', M));
+    if (!within(high, mid)) blocks.push(put(a, b, BEAM + 0.02, top - 0.2, 0.042, 'glass', M));
   });
   const [from, to] = [grid[0], grid[grid.length - 1]];
   if (bay !== null) blocks.push(put(bay, to, 0, 0.4, 0.22, 'arch_white', { vaultable: true }));
-  blocks.push(put(from - 0.15, to + 0.15, BEAM, BEAM + 0.3, 0.17, 'arch_white', { tone: 'main', minimap: false }));
+  // Only paint: whoever stood on it would be out of reach
+  blocks.push(put(from - 0.15, to + 0.15, BEAM, BEAM + 0.3, 0.17, 'arch_white', { tone: 'main', collidable: false, minimap: false }));
   blocks.push(put(from - 0.15, to + 0.15, top - 0.2, top, 0.19, 'arch_white', M));
   return { blocks };
 }
@@ -74,6 +75,29 @@ function bed(x: number, z: number, w: number, d: number, steps: number, seed: nu
         props.push({ kind: 'plants', x, y, z: z + s * (b - 0.36), w: a * 2 - 0.6, d: 0.4, h: 0.45, seed: seed + 7 * i + s });
   }
   return { blocks, props };
+}
+type Range = [axis: 'x' | 'z', x0: number, x1: number, z0: number, z1: number, top: number];
+/** Ramp from the floor at the first end to `top` at the second. */
+function ramp(...[axis, x0, x1, z0, z1, top, material = 'steel']: [...Range, MapBlockDef['material']?]): MapRampDef {
+  const flip = axis === 'x' ? x0 > x1 : z0 > z1;
+  return {
+    minX: Math.min(x0, x1),
+    maxX: Math.max(x0, x1),
+    minZ: Math.min(z0, z1),
+    maxZ: Math.max(z0, z1),
+    yStart: flip ? top : 0,
+    yEnd: flip ? 0 : top,
+    axis,
+    material,
+  };
+}
+/** Block below such a ramp, where there is no room to stand. */
+function foot(...[axis, x0, x1, z0, z1, top]: Range): MapBlockDef {
+  const at = (a: number, b: number, h: number) => a + ((b - a) * h) / top;
+  const look = { minimap: false };
+  return axis === 'x'
+    ? box(at(x0, x1, 1.3), at(x0, x1, 2.3), 0, 0.95, z0 + Math.sign(z1 - z0) * 0.1, z1 - Math.sign(z1 - z0) * 0.1, 'arch_white', look)
+    : box(x0 + Math.sign(x1 - x0) * 0.1, x1 - Math.sign(x1 - x0) * 0.1, 0, 0.95, at(z0, z1, 1.3), at(z0, z1, 2.3), 'arch_white', look);
 }
 /** The four quarters mirror each other. */
 const quarters = (f: (s: -1 | 1, k: -1 | 1) => Part): Part[] => both((s) => ({ ...merge(both((k) => f(s, k))) }));
@@ -98,11 +122,11 @@ const GLASSHOUSE: MapDefinition = {
   previewCamera: { radius: 52, height: 26, lookY: 3 },
   blocks: [
     // Floor of the hall, thin above the cellar, with two wells in it
-    span(-HALL, HALL, -0.4, 0, -8, 8, 'terrazzo', M),
+    span(-HALL, HALL, -0.4, 0, -7.1, 7.1, 'terrazzo', M),
     ...[-1, 1].flatMap((k) => [
-      box(-HALL, -2, -0.4, 0, k * 8, k * 11, 'terrazzo', M),
-      box(2, HALL, -0.4, 0, k * 8, k * 11, 'terrazzo', M),
-      box(-HALL, HALL, -0.4, 0, k * 11, k * 12.5, 'terrazzo', M),
+      box(-HALL, -2, -0.4, 0, k * 7.1, k * 10.1, 'terrazzo', M),
+      box(2, HALL, -0.4, 0, k * 7.1, k * 10.1, 'terrazzo', M),
+      box(-HALL, HALL, -0.4, 0, k * 10.1, k * 12.5, 'terrazzo', M),
       box(-HALL, HALL, -1, 0, k * 12.5, k * HALL_Z, 'terrazzo', M),
       // Yard next to the hall, and the lane beyond the water
       box(-HALL, HALL, -1, 0, k * HALL_Z, k * WATER.z0, 'paving', M),
@@ -135,7 +159,7 @@ const GLASSHOUSE: MapDefinition = {
     { id: 'walk_east', x: HALL, y: UP, z: 0, w: 0.34, h: 2.7, d: 3.74, cost: 1000 },
   ],
   barricades: [-1, 1].flatMap((s) => [-1, 1].map((k) => ({ x: s * 28.25, y: 0, z: k * HOUSE_Z, axis: 'x' as const, w: 2.86 }))),
-  jumpPads: [-1, 1].map((k) => ({ x: 0, y: LOW, z: k * 9.5, radius: 1.3, boostY: 21, boostX: 0, boostZ: -k * 3.9 })),
+  jumpPads: [-1, 1].map((k) => ({ x: 0, y: LOW, z: k * 8.8, radius: 1.3, boostY: 21.5, boostX: 0, boostZ: -k * 0.65 })),
   playerSpawns: [
     { x: -44, y: UP + 0.1, z: 0, yaw: -Math.PI / 2, team: 0 },
     { x: -44, y: UP + 0.1, z: -4, yaw: -Math.PI / 2, team: 0 },
@@ -171,7 +195,7 @@ const GLASSHOUSE: MapDefinition = {
     { x: -8.8, y: 2.3, z: 26 },
     { x: 8.8, y: 2.3, z: 26 },
     { x: 0, y: 1.5, z: 18.8 },
-    { x: 0, y: 1.6, z: 9.5 },
+    { x: 0, y: 1.6, z: 8.6 },
     { x: 0, y: UP + 1.4, z: 5.2 },
     { x: 14, y: UP + 1.4, z: 0 },
     { x: 18.6, y: 0.4, z: 0 },
@@ -248,22 +272,11 @@ export const MAP_GLASSHOUSE = withParts(
       // Terrace with the high start
       box(s * 40, s * X, UP - 0.3, UP, -6, 6, 'floor_tile'),
       ...[-1, 1].map((k) => box(s * 40.2, s * 40.7, 0, UP - 0.3, k * 5.2, k * 5.7, 'arch_white', { trim: 'main' })),
-      box(s * (X - 0.2), s * X, 3.9, 6, -5, 5, 'arch_white', { tone: 'main', minimap: false }),
+      box(s * (X - 0.2), s * X, 3.9, 6, -5, 5, 'arch_white', { tone: 'main', collidable: false, minimap: false }),
       // Way over the water in front of the gable
       box(s * WATER.x0, s * WATER.x1, WET, 0, -3, 3, 'paving', M),
     ],
-    ramps: [
-      {
-        minX: Math.min(s * HALL, s * 23),
-        maxX: Math.max(s * HALL, s * 23),
-        minZ: -2.2,
-        maxZ: 2.2,
-        yStart: s < 0 ? 0 : LOW,
-        yEnd: s < 0 ? LOW : 0,
-        axis: 'x',
-        material: 'charcoal',
-      },
-    ],
+    ramps: [{ ...ramp('x', s * HALL, s * 23, -2.2, 2.2, 0, 'charcoal'), [s < 0 ? 'yEnd' : 'yStart']: LOW }],
     props: [
       { kind: 'rail', x: s * 10.86, y: UP, z: 0, axis: 'z', length: 7.6 },
       ...[-1, 1].flatMap((k): MapPropDef[] => [
@@ -295,7 +308,7 @@ export const MAP_GLASSHOUSE = withParts(
   })),
   ...both((k) => ({
     blocks: [
-      box(-10, 10, 1.2, 5.2, k * (Z - 0.2), k * Z, 'arch_white', { tone: 'main', minimap: false }),
+      box(-10, 10, 1.2, 5.2, k * (Z - 0.2), k * Z, 'arch_white', { tone: 'main', collidable: false, minimap: false }),
       // Bridges across the hall
       box(-10.8, 10.8, UP - 0.3, UP, k * 4, k * 6.5, 'steel', M),
       // Ways over the water
@@ -327,18 +340,22 @@ export const MAP_GLASSHOUSE = withParts(
         minimap: false,
       }),
       box(s * (WATER.x0 + 0.02), s * (WATER.x1 - 0.02), -0.17, -0.15, k * 3, k * WATER.z0, 'glass', { collidable: false, minimap: false }),
+      // Feet of the ramps: nobody gets wedged in below
+      foot('z', s * 10.8, s * 13.7, k * 14, k * 6.5, UP),
+      foot('x', s * 16.4, s * 24, k * 11, k * 13.7, UP),
+      foot('z', s * 40.6, s * X, k * 15, k * 6, UP),
       // Pumps
       box(s * 5.2, s * 9.6, LOW, LOW + 0.45, k * 5.5, k * 7.7, 'arch_white', { trim: 'main', vaultable: true }),
-      box(s * 5.4, s * 9.4, LOW + 0.45, LOW + 1.45, k * 6, k * 7.2, 'concrete', { visible: false, vaultable: true }),
+      box(s * 5.4, s * 9.4, LOW + 0.45, LOW + 1.3, k * 6, k * 7.2, 'concrete', { visible: false, vaultable: true }),
       // Lawns in front of the houses and along the outer wall
       lawn(s * 15.4, s * 33, k * 15.4, k * 22.2),
       lawn(s * 5.2, s * 39, k * 34.4, k * Z),
     ],
     ramps: [
       // Up to the gallery, up to the walkway across, up to the terrace
-      ramp('z', s * 10.8, s * 13.7, k * 6.5, k * 14, UP, 0),
-      ramp('x', s * 16.4, s * 24, k * 11, k * 13.7, 0, UP),
-      ramp('z', s * 40.6, s * X, k * 6, k * 15, UP, 0, 'charcoal'),
+      ramp('z', s * 10.8, s * 13.7, k * 14, k * 6.5, UP),
+      ramp('x', s * 16.4, s * 24, k * 11, k * 13.7, UP),
+      ramp('z', s * 40.6, s * X, k * 15, k * 6, UP, 'charcoal'),
     ],
     dress: [
       // Hangers of the walkways
@@ -356,7 +373,7 @@ export const MAP_GLASSHOUSE = withParts(
       { k: 'box', x: s * 7, y: -0.45, z: k * 3, w: 9, h: 0.06, d: 0.3, c: 'lamp' },
       { k: 'chevrons', x: s * 11, y: LOW, z: k * 1.3, yaw: s < 0 ? Math.PI : 0, h: 1.1, c: 'main', n: 3, floor: true },
       // Kerb of the wells
-      { k: 'box', x: s * 2.06, y: 0.03, z: k * 9.5, w: 0.14, h: 0.1, d: 3.2, c: 'route' },
+      { k: 'box', x: s * 2.06, y: 0.03, z: k * 8.6, w: 0.14, h: 0.1, d: 3.2, c: 'route' },
       { k: 'stripes', x: s * 38.9, y: 0, z: k * 15, yaw: Math.PI / 2, w: 17, h: 0.5, c: 'main', n: 17, floor: true },
     ],
   })),
@@ -400,27 +417,3 @@ export const MAP_GLASSHOUSE = withParts(
     })),
   }
 );
-
-/** From `a` to `b`, whichever is larger, with the heights at both. */
-function ramp(
-  axis: 'x' | 'z',
-  a: number,
-  b: number,
-  c: number,
-  d: number,
-  h0: number,
-  h1: number,
-  material: MapBlockDef['material'] = 'steel'
-): MapDefinition['ramps'][number] {
-  const flip = axis === 'x' ? a > b : c > d;
-  return {
-    minX: Math.min(a, b),
-    maxX: Math.max(a, b),
-    minZ: Math.min(c, d),
-    maxZ: Math.max(c, d),
-    yStart: flip ? h1 : h0,
-    yEnd: flip ? h0 : h1,
-    axis,
-    material,
-  };
-}
