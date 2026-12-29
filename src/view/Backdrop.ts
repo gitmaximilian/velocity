@@ -269,9 +269,20 @@ export function buildBackdrop(def: MapDefinition): THREE.Object3D[] {
       // A lake behind the wall, almost as high as its crest, and hills on both sides that hold it
       out.push(ground(0x8fae86, -1.02));
       out.push(
-        buildings([{ x: 0, z: b.minZ - 150, w: 420, d: 300, y0: -2, y1: 8.4, c: new THREE.Color(accent).lerp(new THREE.Color(0x2f7fa0), 0.55).getHex() }])
+        buildings([
+          {
+            x: 0,
+            z: b.minZ - 150,
+            w: 420,
+            d: 300,
+            y0: -2,
+            y1: 8.4,
+            c: new THREE.Color(accent).lerp(new THREE.Color(0x2f7fa0), 0.55).getHex(),
+          },
+        ])
       );
-      for (const s of [-1, 1]) out.push(hill(s * (b.maxX + 47), b.minZ + 8, 48, 34, 40, r), hill(s * (b.maxX + 70), b.maxZ + 30, 58, 30, 56, r));
+      for (const s of [-1, 1])
+        out.push(hill(s * (b.maxX + 47), b.minZ + 8, 48, 34, 40, r), hill(s * (b.maxX + 70), b.maxZ + 30, 58, 30, 56, r));
       const m = mountains(false);
       m.scale.setScalar(1.25);
       m.position.y = -6;
