@@ -117,6 +117,8 @@ const inverses = new Map<Look, THREE.Matrix4[]>();
 /** Poses that only the horde knows. */
 const TRICKS = { scream: 0, duck: 0, leap: 0, aim: 0, charge: 0, stun: 0, call: 0, grasp: 0 };
 
+/** One turn of the hand from the magazine to the belt and back, in seconds. */
+const LOAD = 1.7;
 /** Body of one actor. All motion comes from its state, nothing is recorded. */
 export class Fighter {
   public readonly root = new THREE.Group();
@@ -590,6 +592,8 @@ export class Fighter {
       'YXZ'
     );
   }
+  /** Seconds since a reload began. */
+  private loadT = 0;
   /** Both hands go to the back of the shield. */
   private brace(): void {
     const b = this.bones;
@@ -621,6 +625,7 @@ export class Fighter {
     this.k.relax = damp(this.k.relax, rest, rest ? 8 : 26, dt);
     this.k.reload = damp(this.k.reload, a.reloading ? 1 : 0, 12, dt);
     const { reload: busy } = this.k;
+    this.loadT = a.reloading ? this.loadT + dt : 0;
     const relax = this.k.sprint * (1 - this.k.ads) * this.k.relax * (1 - lie);
     b.chest.rotation.set(
       pitch * 0.55 -
@@ -651,12 +656,18 @@ export class Fighter {
       const cut = clamp(this.recoil, 0, 1);
       g.position.set(0.2 - cut * 0.18, 0.1 + cut * 0.16, -0.32 - cut * 0.2 + relax * 0.12);
       g.rotation.set(pitch * 0.45 + 0.75 - cut * 0.6, 0.2 + cut * 0.6, -0.2, 'YXZ');
+      // Running, both arms swing against each other
+      const swing = Math.sin(ph) * Math.min(1, run) * (1 - cut);
+      g.position.z += swing * 0.13;
+      g.position.y -= Math.abs(swing) * 0.03;
       this.reach('R', v1.copy(g.position), q3.setFromEuler(g.rotation), 0.8);
-      this.reach('L', v1.set(-0.15, 0.17 - relax * 0.12 + Math.sin(ph) * 0.05 * run, -0.27 + relax * 0.1), null, 0);
+      this.reach('L', v1.set(-0.17, 0.12 - relax * 0.1 - swing * 0.05, -0.25 + relax * 0.1 - swing * 0.16), null, 0);
       return;
     }
     const p = this.held!.pistol;
-    const reload = busy * (Math.sin(performance.now() * 0.006) * 0.05 + 0.1);
+    // The gun leans over and takes the push of the new magazine
+    const step = (this.loadT / LOAD) % 1;
+    const reload = busy * (0.13 - Math.sin(clamp((step - 0.66) / 0.12, 0, 1) * Math.PI) * 0.06);
     const wide = FRAME[this.look].shoulder;
     // Weapon in chest space: stock in the shoulder when aiming, across the body when sprinting
     g.position.set(
@@ -672,9 +683,17 @@ export class Fighter {
     else v1.copy(this.held!.fore).applyMatrix4(g.matrix);
     let hold = p ? 0.75 : 0.85;
     if (busy > 0.01) {
-      const away = busy * (0.5 + 0.5 * Math.sin(performance.now() * 0.007));
-      v1.lerp(v2.set(-0.12, -0.02, -0.16), away);
-      hold *= 1 - away;
+      // To the magazine, down to the belt for a new one, back up and in
+      const ease = (from: number, to: number) => {
+        const k = clamp((step - from) / (to - from), 0, 1);
+        return k * k * (3 - 2 * k);
+      };
+      const well = busy * ease(0, 0.16) * (1 - ease(0.8, 0.98));
+      const belt = ease(0.22, 0.42) * (1 - ease(0.48, 0.68));
+      v2.set(p ? 0 : -0.01, p ? -0.13 : -0.14, p ? 0.02 : -0.09).applyMatrix4(g.matrix);
+      v2.lerp(v3.set(-0.17, -0.2, -0.13), belt);
+      v1.lerp(v2, well);
+      hold *= 1 - well * 0.9;
     }
     this.reach('L', v1, q3.copy(g.quaternion).multiply(p ? ON_GRIP : UNDER), hold);
   }
