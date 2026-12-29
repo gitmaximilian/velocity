@@ -2,7 +2,7 @@ import type { Vec3 } from '../core/types';
 import type { Actor } from '../sim/Actor';
 import type { DenyWhy, OwlEvent, OwlState, SimEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
-import { PARTS, PREY, complete, type Bow, type PartId, type Prey } from '../weapons/BowDefs';
+import { CHIME, complete, FEATHERS, PARTS, plumed, PREY, TRIAL, type Bow, type Feather, type PartId, type Prey } from '../weapons/BowDefs';
 import { arm } from './nightMarket';
 import { payAt, USE_RANGE } from './nightRules';
 
@@ -12,6 +12,8 @@ export const FULL = 8;
 export const STILL = 4;
 export const BELL_REST = 2;
 const BELL_COST = 1000;
+/** Seconds of the thirteenth hour: every point counts twice. */
+export const LATE = 45;
 
 /** What one counts as for an owl. Plain ones only fill it, the others decide what comes out. */
 export function preyOf(v: Actor): Prey | null {
@@ -41,6 +43,9 @@ export const lies = (o: OwlState | undefined, id: string): PartId | null => (o?.
 export const strung = (a: Actor): Partial<Bow> => ({ ...a.bow, ...a.parts });
 export const hasBow = (a: Actor): boolean => a.guns.some((g) => g.id === 'nocturne');
 
+/** Everything is there for a bow with all feathers. */
+export const ripe = (a: Actor): boolean => hasBow(a) && !!a.bow && !a.bow.full && plumed(a.trials);
+
 const near = (a: Actor, p: Vec3, r = USE_RANGE): boolean => Math.hypot(a.x - p[0], a.z - p[2]) < r && Math.abs(a.y - p[1]) < 2;
 /** What the use key means here on a map with owls. The display asks the same, so both always agree. */
 export function owlSpot(m: Match, a: Actor): { what: 'pellet'; n: number; part: PartId } | { what: 'stand' } | { what: 'bell' } | null {
@@ -60,13 +65,41 @@ export class NightOwls {
     m.emit({ t: 'owl', ...e } as SimEvent);
   }
   start(m: Match): void {
-    const { owls, bell } = m.world.def;
+    const { owls, bell, chimes } = m.world.def;
     if (owls?.length) m.state.owls = owls.map(() => ({ k: 0, fed: [0, 0, 0], n: 0 }));
     if (bell) m.state.bell = { round: 0, t: 0 };
+    if (chimes) m.state.chimes = chimes.map(() => 0);
     for (const a of m.people()) {
       a.bow = null;
       a.parts = {};
+      a.trials = [0, 0, 0];
     }
+  }
+  /** One step further with a feather. Only a bow that has not got them all yet asks for it. */
+  private step(m: Match, a: Actor, f: Feather): void {
+    const i = FEATHERS.indexOf(f);
+    if (!hasBow(a) || !a.bow || a.bow.full || a.trials[i] >= TRIAL[f]) return;
+    a.trials = a.trials.map((n, k) => (k === i ? n + 1 : n)) as Actor['trials'];
+    a.rev++;
+    if (a.trials[i] >= TRIAL[f]) this.tell(m, { k: 'feather', by: a.id, f });
+  }
+  /** An arrow took somebody. Whoever let it go has to be off the ground. */
+  shot(m: Match, k: Actor): void {
+    if (!k.grounded) this.step(m, k, 'air');
+  }
+  sweep(m: Match, id: string): void {
+    const a = m.actors.get(id);
+    if (a) this.step(m, a, 'sweep');
+  }
+  /** All of them at once are a feather for everybody who carries a bow, whoever rang which. */
+  chime(m: Match, n: number, by: string): void {
+    const all = m.state.chimes;
+    if (all?.[n] === undefined) return;
+    all[n] = CHIME.time;
+    this.tell(m, { k: 'chime', n, by });
+    if (!all.every((t) => t > 0)) return;
+    m.state.chimes = all.map(() => 0);
+    for (const a of m.people()) this.step(m, a, 'chimes');
   }
   /** Whoever dies inside of a circle is gone. */
   feed(m: Match, v: Actor): void {
@@ -119,13 +152,25 @@ export class NightOwls {
   private string(m: Match, a: Actor): void {
     const bow = strung(a);
     const fresh = !hasBow(a);
+    const full = ripe(a);
     if (!complete(bow)) return this.deny(m, a, 'parts');
-    if (!fresh && !Object.keys(a.parts).length) return this.deny(m, a, 'owned');
-    a.bow = bow;
+    if (!fresh && !full && !Object.keys(a.parts).length) return this.deny(m, a, 'owned');
+    a.bow = full ? { ...bow, full } : bow;
     a.parts = {};
     a.rev++;
     if (fresh) arm(m, a, 'nocturne');
-    this.tell(m, { k: 'string', by: a.id, fresh });
+    this.tell(m, { k: 'string', by: a.id, fresh, ...(full ? { full } : {}) });
+    if (full) this.strike(m, a);
+  }
+  /** Once a night. It costs nothing, and the bell may ring as usual afterwards. */
+  private strike(m: Match, a: Actor): void {
+    const { bell, effects } = m.state;
+    if (!bell || bell.struck) return;
+    bell.struck = true;
+    bell.late = LATE;
+    bell.t = STILL;
+    if (effects) effects.double = Math.max(effects.double, LATE);
+    this.tell(m, { k: 'thirteen', by: a.id, s: LATE });
   }
   private ring(m: Match, a: Actor): void {
     const s = m.state;
@@ -134,12 +179,14 @@ export class NightOwls {
     const cost = bellCost(m);
     if (a.points < cost) return this.deny(m, a, 'points');
     a.points -= cost;
-    s.bell = { round: s.round, t: STILL };
+    s.bell = { ...s.bell, round: s.round, t: STILL };
     this.tell(m, { k: 'bell', by: a.id, s: STILL });
   }
   update(m: Match, dt: number): void {
-    const { bell, owls } = m.state;
+    const { bell, owls, chimes } = m.state;
     if (bell && bell.t > 0) bell.t = Math.max(0, bell.t - dt);
+    if (bell?.late) bell.late = Math.max(0, bell.late - dt);
+    chimes?.forEach((t, i) => (chimes[i] = Math.max(0, t - dt)));
     // Somebody left who had not taken one
     if (owls) for (const o of owls) this.tidy(m, o);
   }

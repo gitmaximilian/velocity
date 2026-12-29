@@ -16,6 +16,7 @@ const IRON: Paint = { c: 0x2a2f38, r: 0.5, m: 0.45 };
 const SNOW: Paint = { c: 0xf6f9ff, r: 0.85 };
 const PANE: Paint = { c: 0xf2b25c, r: 0.25, glow: 0.12, night: 1.7 };
 const FLAME: Paint = { c: 0xffb661, r: 0.4, glow: 0.7, night: 5 };
+const ICE: Paint = { c: 0xd5ecfa, r: 0.12, night: 0.1 };
 const FLAT = { shadow: false };
 const WHITE: Paint = { c: 0xf5f7f8, r: 0.7, night: 0.1 };
 const STRAW: Paint = { c: 0xe9b968, r: 0.95 };
@@ -110,6 +111,18 @@ export class KeepKit {
         return true;
       case 'drift':
         this.s.geo('snow', new THREE.SphereGeometry(1, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(p.w / 2, p.h, p.d / 2), p.x, p.y, p.z);
+        return true;
+      case 'brazier':
+        this.brazier(p);
+        return true;
+      case 'icicles':
+        this.icicles(p);
+        return true;
+      case 'pew':
+        this.pew(p);
+        return true;
+      case 'organ':
+        this.organ(p);
         return true;
       case 'crag':
         this.crag(p);
@@ -465,6 +478,83 @@ export class KeepKit {
     s.geo(LEAF, facets(new THREE.CylinderGeometry(0.03, r, p.h, 10, 1)), p.x, p.y + 0.52 + p.h / 2, p.z);
     s.geo(SNOW, facets(new THREE.CylinderGeometry(0.03, r * 0.42, p.h * 0.36, 10, 1, true)), p.x, p.y + 0.6 + p.h * 0.82, p.z);
     this.block(p.x, p.z, 1, 1, p.y, p.y + 0.54 + p.h * 0.7, false, 'grass');
+  }
+
+  private brazier(p: Of<'brazier'>): void {
+    const { s } = this;
+    s.at(p.x, p.y, p.z, 0, () => {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        s.geo(IRON, new THREE.CylinderGeometry(0.03, 0.04, 0.95, 6), Math.cos(a) * 0.24, 0.45, Math.sin(a) * 0.24, {
+          rx: Math.sin(a) * -0.22,
+          rz: Math.cos(a) * 0.22,
+        });
+      }
+      s.geo(IRON, facets(new THREE.CylinderGeometry(0.44, 0.22, 0.34, 8)), 0, 1, 0);
+      s.geo(COPPER, new THREE.TorusGeometry(0.43, 0.035, 6, 8), 0, 1.17, 0, { rx: Math.PI / 2 });
+      // Tongues of fire, the middle one the tallest
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const r = i === 5 ? 0 : 0.2;
+        const h = i === 5 ? 0.72 : 0.36 + (i % 2) * 0.14;
+        s.geo(FLAME, facets(new THREE.ConeGeometry(i === 5 ? 0.17 : 0.12, h, 5)), Math.cos(a) * r, 1.14 + h / 2, Math.sin(a) * r, FLAT);
+      }
+    });
+    this.block(p.x, p.z, 0.7, 0.7, p.y, p.y + 1.2, true, 'metal');
+  }
+
+  private icicles(p: Of<'icicles'>): void {
+    const rng = new Rng(p.seed);
+    for (let o = 0.1; o < p.length; o += rng.range(0.16, 0.5)) {
+      const h = rng.range(0.14, 0.4) * (rng.next() < 0.25 ? 1.9 : 1);
+      const u = o - p.length / 2;
+      const [x, z] = p.axis === 'x' ? [u, 0] : [0, u];
+      this.s.geo(ICE, new THREE.ConeGeometry(0.035 + h * 0.05, h, 5, 1, true), p.x + x, p.y - h / 2, p.z + z, {
+        rx: Math.PI,
+        shadow: false,
+      });
+    }
+  }
+
+  private pew(p: Of<'pew'>): void {
+    const { s } = this;
+    s.at(p.x, p.y, p.z, p.yaw, () => {
+      s.box('timber', 0, 0.44, 0.04, p.w, 0.07, 0.42, { bevel: 0.015 });
+      s.box('timber', 0, 0.74, -0.2, p.w, 0.5, 0.06, { rx: -0.1, bevel: 0.015 });
+      for (const e of [-1, 1]) {
+        s.box('timber', e * (p.w / 2 - 0.05), 0.48, -0.02, 0.09, 0.96, 0.52, { bevel: 0.02 });
+        s.geo(COPPER, new THREE.SphereGeometry(0.06, 8, 6), e * (p.w / 2 - 0.05), 1.01, -0.2, FLAT);
+      }
+    });
+    const x = Math.abs(Math.cos(p.yaw)) > 0.5;
+    this.block(p.x, p.z, x ? p.w : 0.56, x ? 0.56 : p.w, p.y, p.y + 0.95, true, 'wood');
+  }
+
+  private organ(p: Of<'organ'>): void {
+    const { s } = this;
+    const { w, h } = p;
+    s.at(p.x, p.y, p.z, p.yaw, () => {
+      s.box('timber', 0, 0.75, 0, w, 1.5, 0.7, { bevel: 0.03 });
+      s.box(paintOf('main', this.accent), 0, 1.54, 0.02, w + 0.12, 0.1, 0.8, { bevel: 0.02 });
+      // Desk with two rows of keys
+      s.box('timber', 0, 0.95, 0.45, 1.5, 0.12, 0.4, { bevel: 0.02 });
+      for (const [i, y] of [1.03, 1.12].entries()) s.box(WHITE, 0, y, 0.5 - i * 0.12, 1.3, 0.03, 0.12, FLAT);
+      // Pipes in three towers, both halves the same
+      const n = 9;
+      const step = w / (2 * n + 1);
+      for (let i = -n; i <= n; i++) {
+        const k = Math.abs(i);
+        const tall = k <= 2 ? 1 - k * 0.07 : k >= 7 ? 0.78 - Math.abs(k - 8) * 0.08 : 0.62 - Math.abs(k - 4.5) * 0.06;
+        const l = (h - 1.7) * tall;
+        const r = step * 0.42;
+        s.geo(COPPER, new THREE.CylinderGeometry(r, r, l, 10), i * step, 1.75 + l / 2, 0.08);
+        s.geo(COPPER, new THREE.CylinderGeometry(r, r * 0.4, 0.18, 10), i * step, 1.67, 0.08, FLAT);
+        s.box(IRON, i * step, 2.08, 0.08 + r, r * 1.1, 0.1, 0.02, FLAT);
+      }
+      for (const e of [-1, 1]) s.box('timber', e * (w / 2 + 0.03), h / 2 - 0.1, 0, 0.14, h - 0.2, 0.62, { bevel: 0.03 });
+    });
+    const x = Math.abs(Math.cos(p.yaw)) > 0.5;
+    this.block(p.x, p.z, x ? w : 0.8, x ? 0.8 : w, p.y, p.y + h, false, 'wood');
   }
 
   /** What holds the bell. The bell itself, its wheel and the rope move, `drawBell` makes them for the view. `y` is the lip. */

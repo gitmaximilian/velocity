@@ -762,6 +762,7 @@ export class Session {
     a.calls = { ...b.calls };
     a.bow = b.bow ? { ...b.bow } : null;
     a.parts = { ...b.parts };
+    a.trials = b.trials ? [...b.trials] : [0, 0, 0];
     if (b.second) m.selfRevives.add(a.id);
     // What the night shift calls a perk of its own is known by name in other places
     if (m.cfg.mode !== 'zombies') return;
@@ -1051,6 +1052,7 @@ const bagOf = (m: Match, a: Actor): Bag => ({
   second: m.selfRevives.has(a.id),
   bow: a.bow,
   parts: a.parts,
+  trials: a.trials,
 });
 const scoreOf = (a: Actor): Score => [
   a.id,

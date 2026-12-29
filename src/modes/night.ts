@@ -229,6 +229,12 @@ export class Night implements Mode {
     const list = (s.ready ?? []).filter((id) => id !== a.id && m.actors.has(id));
     s.ready = on ? [...list, a.id] : list;
   }
+  chime(m: Match, n: number, by: string): void {
+    this.owls.chime(m, n, by);
+  }
+  sweep(m: Match, by: string): void {
+    this.owls.sweep(m, by);
+  }
   buy(m: Match, a: Actor, ware: WareId): void {
     sell(m, a, ware);
   }
@@ -265,6 +271,7 @@ export class Night implements Mode {
     const s = m.state;
     const kind = v.zombie!;
     this.owls.feed(m, v);
+    if (k && this.works.last === 'nocturne') this.owls.shot(m, k);
     if (kind === 'bomber' || s.rules?.includes('volatile')) {
       // Points of a chain go to whoever set it off
       m.explode([v.x, v.y + 0.8, v.z], kind === 'bomber' ? 4.6 : 2.8, kind === 'bomber' ? 420 : 160, k, 'bomber', 0.16);

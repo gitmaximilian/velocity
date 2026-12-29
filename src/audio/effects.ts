@@ -837,6 +837,37 @@ const effects: Recipes = {
     // Everything holds its breath
     s.noise(0.02, 0.8, 3000, 260, 0.35, { q: 0.7 });
   }),
+  // A small bell of bronze, and a feather that finds its place
+  'owl.chime': signal(3, -13, (s) => {
+    s.noise(0, 0.015, 4200, 2600, 0.5);
+    for (const [f, d, g] of [
+      [523.3, 2.8, 0.8],
+      [627.9, 2.1, 0.4],
+      [1046.5, 1.5, 0.5],
+      [1568, 0.9, 0.22],
+      [2093, 0.5, 0.12],
+    ])
+      s.tone(0, d, f, f, g, 0.003).tone(0, d * 0.8, f * 1.004, f * 1.004, g * 0.4, 0.003);
+  }),
+  'owl.feather': signal(1.8, -13, (s) => {
+    s.noise(0, 0.5, 900, 5200, 0.5, { q: 1.1, attack: 0.3 });
+    bars(s, 0.36, [F4, Ab4, C5, F5], 0.1, 0.9, 0.34);
+  }),
+  // Thirteen strokes, the last one the deepest
+  'owl.thirteen': signal(9, -10, (s) => {
+    for (let i = 0; i < 13; i++) {
+      const last = i === 12;
+      const [t, k] = [i * 0.31, last ? 0.75 : 1];
+      s.noise(t, 0.03, 1700, 700, 0.6).strike(t, 220, 0.05, 0.6);
+      for (const [f, d, g] of [
+        [130.8, 1.1, 0.5],
+        [155.6, 0.9, 0.4],
+        [261.6, 0.7, 0.36],
+        [523.3, 0.4, 0.12],
+      ])
+        s.tone(t, last ? d * 4.4 : d, f * k, f * k, last ? g * 1.5 : g * 0.8, 0.004);
+    }
+  }),
   'box.close': signal(0.5, -18, (s) => s.strike(0.05, 150, 0.3, 0.9, HOLLOW).noise(0, 0.06, 900, 400, 0.6)),
   // A better gun: charge, hit, open chord
   'station.overclock': signal(1.9, -13, (s) => {

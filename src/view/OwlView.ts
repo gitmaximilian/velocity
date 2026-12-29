@@ -7,11 +7,11 @@ import { accentOf } from '../maps/accents';
 import { drawBell, yokeOf, type BellProp } from '../maps/KeepKit';
 import type { MapDefinition, OwlDef } from '../maps/MapTypes';
 import { sharedPaint } from '../maps/Materials';
-import { bellRests, FULL, hasBow, lies, STILL } from '../modes/nightOwls';
+import { bellRests, FULL, hasBow, lies, ripe, STILL } from '../modes/nightOwls';
 import type { Actor } from '../sim/Actor';
 import type { OwlEvent } from '../sim/events';
 import type { Match } from '../sim/Match';
-import { complete, PLACES, placeOf, type PartId } from '../weapons/BowDefs';
+import { CHIME, complete, PLACES, placeOf, type PartId } from '../weapons/BowDefs';
 import { defaultAttachments } from '../weapons/WeaponDefs';
 import { Beams } from './Beams';
 import type { Cast } from './Cast';
@@ -76,6 +76,8 @@ export class OwlView {
   private shown = '';
   private bell: Bell | null = null;
   private rung = 99;
+  /** The small bells, and seconds since each was hit. */
+  private chimes: { o: THREE.Group; p: Vec3; t: number }[] = [];
   private time = 0;
   private parts = new Map<PartId, THREE.Group>();
   private v = new THREE.Vector3();
@@ -116,6 +118,13 @@ export class OwlView {
       this.stand.add(this.strung);
       this.group.add(this.stand);
     }
+    for (const c of def.chimes ?? []) {
+      const o = buildChime(c.drop);
+      // It swings around the end of its chain
+      o.position.set(c.p[0], c.p[1] + c.drop, c.p[2]);
+      this.chimes.push({ o, p: c.p, t: 99 });
+      this.group.add(o);
+    }
     if (def.bell) {
       this.bell = buildBell(def);
       this.group.add(...this.hung());
@@ -125,13 +134,15 @@ export class OwlView {
     return this.bell ? [this.bell.body, this.bell.clapper, this.bell.rope] : [];
   }
   clear(): void {
-    for (const o of [...this.owls.map((x) => x.root), this.stand, ...this.hung()])
+    for (const o of [...this.owls.map((x) => x.root), this.stand, ...this.hung(), ...this.chimes.map((x) => x.o)])
       o?.traverse((m) => {
         if (m instanceof THREE.Mesh && !m.userData.kept) m.geometry.dispose();
       });
     for (const x of this.owls) this.group.remove(x.root, x.pellet);
     if (this.stand) this.group.remove(this.stand);
     for (const x of this.hung()) this.group.remove(x);
+    for (const x of this.chimes) this.group.remove(x.o);
+    this.chimes = [];
     this.owls = [];
     this.stand = this.strung = this.bell = null;
     this.shown = '';
@@ -168,11 +179,59 @@ export class OwlView {
       if (!p) return;
       audio.owl('string', [p[0], p[1] + 1.4, p[2]]);
       this.wave(p, 3, 0.7, 1.4);
+      if (e.full) this.wave(p, 9, 1.4, 1.6);
       fx.flash(p[0], p[1] + 2.2, p[2], 40, 0.4, OWL_RED);
       for (let i = 0; i < 18 * fx.amount; i++) {
         const a = (i / 18) * 6.283;
         fx.sprite('spark', p[0], p[1] + 1.8, p[2], Math.cos(a) * 3, 1.5 + (i % 3), Math.sin(a) * 3, 0.7, 0.026, 0.006, 0xff8aa2, 4, 8);
       }
+      return;
+    }
+    if (e.k === 'feather') {
+      const a = m.actors.get(e.by);
+      if (!a) return;
+      audio.owl('feather', [a.x, a.y + 1.4, a.z]);
+      this.wave([a.x, a.y, a.z], 2.4, 0.8, 1.3);
+      // Feathers float down around whoever earned it
+      for (let i = 0; i < 14 * fx.amount; i++) {
+        const w = (i / 14) * 6.283;
+        fx.sprite(
+          'spark',
+          a.x + Math.cos(w),
+          a.y + 2.4,
+          a.z + Math.sin(w),
+          -Math.sin(w),
+          -0.7,
+          Math.cos(w),
+          1.5,
+          0.05,
+          0.02,
+          0xff5a78,
+          2,
+          1
+        );
+      }
+      return;
+    }
+    if (e.k === 'chime') {
+      const c = this.chimes[e.n];
+      if (!c) return;
+      c.t = 0;
+      const [x, y, z] = c.p;
+      // Each has a note of its own
+      audio.owl('chime', c.p, [1, 1.122, 1.26, 1.498, 1.682][e.n % 5]);
+      fx.flash(x, y, z, 14, 0.3, OWL_RED);
+      for (let i = 0; i < 12 * fx.amount; i++) {
+        const w = (i / 12) * 6.283;
+        fx.sprite('spark', x, y, z, Math.cos(w) * 3, 1, Math.sin(w) * 3, 0.6, 0.026, 0.006, 0xffb0bf, 3, 7);
+      }
+      return;
+    }
+    if (e.k === 'thirteen') {
+      const { p, from } = m.world.def.bell!;
+      this.rung = 0;
+      audio.owl('thirteen', p);
+      for (let i = 0; i < 5; i++) this.wave([from[0], from[1], from[2]], 60, 1.6 + i * 0.7, 1.2 - i * 0.18);
       return;
     }
     if (e.k === 'bell') {
@@ -238,6 +297,7 @@ export class OwlView {
     }
     if (this.stand) this.bench(me, night);
     if (this.bell) this.toll(dt, m, me);
+    this.small(dt, s?.chimes, me);
     this.waves = this.waves.filter((w) => (w.t += dt) < w.life);
     for (const w of this.waves) {
       const k = w.t / w.life;
@@ -344,6 +404,7 @@ export class OwlView {
     const have = me ? { ...me.bow, ...me.parts } : {};
     const done = !!me && hasBow(me) && !Object.keys(me.parts).length;
     // An own bow is in the hands. New parts for it lie here before they are put on
+    const full = !!me && ripe(me);
     const list = done ? [] : PLACES.map((k) => have[k]).filter((x) => x !== undefined);
     const key = list.join();
     if (key !== this.shown) {
@@ -352,7 +413,7 @@ export class OwlView {
       for (const x of list) strung.add(standing(this.model(x), placeOf(x)));
     }
     const { p, yaw } = { p: stand.position, yaw: stand.rotation.y };
-    const ready = !done && complete(have);
+    const ready = full || (!done && complete(have));
     const { beams } = this;
     if (ready) {
       const pulse = (this.time * 0.8) % 1;
@@ -361,6 +422,22 @@ export class OwlView {
     }
     beams.disc(p.x + Math.sin(yaw) * 0.5, p.y, p.z + Math.cos(yaw) * 0.5, 1.5, OWL_RED, ready ? 0.5 : 0.16);
     strung.position.y = 1.86 + Math.sin(this.time * 1.4) * 0.015;
+  }
+  /** The small bells. While one still wants to be heard by somebody with a bow, it glows. */
+  private small(dt: number, left: number[] | undefined, me: Actor | null): void {
+    const { beams } = this;
+    const asks = !!me && !!left && hasBow(me) && !!me.bow && !me.bow.full && !me.trials[0];
+    for (const [i, c] of this.chimes.entries()) {
+      c.t += dt;
+      const s = c.t < 7 ? Math.sin(c.t * 6.4) * 0.7 * Math.exp(-c.t * 0.75) : 0;
+      c.o.rotation.set(s * 0.5, 0, s);
+      if (!asks) continue;
+      const k = (left[i] ?? 0) / CHIME.time;
+      const y = c.p[1] - 0.34;
+      // Sounding: a ring that runs empty. Silent: a faint one that breathes
+      if (k > 0) beams.ring(c.p[0], y, c.p[2], 0.35 + k * 0.75, 0.14, OWL_RED, 1.1);
+      else beams.ring(c.p[0], y, c.p[2], 0.42, 0.1, OWL_RED, 0.5 + 0.25 * Math.sin(this.time * 2.4 + i));
+    }
   }
   private toll(dt: number, m: Match | null, me: Actor | null): void {
     this.rung += dt;
@@ -731,6 +808,28 @@ function buildStand(): THREE.Group {
     b.box(BRONZE, s * 0.02, 1.86, -0.03, 0.03, 0.05, 0.2, { bevel: 0.008 });
   }
   b.box(STONE, 0, 1.5, -0.12, 0.09, 0.95, 0.07, { bevel: 0.02 });
+  return finish(b);
+}
+/** A small bell on a chain, around the point it hangs from. */
+function buildChime(drop: number): THREE.Group {
+  const b = new Baker();
+  b.geo(DARK, new THREE.CylinderGeometry(0.02, 0.02, drop, 6), 0, -drop / 2, 0);
+  b.geo(CRIMSON, new THREE.TorusGeometry(0.07, 0.022, 8, 16), 0, -drop + 0.3, 0);
+  const line = [
+    [0, 0.27],
+    [0.09, 0.26],
+    [0.15, 0.2],
+    [0.18, 0.05],
+    [0.22, -0.12],
+    [0.31, -0.25],
+    [0.31, -0.28],
+    [0.26, -0.26],
+    [0.14, 0.02],
+    [0, 0.12],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  b.geo(BRONZE, new THREE.LatheGeometry(line.reverse(), 28), 0, -drop, 0);
+  b.geo({ c: OWL_RED, glow: 1.1 }, new THREE.TorusGeometry(0.235, 0.014, 8, 28), 0, -drop - 0.13, 0, { rx: Math.PI / 2 });
+  b.geo(DARK, new THREE.SphereGeometry(0.06, 12, 8), 0, -drop - 0.27, 0);
   return finish(b);
 }
 /** The bell the map has hung up, or a plain one where a map only names the place. */

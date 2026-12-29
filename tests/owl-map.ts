@@ -18,6 +18,7 @@ export function owlYard(): MapDefinition {
     })),
     bowStand: { p: [s[0].x, s[0].y, s[0].z], yaw: 0 },
     bell: { p: [s[1].x, s[1].y + 12, s[1].z], from: [s[1].x, s[1].y, s[1].z] },
+    chimes: z.map(([x, y, w]) => ({ p: [x, y + 3, w], drop: 1 })),
   };
   setCustomMap(def);
   return def;

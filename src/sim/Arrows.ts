@@ -6,13 +6,16 @@ import {
   bowAt,
   bowIndex,
   BRIAR,
+  CHIME,
   FLIGHT,
   FLOCK,
+  FULL_POWER,
   GRIP,
   GUST,
   HOME,
   pullOf,
   SKIP,
+  SWEEP,
   TOLL,
   type Bow,
 } from '../weapons/BowDefs';
@@ -26,6 +29,11 @@ interface Loose {
   by: string;
   tier: number;
   hit: boolean;
+  /** What every bite is worth, and how many it has taken. */
+  power: number;
+  fell: number;
+  /** Small bells it has rung. One shot rings each of them once. */
+  rung: Set<number>;
 }
 export interface Arrow {
   n: number;
@@ -118,14 +126,30 @@ export class Arrows {
     this.m.hurt(
       z,
       by,
-      BOW_DEF.damage * tierMult(of.tier) * k,
+      BOW_DEF.damage * tierMult(of.tier) * k * of.power,
       false,
       'nocturne',
       at ?? mid(z),
       false,
       false,
-      Math.min(1, share * k) * z.maxHp
+      Math.min(1, share * k * of.power) * z.maxHp
     );
+    if (!z.alive) this.fell(of);
+  }
+  private fell(of: Loose): void {
+    if (++of.fell === SWEEP) this.m.mode.sweep?.(this.m, of.by);
+  }
+  /** Small bells on the way from `p` along `d`. */
+  private chimes(a: Arrow, d: Vec3, far: number): void {
+    this.m.world.def.chimes?.forEach(({ p }, n) => {
+      if (a.of.rung.has(n)) return;
+      const g: Vec3 = [p[0] - a.p[0], p[1] - a.p[1], p[2] - a.p[2]];
+      const t = Math.min(far, Math.max(0, g[0] * d[0] + g[1] * d[1] + g[2] * d[2]));
+      if (Math.hypot(g[0] - d[0] * t, g[1] - d[1] * t, g[2] - d[2] * t) < CHIME.r) {
+        a.of.rung.add(n);
+        this.m.mode.chime?.(this.m, n, a.of.by);
+      }
+    });
   }
 
   // ---- letting go --------------------------------------------------------------------
@@ -133,7 +157,7 @@ export class Arrows {
   /** Somebody lets go, already checked. `draw`: 0..1. */
   loose(a: Actor, bow: Bow, o: Vec3, d: Vec3, draw: number, tier = a.tier): void {
     const g = GRIP[bow.grip];
-    const of: Loose = { by: a.id, tier, hit: false };
+    const of: Loose = { by: a.id, tier, hit: false, power: bow.full ? FULL_POWER : 1, fell: 0, rung: new Set() };
     const pull = pullOf(draw);
     const speed = g.speed * (0.55 + 0.45 * draw);
     const flat = Math.hypot(d[0], d[2]) || 1;
@@ -191,6 +215,7 @@ export class Arrows {
     const step = speed * dt;
     const wall = m.wonders.free(a.p, d, step + 0.1);
     const far = wall.n ? Math.max(0, wall.t - 0.06) : step;
+    this.chimes(a, d, far);
     // Everybody on the way, the closest first
     const wide = a.back ? HOME.wide : FLIGHT.wide;
     const met: { z: Actor; t: number }[] = [];
@@ -476,6 +501,7 @@ export class Arrows {
       hit.push(z.id);
       const k = z.zombie === 'boss' ? Math.min(share * 0.02, BOW_POWER.boss) : share;
       this.m.hurt(z, by, 0, false, 'nocturne', mid(z), false, false, k * z.maxHp);
+      if (!z.alive) this.fell(b.of);
     }
     this.passing = false;
     if (hit.length && this.m.clock - this.toldAt > 0.1) {
@@ -519,7 +545,7 @@ export class Arrows {
   follow(e: SimEvent): void {
     if (e.t !== 'bow') return;
     const { m } = this;
-    const of = (by: string, tier = 0): Loose => ({ by, tier, hit: true });
+    const of = (by: string, tier = 0): Loose => ({ by, tier, hit: true, power: 1, fell: 0, rung: new Set() });
     switch (e.k) {
       case 'loose': {
         const bow = bowAt(e.b);

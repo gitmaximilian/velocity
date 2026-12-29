@@ -280,6 +280,25 @@ function limb(g: Gun, kind: Bow['limbs'], s: number): void {
   g.box(INK, 0, s * y1, f1 + 0.01, 0.012, 0.008, 0.026, { bevel: 0.002, into });
 }
 
+/** The three feathers of a finished bow: a crimson fan at the root of each limb, wide enough to be seen from behind. */
+function plumes(g: Gun, s: number): void {
+  const [y0, f0] = [BOW.hinge[0] + 0.012, BOW.hinge[1] + 0.02];
+  for (const x of both)
+    for (let i = 0; i < 3; i++) {
+      const a = 0.5 + i * 0.38;
+      const l = 0.125 - i * 0.018;
+      const n = g.fine ? 8 : 3;
+      const line = (from: number, w: number, t: number): [number, number, number, number][] =>
+        Array.from({ length: n + 1 }, (_, k) => {
+          const u = from + (k / n) * (1 - from);
+          return [f0 + Math.cos(a) * l * u + u * u * 0.02, y0 + Math.sin(a) * l * u, w * (0.35 + Math.sin(u * 2.7) * 0.75), t];
+        });
+      blade(g, i === 1 ? STONE : CRIMSON, line(0, 0.017, 0.004), s, g.b, x * (0.021 + i * 0.004));
+      blade(g, EMBER, line(0.12, 0.0036, 0.0056), s, g.b, x * (0.021 + i * 0.004));
+    }
+  g.box(BRASS, 0, s * y0, f0 + 0.002, 0.052, 0.014, 0.016, { bevel: 0.004 });
+}
+
 /** Head of an arrow, its point `to` in front of `f`. */
 function head(g: Gun, tip: Tip, x: number, f: number, k: number, into = g.mag): void {
   const glow: Paint = { c: TIP_COLOR[tip], r: 0.4, glow: 1.3 };
@@ -402,6 +421,7 @@ export function nocturne(g: Gun): Spec {
   const R = BOW.riser;
   riser(g, bow.grip);
   for (const s of both) limb(g, bow.limbs, s);
+  if (bow.full) for (const s of both) plumes(g, s);
   const long = bow.grip === 'longdraw' ? 0.6 : 0.5;
   if (bow.grip === 'volley') for (const x of [-0.026, 0, 0.026]) arrow(g, bow.tip, x, BOW.nock, x ? long - 0.03 : long, 0.72);
   else arrow(g, bow.tip, 0, BOW.nock, long, bow.grip === 'longdraw' ? 1.35 : 1.05);

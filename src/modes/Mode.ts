@@ -44,6 +44,9 @@ export interface Mode {
   forge?(m: Match, a: Actor): void;
   /** Sells something from the market. */
   buy?(m: Match, a: Actor, ware: WareId): void;
+  /** An arrow of `by` has met small bell number `n`, or has taken a whole group with one shot. */
+  chime?(m: Match, n: number, by: string): void;
+  sweep?(m: Match, by: string): void;
   /** Somebody wants the next round now, or no longer does. */
   ready?(m: Match, a: Actor, on: boolean): void;
 }

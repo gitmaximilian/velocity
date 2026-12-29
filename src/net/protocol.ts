@@ -3,12 +3,12 @@ import type { ActorKind, BossKind, ZombieKind } from '../sim/Actor';
 import type { Cloud, Sweep, Unit } from '../sim/Arsenal';
 import type { ModeState, SimEvent } from '../sim/events';
 import type { WareId, Wares } from '../modes/goods';
-import type { Bow } from '../weapons/BowDefs';
+import type { Bow, Trials } from '../weapons/BowDefs';
 import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 import { WONDER_IDS } from '../weapons/WonderDefs';
 
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -51,6 +51,7 @@ export interface Bag {
   /** The bow, and parts that are not on it yet. */
   bow?: Bow | null;
   parts?: Partial<Bow>;
+  trials?: Trials;
 }
 /** id, kills, deaths, assists, score, level, points, grenades, tier, streak, tacticals, run, armour, then the waiting scorestreaks */
 export type Score = [string, number, number, number, number, number, number, number, number, number, number, number, number, ...number[]];

@@ -150,6 +150,13 @@ export class Sky {
     this.mesh.renderOrder = 5;
   }
 
+  private base = { zenith: new THREE.Color(), horizon: new THREE.Color() };
+  /** Colours the sky without baking its reflections anew. */
+  tint(c: THREE.Color, k: number): void {
+    const u = this.mesh.material.uniforms;
+    u.zenith.value.copy(this.base.zenith).lerp(c.clone().multiplyScalar(0.12), k);
+    u.horizon.value.copy(this.base.horizon).lerp(c.clone().multiplyScalar(0.62), k);
+  }
   /** Sets colours and bakes reflections from the same sky. */
   apply(p: LightPreset, sunDir: THREE.Vector3, overcast: boolean, indoor: boolean): THREE.Texture {
     const u = this.mesh.material.uniforms;
@@ -161,6 +168,8 @@ export class Sky {
     const k = overcast ? 0.75 : 0;
     u.zenith.value.copy(grey(p.zenith, k));
     u.horizon.value.copy(grey(p.horizon, k)).multiplyScalar(overcast ? 0.75 : 1);
+    this.base.zenith.copy(u.zenith.value);
+    this.base.horizon.copy(u.horizon.value);
     u.ground.value.setHex(p.ground);
     u.sunCol.value.setHex(p.sun);
     u.sunDir.value.copy(sunDir).normalize();

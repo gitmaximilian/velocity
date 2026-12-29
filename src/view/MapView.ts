@@ -8,6 +8,7 @@ import { glassMaterial, surfaceMaterial, surfaceTint, worldUniforms } from '../m
 import { cardMaterial } from '../maps/UrbanKit';
 import { MAX_PLANKS, type BreakKind, type World } from '../maps/World';
 import { buildBackdrop } from './Backdrop';
+import { lampGlow } from './LampGlow';
 import { LIGHT, Sky, type LightPreset } from './Sky';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -36,6 +37,10 @@ export class MapView {
   private time: TimeOfDay = 'day';
   private pads: THREE.Mesh[] = [];
   private lamps: THREE.PointLight[] = [];
+  private glow: THREE.Mesh | null = null;
+  /** The usual fog of this light, and how far the thirteenth hour has come. */
+  private haze = new THREE.Color();
+  private red = 0;
   private fall: THREE.LineSegments | THREE.Points | null = null;
   private world!: World;
   public shadowSpan = 34;
@@ -128,16 +133,18 @@ export class MapView {
       this.lamps.push(l);
       this.group.add(l);
     }
+    this.glow = lampGlow(def, world.col);
+    if (this.glow) this.group.add(this.glow);
     this.setTime(time);
   }
 
   setTime(time: TimeOfDay): void {
     const def = this.world.def;
-    const p = LIGHT[time];
+    const p = { ...LIGHT[time], ...def.light?.[time] };
     this.time = time;
     this.preset = p;
     this.weather = def.weather?.[time] ?? null;
-    const overcast = this.weather !== null;
+    const overcast = this.weather !== null && !(def.clearNight && p.night >= 1);
     const inside = def.indoor ? INDOOR[time] : null;
     const s = def.sun ?? [26, 46, 22];
     this.sunDir.set(s[0], s[1] * p.low, s[2]).normalize();
@@ -157,6 +164,9 @@ export class MapView {
       def.indoor ? 30 : p.fogNear * (overcast ? 0.55 : 1),
       def.indoor ? 130 : p.fogFar * (overcast ? 0.7 : 1)
     );
+    this.haze.copy(fogColor);
+    this.red = 0;
+    this.shine(1);
     worldUniforms.uNight.value = p.night;
     worldUniforms.uWet.value = this.weather === 'rain' ? 1 : 0;
     for (const l of this.lamps) {
@@ -172,7 +182,24 @@ export class MapView {
   dim(k: number): void {
     const inside = this.world.def.indoor;
     worldUniforms.uNight.value = this.preset.night * k;
+    this.shine(k);
     for (const l of this.lamps) if (l.visible) l.intensity = (inside ? INDOOR[this.time].lamps : this.preset.night * 34) * k;
+  }
+
+  private shine(k: number): void {
+    if (!this.glow) return;
+    const p = this.preset.night * k;
+    (this.glow.material as THREE.ShaderMaterial).uniforms.k.value = p * p;
+    this.glow.visible = p > 0.05;
+  }
+  /** The thirteenth hour: the sky, the haze and the light of the moon turn to the colour of the map. 0 is as usual. */
+  late(k: number): void {
+    if (Math.abs(k - this.red) < 0.002) return;
+    this.red = k;
+    const main = new THREE.Color(accentOf(this.world.def.id).main);
+    this.sky.tint(main, k);
+    this.sun.color.setHex(this.preset.sun).lerp(main, k * 0.55);
+    (this.scene.fog as THREE.Fog).color.copy(this.haze).lerp(main.multiplyScalar(0.3), k * 0.8);
   }
 
   private buildPieces(world: World): void {
@@ -329,6 +356,7 @@ if (p.y < top) gl_Position = vec4(2., 2., 2., 1.); }`,
   }
 
   clear(): void {
+    this.glow = null;
     const drop = [...this.group.children];
     for (const c of drop) {
       this.group.remove(c);

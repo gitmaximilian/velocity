@@ -130,6 +130,23 @@ describe('the bow in a room', () => {
     expect([n.m.still, n.third.match!.still]).toEqual([true, true]);
     expect(kinds(n)).toEqual(expect.arrayContaining(['eat', 'full', 'take', 'string', 'bell']));
   });
+  it('lets a guest earn the feathers, set them, and everybody hears thirteen strokes', () => {
+    const n = new Night(BOWS[4]);
+    const { bowStand, chimes } = n.m.world.def;
+    chimes!.forEach((_, i) => n.m.mode.chime!(n.m, i, 'guest'));
+    expect(n.a.trials).toEqual([1, 0, 0]);
+    n.run(0.4);
+    expect(n.me.trials).toEqual([1, 0, 0]);
+    n.a.trials = [1, 15, 2];
+    n.m.mode.sweep!(n.m, 'guest');
+    n.press(bowStand!.p);
+    for (const s of n.rig.all) {
+      expect(s.match!.actors.get('guest'), s.id).toMatchObject({ bow: { ...BOWS[4], full: true }, trials: [1, 15, 3] });
+      expect(s.match!.state.bell, s.id).toMatchObject({ struck: true });
+      expect(s.match!.state.bell!.late, s.id).toBeGreaterThan(40);
+    }
+    expect(kinds(n)).toEqual(expect.arrayContaining(['chime', 'feather', 'string', 'thirteen']));
+  });
   it('fills the quiver of a guest with kills', () => {
     const n = new Night(BOWS[8]);
     n.loose();

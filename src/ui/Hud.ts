@@ -109,6 +109,8 @@ export interface NightHud {
   choice: { shift: number; pay: number; k: number; key: string; rest: boolean } | null;
   /** What is special about the zombie in the crosshair. */
   aimed: string[];
+  /** The three feathers a bow still wants. `left`: seconds until the first small bell falls silent. */
+  feathers: { name: string; k: number; need: number; done: boolean; left: number }[];
 }
 export interface BoardRow {
   name: string;
@@ -221,6 +223,8 @@ export class Hud {
   private contractEl = h('div', { class: 'contract', hidden: true });
   private vContract = new Var(this.contractEl, '--v', '', 0.005);
   private contractKey = '';
+  private feathersEl = h('div', { class: 'feathers', hidden: true });
+  private feathersKey = '';
   private armourN = b();
   private armour = h('div', { class: 'kit', hidden: true }, goodIcon('armour'), this.armourN);
   private nArmour = new Int(this.armourN);
@@ -367,7 +371,7 @@ export class Hud {
       this.cross,
       this.hitm,
       this.aimedEl,
-      h('div', { class: 'tl' }, this.radar.canvas, this.job, this.contractEl),
+      h('div', { class: 'tl' }, this.radar.canvas, this.job, this.contractEl, this.feathersEl),
       h('div', { class: 'tc' }, this.score, this.nightEl, this.runEl),
       h('div', { class: 'tr' }, this.fpsEl, this.feedEl),
       h(
@@ -446,7 +450,7 @@ export class Hud {
     this.score.hidden = false;
     this.nightEl.hidden = true;
     this.perksKey = this.matesKey = this.restKey = this.choiceKey = this.contractKey = this.aimedKey = '';
-    for (const e of [this.restEl, this.choiceEl, this.contractEl, this.armour, this.revives]) e.hidden = true;
+    for (const e of [this.restEl, this.choiceEl, this.contractEl, this.feathersEl, this.armour, this.revives]) e.hidden = true;
     this.aimedEl.replaceChildren();
     this.tellTouch(false, false);
     this.vPts = NaN;
@@ -782,6 +786,7 @@ export class Hud {
     this.tellTouch(v.market.open, !!v.rest);
     this.choice(v.choice);
     this.contract(v.contract);
+    this.feathers(v.feathers);
     for (const e of this.fxEls) {
       const on = v.effects.find((x) => x.id === e.id);
       if (e.el.hidden === !!on) e.el.hidden = !on;
@@ -861,6 +866,24 @@ export class Hud {
         { class: 'stay' },
         h('b', null, t('dc_stay'), v.rest && v.key && h('span', { class: 'keycap' }, v.key)),
         h('span', null, t('dc_stay_how', { n: v.shift, p: v.pay }))
+      )
+    );
+  }
+  private feathers(v: NightHud['feathers']): void {
+    const key = v.map((f) => `${f.name}${f.k}${f.done}${f.left}`).join();
+    if (key === this.feathersKey) return;
+    this.feathersKey = key;
+    this.feathersEl.hidden = !v.length;
+    fill(
+      this.feathersEl,
+      ...v.map((f) =>
+        h(
+          'p',
+          { class: f.done ? 'done' : '' },
+          h('i', null),
+          h('span', null, f.name),
+          h('b', { class: 'num' }, f.done ? '' : `${f.k}/${f.need}${f.left ? `, ${f.left} s` : ''}`)
+        )
       )
     );
   }

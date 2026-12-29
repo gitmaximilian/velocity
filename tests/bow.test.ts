@@ -4,12 +4,28 @@ import { MAPS } from '../src/maps';
 import { GOODS } from '../src/modes/goods';
 import { BOX_GUNS, jobsOf, Night, rollOf } from '../src/modes/night';
 import { gunOf } from '../src/modes/nightMarket';
-import { bellCost, bellRests, FULL, hasBow, mostOf, owlSpot, preyOf, STILL } from '../src/modes/nightOwls';
+import { bellCost, bellRests, FULL, hasBow, LATE, mostOf, owlSpot, preyOf, ripe, STILL } from '../src/modes/nightOwls';
 import { readSave, restore, snapshot } from '../src/modes/nightSave';
 import type { Actor, Trait, ZombieKind } from '../src/sim/Actor';
 import type { BowEvent, SimEvent } from '../src/sim/events';
 import type { Match } from '../src/sim/Match';
-import { BOWS, BOW_DEF, bowAt, bowIndex, bowKey, BRIAR, cleanParts, PARTS, PLACES, TOLL, type Bow } from '../src/weapons/BowDefs';
+import {
+  BOWS,
+  BOW_DEF,
+  bowAt,
+  bowIndex,
+  bowKey,
+  BRIAR,
+  CHIME,
+  cleanParts,
+  FULL_POWER,
+  PARTS,
+  PLACES,
+  SWEEP,
+  TOLL,
+  TRIAL,
+  type Bow,
+} from '../src/weapons/BowDefs';
 import { computeStats } from '../src/weapons/Gunsmith';
 import { cleanGun } from '../src/weapons/Kit';
 import { defaultAttachments, FIRST_IDS, isMagic, LADDER, PRIMARY_IDS, SECONDARY_IDS, WEAPON_ORDER } from '../src/weapons/WeaponDefs';
@@ -168,6 +184,28 @@ describe('what the parts do', () => {
     r.m.arrows.flying = [];
     run(r.m, BRIAR.time + 0.2);
     expect(r.m.arrows.briars).toHaveLength(0);
+  });
+  it('counts five with one shot, and hits harder with all feathers', () => {
+    clear(r, 5);
+    r.a.trials = [0, 0, 0];
+    for (let i = 0; i < SWEEP + 1; i++) put(r, i * 0.8 - 2, 0).hp = 1;
+    loose(r, { grip: 'longdraw', limbs: 'homecoming', tip: 'toll' }, chest(put(r, 3, 0)));
+    let n = 0;
+    const { mode } = r.m;
+    const was = mode.sweep;
+    mode.sweep = () => void n++;
+    run(r.m, 1);
+    mode.sweep = was;
+    expect(n).toBe(1);
+    const harm = (full: boolean): number => {
+      clear(r, 30);
+      const z = far(put(r, 0, 0));
+      loose(r, { grip: 'volley', limbs: 'skip', tip: 'gust', ...(full ? { full } : {}) }, chest(z));
+      run(r.m, 0.12);
+      return lost(z);
+    };
+    expect(harm(true) / harm(false)).toBeCloseTo(FULL_POWER, 1);
+    expect(bowAt(bowIndex({ ...BOWS[7], full: true }))).toEqual({ ...BOWS[7], full: true });
   });
   it('pays for kills only, as the wonder guns do', () => {
     clear(r, 30);
@@ -464,6 +502,73 @@ describe.each<MapId>(['custom', 'belfry'])('owls, stand and bell, %s', (id) => {
       press(m, a);
       expect(m.still, `${round}`).toBe(on);
     }
+  });
+  /** Somebody with a finished bow, and nobody else around. */
+  const archer = (bow: Bow = BOWS[4]) => {
+    const n = night();
+    n.a.guns = [{ id: 'nocturne' }];
+    n.a.weapon = 'nocturne';
+    n.a.bow = bow;
+    return n;
+  };
+  it('gives a feather for all small bells at once, hit by real arrows', () => {
+    const { m, a, ev } = archer();
+    const bells = m.world.def.chimes!;
+    const shoot = (n: number) => {
+      const { p } = bells[n];
+      m.fire(a, [p[0] - 1.6, p[1] - 0.4, p[2]], [[0.97, 0.2425, 0]], stats, null, 1);
+      for (let i = 0; i < 6; i++) m.arrows.update(1 / 60);
+      m.arrows.clear();
+    };
+    for (let n = 0; n < bells.length - 1; n++) shoot(n);
+    expect(ev.filter((e) => e.t === 'owl' && e.k === 'chime')).toHaveLength(bells.length - 1);
+    expect(a.trials[0]).toBe(0);
+    // One falls silent before the last one is hit
+    m.state.chimes![0] = 0;
+    shoot(bells.length - 1);
+    expect(a.trials[0]).toBe(0);
+    shoot(0);
+    expect(a.trials[0]).toBe(TRIAL.chimes);
+    expect(m.state.chimes!.every((t) => t === 0)).toBe(true);
+    // They fall silent alone
+    shoot(1);
+    expect(m.state.chimes![1]).toBe(CHIME.time);
+  });
+  it('gives a feather for kills off the ground, and only with the bow', () => {
+    const { m, a } = archer();
+    const fell = (w: WeaponId, grounded: boolean) => {
+      const z = m.horde.spawn(m, 'walker', 1, [])!;
+      a.grounded = grounded;
+      m.hurt(z, a, z.maxHp * 2, false, w, [z.x, z.y + 1, z.z]);
+    };
+    fell('nocturne', true);
+    fell('argon', false);
+    expect(a.trials[1]).toBe(0);
+    for (let i = 0; i < TRIAL.air + 3; i++) fell('nocturne', false);
+    expect(a.trials[1]).toBe(TRIAL.air);
+  });
+  it('sets the feathers at the stand, and the bell strikes thirteen once a night', () => {
+    const { m, a, ev } = archer();
+    a.trials = [TRIAL.chimes, TRIAL.air, TRIAL.sweep - 1];
+    stand(a, m.world.def.bowStand!.p);
+    press(m, a);
+    expect([ripe(a), a.bow!.full]).toEqual([false, undefined]);
+    m.mode.sweep!(m, a.id);
+    expect(ripe(a)).toBe(true);
+    press(m, a);
+    expect(a.bow).toEqual({ ...BOWS[4], full: true });
+    expect(m.state.bell).toMatchObject({ round: 0, struck: true });
+    expect(m.still).toBe(true);
+    expect(m.state.effects!.double).toBeGreaterThan(LATE - 1);
+    expect(ev.filter((e) => e.t === 'owl' && e.k === 'thirteen')).toHaveLength(1);
+    // Other parts keep the feathers, and nothing strikes again
+    a.parts = { tip: 'gust' };
+    press(m, a);
+    expect(a.bow).toEqual({ ...BOWS[4], tip: 'gust', full: true });
+    expect(ev.filter((e) => e.t === 'owl' && e.k === 'thirteen')).toHaveLength(1);
+    // And a saved run has all of it
+    const save = readSave(JSON.parse(JSON.stringify(snapshot(m))), [map])!;
+    expect([save.me.bow, save.me.trials, save.struck]).toEqual([a.bow, a.trials, true]);
   });
   it('does nothing on a map without owls, and nothing in another mode', () => {
     const m = match(config('zombies', 'yard', { bots: 0 }));

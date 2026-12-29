@@ -1,7 +1,7 @@
 import type { AmmoMod, WareId, Wares } from '../modes/goods';
 import type { ModeId, StreakId, Surface, ThrowId, Vec3, WeaponId } from '../core/types';
 import type { ZombieStationKind } from '../maps/MapTypes';
-import type { PartId, Prey } from '../weapons/BowDefs';
+import type { Feather, PartId, Prey } from '../weapons/BowDefs';
 import type { ZombieKind } from './Actor';
 
 export const NO_TEAM = -1;
@@ -112,8 +112,14 @@ export type OwlEvent =
   | { k: 'full'; n: number; part: PartId }
   | { k: 'take'; n: number; by: string; part: PartId }
   /** The bow is put together, or has a new part. */
-  | { k: 'string'; by: string; fresh: boolean }
-  | { k: 'bell'; by: string; s: number };
+  | { k: 'string'; by: string; fresh: boolean; full?: boolean }
+  | { k: 'bell'; by: string; s: number }
+  /** One of the small bells sounds. `n` is its index. */
+  | { k: 'chime'; n: number; by: string }
+  /** Somebody has earned a feather. */
+  | { k: 'feather'; by: string; f: Feather }
+  /** The first bow with all feathers: the big bell strikes thirteen. */
+  | { k: 'thirteen'; by: string; s: number };
 
 /** Everything others have to see or hear. Plain data, so it travels over the network as it is. */
 export type SimEvent =
@@ -255,7 +261,14 @@ export interface ModeState {
   terms?: { cheaper?: number; rest?: number; luck?: number; second?: boolean };
   owls?: OwlState[];
   /** The big bell: round in which it rang last, 0 for never, and seconds left in which everything stands still. */
-  bell?: { round: number; t: number };
+  bell?: {
+    round: number;
+    t: number;
+    /** Seconds left of the thirteenth hour, and whether it has struck tonight. */ late?: number;
+    struck?: boolean;
+  };
+  /** Seconds each of the small bells still sounds. */
+  chimes?: number[];
   /** How often the team stayed when it could have left. */
   shift?: number;
   /** Who lies on the ground, and the seconds left. `self` gets up alone when they are over. */

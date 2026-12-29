@@ -1,3 +1,4 @@
+import type { LightPreset } from '../view/Sky';
 import type { MapId, TimeOfDay, Vec3 } from '../core/types';
 import type { JumpPad, RampCollider } from '../physics/CollisionWorld';
 
@@ -261,6 +262,14 @@ export type KeepPropDef =
   | { kind: 'topiary'; x: number; y: number; z: number; h: number }
   /** `y` is the lip, `beam` the length of the yoke along z, `rope` the lower end of the rope, `top` the ceiling. */
   | { kind: 'bell'; x: number; y: number; z: number; r: number; beam: number; rope: Vec3; top: number }
+  /** Bowl of fire on three legs. */
+  | { kind: 'brazier'; x: number; y: number; z: number }
+  /** Ice along an edge, `y` is what it hangs from. */
+  | { kind: 'icicles'; x: number; y: number; z: number; axis: 'x' | 'z'; length: number; seed: number }
+  /** Bench of a chapel, it looks towards `yaw`. */
+  | { kind: 'pew'; x: number; y: number; z: number; yaw: number; w: number }
+  /** Organ with a case of timber and copper pipes, `h` high in the middle. */
+  | { kind: 'organ'; x: number; y: number; z: number; yaw: number; w: number; h: number }
   /** Snow blown against a wall. */
   | { kind: 'drift'; x: number; y: number; z: number; w: number; d: number; h: number }
   | { kind: 'crag'; hx: number; hz: number; depth: number; spread: number; seed: number };
@@ -354,6 +363,10 @@ export interface MapDefinition {
   indoor?: boolean;
   /** Weather that belongs to a time of day. */
   weather?: Partial<Record<TimeOfDay, 'rain' | 'snow'>>;
+  /** It snows out of a sky that is not covered at night. */
+  clearNight?: boolean;
+  /** Where the light of this map differs from the usual one. */
+  light?: Partial<Record<TimeOfDay, Partial<LightPreset>>>;
   credit?: string;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   killPlaneY: number;
@@ -378,6 +391,8 @@ export interface MapDefinition {
   bowStand?: { p: Vec3; yaw: number };
   /** The big bell, and the floor spot from which it is rung. */
   bell?: { p: Vec3; from: Vec3 };
+  /** Small bells to hit with arrows. `p` is the middle of each, `drop` the chain it hangs on. */
+  chimes?: { p: Vec3; drop: number }[];
   parcoursRings: ParcoursNodeDef[];
   parcoursTargets: ParcoursNodeDef[];
 }

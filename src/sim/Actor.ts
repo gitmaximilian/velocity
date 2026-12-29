@@ -1,5 +1,5 @@
 import type { PickPerk, Stance, StreakId, WeaponId } from '../core/types';
-import type { Bow } from '../weapons/BowDefs';
+import type { Bow, Trials } from '../weapons/BowDefs';
 import type { Kit } from '../weapons/Kit';
 import type { Wares } from '../modes/goods';
 import { NO_TEAM } from './events';
@@ -99,6 +99,8 @@ export class Actor {
   /** Night shift: the bow this player put together, and parts that are not on it yet. */
   public bow: Bow | null = null;
   public parts: Partial<Bow> = {};
+  /** How far this player is with each feather, in the order of FEATHERS. */
+  public trials: Trials = [0, 0, 0];
   /** Padding that takes most of a hit until it is used up. */
   public armour = 0;
   /** Times this player still gets up without help. */

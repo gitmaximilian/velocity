@@ -4,7 +4,20 @@ import { PLAYABLE } from '../maps';
 import { MAX_PLANKS } from '../maps/World';
 import type { Actor } from '../sim/Actor';
 import type { Match } from '../sim/Match';
-import { cleanParts, complete, FIRST_BOW, isBow, PARTS, placeOf, PLACES, type Bow, type PartId } from '../weapons/BowDefs';
+import {
+  cleanParts,
+  complete,
+  FEATHERS,
+  FIRST_BOW,
+  isBow,
+  PARTS,
+  placeOf,
+  PLACES,
+  TRIAL,
+  type Bow,
+  type PartId,
+  type Trials,
+} from '../weapons/BowDefs';
 import { STREAKS } from '../weapons/Kit';
 import { isMagic, WEAPON_DEFS } from '../weapons/WeaponDefs';
 import { goodOf, type GoodId, type Wares } from './goods';
@@ -36,6 +49,8 @@ export interface NightSave {
   /** Only on a map with owls: how full each of them is, what lies in front of it, and when the bell rang last. */
   owls?: { k: number; fed: number[]; n: number; part?: PartId }[];
   bell?: number;
+  /** The thirteenth hour has struck. */
+  struck?: boolean;
   me: {
     points: number;
     wares: Wares;
@@ -55,6 +70,7 @@ export interface NightSave {
     /** The bow, and parts that are not on it yet. */
     bow?: Bow;
     parts?: Partial<Bow>;
+    trials?: Trials;
     kills: number;
     headshots: number;
     deaths: number;
@@ -94,6 +110,7 @@ export function snapshot(m: Match): NightSave | null {
     mines: m.arsenal.units.filter((u) => u.kind === 'mine').map((u) => u.p),
     ...(s.owls ? { owls: s.owls.map((o) => ({ k: o.k, fed: o.fed, n: o.n, ...(o.part ? { part: o.part } : {}) })) } : {}),
     ...(s.bell ? { bell: s.bell.round } : {}),
+    ...(s.bell?.struck ? { struck: true } : {}),
     me: {
       points: a.points,
       wares: a.wares,
@@ -108,6 +125,7 @@ export function snapshot(m: Match): NightSave | null {
       dry: s.dry?.[a.id] ?? 0,
       ...(a.bow ? { bow: a.bow } : {}),
       ...(Object.keys(a.parts).length ? { parts: a.parts } : {}),
+      ...(a.trials.some((n) => n > 0) ? { trials: a.trials } : {}),
       kills: a.kills,
       headshots: a.headshots,
       deaths: a.deaths,
@@ -168,7 +186,13 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
   const bow = cleanParts(me.bow);
   const parts = cleanParts(me.parts);
   // A bow without its parts is still a bow
-  const own = complete(bow) ? bow : guns.some((g) => isBow(g.id)) ? FIRST_BOW : null;
+  const own: Bow | null = complete(bow)
+    ? { ...bow, ...(obj(me.bow).full === true ? { full: true } : {}) }
+    : guns.some((g) => isBow(g.id))
+      ? FIRST_BOW
+      : null;
+  const steps = list(me.trials, 3);
+  const trials = FEATHERS.map((f, i) => whole(steps[i], 0, TRIAL[f])) as Trials;
   const gunWares: NightSave['me']['gunWares'] = {};
   for (const [id, w] of Object.entries(obj(me.gunWares))) {
     if (!isGun(id)) continue;
@@ -223,6 +247,7 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
         }
       : {}),
     ...(r.bell === undefined ? {} : { bell: whole(r.bell, 0, round) }),
+    ...(r.struck === true ? { struck: true } : {}),
     me: {
       points: real(me.points, 0, TOP.points),
       wares,
@@ -237,6 +262,7 @@ export function readSave(raw: unknown, maps: readonly string[] = PLAYABLE): Nigh
       dry: whole(me.dry, 0, 1000),
       ...(own ? { bow: own } : {}),
       ...(Object.keys(parts).length ? { parts } : {}),
+      ...(trials.some((n) => n > 0) ? { trials } : {}),
       kills: whole(me.kills, 0, 1e9),
       headshots: whole(me.headshots, 0, 1e9),
       deaths: whole(me.deaths, 0, 1e6),
@@ -269,7 +295,7 @@ export function restore(m: Match, raw: unknown): boolean {
     Object.assign(o, { k: was.k, fed: was.fed, n: was.n });
     if (was.part && placeOf(was.part) === m.world.def.owls![i].id) Object.assign(o, { part: was.part, by: [] });
   });
-  if (s.bell) s.bell.round = save.bell ?? 0;
+  if (s.bell) Object.assign(s.bell, { round: save.bell ?? 0, ...(save.struck ? { struck: true } : {}) });
   s.dry = { [a.id]: save.me.dry };
   carry(m, a, save.me);
   const power = sentryPower(save.team.sentry ?? 1);
@@ -294,6 +320,7 @@ function carry(m: Match, a: Actor, me: NightSave['me']): void {
     calls: me.calls,
     bow: me.bow ?? null,
     parts: me.parts ?? {},
+    trials: me.trials ?? [0, 0, 0],
     kills: me.kills,
     headshots: me.headshots,
     deaths: me.deaths,

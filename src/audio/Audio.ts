@@ -427,9 +427,10 @@ export class Audio {
     });
   }
   /** Stone owls, the stand of the bow and the big bell, which is heard everywhere. */
-  owl(kind: 'eat' | 'full' | 'take' | 'string' | 'bell', at: Vec3 | null): void {
-    const far = kind === 'bell' || kind === 'full';
-    this.play(`owl.${kind}`, { at, gain: 0.95, wet: far ? 0.45 : 0.25, ref: kind === 'bell' ? 60 : far ? 18 : 7, prio: PRIO.event });
+  owl(kind: 'eat' | 'full' | 'take' | 'string' | 'bell' | 'chime' | 'feather' | 'thirteen', at: Vec3 | null, rate = 1): void {
+    const all = kind === 'bell' || kind === 'thirteen';
+    const far = all || kind === 'full' || kind === 'chime';
+    this.play(`owl.${kind}`, { at, gain: 0.95, wet: far ? 0.45 : 0.25, ref: all ? 60 : far ? 18 : 7, rate, prio: PRIO.event });
   }
   zombie(
     kind:

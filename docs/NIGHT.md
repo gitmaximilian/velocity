@@ -56,6 +56,13 @@ A map of our own for the night shift: a white mountain keep around a bell tower,
 
 - No magazine and no noise. A quiver refills with kills. The bow is carried as fast as the knife.
 - **The big bell** in the tower: for points, once every two rounds, everything on the map stands still for four seconds.
+- **Three feathers** come after the bow. They are for each player alone, and the bow in the hands shows how far one is:
+  - **Bells:** five small bells hang in the five parts of the ring, each sounds for 30 seconds after an arrow. All of them at once is a feather for everybody with a bow.
+  - **Wind:** fifteen kills with the bow while off the ground.
+  - **Hunt:** three times five with one shot.
+- **In full feather:** brought to the stand, the feathers make every arrow hit 1.3 times as hard, whatever parts it has or gets later.
+- **The thirteenth hour:** for the first bow in full feather of a night the big bell strikes thirteen. Everything stands still for four seconds, the sky turns crimson, and points count twice for 45 seconds.
+- **Night light:** snow out of an open sky, a cold moon, and warm light around every lantern and fire. That light is one flat mesh (`LampGlow.ts`), no real lights were added.
 - Each of the 27 is as strong as the wonder guns, held by the same test, and none comes out of the box. They work alone, for the host and for guests, are kept with a saved run, and bots never carry them.
 - On this map the first shift asks for the owls instead of the fuses. In other modes the owls are only stone, and the map plays like the others.
 

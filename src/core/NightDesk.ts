@@ -1,8 +1,8 @@
 import { fmt, t, tx } from '../i18n';
 import { MAX_PLANKS } from '../maps/World';
 import { isWonder } from '../weapons/WonderDefs';
-import { bellCost, bellRests, hasBow, owlSpot, strung } from '../modes/nightOwls';
-import { complete, PLACES } from '../weapons/BowDefs';
+import { bellCost, bellRests, hasBow, LATE, owlSpot, ripe, strung } from '../modes/nightOwls';
+import { complete, FEATHERS, isBow, PLACES, TRIAL } from '../weapons/BowDefs';
 import { BOX_COST, quote, rollOf, USE_RANGE, wareAt } from '../modes/night';
 import type { Actor } from '../sim/Actor';
 import type { ContractState, SimEvent } from '../sim/events';
@@ -178,6 +178,10 @@ export class NightDesk {
         this.stage.owls.on(e, m);
         if (e.k === 'full') hud.banner(t('owl_full'), 'good', tx(`part_${e.part}`));
         else if (e.k === 'take' && e.by === me.id) hud.banner(tx(`part_${e.part}`), 'good', tx(`part_${e.part}_d`));
+        else if (e.k === 'feather' && e.by === me.id)
+          hud.banner(tx(`feather_${e.f}`), 'good', t(ripe(me) ? 'feather_all' : 'feather_next'));
+        else if (e.k === 'thirteen') hud.banner(t('bell_thirteen'), 'good', t('bell_thirteen_d'));
+        else if (e.k === 'string' && e.full && e.by === me.id) hud.banner(t('bow_full'), 'good', t('bow_full_d'));
         else if (e.k === 'string' && e.by === me.id && !e.fresh) hud.banner(t('bow_new'), 'good', this.parts(me.bow ?? {}));
         else if (e.k === 'bell') hud.banner(t('bell_rang'), 'good');
         return false;
@@ -323,6 +327,9 @@ export class NightDesk {
   view(dt: number): void {
     const m = this.match;
     this.stage.night.update(dt, m, this.me);
+    // In fast, out slowly
+    const late = m.state.bell?.late ?? 0;
+    this.stage.map.late(clamp(Math.min((LATE - late) * 0.8, late * 0.25), 0, 1));
     this.books(dt);
     if (this.fresh) {
       this.fresh = false;
@@ -391,10 +398,24 @@ export class NightDesk {
         ? { shift: (st.shift ?? 0) + 2, pay: Math.round((payAt((st.shift ?? 0) + 1) - 1) * 100), k: q.k, key: keys.next, rest }
         : null,
       aimed: aimed?.zombie ? traitsOf(aimed) : [],
+      feathers: this.feathers(),
     };
     if (fx && fx.double > 0) v.effects.push({ id: 'double', t: fx.double, k: fx.double / DOUBLE });
     if (fx && fx.instakill > 0) v.effects.push({ id: 'instakill', t: fx.instakill, k: fx.instakill / INSTAKILL });
     this.hud.night(v);
+  }
+
+  /** How far the bow in the hands is with its feathers. Nothing when it has them, or is not there. */
+  private feathers(): NightHud['feathers'] {
+    const { me, match: m } = this;
+    if (!isBow(this.guns.slot.id) || !me.bow || me.bow.full) return [];
+    return FEATHERS.map((f, i) => {
+      const done = me.trials[i] >= TRIAL[f];
+      const ringing = m.state.chimes?.filter((s) => s > 0) ?? [];
+      const [k, need] = f === 'chimes' && !done ? [ringing.length, m.state.chimes?.length ?? 5] : [me.trials[i], TRIAL[f]];
+      const left = f === 'chimes' && !done && ringing.length ? Math.ceil(Math.min(...ringing)) : 0;
+      return { name: tx(`trial_${f}`), k: done ? need : k, need, done, left };
+    });
   }
 
   /** Zone the contract of this round is about, or -1. */
@@ -471,6 +492,7 @@ export class NightDesk {
       return { key, label: t('use_stand'), k: 0, note: t('stand_missing', { name }), color };
     }
     if (!hasBow(me)) return { key, label: t('use_string'), k: 0, hint: this.parts(all), color };
+    if (ripe(me)) return { key, label: t('use_feathers'), k: 0, hint: t('bow_full_d'), color };
     if (!Object.keys(me.parts).length) return { key, label: t('use_stand'), k: 0, note: t('deny_owned'), color };
     return { key, label: t('use_restring', { name: this.parts(me.parts) }), k: 0, color };
   }

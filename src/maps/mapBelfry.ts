@@ -97,7 +97,26 @@ const drift = (x: number, z: number, w: number, d: number, h: number, y = 0): Ke
 const BELFRY: MapDefinition = {
   id: 'belfry',
   backdrop: 'alps',
-  weather: { dusk: 'snow' },
+  weather: { dusk: 'snow', night: 'snow' },
+  clearNight: true,
+  // A cold moon, a last red glow behind the peaks, and little light in between: the fires do the rest
+  light: {
+    night: {
+      zenith: 0x060a1c,
+      horizon: 0x33204a,
+      sun: 0xc4d8ff,
+      sunPower: 1.75,
+      low: 0.62,
+      hemiSky: 0x6f8fd2,
+      hemiGround: 0x3d3547,
+      hemi: 0.82,
+      env: 0.8,
+      fog: 0x241c3c,
+      fogNear: 28,
+      fogFar: 170,
+      clouds: 0.5,
+    },
+  },
   sun: [28, 40, 30],
   bounds: { minX: -X, maxX: X, minZ: -Z, maxZ: Z },
   killPlaneY: -14,
@@ -192,6 +211,14 @@ const BELFRY: MapDefinition = {
   ],
   bowStand: { p: [0, 0, -7.6], yaw: 0 },
   bell: { p: [0, 18.2, 0], from: [0, UP, -7.4] },
+  // One in every part of the ring, each under a ceiling
+  chimes: [
+    { p: [-47, 3.2, 22], drop: 1.3 },
+    { p: [0, 3.2, -35.6], drop: 1.3 },
+    { p: [38.2, 7.7, -21], drop: 1.7 },
+    { p: [37.54, 7.1, 37.7], drop: 1.2 },
+    { p: [0, 7.7, 33], drop: 1.5 },
+  ],
   parcoursRings: [
     { x: 0, y: 1.4, z: 29 },
     { x: -16, y: 1.4, z: 16.4 },
@@ -715,10 +742,6 @@ function chapel(): Part[] {
         ...[33, 43.4].map((x): MapPropDef => ({ kind: 'chandelier', x, y: CEIL - 0.6, z: -21, drop: 1.7, r: 1 })),
       ],
       dress: [
-        ...[
-          [30.6, 5],
-          [44.8, 2],
-        ].map(([x, h]): DressDef => ({ k: 'paint', x, y: 0.02, z: -21, yaw: E, w: 2.6, h, c: 'main', floor: true })),
         // Trusses under the roof
         ...[33, 38.2, 43.4].map((x): DressDef => ({ k: 'box', x, y: CEIL - 0.35, z: -21, w: 0.36, h: 0.5, d: 17.96, c: 'dark' })),
       ],
@@ -812,6 +835,56 @@ function terrace(): Part[] {
   ];
 }
 
+const brazier = (x: number, z: number, y = 0): KeepPropDef => ({ kind: 'brazier', x, y, z });
+const ice = (axis: 'x' | 'z', x: number, y: number, z: number, length: number): KeepPropDef => ({
+  kind: 'icicles',
+  axis,
+  x,
+  y,
+  z,
+  length,
+  seed: Math.round(x * 7 + z * 13 + y) >>> 0,
+});
+/** Fires, ice under the edges, and what makes a chapel out of a hall. */
+function winter(): Part[] {
+  return [
+    {
+      props: [
+        ...both2((s) => [brazier(s * 5.2, 16.6), brazier(s * 12.6, -11.4), brazier(s * 7.7, -7.7)]),
+        brazier(-46.6, -36.6, UP),
+        brazier(46.4, -36.6, UP),
+        brazier(-46.6, 36.8, UP),
+        brazier(46.4, 14, UP),
+        brazier(27.6, 37, UP),
+        // The west walk had no light of its own
+        ...[-26, -16.5, 12.8, 22, 31].map((z) => lantern(-X, 2.6, z, E)),
+        // Under the bridges, the walks and the eaves
+        ...both2((s) => [ice('x', s * 14, UNDER, s * 1.9, 6), ice('x', s * 21.4, UNDER, -s * 1.9, 4)]),
+        ...both2((s) => [ice('z', s * 1.9, UNDER, -14, 5), ice('z', s * 1.9, UNDER, -27.6, 5)]),
+        ice('x', 0, UNDER, 13.6, 7.4),
+        ice('x', 0, UNDER, 25, 7),
+        ...both2((s) => [ice('x', s * 5.6, STAGE, 10.3, 7), ice('z', 10.3, STAGE, s * 5.6, 7), ice('z', -10.3, STAGE, s * 5.6, 7)]),
+        ice('z', -23.8, 8, 0, 28),
+        ice('z', -32.2, 8, 0, 28),
+        ice('x', 39, CEIL, -10.9, 20),
+        ice('z', 24, UNDER, 8, 5),
+        ice('z', 24, UNDER, 20.4, 5),
+        // Chapel: benches along both walls, the organ on the gallery over the door
+        ...[37.2, 40].map((x): KeepPropDef => ({ kind: 'pew', x, y: 0, z: -29.4, yaw: 0, w: 2.4 })),
+        ...[44.4, 47.2].map((x): KeepPropDef => ({ kind: 'pew', x, y: 0, z: -12.6, yaw: Math.PI, w: 2.4 })),
+        { kind: 'organ', x: 28.45, y: UP, z: -21, yaw: E, w: 5.4, h: 4.7 },
+        cloth(X, 9.6, -25.4, -E, 1.7, 3.6),
+        cloth(X, 9.6, -16.6, -E, 1.7, 3.6),
+      ],
+      dress: [
+        // One long carpet from the door to the altar
+        { k: 'paint', x: 37.2, y: 0.022, z: -21, yaw: E, w: 2.6, h: 17.2, c: 'main', floor: true },
+      ],
+    },
+  ];
+}
+const both2 = (f: (s: -1 | 1) => KeepPropDef[]): KeepPropDef[] => [...f(-1), ...f(1)];
+
 /** Yard around the tower: walls to run along, low cover, light. */
 function yard(): Part[] {
   const cover = (x: number, z: number, w: number, d: number, h = 1.05): MapBlockDef[] => [
@@ -876,5 +949,6 @@ export const MAP_BELFRY = withParts(
   ...wallWalk(),
   ...chapel(),
   ...terrace(),
+  ...winter(),
   ...yard()
 );

@@ -114,6 +114,37 @@
 .contract.failed .meter::before {
   background: #ff9aa9;
 }
+/* Three feathers for the bow, below the contract */
+.feathers {
+  width: 16.5em;
+  margin-top: 1em;
+}
+.feathers p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55em;
+  line-height: 1.5;
+}
+.feathers :is(span, b) {
+  white-space: nowrap;
+}
+.feathers span {
+  flex: 1;
+}
+.feathers i {
+  width: 0.42em;
+  height: 0.95em;
+  align-self: center;
+  border: 1px solid #ff8aa2;
+  border-radius: 100% 0;
+}
+.feathers .done i {
+  background: #f0244e;
+  border-color: #f0244e;
+}
+.feathers .done span {
+  opacity: 0.6;
+}
 /* Signs of an elite, above the crosshair and never on it */
 .aimed {
   left: 50%;

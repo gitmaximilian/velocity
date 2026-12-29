@@ -13,7 +13,21 @@ export interface Bow {
   grip: Grip;
   limbs: Limbs;
   tip: Tip;
+  /** All three feathers are on it. */
+  full?: boolean;
 }
+/** What each feather asks for: the five small bells at once, kills off the ground, and five of them with one shot. */
+export const FEATHERS = ['chimes', 'air', 'sweep'] as const;
+export type Feather = (typeof FEATHERS)[number];
+export const TRIAL: Record<Feather, number> = { chimes: 1, air: 15, sweep: 3 };
+/** How many one shot has to take, and how long a small bell sounds. */
+export const SWEEP = 5;
+export const CHIME = { time: 30, r: 0.75 };
+/** What every bite of a bow with all feathers is worth more. */
+export const FULL_POWER = 1.3;
+export type Trials = [number, number, number];
+/** Has somebody all three feathers? */
+export const plumed = (t: Trials): boolean => FEATHERS.every((f, i) => t[i] >= TRIAL[f]);
 
 export const PLACES = ['grip', 'limbs', 'tip'] as const;
 export const PREY = ['fast', 'heavy', 'elite'] as const;
@@ -28,10 +42,11 @@ export const BOWS: readonly Bow[] = listOf('grip').flatMap((grip) =>
   listOf('limbs').flatMap((limbs) => listOf('tip').map((tip) => ({ grip, limbs, tip })))
 );
 export const FIRST_BOW: Bow = BOWS[0];
-export const bowKey = (b: Bow): string => `${b.grip}-${b.limbs}-${b.tip}`;
+export const bowKey = (b: Bow): string => `${b.grip}-${b.limbs}-${b.tip}${b.full ? '-full' : ''}`;
 /** A bow as one small number, for the net. */
-export const bowIndex = (b: Bow): number => BOWS.findIndex((x) => x.grip === b.grip && x.limbs === b.limbs && x.tip === b.tip);
-export const bowAt = (i: number): Bow => BOWS[i] ?? FIRST_BOW;
+export const bowIndex = (b: Bow): number =>
+  BOWS.findIndex((x) => x.grip === b.grip && x.limbs === b.limbs && x.tip === b.tip) + (b.full ? BOWS.length : 0);
+export const bowAt = (i: number): Bow => BOWS[i] ?? (BOWS[i - BOWS.length] ? { ...BOWS[i - BOWS.length], full: true } : FIRST_BOW);
 /** Parts that may be real, whatever they come from. Anything unknown is left out. */
 export function cleanParts(raw: unknown): Partial<Bow> {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
