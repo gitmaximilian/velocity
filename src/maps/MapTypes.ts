@@ -1,4 +1,4 @@
-import type { MapId, TimeOfDay } from '../core/types';
+import type { MapId, TimeOfDay, Vec3 } from '../core/types';
 import type { JumpPad, RampCollider } from '../physics/CollisionWorld';
 
 export type MaterialTag =
@@ -269,6 +269,15 @@ export interface GraphicDef extends ParcoursNodeDef {
   slant?: boolean;
 }
 
+/** A stone owl that swallows whoever falls near it. `at` is the middle of its circle, `perch` where it sits. */
+export interface OwlDef {
+  id: 'grip' | 'limbs' | 'tip';
+  at: Vec3;
+  r: number;
+  perch: Vec3;
+  yaw: number;
+}
+
 export interface MapDefinition {
   id: MapId;
   backdrop: 'city' | 'court' | 'harbour' | 'alps' | 'none';
@@ -294,6 +303,11 @@ export interface MapDefinition {
   gates?: GateDef[];
   barricades?: BarricadeDef[];
   zombieStations: ZombieStationDef[];
+  owls?: OwlDef[];
+  /** Where the bow is put together. */
+  bowStand?: { p: Vec3; yaw: number };
+  /** The big bell, and the floor spot from which it is rung. */
+  bell?: { p: Vec3; from: Vec3 };
   parcoursRings: ParcoursNodeDef[];
   parcoursTargets: ParcoursNodeDef[];
 }

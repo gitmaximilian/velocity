@@ -46,7 +46,7 @@ A map of our own for the night shift: a white mountain keep around a bell tower,
 
 - **Floor plan:** one large ring (gate, stables, wall walk, chapel, garden terrace) around the tower, three short cuts through it, two floors everywhere. Every room has at least two ways out. Updraughts in the tower lift whoever jumps in, slides run from the wall walk into the yard. Easy to read in round 1, room for a horde in round 100.
 - **Three stone owls** keep watch on the stables, the chapel and the terrace. Owls swallow their prey whole: whoever falls near one is gone, and after eight it coughs up a pellet with a part of a bow. **What it ate decides which part:** fast ones, heavy ones or elites, whichever were most. So one does not only fight at an owl, one picks what to bring there.
-- **The bow Hush** is put together from three parts at the foot of the tower, one for every player. Any part can be replaced later by feeding its owl again, so there are 27 bows and none of them is the last word:
+- **The bow Nocturne** is put together from three parts at the foot of the tower, one for every player. Any part can be replaced later by feeding its owl again, so there are 27 bows and none of them is the last word:
 
 | Part, owl | Fed with fast ones | Fed with heavy ones | Fed with elites |
 |---|---|---|---|

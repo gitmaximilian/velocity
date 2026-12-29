@@ -15,6 +15,11 @@ export const MAPS: Record<Exclude<MapId, 'custom'>, MapDefinition> = {
   gemeindebau: MAP_GEMEINDEBAU,
   metro: MAP_METRO,
   summit: MAP_SUMMIT,
+  // Stand-ins until each of them is built. They join PLAYABLE when they are done
+  belfry: { ...MAP_YARD, id: 'belfry' },
+  velodrome: { ...MAP_YARD, id: 'velodrome' },
+  glasshouse: { ...MAP_YARD, id: 'glasshouse' },
+  dam: { ...MAP_YARD, id: 'dam' },
   academy: MAP_ACADEMY,
 };
 export const PLAYABLE: readonly PlayableMapId[] = ['gemeindebau', 'metro', 'summit', 'yard', 'skydeck', 'pier'];

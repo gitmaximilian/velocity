@@ -24,7 +24,8 @@ export type GunId =
   | 'stitch'
   | 'trey'
   | 'stump';
-export type PlayableMapId = 'yard' | 'skydeck' | 'pier' | 'gemeindebau' | 'metro' | 'summit';
+export type PlayableMapId =
+  'yard' | 'skydeck' | 'pier' | 'gemeindebau' | 'metro' | 'summit' | 'belfry' | 'velodrome' | 'glasshouse' | 'dam';
 export type MapId = PlayableMapId | 'academy' | 'custom';
 export type ModeId = 'ffa' | 'tdm' | 'domination' | 'gunladder' | 'duel' | 'elimination' | 'zombies' | 'parcours' | 'tutorial';
 export type Difficulty = 'recruit' | 'mercenary' | 'veteran';
