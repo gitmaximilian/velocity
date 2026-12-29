@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { WeaponId, WonderId } from '../src/core/types';
 import { GOODS, goodOf, goodPrice } from '../src/modes/goods';
 import { BOX_GUNS, BOX_ROLL, rollOf, wonderChance, wondersLeft } from '../src/modes/night';
@@ -26,9 +26,6 @@ function pull(r: Range, w: WonderId, p: [number, number, number]): void {
   m.fire(a, o, [[(p[0] - o[0]) / l, (p[1] - o[1]) / l, (p[2] - o[2]) / l]], computeStats(w, defaultAttachments(w)), null);
 }
 const ROUNDS = [5, 30, 100, 500];
-
-// Simulates every gun at every stage. That takes a while on a small machine
-vi.setConfig({ testTimeout: 90000 });
 
 describe('wonder guns are stronger than every normal gun', () => {
   const r = range();
