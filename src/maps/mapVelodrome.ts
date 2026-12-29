@@ -255,7 +255,18 @@ const board = (x: number, z: number, axis: 'x' | 'z', text: string): Part => {
   };
 };
 
-export const MAP_VELODROME = withParts(
+/** After dark only three lamps throw real light, spread evenly over the list. These are the ones above `spots`. */
+function lampsFirst(def: MapDefinition, spots: [number, number, number][]): MapDefinition {
+  const props = def.props ?? [];
+  const strips = props.filter((p) => p.kind === 'light_strip');
+  const chosen = spots.map(([x, y, z]) => strips.reduce((a, b) => (off(a, x, y, z) < off(b, x, y, z) ? a : b)));
+  const list = strips.filter((p) => !chosen.includes(p));
+  chosen.forEach((p, i) => list.splice(Math.floor(((i + 0.5) * strips.length) / chosen.length), 0, p));
+  return { ...def, props: [...props.filter((p) => p.kind !== 'light_strip'), ...list] };
+}
+const off = (p: { x: number; y: number; z: number }, x: number, y: number, z: number) => Math.hypot(p.x - x, p.y - y, p.z - z);
+
+const PARTS = withParts(
   VELODROME,
   { blocks: crownBlocks(TRACK, X + 1, Z + 1, EDGE - 0.6, EDGE, 'floor_tile') },
   // Body of the promenade, just below the floor that follows the oval
@@ -277,7 +288,7 @@ export const MAP_VELODROME = withParts(
       lane(k, -45.5, 45.5, DECK - 0.3, DECK, 35.8, Z, 'floor_tile', HIDE),
     ],
     graphics: [
-      { x: 0, y: 10.2, z: k * Z, yaw: facing(k), text: 'VELODROME', w: 26, h: 3, color: PINK },
+      { x: 0, y: 10.2, z: k * Z, yaw: facing(k), text: 'VELODROME', w: 26, h: 3, color: PINK, lit: true },
       ...[-1, 1].map((s): GraphicDef => ({
         x: s * 30,
         y: 10.1,
@@ -338,17 +349,13 @@ export const MAP_VELODROME = withParts(
           quarter(s, k, x, EDGE, EDGE + rise * (i + 1), [z0 + i * row, z0 + (i + 1) * row], 'arch_white', { vaultable: true, ...HIDE })
         );
         const seats = 6;
-        for (let n = 0; n < seats; n++)
-          dress.push({
-            k: 'box',
-            x: s * (x[0] + ((n + 0.5) / seats) * (x[1] - x[0])),
-            y: EDGE + rise * (i + 1) + 0.03,
-            z: k * (z0 + (i + 0.66) * row),
-            w: 0.62,
-            h: 0.08,
-            d: 0.36,
-            c: (n + i) % 5 === 0 ? 'white' : i > 4 ? 'deep' : 'main',
-          });
+        for (let n = 0; n < seats; n++) {
+          const at = s * (x[0] + ((n + 0.5) / seats) * (x[1] - x[0]));
+          const y = EDGE + rise * (i + 1);
+          const c: Tone = i > 4 ? 'deep' : (n + i) % 4 === 0 ? 'light' : 'main';
+          dress.push({ k: 'box', x: at, y: y + 0.05, z: k * (z0 + (i + 0.6) * row), w: 0.64, h: 0.07, d: 0.38, c, bevel: 0 });
+          dress.push({ k: 'box', x: at, y: y + 0.21, z: k * (z0 + (i + 0.89) * row), w: 0.64, h: 0.32, d: 0.06, c, bevel: 0 });
+        }
       }
     const x0 = Math.min(s * 36.2, s * 38.8);
     return { blocks, dress, ramps: [climbZ(k, 30.2, 35.8, EDGE, DECK, x0, x0 + 2.6, 'charcoal')] };
@@ -427,6 +434,107 @@ export const MAP_VELODROME = withParts(
       c: Math.abs(x) > 6 ? 'main' : 'white',
     })),
   },
+  // Roofs stay white inside their coloured edge
+  {
+    blocks: [
+      span(-12.8, 12.8, ROOF, ROOF + 0.03, -21.8, -16.2, 'floor_tile', BODY),
+      span(-10.8, 10.8, ROOF, ROOF + 0.03, 13.2, 21.8, 'floor_tile', BODY),
+      span(-4.1, 4.1, DECK + 3.1, DECK + 3.13, -5.1, 5.1, 'arch_white', BODY),
+    ],
+  },
+  // Board of the pits and the lap counter on top of the booth
+  {
+    blocks: [span(-13, 13, 2.7, ROOF - 0.3, -16.12, -16, 'arch_white', { tone: 'main', minimap: false })],
+    graphics: [
+      ...[-9.75, -3.25, 3.25, 9.75].map((x, i): GraphicDef => ({
+        x,
+        y: 3,
+        z: -15.985,
+        yaw: 0,
+        text: `PIT ${i + 1}`,
+        w: 3,
+        h: 0.5,
+        color: WHITE,
+      })),
+      { x: 0, y: 0.03, z: 8.6, yaw: 0, floor: true, text: 'VELODROME', w: 15, h: 2.6, color: PINK },
+      ...[-1, 1].flatMap((k): GraphicDef[] => [
+        ...[-1, 1].map((e): GraphicDef => ({
+          x: e * 14.6,
+          y: DOWN + 1.8,
+          z: k * 2.39,
+          yaw: facing(k),
+          text: 'TO THE TRACK',
+          w: 6,
+          h: 0.8,
+          color: PINK,
+        })),
+        ...[-2.6, 0, 2.6].map((x): GraphicDef => ({
+          x,
+          y: x ? 0.42 : 0.66,
+          z: k * 1.41,
+          yaw: k > 0 ? 0 : Math.PI,
+          text: x === 0 ? '1' : x * k < 0 ? '2' : '3',
+          w: 1,
+          h: x ? 0.5 : 0.8,
+          color: PINK,
+        })),
+      ]),
+    ],
+    props: [-1, 1].flatMap((s): MapPropDef[] => [
+      { kind: 'counter', x: s * 3.2, y: DECK, z: 0, axis: 'z', length: 4 },
+      { kind: 'light_strip', x: s * 2, y: DECK + 2.7, z: 0, axis: 'z', length: 7 },
+      { kind: 'motorbike', x: s * 1.25, z: -19.7, yaw: 0, color: s < 0 ? 0xf5f7f8 : 0xe0218a },
+    ]),
+    dress: [
+      ...[-1, 1].flatMap((e): DressDef[] => [
+        { k: 'screen', x: e * 4.16, y: DECK + 4.1, z: 0, yaw: (e * Math.PI) / 2, w: 9, h: 1.5, text: 'LAST LAP', sub: 'VELOCITY LIVE' },
+        { k: 'screen', x: 0, y: DECK + 4.1, z: e * 5.16, yaw: e > 0 ? 0 : Math.PI, w: 7.4, h: 1.5, text: 'LAST LAP', sub: 'VELOCITY LIVE' },
+      ]),
+      // Desks of the two commentators
+      ...[-1, 1].flatMap((e): DressDef[] =>
+        [-1.1, 0, 1.1].flatMap((z): DressDef[] => [
+          { k: 'box', x: e * 3.3, y: DECK + 1.36, z, w: 0.05, h: 0.42, d: 0.76, c: 'dark' },
+          { k: 'box', x: e * 3.265, y: DECK + 1.36, z, w: 0.02, h: 0.34, d: 0.68, c: 'main', bevel: 0 },
+          { k: 'box', x: e * 3.34, y: DECK + 1.12, z, w: 0.06, h: 0.1, d: 0.06, c: 'steel', bevel: 0 },
+        ])
+      ),
+      // Warm-up lane around the infield
+      { k: 'band', x: 0, y: 0.014, z: 0, ax, az, r0: 19.3, r1: 19.45, rise: 0, fill: 'main' },
+      { k: 'band', x: 0, y: 0.014, z: 0, ax, az, r0: 20.9, r1: r0, rise: 0, fill: 'light' },
+      ...[-1, 1].flatMap((e): DressDef[] => [
+        { k: 'chevrons', x: e * 31, y: 0, z: 0, yaw: e < 0 ? 0 : Math.PI, h: 2.2, c: 'main', n: 4, floor: true },
+        { k: 'chevrons', x: e * 15.4, y: 0, z: 0, yaw: e < 0 ? 0 : Math.PI, h: 2.2, c: 'main', n: 4, floor: true },
+        { k: 'stripes', x: 0, y: 0, z: e * 24.3, yaw: 0, w: 24, h: 0.6, c: 'main', n: 24, floor: true },
+      ]),
+    ],
+  },
+  ...both((s) => ({
+    dress: [
+      { k: 'wall', x: s * X, y: EDGE, z: 0, yaw: (-s * Math.PI) / 2, w: Z * 2, h: 1.1, c: 'main', every: 7.52 },
+      ...[
+        [5.2, 10.9],
+        [12.7, 35.7],
+      ].flatMap(([a, b]) =>
+        [-1, 1].map((k): DressDef => ({ k: 'box', x: s * 1.8, y: DECK - 0.16, z: (k * (a + b)) / 2, w: 0.08, h: 0.2, d: b - a, c: 'main' }))
+      ),
+      // Tunnel: one coloured line leads through it, arrows on the floor point to the ways up
+      { k: 'chevrons', x: s * 14.6, y: DOWN, z: 0, yaw: s > 0 ? 0 : Math.PI, h: 1.8, c: 'main', n: 4, floor: true },
+      ...[-1, 1].flatMap((k): DressDef[] => [
+        { k: 'paint', x: s * 14.6, y: DOWN + 0.62, z: k * 2.4, yaw: facing(k), w: 10.6, h: 0.5, c: 'main' },
+        { k: 'paint', x: s * 9, y: DOWN + 0.62, z: k * 3.85, yaw: (-s * Math.PI) / 2, w: 2.2, h: 0.5, c: 'main' },
+        { k: 'bike', x: s * 5.6, y: DOWN + 1.45, z: k * 4.94, yaw: facing(k), c: k < 0 ? 'main' : 'white' },
+        { k: 'paint', x: s * 5.6, y: DOWN + 0.62, z: k * 5, yaw: facing(k), w: 6.4, h: 0.5, c: 'main' },
+      ]),
+      { k: 'chevrons', x: s * 14, y: 0, z: s * 15.4, yaw: s < 0 ? 0 : Math.PI, h: 1.4, c: 'main', n: 3, floor: true },
+    ],
+    props: [-1, 1].map((k): MapPropDef => ({ kind: 'column', x: s * 6.4, y: DOWN, z: k * 2.2, height: -0.4 - DOWN, r: 0.28 })),
+  })),
+  ...both((k) => ({
+    dress: [
+      { k: 'wall', x: 0, y: EDGE, z: k * Z, yaw: facing(k), w: X * 2, h: DECK - 0.32 - EDGE, c: 'main', every: 8 },
+      ...[-20, -4, 4, 20].map((x): DressDef => ({ k: 'chevrons', x, y: EDGE + 1.6, z: k * Z, yaw: facing(k), h: 1.4, c: 'main', n: 5 })),
+    ],
+  })),
   // Low walls around the openings of the tunnel
   ...both((s) => ({
     blocks: [
@@ -460,3 +568,9 @@ export const MAP_VELODROME = withParts(
     })).flatMap((p) => p.jumpPads!),
   }
 );
+
+export const MAP_VELODROME = lampsFirst(PARTS, [
+  [-14.5, -0.5, 0],
+  [0, 3.2, -18],
+  [14.5, -0.5, 0],
+]);
