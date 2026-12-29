@@ -21,7 +21,11 @@ const pictures = await page.evaluate(async (only: string[]) => {
   const { buildWeapon, disposeModel } = await load('/src/view/WeaponModel.ts');
   const { bowBend } = await load('/src/view/bowHands.ts');
   const { KNIVES, buildKnife } = await load('/src/view/Knife.ts');
-  const { GUN_SKINS } = await load('/src/view/GunSkins.ts');
+  const { skinCount } = await load('/src/view/GunSkins.ts');
+  // Skins that move are caught at a good moment
+  const { life } = await load('/src/view/SkinLife.ts');
+  life.uLifeT.value = 3;
+  life.uStreak.value = 0.62;
   const { KNIFE_SKINS } = await load('/src/view/KnifeFinish.ts');
   const { WEAPON_ORDER, defaultAttachments } = await load('/src/weapons/WeaponDefs.ts');
   const { WONDER_IDS } = await load('/src/weapons/WonderDefs.ts');
@@ -36,10 +40,7 @@ const pictures = await page.evaluate(async (only: string[]) => {
   const out: Record<string, string> = {};
   const models: [string, () => any][] = [
     ...[...WEAPON_ORDER, ...WONDER_IDS].flatMap((id: any) =>
-      [0, ...GUN_SKINS[id].keys().map((k: number) => k + 1)].map((k) => [
-        k ? `${id}-${k}` : id,
-        () => buildWeapon(id, defaultAttachments(id), k).group,
-      ])
+      Array.from({ length: skinCount(id) + 1 }, (_, k) => [k ? `${id}-${k}` : id, () => buildWeapon(id, defaultAttachments(id), k).group])
     ),
     // The bow lies on its side, the pictures are twice as wide as high
     [

@@ -65,7 +65,7 @@ Behind the five of its own every gun and every knife has the same eight, the ser
 | `melt` | Schmelzfluss / Slow Melt | Bright metal over carbon that slowly flows |
 | `pulse` | Startschuss / Starting Gun | White ceramic, arrows, every shot sends a wave to the muzzle |
 | `pearl` | Launenhaft / Fickle | Cut facets, the colour depends on where you look from |
-| `dust` | Nachtflug / Night Flight | Star dust in three depths, long flights in gold |
+| `dust` | Nachtflug / Night Flight | Star dust in two depths, long flights in gold |
 | `cells` | Heiße Hand / Hot Hand | Glass cells light up with hits in a row |
 | `heat` | Titanglut / Heat Soak | Turned titanium in heat colours, does not move |
 | `bank` | Steilkurve / Banked Turn | Lacquered lanes with gold edges, does not move |

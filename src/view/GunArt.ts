@@ -1399,10 +1399,10 @@ function bolts(s: Sheet): void {
   for (const [q, y] of [
     [-0.02, -6],
     [0.18, 26],
-    [0.02, 52],
+    [0.3, 58],
   ])
     strike(s.w * q, s.y + y, 0.02, s.w * 1.05, 1.9);
-  for (let i = 0; i < 6; i++) strike(s.w * (0.1 + i * 0.16), -4, 1.3, s.h * 0.9, 0.9);
+  for (let i = 0; i < 3; i++) strike(s.w * (0.18 + i * 0.3), -4, 1.3, s.h * 0.9, 0.9);
 }
 /** A skull in front of rays, bones to the front and back. */
 function skull(s: Sheet): void {

@@ -222,7 +222,7 @@ function cells(s: Series): void {
       const shrink = (k: number): P2[] => tri.map(([u, v]) => [mid[0] + (u - mid[0]) * k, mid[1] + (v - mid[1]) * k]);
       const deep = r.chance(0.12);
       area(s, shrink(0.84), ['#0b0d10', mat(0, 0.24, 0.2)]);
-      area(s, shrink(0.7), [deep ? '#3b4a10' : '#171b1f', mat(0, 0.16, 0.3), live(1, r.next())]);
+      area(s, shrink(0.7), [deep ? '#4d6114' : '#20262b', mat(0, 0.16, 0.3), live(1, r.next())]);
     }
 }
 /** Titanium that got hot at the chamber: rings of heat colour, turned on a lathe. */

@@ -21,7 +21,7 @@ const PAINTS: Record<GunId, GunSkin[]> = {
     ['Kiln Wyrm', 'serpent', ['#4a0d0a', '#d8341a', '#ffb23c', '#ffcf3a', '#7a1410', '#5a0c14']],
     ['Cherry Stack', 'laminate', ['#c21d17', '#4a0a0c', '#ef5a3a', '#2b0f10', '#d32c1f']],
     ['Quenched', 'patina', ['#1d3fb0', '#3f86ff', '#c9a24a', '#7a4bb0', '#2456d6', '#e2c074']],
-    ['Thread', 'redline', ['#22252a', '#e8231c', '#f4f5f6']],
+    ['Thread', 'redline', ['#12343a', '#ff5a3c', '#f4ead0']],
     ['Back Alley', 'graffiti', ['#191a22', '#ff2f86', '#22e0d2', '#ffe02e', '#8a4bff', '#ff7a1a']],
   ],
   trident: [
@@ -202,7 +202,7 @@ const MATTER: Record<Painter, Matter[]> = {
   comic: [SATIN, LACQUER, LACQUER, LACQUER, LACQUER],
   wave: [SATIN, PEARL, FLAKE, LACQUER, RAISED],
   ornament: [LACQUER, SATIN, FOIL, CARBON, LACQUER],
-  web: [PEARL, CUT],
+  web: [PEARL, FOIL],
   blossom: [LACQUER, PEARL, SATIN, RAISED, RAISED, FOIL],
   bolts: [LACQUER, PEARL, FLAKE, RAISED],
   skull: [SATIN, PEARL, RAISED, FOIL],

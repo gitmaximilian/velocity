@@ -108,27 +108,27 @@ void skinLife(float at, vec2 mm, float glow, float vary, vec3 tilt, inout vec3 c
     warm = mix(warm, vec3(.95, .42, .3), smoothstep(.55, 1., q.y) * smoothstep(.3, .9, q.x));
     col = mix(col, warm * (.8 + vary * .4), glow);
   } else if (uLife < 5.5) {
-    // Dust in three depths: the deeper, the less it follows the hand
+    // Dust in two depths: the deeper, the less it follows the hand
     vec3 sum = vec3(0.);
-    for (int i = 0; i < 3; i++) {
-      float f = float(i), z = .17 - f * .035;
+    for (int i = 0; i < 2; i++) {
+      float f = float(i), z = .17 - f * .06;
       vec2 p = mm * z + tilt.xy * (1.2 + f * 1.4) + vec2(t * (.1 - f * .026), sin(t * .11 + f * 2.) * .3) + f * 17.;
       vec2 id = floor(p), q = fract(p) - .5;
       float r = fh(id + f * 5.3);
       q -= (vec2(fh(id + 3.1), fh(id + 8.7)) - .5) * .6;
-      float size = mix(.03, .15, pow((r - .8) * 5., 3.)), blink = .65 + .35 * sin(t * (.6 + r) + r * 40.);
+      float size = mix(.03, .15, pow((r - .72) * 3.6, 3.)), blink = .65 + .35 * sin(t * (.6 + r) + r * 40.);
       float wide = max(fwidth(p.x), .02);
-      sum += mix(uGlow, vec3(1.), fh(id + 1.7)) * smoothstep(size + wide, size * .3, length(q)) * step(.8, r) * blink * min(1., .16 / wide);
+      sum += mix(uGlow, vec3(1.), fh(id + 1.7)) * smoothstep(size + wide, size * .3, length(q)) * step(.72, r) * blink * min(1., .16 / wide);
     }
     float haze = fn(mm * .018 + vec2(t * .03, -t * .017) + tilt.xy * 1.4).x;
     col += uGlow * haze * haze * .2 * glow;
     skinGlow = (sum * .95 + uGlow * haze * haze * .1) * glow;
   } else {
     // Cells light up from the stock to the muzzle, a few run ahead
-    float lit = smoothstep(.0, .06, uStreak * 1.32 - (at * .86 + vary * .3));
+    float lit = smoothstep(.0, .06, uStreak * 1.12 + .2 - (at * .86 + vary * .3));
     float own = smoothstep(.3, 1., vary) * (.8 + .2 * sin(t * 1.1 + vary * 30.));
     skinGlow = uGlow * glow * lit * (.06 + 1.1 * own);
-    col = mix(col, uGlow * .4, glow * lit * (.15 + own * .85));
+    col = mix(col, uGlow * .4, glow * lit * (.06 + own * .94));
   }
   skinGlow *= uShine;
 }`;
