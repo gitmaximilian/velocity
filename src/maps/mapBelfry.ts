@@ -1,4 +1,4 @@
-import { both, runWall, withParts, type Part } from './flow';
+import { both, withParts, type Part } from './flow';
 import { border, flat, span } from './helpers';
 import type { DressDef, KeepPropDef, MapBlockDef, MapDefinition, MapPropDef, MapRampDef } from './MapTypes';
 
@@ -15,11 +15,11 @@ const SHAFT = 6;
 /** Where the tower steps back, how wide it is above, and the eaves. */
 const STAGE = 13;
 const BELL = 7.6;
-const TOP = 19.4;
+const TOP = 21.6;
 const E = Math.PI / 2;
 
 /** Lettering cut into the stone. */
-const INK = '#4a0f22';
+const INK = '#a30f30';
 const low = { vaultable: true };
 const quiet = { minimap: false };
 const flush = { flush: true };
@@ -184,7 +184,7 @@ const BELFRY: MapDefinition = {
     { id: 'tip', at: [37, UP, 19], r: 5, perch: [37, UP + 3.4, 26.4], yaw: Math.PI },
   ],
   bowStand: { p: [0, 0, -7.6], yaw: 0 },
-  bell: { p: [0, 15.6, 0], from: [0, UP, -7.4] },
+  bell: { p: [0, 18.2, 0], from: [0, UP, -7.4] },
   parcoursRings: [
     { x: 0, y: 1.4, z: 29 },
     { x: -16, y: 1.4, z: 16.4 },
@@ -345,7 +345,7 @@ function tower(): Part[] {
         ]),
         { kind: 'spire', x: 0, y: TOP + 0.6, z: 0, w: BELL * 2 + 1.5, h: 17 },
         ...[-1, 1].flatMap((x) => [-1, 1].map((z): MapPropDef => ({ kind: 'spire', x: x * 9.1, y: STAGE + 2, z: z * 9.1, w: 2.4, h: 4 }))),
-        { kind: 'bell', x: 0, y: 14.3, z: 0, r: 1.9, beam: 14, rope: [0, UP + 1.2, -5.75], top: TOP },
+        { kind: 'bell', x: 0, y: 16.9, z: 0, r: 1.9, beam: 14, rope: [0, UP + 1.2, -5.75], top: TOP },
       ],
       // Updraughts: they lift onto the gallery
       jumpPads: [-1, 1].flatMap((x) =>
@@ -806,17 +806,15 @@ function terrace(): Part[] {
 
 /** Yard around the tower: walls to run along, low cover, light. */
 function yard(): Part[] {
-  const cover = (x: number, z: number, w: number, d: number): MapBlockDef[] => [
-    span(x - w / 2, x + w / 2, 0, 1.05, z - d / 2, z + d / 2, 'ashlar', low),
-    span(x - w / 2 - 0.05, x + w / 2 + 0.05, 1.05, 1.13, z - d / 2 - 0.05, z + d / 2 + 0.05, 'ashlar', {
+  const cover = (x: number, z: number, w: number, d: number, h = 1.05): MapBlockDef[] => [
+    span(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2, 'ashlar', { vaultable: h < 2 }),
+    span(x - w / 2 - 0.05, x + w / 2 + 0.05, h, h + 0.08, z - d / 2 - 0.05, z + d / 2 + 0.05, 'ashlar', {
       tone: 'main',
       collidable: false,
       minimap: false,
     }),
   ];
   return [
-    ...both((s) => runWall('z', s * 18, -13, -3.4, { h: 4, thick: 0.6, material: 'ashlar' })),
-    ...both((s) => runWall('z', s * 18, 3.4, 11, { h: 4, thick: 0.6, material: 'ashlar' })),
     {
       blocks: [...[-1, 1].flatMap((s) => [...cover(s * 8.5, 19, 4, 0.8), ...cover(s * 7, -21, 0.8, 4), ...cover(s * 22.6, -21, 0.8, 4)])],
       props: [
@@ -829,16 +827,13 @@ function yard(): Part[] {
         { kind: 'hay', x: -33.4, y: 0, z: 31.6, axis: 'x' },
         { kind: 'crates', x: -24.6, y: 0, z: 30, cols: 3, rows: 2, axis: 'z' },
         { kind: 'crates', x: -21, y: 0, z: 18.4, cols: 2, rows: 1, axis: 'x' },
-        drift(-12.4, -11, 4, 2.6, 0.4),
-        drift(12.8, -11.4, 5, 3, 0.45),
-        drift(-22.6, -14, 3, 5, 0.35),
-        drift(23.2, 13.6, 2.4, 6, 0.3),
-        drift(-33.6, 13.4, 3, 4, 0.35),
-        drift(-23, -28.6, 5, 4, 0.5),
-        drift(23, -28.4, 6, 4, 0.5),
-        drift(-36.4, 31.4, 3.4, 3.4, 0.4),
-        drift(15, 23, 3.4, 4, 0.35),
-        drift(-15, 23, 3.4, 4, 0.35),
+        drift(-8, -10.1, 5, 2.4, 0.45),
+        drift(8.4, -10.1, 4, 2, 0.35),
+        drift(-23.9, -12.6, 2, 4, 0.4),
+        drift(-32.1, 12.6, 2.2, 4, 0.4),
+        drift(26.9, -27.6, 2.4, 6, 0.5),
+        drift(-11.3, 24, 4.4, 2.2, 0.4),
+        drift(11.3, 24, 4.4, 2.2, 0.4),
       ],
       graphics: [
         { x: 0, y: 10.3, z: T, yaw: 0, text: 'BELFRY', w: 6.4, h: 1.5, color: INK },
@@ -849,6 +844,12 @@ function yard(): Part[] {
         ...[-7.4, 7.4].map((x) => ({ x, y: 5.46, z: -31, yaw: 0, text: 'WALL WALK', w: 7, h: 0.76, color: INK })),
       ],
       dress: [
+        // Arrows on both faces of the walls to run along
+        ...[-18, 18].flatMap((x) =>
+          [-1, 1].flatMap((s) =>
+            [-8.2, 7.2].map((z): DressDef => ({ k: 'chevrons', x: x + s * 0.3, y: 2.2, z, yaw: s * E, h: 1.5, c: 'main', n: 3 }))
+          )
+        ),
         ...[-1, 1].flatMap((s): DressDef[] => [
           { k: 'chevrons', x: s * 15.5, y: 0, z: -15.6, yaw: Math.PI, h: 1.8, c: 'main', n: 2, up: true, floor: true },
           { k: 'chevrons', x: s * 14, y: 0, z: 0, yaw: 0, h: 1.8, c: 'main', n: s < 0 ? 3 : 3, floor: true },

@@ -499,7 +499,7 @@ export class KeepKit {
     s.geo(IRON, new THREE.CylinderGeometry(0.05 * r, 0.07 * r, 1.2 * r, 10), p.x, p.y + 0.65 * r, p.z);
     s.geo(IRON, new THREE.SphereGeometry(0.17 * r, 16, 12), p.x, p.y + 0.06 * r, p.z);
     // The ceiling above it, lit from below after dark
-    s.geo({ c: 0xf2dfc4, r: 0.9, night: 0.6 }, new THREE.CircleGeometry(r * 1.9, 32), p.x, p.top - 0.02, p.z, { rx: Math.PI / 2 });
+    s.box({ c: 0xf0dcc0, r: 0.9, night: 0.42 }, p.x, p.top - 0.06, p.z, p.beam - 0.9, 0.1, p.beam - 0.9, { shadow: false });
     const yoke = p.y + 1.72 * r;
     s.box('timber', p.x, yoke + 0.2, p.z, 0.5, 0.52, p.beam, { bevel: 0.05 });
     for (const e of [-1, 1]) s.box(IRON, p.x, yoke + 0.2, p.z + e * r * 0.4, 0.56, 0.58, 0.12, { bevel: 0.02 });
