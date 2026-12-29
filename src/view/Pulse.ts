@@ -80,6 +80,7 @@ export class Pulse {
   wrap(f: Fighter): THREE.SkinnedMesh {
     const mesh = new THREE.SkinnedMesh(f.mesh.geometry, this.body);
     mesh.bind(f.mesh.skeleton, f.mesh.bindMatrix);
+    mesh.boundingSphere = f.mesh.boundingSphere;
     mesh.frustumCulled = false;
     mesh.renderOrder = 8;
     // In front of the world, behind the gun

@@ -565,3 +565,26 @@ describe('fair and stable', () => {
     60_000
   );
 });
+
+describe('ways to the players', () => {
+  it('are the same in pieces as in one go, and no piece takes long', () => {
+    const { nav } = match(config('zombies', 'belfry'));
+    const n = nav.nodes.length;
+    for (const goals of [[0], [Math.floor(n / 2), n - 1]]) {
+      const whole = nav.flow(goals);
+      const parts = nav.search(goals);
+      let k = 1;
+      while (!parts.run(1200)) k++;
+      expect(k).toBeGreaterThan(5);
+      expect(parts.dist).toEqual(whole.dist);
+      expect(parts.next).toEqual(whole.next);
+      // Every hop leads nearer, along a way that exists
+      for (let i = 0; i < n; i++) {
+        const to = whole.next[i];
+        if (to < 0 || to === i) continue;
+        const cost = Math.min(...nav.edges[i].filter((e) => e.to === to).map((e) => e.cost));
+        expect(whole.dist[i]).toBeCloseTo(whole.dist[to] + cost, 2);
+      }
+    }
+  });
+});

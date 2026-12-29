@@ -258,6 +258,7 @@ export class LoopHub {
   /** Seconds a packet may take longer than the quickest one. */
   public jitter = 0;
   private ends = new Map<string, LoopTransport>();
+  private off = new Set<string>();
   private queue: { at: number; to: string; from: string; m: string }[] = [];
   private now = 0;
   constructor(
@@ -273,9 +274,14 @@ export class LoopHub {
   leave(id: string): void {
     this.ends.delete(id);
   }
+  /** Takes somebody off the line, as if the network had gone, or puts them back. */
+  cut(id: string, off: boolean): void {
+    if (off) this.off.add(id);
+    else this.off.delete(id);
+  }
   post(from: string, to: string | null, m: Msg, reliable: boolean): void {
     for (const id of to ? [to] : this.ends.keys()) {
-      if (id === from) continue;
+      if (id === from || this.off.has(id) || this.off.has(from)) continue;
       const lost = this.rnd() < this.loss;
       if (lost && !reliable) continue;
       // Reliable data comes late instead of never

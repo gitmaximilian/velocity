@@ -266,8 +266,9 @@ button {
   z-index: 1;
   transition: font-stretch 0.3s var(--ease);
   font-weight: 700;
-  font-stretch: 88%;
-  font-size: 16px;
+  /* Ten names in one row, and each of them has to be readable to the end */
+  font-stretch: 72%;
+  font-size: clamp(12px, 1.12vw, 17px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -280,8 +281,8 @@ button {
   bottom: 12px;
   font-style: italic;
   font-weight: 850;
-  font-stretch: 108%;
-  font-size: 20px;
+  font-stretch: 92%;
+  font-size: clamp(16px, 1.5vw, 21px);
 }
 .maps button:not([aria-checked='true']):hover {
   box-shadow: 0 0 0 2px rgb(245 247 248 / 0.5);

@@ -8,7 +8,7 @@ import type { Kit } from '../weapons/Kit';
 import { WEAPON_ORDER } from '../weapons/WeaponDefs';
 import { WONDER_IDS } from '../weapons/WonderDefs';
 
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 export const MAX_PLAYERS = 4;
 export const STANCES: Stance[] = ['stand', 'sprint', 'tac_sprint', 'slide', 'dive', 'downed', 'wallrun', 'crouch'];
 
@@ -79,6 +79,8 @@ export interface InputRow {
   w: number;
   h: number;
   use: boolean;
+  /** How often the use key was pressed so far. A short press can fall between two reports, its number cannot. */
+  n?: number;
   /** Clock of the guest at this moment. */
   c?: number;
 }
@@ -86,7 +88,15 @@ export interface InputRow {
 export type Msg =
   | { t: 'join'; v: number; name: string; gear: Kit }
   | { t: 'refuse'; why: 'full' | 'version' | 'kicked' }
-  | { t: 'roster'; members: Member[]; cfg: MatchConfig; live: boolean }
+  | {
+      t: 'roster';
+      members: Member[];
+      cfg: MatchConfig;
+      live: boolean;
+      /** How many follow this host right now, and how often the room has changed hands before. */
+      n?: number;
+      era?: number;
+    }
   | { t: 'ready'; ready: boolean; name: string }
   | { t: 'gear'; gear: Kit }
   | { t: 'start'; sync: Sync }

@@ -4,7 +4,7 @@ import { Actor, HIT_AT, type BossKind, type Doing, type Trait, type ZombieKind }
 import { moveBody, turn } from './Body';
 import { ZOMBIE_TEAM } from './events';
 import type { Match } from './Match';
-import type { FlowField, P3 } from './NavGrid';
+import type { FlowField, FlowSearch, P3 } from './NavGrid';
 import { bossOf, GUARD, SCREAM, Tricks } from './Tricks';
 
 interface Kind {
@@ -131,6 +131,9 @@ interface Wave {
   hit: Set<Actor>;
 }
 
+/** Places of the map a step may look at for the ways to the players. Belfry has 14,000, and a picture has 7 ms for everything. */
+const FLOW_STEP = 1200;
+
 /** All zombies of a night shift. They share flow fields instead of planning alone. */
 export class Horde {
   public brains = new Map<string, Brain>();
@@ -142,6 +145,8 @@ export class Horde {
   public round = 1;
   public readonly tricks = new Tricks(this);
   private flow: FlowField | null = null;
+  /** The next one, not done yet. */
+  private search: FlowSearch | null = null;
   private flowT = 0;
   private n = 0;
   private unreachable = 0;
@@ -153,14 +158,16 @@ export class Horde {
     return Math.round(healthAt(round) * ZOMBIES[kind].hp * this.hpMult);
   }
 
+  /** Looks for the ways to everybody anew. In pieces, unless there are none yet. */
   private steer(m: Match): void {
-    this.flowT = 0.3;
-    this.flow = m.nav.flow(
-      m
-        .people()
-        .filter((p) => p.mobile)
-        .map((p) => m.nav.nearest(p))
-    );
+    if (!this.search) {
+      this.flowT = 0.3;
+      const people = m.people().filter((p) => p.mobile);
+      this.search = m.nav.search(people.map((p) => m.nav.nearest(p)));
+    }
+    if (!this.search.run(this.flow ? FLOW_STEP : Infinity)) return;
+    this.flow = this.search;
+    this.search = null;
   }
 
   /** Finds the floor that is good to rise from, once. */
@@ -373,7 +380,7 @@ export class Horde {
   update(dt: number, m: Match): void {
     const goals = m.people().filter((p) => p.mobile);
     this.flowT -= dt;
-    if (this.flowT <= 0) this.steer(m);
+    if (this.flowT <= 0 || this.search) this.steer(m);
     this.roll(dt, m, goals);
     this.tricks.roll(dt, m, goals);
     if (!goals.length || !this.flow) return;

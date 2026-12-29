@@ -283,6 +283,62 @@ describe('rooms at 80 ms and 5 % loss', () => {
     expect(guest.hostId).toBe('host');
     expect(guest.match!.actors.size).toBe(m.actors.size);
   });
+  it('stays with its host while its own map takes very long to build', async () => {
+    // The page of the third one builds for 25 seconds, and hears the host all the time
+    let ready: () => void = () => undefined;
+    const third = rig.add('third');
+    const go = third.onStart!;
+    third.onStart = (sync) => new Promise<void>((done) => (ready = () => (void go(sync), done())));
+    rig.run(3);
+    const m = rig.launch(host);
+    rig.run(25);
+    expect(third.isHost).toBe(false);
+    ready();
+    await new Promise((done) => setTimeout(done));
+    rig.run(4);
+    expect(third.isHost).toBe(false);
+    expect(third.hostId).toBe('host');
+    expect(third.match!.actors.size).toBe(m.actors.size);
+  }, 20_000);
+  it('brings two hosts of one room together again', () => {
+    const third = rig.add('third');
+    rig.run(3);
+    const m = rig.launch(host);
+    rig.run(5);
+    // The third one hears nothing for 20 seconds, everybody else goes on
+    const all = rig.all;
+    rig.hub.cut('third', true);
+    rig.run(20);
+    rig.hub.cut('third', false);
+    rig.run(12);
+    expect(all.filter((s) => s.isHost).map((s) => s.id)).toEqual(['host']);
+    expect(third.hostId).toBe('host');
+    expect(third.match!.actors.size).toBe(m.actors.size);
+  }, 30_000);
+  it('counts every short press of the use key', () => {
+    const m = rig.launch(host);
+    rig.run(4);
+    let seen = 0;
+    const use = m.use.bind(m);
+    let was = false;
+    m.use = (a, down, dt) => {
+      if (a.id === 'guest') {
+        if (down && !was) seen++;
+        was = down;
+        a.alive = true;
+      }
+      use(a, down, dt);
+    };
+    // Down for one picture of 60, then up for ten
+    for (let i = 0; i < 20; i++) {
+      rig.using = 'guest';
+      rig.run(1 / 60);
+      rig.using = '';
+      rig.run(10 / 60);
+    }
+    rig.run(1);
+    expect(seen).toBe(20);
+  });
   it('hands the match to a guest when the host disappears', () => {
     const third = rig.add('third');
     rig.run(3);

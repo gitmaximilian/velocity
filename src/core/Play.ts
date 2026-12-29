@@ -132,6 +132,8 @@ export class Play {
   private groanT = 1;
   private heat = 0;
   private useDown = false;
+  /** Pressed since the last step. */
+  private useTap = false;
   private hud: Hud;
   private stage: Stage;
   private ghost: { a: Actor; path: number[] } | null = null;
@@ -426,7 +428,8 @@ export class Play {
     if (live && !this.paused) this.look(dt);
     else input.consumeLook();
 
-    this.useDown = !this.paused && live && input.isDown('use');
+    this.useDown = !this.paused && live && (input.isDown('use') || input.framePressed('use'));
+    this.useTap ||= this.useDown && input.framePressed('use');
     // The clock of the room runs on, however long this picture took
     session?.update(raw, this.useDown);
     const frozen = this.paused && !session;
@@ -596,7 +599,11 @@ export class Play {
     this.between.before(m, this.me);
     m.tick(dt);
     this.between.after(m, dt);
-    if (m.authority && this.me.alive) m.use(this.me, this.useDown, dt);
+    if (m.authority && this.me.alive) {
+      // A short press counts as well, however few steps fell into it
+      m.use(this.me, this.useDown || this.useTap, dt);
+      this.useTap = false;
+    }
     input.beginStep(dt);
     if (!this.me.alive || !this.spawned) return;
     const wait = (m.state.phase === 'countdown' && m.state.countdown > 0) || this.paused || this.done;

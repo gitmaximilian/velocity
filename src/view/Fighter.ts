@@ -14,6 +14,9 @@ import { bodyFor, order } from './people/wardrobe';
 export type { Look } from './people/parts';
 export { heldKnife, heldMesh } from './Held';
 
+/** Room every figure fits into, whatever it does. three.js would measure it point by point, which takes 12 ms for each new one. */
+const SIZE = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 2.2);
+
 const PARENT: Record<Bone, Bone | null> = {
   hips: null,
   chest: 'hips',
@@ -205,6 +208,7 @@ export class Fighter {
     this.mesh.bind(new THREE.Skeleton(list, inv), new THREE.Matrix4());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    this.mesh.boundingSphere = SIZE;
     this.bones.head.scale.setScalar(HEAD);
     this.body.add(this.mesh);
     this.root.add(this.body);
@@ -215,6 +219,7 @@ export class Fighter {
       const mesh = new THREE.SkinnedMesh(bodyFor(id, 1), clothes(id, 0, 0));
       mesh.bind(this.mesh.skeleton, this.mesh.bindMatrix);
       mesh.frustumCulled = false;
+      mesh.boundingSphere = SIZE;
       mesh.receiveShadow = true;
       this.mesh.add(mesh);
       this.worn.push({ id, mesh });

@@ -832,7 +832,7 @@ export const de: Record<Key, string> = {
   w_purse: 'Startgeld',
   wd_purse: 'Beginne mit {n} Punkten',
   w_perk: 'Vorsprung',
-  wd_perk: 'Beginne mit {n} zufälligen Vorteilen',
+  wd_perk: 'Zufällige Vorteile zu Beginn: {n}',
   w_gun: 'Getunte Waffe',
   wd_gun: 'Deine erste Waffe startet auf Stufe {n}',
   w_rebate: 'Rabatt',

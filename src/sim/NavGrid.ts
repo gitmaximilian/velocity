@@ -303,38 +303,35 @@ export class NavGrid {
 
   /** Distance to the nearest goal and the next hop, for crowds that share a target. */
   flow(goals: number[]): FlowField {
-    const n = this.nodes.length;
-    const dist = new Float32Array(n).fill(Infinity);
-    const next = new Int32Array(n).fill(-1);
-    this.back ??= this.reverse();
-    const heap = new Heap();
-    for (const t of goals) {
-      if (t < 0) continue;
-      dist[t] = 0;
-      next[t] = t;
-      heap.push(t, 0);
-    }
-    while (heap.size) {
-      const d = heap.topKey;
-      const u = heap.pop();
-      if (d > dist[u] + 1e-3) continue;
-      for (const e of this.back[u]) {
-        if (this.shut(e.to)) continue;
-        const c = dist[u] + e.cost;
-        if (c < dist[e.to] - 1e-4) {
-          dist[e.to] = c;
-          next[e.to] = u;
-          heap.push(e.to, c);
-        }
-      }
-    }
-    return { dist, next };
+    const search = this.search(goals);
+    search.run();
+    return search;
   }
-  private back?: NavEdge[][];
-  private reverse(): NavEdge[][] {
-    const b: NavEdge[][] = this.nodes.map(() => []);
-    this.edges.forEach((l, i) => l.forEach((e) => b[e.to].push({ to: i, cost: e.cost, kind: e.kind })));
-    return b;
+  /** The same in pieces: a big map in one go is a pause that everybody sees. */
+  search(goals: number[]): FlowSearch {
+    this.back ??= this.reverse();
+    const shut = new Uint8Array(this.nodes.length);
+    if (this.closedGates.size) for (const [i, g] of this.gateOf) if (this.closedGates.has(g)) shut[i] = 1;
+    return new FlowSearch(this.back, shut, goals);
+  }
+  private back?: Links;
+  /** All ways backwards in flat lists: those into node `i` lie from `first[i]` to `first[i + 1]`. */
+  private reverse(): Links {
+    const n = this.nodes.length;
+    const first = new Int32Array(n + 1);
+    for (const l of this.edges) for (const e of l) first[e.to + 1]++;
+    for (let i = 0; i < n; i++) first[i + 1] += first[i];
+    const at = first.slice();
+    const to = new Int32Array(first[n]);
+    const cost = new Float32Array(first[n]);
+    this.edges.forEach((l, i) => {
+      for (const e of l) {
+        const k = at[e.to]++;
+        to[k] = i;
+        cost[k] = e.cost;
+      }
+    });
+    return { first, to, cost };
   }
   edge(a: number, b: number): NavEdge | undefined {
     return this.edges[a].find((e) => e.to === b);
@@ -344,6 +341,54 @@ export class NavGrid {
 export interface FlowField {
   dist: Float32Array;
   next: Int32Array;
+}
+interface Links {
+  first: Int32Array;
+  to: Int32Array;
+  cost: Float32Array;
+}
+
+/** A flow field in the making. It holds for good once `run` has said that it is done. */
+export class FlowSearch implements FlowField {
+  public readonly dist: Float32Array;
+  public readonly next: Int32Array;
+  private heap = new Heap();
+  constructor(
+    private links: Links,
+    private shut: Uint8Array,
+    goals: number[]
+  ) {
+    this.dist = new Float32Array(shut.length).fill(Infinity);
+    this.next = new Int32Array(shut.length).fill(-1);
+    for (const t of goals) {
+      if (t < 0) continue;
+      this.dist[t] = 0;
+      this.next[t] = t;
+      this.heap.push(t, 0);
+    }
+  }
+  /** Goes on for so many places. True when nothing is left to do. */
+  run(places = Infinity): boolean {
+    const { dist, next, heap, shut } = this;
+    const { first, to, cost } = this.links;
+    while (heap.size && places > 0) {
+      const d = heap.topKey;
+      const u = heap.pop();
+      if (d > dist[u] + 1e-3) continue;
+      places--;
+      for (let k = first[u], end = first[u + 1]; k < end; k++) {
+        const v = to[k];
+        if (shut[v]) continue;
+        const c = dist[u] + cost[k];
+        if (c < dist[v] - 1e-4) {
+          dist[v] = c;
+          next[v] = u;
+          heap.push(v, c);
+        }
+      }
+    }
+    return heap.size === 0;
+  }
 }
 interface Floor {
   y: number;

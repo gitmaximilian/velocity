@@ -42,6 +42,10 @@ const HOST_TIMEOUT = 4;
 const HOST_LOADS = 15;
 const SETTLED = 3;
 const AWAY_LIMIT = 40;
+/** Seconds after which a silent guest no longer counts as one who follows. */
+const FOLLOWS = 2.5;
+/** So many lists in a row, one a second, from a host with more people: only then does this one give way. */
+const YIELD = 3;
 /** Fastest anybody gets, in metres per second: a hop at full pace that hits a jump pad. */
 const TOP_PACE = 45;
 /** Metres a guest may catch up at once after a hold-up on the line. */
@@ -64,6 +68,9 @@ interface Guest {
   seen: number;
   awayT: number;
   use: boolean;
+  /** Number of its last press of the use key, and presses that still have to take effect. */
+  pressed: number | null;
+  taps: number;
   strikes: number;
   /** Orders the market still takes from this guest, refilled by time. */
   orders: number;
@@ -144,6 +151,14 @@ export class Session {
   private bagSent = new Map<string, number>();
   private out: SimEvent[] = [];
   private needT = 0;
+  /** Presses of the own use key. */
+  private presses = 0;
+  private pressing = false;
+  /** How often the room has changed hands. */
+  private era = 0;
+  /** Others who say that they are the host, and when they last did. */
+  private claims = new Map<string, number>();
+  private outdone = 0;
   /** Messages that arrive while the map is being built. */
   private held: [string, Msg][] | null = null;
 
@@ -239,8 +254,44 @@ export class Session {
     return id === this.id ? this.gear : this.guests.get(id)?.gear;
   }
   private roster(): void {
-    if (this.isHost) this.transport.send(null, { t: 'roster', members: this.members, cfg: this.cfg, live: this.live }, true);
+    if (this.isHost)
+      this.transport.send(
+        null,
+        { t: 'roster', members: this.members, cfg: this.cfg, live: this.live, n: this.followers(), era: this.era },
+        true
+      );
     this.onRoster?.();
+  }
+  /** Guests that report to this host. Whoever calls itself the host does not. */
+  private followers(): number {
+    const now = this.time;
+    return [...this.guests].filter(([id, g]) => now - g.seen < FOLLOWS && now - (this.claims.get(id) ?? -99) > FOLLOWS + 1).length;
+  }
+  /**
+   * Two hosts in one room: a guest took over because the line was silent for long, or the host slept and woke up again. The one
+   * with more people goes on, among equals the one that was there first.
+   */
+  private rival(from: string, m: Extract<Msg, { t: 'roster' }>): void {
+    if (!Array.isArray(m.members) || !m.members.some((x) => x.id === from)) return;
+    this.claims.set(from, this.time);
+    const [mine, theirs] = [this.followers(), num(m.n) ? m.n : 0];
+    const era = num(m.era) ? m.era : 0;
+    const wins = theirs !== mine ? theirs > mine : era !== this.era ? era < this.era : from < this.id;
+    this.outdone = wins ? this.outdone + 1 : 0;
+    if (this.outdone < YIELD) return;
+    this.outdone = 0;
+    this.guests.clear();
+    this.claims.clear();
+    this.metaSent.clear();
+    this.bagSent.clear();
+    this.out = [];
+    this.frames = [];
+    this.match = null;
+    this.live = false;
+    this.steady = this.joinT = 0;
+    this.play.reset();
+    this.hostId = null;
+    this.asGuest(from, m);
   }
   private toHost(m: Msg, reliable = true): void {
     if (this.hostId) this.transport.send(this.hostId, m, reliable);
@@ -314,6 +365,8 @@ export class Session {
 
   private receive(from: string, m: Msg): void {
     if (this.held) {
+      // Whoever is heard while the map is being built is there
+      if (from === this.hostId) this.heard = this.time;
       if (m.t !== 'snap') this.held.push([from, m]);
       return;
     }
@@ -330,6 +383,7 @@ export class Session {
   }
 
   private asHost(from: string, m: Msg): void {
+    if (m.t === 'roster') return this.rival(from, m);
     if (m.t === 'join') {
       if (m.v !== PROTOCOL) return this.transport.send(from, { t: 'refuse', why: 'version' }, true);
       let who = this.members.find((x) => x.id === from);
@@ -347,7 +401,7 @@ export class Session {
       who.name = this.freeName(cleanName(m.name), from);
       const g = this.guests.get(from);
       this.guests.set(from, {
-        ...(g ?? { budget: 3, pull: 1, fired: 0, reloadT: 0, use: false, strikes: 0, orders: 6, ...place() }),
+        ...(g ?? { budget: 3, pull: 1, fired: 0, reloadT: 0, use: false, pressed: null, taps: 0, strikes: 0, orders: 6, ...place() }),
         ...readGear(m.gear),
         lastIn: this.time,
         seen: this.time,
@@ -432,6 +486,10 @@ export class Session {
     const dt = clamp(this.time - g.lastIn, 0.01, 0.5);
     g.lastIn = this.time;
     g.use = !!i.use;
+    if (num(i.n)) {
+      if (g.pressed !== null && i.n > g.pressed && a.alive) g.taps = Math.min(3, g.taps + i.n - g.pressed);
+      g.pressed = Math.max(i.n, g.pressed ?? 0);
+    }
     if (!a.alive) return;
     const m = this.match!;
     const b = m.world.def.bounds;
@@ -564,7 +622,8 @@ export class Session {
 
   private asGuest(from: string, m: Msg): void {
     if (m.t === 'roster') {
-      if (this.hostId && from !== this.hostId) return;
+      // A list from somebody else only counts when the own host has gone silent
+      if (this.hostId && from !== this.hostId && this.time - this.heard < 2) return;
       if (!Array.isArray(m.members) || !m.members.some((x) => x.id === from)) return;
       this.hostId = from;
       this.heard = this.time;
@@ -576,6 +635,7 @@ export class Session {
       }));
       this.cfg = m.cfg;
       this.roomLive = !!m.live;
+      if (num(m.era)) this.era = m.era;
       this.onRoster?.();
       return;
     }
@@ -815,10 +875,16 @@ export class Session {
       g.play.tick(dt, this.time);
       if (m && a) {
         this.glide(g, a, dt);
-        m.use(a, g.use, dt);
+        if (g.taps > 0) {
+          // Every press begins anew, even when the key was up and down between two reports
+          g.taps--;
+          m.use(a, false, dt);
+          m.use(a, true, dt);
+        } else m.use(a, g.use, dt);
         if (!who.away && this.time - g.seen > 6) {
           who.away = true;
           g.use = false;
+          g.taps = 0;
           a.alive = false;
           a.timer = -1;
           m.balanceBots();
@@ -893,6 +959,8 @@ export class Session {
     if (this.frames.length && this.time - this.heard < 0.5) this.steady += dt;
     if (this.hostId && this.time - this.heard > (this.steady < SETTLED ? HOST_LOADS : HOST_TIMEOUT)) this.replaceHost();
     const m = this.match;
+    if (use && !this.pressing) this.presses++;
+    this.pressing = use;
     if (!m || this.isHost) return;
     this.play.tick(dt, this.time);
     m.clock = this.hostClock;
@@ -915,6 +983,7 @@ export class Session {
             w: r[11],
             h: r[13],
             use,
+            n: this.presses,
             c: Math.round(this.time * 1e4) / 1e4,
           },
         },
@@ -935,6 +1004,7 @@ export class Session {
       return;
     }
     this.hostId = next.id;
+    this.era++;
     if (next.id === this.id) {
       for (const m of this.members)
         if (m.id !== this.id) {
@@ -948,6 +1018,8 @@ export class Session {
             seen: this.time,
             awayT: 0,
             use: false,
+            pressed: null,
+            taps: 0,
             strikes: 0,
             orders: 6,
             ...place(),

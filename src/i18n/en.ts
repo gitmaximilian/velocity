@@ -830,7 +830,7 @@ export const en = {
   w_purse: 'Starting money',
   wd_purse: 'Begin with {n} points',
   w_perk: 'Head start',
-  wd_perk: 'Begin with {n} perks by chance',
+  wd_perk: 'Random perks to begin with: {n}',
   w_gun: 'Tuned gun',
   wd_gun: 'Your first gun starts at tier {n}',
   w_rebate: 'Discount',
